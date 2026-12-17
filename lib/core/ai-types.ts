@@ -42,7 +42,7 @@ export interface AiQuotaSummary {
   tokensLimitToday: number;
   remainingRequests: number;
   remainingTokens: number;
-  model: 'gemini-4-hydrogen';
+  model: 'gemini-3.5-flash-lite' | 'gemini-4-hydrogen' | (string & {});
 }
 
 export interface AiMessage {

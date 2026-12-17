@@ -143,7 +143,7 @@ export interface AppState {
 interface AppContextValue {
   state: AppState | null;
   loading: boolean;
-  refreshState: (ensureDemo?: 'learner') => Promise<void>;
+  refreshState: () => Promise<void>;
   setStateDirect: (next: AppState) => void;
   updateState: (updater: (prev: AppState | null) => AppState | null) => void;
 }
@@ -160,10 +160,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const refreshState = useCallback(async (ensureDemo?: 'learner') => {
+  const refreshState = useCallback(async () => {
     try {
-      const url = ensureDemo ? `/api/state?ensureDemo=${ensureDemo}` : '/api/state';
-      const res = await fetch(url, { cache: 'no-store' });
+      const res = await fetch('/api/state', { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as AppState;
         setState(data);

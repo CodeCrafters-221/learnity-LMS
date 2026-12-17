@@ -61,10 +61,10 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
       }
     } catch (err) {
       lastError = err;
-      // Fallback to standard generateContent with gemini-2.5-flash before failing over to Groq
+      // Fallback to standard generateContent with gemini-3.5-flash-lite before failing over to Groq
       try {
         const res = await ai.models.generateContent({
-          model: 'gemini-2.5-flash',
+          model: FREE_GEMINI_MODEL,
           contents: params.userPrompt,
           config: {
             systemInstruction: params.systemInstruction,
@@ -88,7 +88,7 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
     }
   }
 
-  // 2. Fallback to Groq if configured
+  // 2. Fallback to Groq if configured (try current available models, or discover via /models)
   if (hasGroq) {
     try {
       const systemContent = params.jsonSchema
@@ -100,40 +100,88 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
         { role: 'user', content: params.userPrompt },
       ];
 
-      const body: Record<string, unknown> = {
-        model: 'llama-3.3-70b-versatile',
-        messages,
-        temperature: params.temperature ?? 0.7,
-      };
+      const candidateModels = [
+        'llama-3.1-8b-instant',
+        'openai/gpt-oss-120b',
+        'qwen/qwen3-32b',
+      ];
 
-      if (params.jsonSchema) {
-        body.response_format = { type: 'json_object' };
+      // Discover available Groq models if static candidates fail
+      let lastGroqErr: unknown = null;
+      for (const model of candidateModels) {
+        const body: Record<string, unknown> = {
+          model,
+          messages,
+          temperature: params.temperature ?? 0.7,
+        };
+        if (params.jsonSchema) {
+          body.response_format = { type: 'json_object' };
+        }
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${groqKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          const content = data?.choices?.[0]?.message?.content?.trim();
+          if (content) {
+            return params.jsonSchema ? stripJsonCodeFences(content) : content;
+          }
+        } else {
+          const errData = await res.json().catch(() => null);
+          lastGroqErr = new Error(
+            `Groq API error (${res.status} on ${model}): ${JSON.stringify(errData) || res.statusText}`
+          );
+        }
       }
 
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${groqKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
+      // Dynamic discovery fallback from Groq /models
+      const modelsRes = await fetch('https://api.groq.com/openai/v1/models', {
+        headers: { Authorization: `Bearer ${groqKey}` },
       });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => null);
-        throw new Error(
-          `Groq API error (${res.status}): ${JSON.stringify(errData) || res.statusText}`
-        );
+      if (modelsRes.ok) {
+        const modelsData = (await modelsRes.json()) as {
+          data?: Array<{ id?: string }>;
+        };
+        const discovered = (modelsData.data ?? [])
+          .map((m) => m.id)
+          .filter((id): id is string => Boolean(id) && !id!.includes('whisper') && !id!.includes('guard'));
+        for (const model of discovered.slice(0, 3)) {
+          const body: Record<string, unknown> = {
+            model,
+            messages,
+            temperature: params.temperature ?? 0.7,
+          };
+          if (params.jsonSchema) {
+            body.response_format = { type: 'json_object' };
+          }
+          const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${groqKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(body),
+          });
+          if (res.ok) {
+            const data = (await res.json()) as {
+              choices?: Array<{ message?: { content?: string } }>;
+            };
+            const content = data?.choices?.[0]?.message?.content?.trim();
+            if (content) {
+              return params.jsonSchema ? stripJsonCodeFences(content) : content;
+            }
+          }
+        }
       }
 
-      const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
-      const content = data?.choices?.[0]?.message?.content?.trim();
-      if (content) {
-        return params.jsonSchema ? stripJsonCodeFences(content) : content;
-      }
-      throw new Error('Réponse vide reçue de l’API Groq.');
+      throw lastGroqErr ?? new Error('Réponse vide reçue de l’API Groq.');
     } catch (groqErr) {
       console.error('Groq failover call also failed:', groqErr);
       const gemMsg =

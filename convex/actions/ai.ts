@@ -61,7 +61,7 @@ async function runConvexAiWithFailover(params: {
     } catch {
       try {
         const res = await ai.models.generateContent({
-          model: 'gemini-2.5-flash',
+          model: FREE_GEMINI_MODEL,
           contents: params.userPrompt,
           config: {
             systemInstruction: params.systemInstruction,
@@ -77,7 +77,7 @@ async function runConvexAiWithFailover(params: {
         if (text) {
           return {
             text: params.jsonSchema ? stripJsonCodeFences(text) : text,
-            model: 'gemini-2.5-flash',
+            model: FREE_GEMINI_MODEL,
           };
         }
       } catch {
@@ -91,37 +91,39 @@ async function runConvexAiWithFailover(params: {
       ? `${params.systemInstruction}\n\nRéponds uniquement avec un objet JSON valide.`
       : params.systemInstruction;
 
-    const body: Record<string, unknown> = {
-      model: 'llama-3.3-70b-versatile',
-      messages: [
-        { role: 'system', content: systemContent },
-        { role: 'user', content: params.userPrompt },
-      ],
-      temperature: 0.7,
-    };
-    if (params.jsonSchema) {
-      body.response_format = { type: 'json_object' };
-    }
-
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${groqKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-    });
-
-    if (res.ok) {
-      const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
+    for (const model of ['llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'qwen/qwen3-32b']) {
+      const body: Record<string, unknown> = {
+        model,
+        messages: [
+          { role: 'system', content: systemContent },
+          { role: 'user', content: params.userPrompt },
+        ],
+        temperature: 0.7,
       };
-      const content = data?.choices?.[0]?.message?.content?.trim();
-      if (content) {
-        return {
-          text: params.jsonSchema ? stripJsonCodeFences(content) : content,
-          model: 'llama-3.3-70b-versatile',
+      if (params.jsonSchema) {
+        body.response_format = { type: 'json_object' };
+      }
+
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${groqKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
         };
+        const content = data?.choices?.[0]?.message?.content?.trim();
+        if (content) {
+          return {
+            text: params.jsonSchema ? stripJsonCodeFences(content) : content,
+            model,
+          };
+        }
       }
     }
   }

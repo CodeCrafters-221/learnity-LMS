@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -47,17 +46,8 @@ const NAV_ITEMS = [
 export function LearnerShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { state, refreshState, setStateDirect } = useAppState();
+  const { state, setStateDirect } = useAppState();
   const convexAuth = isConvexAuthConfigured();
-
-  useEffect(() => {
-    if (convexAuth) {
-      return;
-    }
-    if (state && !state.user) {
-      void refreshState('learner');
-    }
-  }, [convexAuth, state, refreshState]);
 
   const handleLogout = async () => {
     if (convexAuth) {

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { BookOpen, Check, Clock, Lightbulb, Loader2, Lock, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import {
   type AppState,
@@ -584,11 +585,11 @@ function QuizRunnerInner({
 
               {!evaluation && aiHint && (
                 <Card className="rounded-2xl bg-[#FFF9F0] border border-[#F3D7B6] ring-0 py-0 shadow-none">
-                  <CardContent className="p-4 flex items-start gap-2.5 text-xs sm:text-sm text-[#4A3B28] leading-relaxed">
+                  <CardContent className="p-4 flex items-start gap-2.5">
                     <Lightbulb className="w-4 h-4 text-[#FF5218] shrink-0 mt-0.5" />
-                    <div>
-                      <span className="font-bold text-[#141413]">Indice du tuteur IA. </span>
-                      {aiHint}
+                    <div className="flex-1 space-y-1.5">
+                      <p className="text-xs font-extrabold text-[#141413]">Indice du tuteur IA</p>
+                      <AiRichResponse content={aiHint} />
                     </div>
                   </CardContent>
                 </Card>
@@ -603,12 +604,12 @@ function QuizRunnerInner({
                     </div>
 
                     {aiExplain ? (
-                      <div className="rounded-xl bg-white border border-[#E8E5DE] p-3.5 space-y-2 text-xs text-[#3D3B37]">
-                        <p className="font-bold text-[#141413] flex items-center gap-1.5">
+                      <div className="rounded-2xl bg-white border border-[#E8E5DE] p-4 space-y-2.5">
+                        <p className="text-xs font-extrabold text-[#141413] flex items-center gap-1.5 pb-1.5 border-b border-[#E8E5DE]">
                           <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
                           <span>Correction personnalisée (IA)</span>
                         </p>
-                        <p>{aiExplain.message}</p>
+                        <AiRichResponse content={aiExplain.message} />
                         {aiExplain.lessonToReview && (
                           <Link
                             href={aiExplain.lessonToReview.href}

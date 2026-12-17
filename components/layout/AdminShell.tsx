@@ -2,11 +2,15 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { AlertCircle, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useMutation, useQuery } from 'convex/react';
+import { AlertCircle, Eye, EyeOff, Lock, LogOut, Mail, ShieldCheck, User as UserIcon } from 'lucide-react';
 import { toast } from 'sonner';
+import { api } from '@/convex/_generated/api';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { useAppState } from '@/components/providers/AppProvider';
+import { authClient } from '@/lib/auth-client';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { isStaffRole } from '@/lib/core/rbac';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -34,24 +38,148 @@ export function AdminShell({
   activeTab?: string;
 }) {
   const pathname = usePathname();
-  const { state, loading, setStateDirect } = useAppState();
+  const router = useRouter();
+  const { state, loading, refreshState, setStateDirect } = useAppState();
+  const convexAuth = isConvexAuthConfigured();
 
+  const hasRealSuperAdmin = useQuery(
+    api.users.hasRealSuperAdmin,
+    convexAuth ? {} : 'skip'
+  );
+  const bootstrapSuperAdmin = useMutation(api.users.bootstrapSuperAdmin);
+
+  const [adminMode, setAdminMode] = useState<'login' | 'setup'>('login');
+  const [adminName, setAdminName] = useState('Super Administrateur');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [passcode, setPasscode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const isAdmin = isStaffRole(state?.user?.role);
-  const needsSetup = Boolean(state?.adminSetupRequired);
+  const needsSetup = convexAuth
+    ? hasRealSuperAdmin === false
+    : Boolean(state?.adminSetupRequired);
+  const effectiveSetup = convexAuth ? (needsSetup || adminMode === 'setup') : needsSetup;
 
   const pendingModerationCount =
     (state?.lessonQuestions.filter((q) => q.status === 'En attente').length ?? 0) +
     (state?.allReviews.filter((r) => r.status === 'En attente').length ?? 0);
 
+  const handleLogout = async () => {
+    if (convexAuth) {
+      await authClient.signOut().catch(() => null);
+    }
+    const res = await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    }).catch(() => null);
+    if (res?.ok) {
+      const data = await res.json().catch(() => null);
+      if (data) setStateDirect(data);
+    }
+    toast.success('Déconnexion administrateur effectuée.');
+    router.push('/');
+    router.refresh();
+  };
+
   const handleAdminAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
+
+    if (convexAuth) {
+      const trimmedEmail = email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        setAuthError('Indique une adresse e-mail administrateur valide.');
+        return;
+      }
+      if (password.length < 8) {
+        setAuthError('Le mot de passe doit contenir au moins 8 caractères.');
+        return;
+      }
+      if (effectiveSetup && password !== confirmPassword) {
+        setAuthError('Les deux mots de passe ne correspondent pas.');
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        if (effectiveSetup) {
+          const signUpRes = await authClient.signUp.email({
+            email: trimmedEmail,
+            password,
+            name: adminName.trim() || 'Super Administrateur',
+          });
+          if (signUpRes.error) {
+            // If account already exists, try signing in directly
+            const signInRes = await authClient.signIn.email({
+              email: trimmedEmail,
+              password,
+            });
+            if (signInRes.error) {
+              const msg = signInRes.error.message ?? signUpRes.error.message ?? 'Connexion SuperAdmin impossible.';
+              setAuthError(msg);
+              toast.error(msg);
+              return;
+            }
+          }
+        } else {
+          const signInRes = await authClient.signIn.email({
+            email: trimmedEmail,
+            password,
+          });
+          if (signInRes.error) {
+            const msg = signInRes.error.message ?? 'E-mail ou mot de passe incorrect.';
+            setAuthError(msg);
+            toast.error(msg);
+            return;
+          }
+        }
+
+        // Wait briefly for Convex JWT propagation, then promote/verify SuperAdmin in Convex
+        let promoted = false;
+        let lastErr = '';
+        for (let attempt = 0; attempt < 5; attempt++) {
+          try {
+            await bootstrapSuperAdmin({
+              passcode: passcode.trim() || undefined,
+              name: adminName.trim() || undefined,
+            });
+            promoted = true;
+            break;
+          } catch (err) {
+            lastErr = err instanceof Error ? err.message : String(err);
+            if (lastErr.includes('FORBIDDEN') || lastErr.includes('existe déjà')) {
+              break;
+            }
+            if (attempt < 4) {
+              await new Promise((r) => setTimeout(r, 350));
+            }
+          }
+        }
+
+        if (!promoted && lastErr) {
+          setAuthError(lastErr);
+          toast.error(lastErr);
+          return;
+        }
+
+        await refreshState();
+        setPassword('');
+        setConfirmPassword('');
+        setPasscode('');
+        toast.success('Connecté à l’espace SuperAdmin.');
+        router.refresh();
+      } catch {
+        setAuthError('Impossible de joindre le serveur d’authentification.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     if (needsSetup) {
       if (password.length < 8) {
@@ -155,6 +283,16 @@ export function AdminShell({
           >
             Vue apprenant
           </Link>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#FF7A4D] hover:bg-[#262522] cursor-pointer transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Déconnexion</span>
+            </button>
+          )}
         </div>
       </aside>
 
@@ -177,35 +315,113 @@ export function AdminShell({
                   </div>
                   <div>
                     <h1 className="text-lg font-extrabold text-[#141413]">
-                      {needsSetup
-                        ? 'Configurer l’accès administrateur'
-                        : 'Accès administrateur protégé'}
+                      {effectiveSetup
+                        ? 'Créer le compte SuperAdmin'
+                        : 'Connexion SuperAdmin'}
                     </h1>
                     <p className="text-xs text-[#6E6B65] mt-1 leading-relaxed">
-                      {needsSetup
-                        ? 'Aucun mot de passe administrateur n’est encore défini. Choisis un mot de passe (8 caractères min.) pour revendiquer et sécuriser cet espace.'
-                        : 'Saisis le mot de passe administrateur (ou le secret ADMIN_ACCESS_PASSCODE) pour accéder au studio et aux paiements.'}
+                      {effectiveSetup
+                        ? 'Aucun compte SuperAdmin actif n’est encore configuré. Crée ton accès e-mail + mot de passe pour administrer la base Convex.'
+                        : 'Connecte-toi directement avec ton e-mail et ton mot de passe SuperAdmin.'}
                     </p>
                   </div>
                 </div>
 
+                {convexAuth && hasRealSuperAdmin !== false && (
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#EFECE6]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminMode('login');
+                        setAuthError('');
+                      }}
+                      className={`py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                        adminMode === 'login'
+                          ? 'bg-white text-[#141413] shadow-xs'
+                          : 'text-[#6E6B65] hover:text-[#141413]'
+                      }`}
+                    >
+                      Se connecter
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminMode('setup');
+                        setAuthError('');
+                      }}
+                      className={`py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                        adminMode === 'setup'
+                          ? 'bg-white text-[#141413] shadow-xs'
+                          : 'text-[#6E6B65] hover:text-[#141413]'
+                      }`}
+                    >
+                      Activer un admin
+                    </button>
+                  </div>
+                )}
+
                 <form onSubmit={handleAdminAuth} className="space-y-4">
+                  {convexAuth && effectiveSetup && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="admin-name" className="text-xs font-semibold text-[#141413]">
+                        Nom complet
+                      </Label>
+                      <div className="relative">
+                        <UserIcon className="w-4 h-4 text-[#6E6B65] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <Input
+                          id="admin-name"
+                          type="text"
+                          required
+                          value={adminName}
+                          onChange={(e) => setAdminName(e.target.value)}
+                          placeholder="Super Administrateur"
+                          className="h-11 pl-9 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-sm"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {convexAuth && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="admin-email" className="text-xs font-semibold text-[#141413]">
+                        E-mail administrateur
+                      </Label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 text-[#6E6B65] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <Input
+                          id="admin-email"
+                          type="email"
+                          required
+                          autoComplete="email"
+                          value={email}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            if (authError) setAuthError('');
+                          }}
+                          placeholder="admin@learnity.sn"
+                          className="h-11 pl-9 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-sm"
+                        />
+                      </div>
+                    </div>
+                  )}
+
                   <div className="space-y-1.5">
                     <Label htmlFor="admin-passcode" className="text-xs font-semibold text-[#141413]">
-                      {needsSetup ? 'Nouveau mot de passe admin' : 'Mot de passe administrateur'}
+                      {effectiveSetup ? 'Nouveau mot de passe' : 'Mot de passe'}
                     </Label>
                     <div className="relative">
                       <Input
                         id="admin-passcode"
                         type={showPassword ? 'text' : 'password'}
                         required
-                        minLength={needsSetup ? 8 : 1}
+                        autoComplete={effectiveSetup ? 'new-password' : 'current-password'}
+                        minLength={effectiveSetup || convexAuth ? 8 : 1}
                         value={password}
                         onChange={(e) => {
                           setPassword(e.target.value);
                           if (authError) setAuthError('');
                         }}
-                        placeholder={needsSetup ? '8 caractères minimum' : 'Mot de passe admin'}
+                        placeholder={effectiveSetup ? '8 caractères minimum' : 'Mot de passe SuperAdmin'}
                         className="h-11 pr-10 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-sm"
                       />
                       <button
@@ -219,7 +435,7 @@ export function AdminShell({
                     </div>
                   </div>
 
-                  {needsSetup && (
+                  {effectiveSetup && (
                     <div className="space-y-1.5">
                       <Label htmlFor="admin-passcode-confirm" className="text-xs font-semibold text-[#141413]">
                         Confirmer le mot de passe
@@ -235,6 +451,22 @@ export function AdminShell({
                           if (authError) setAuthError('');
                         }}
                         placeholder="Retape le mot de passe"
+                        className="h-11 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-sm"
+                      />
+                    </div>
+                  )}
+
+                  {convexAuth && adminMode === 'setup' && hasRealSuperAdmin === true && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="admin-secret-code" className="text-xs font-semibold text-[#141413]">
+                        Code d&apos;accès serveur (ADMIN_ACCESS_PASSCODE)
+                      </Label>
+                      <Input
+                        id="admin-secret-code"
+                        type="password"
+                        value={passcode}
+                        onChange={(e) => setPasscode(e.target.value)}
+                        placeholder="Requis si un SuperAdmin existe déjà"
                         className="h-11 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-sm"
                       />
                     </div>
@@ -256,10 +488,10 @@ export function AdminShell({
                     className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer"
                   >
                     {submitting
-                      ? 'Vérification…'
-                      : needsSetup
-                        ? 'Activer et ouvrir /admin'
-                        : 'Déverrouiller /admin'}
+                      ? 'Connexion en cours…'
+                      : effectiveSetup
+                        ? 'Créer et ouvrir /admin'
+                        : 'Se connecter à /admin'}
                   </Button>
                 </form>
               </div>

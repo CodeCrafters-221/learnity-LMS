@@ -6,6 +6,7 @@ import { verifySignedValue } from '@/lib/server/security';
 
 const PUBLIC_PATHS = [
   '/',
+  '/admin',
   '/connexion',
   '/inscription',
   '/mot-de-passe',

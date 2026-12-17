@@ -14,6 +14,7 @@ import {
   Play,
   Sparkles,
 } from 'lucide-react';
+import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
@@ -699,12 +700,12 @@ export default function LessonPlayerPage() {
                           )}
 
                           {aiExerciseFeedback && (
-                            <div className="text-xs text-[#3D3B37] bg-[#FFF9F0] p-3 rounded-xl border border-[#F3D7B6] space-y-1">
-                              <p className="font-bold text-[#141413] flex items-center gap-1.5">
+                            <div className="bg-[#FFF9F0] p-4 rounded-2xl border border-[#F3D7B6] space-y-2.5">
+                              <p className="text-xs font-extrabold text-[#141413] flex items-center gap-1.5 pb-1.5 border-b border-[#F3D7B6]/70">
                                 <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
                                 <span>Tuteur IA sur cette leçon</span>
                               </p>
-                              <p>{aiExerciseFeedback}</p>
+                              <AiRichResponse content={aiExerciseFeedback} />
                             </div>
                           )}
 

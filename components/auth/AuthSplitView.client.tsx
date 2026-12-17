@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useConvexAuth, useMutation } from 'convex/react';
+import { useConvexAuth, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
+import { isStaffRole } from '@/lib/core/rbac';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -145,7 +146,11 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
       : '/tableau-de-bord';
   const { state, setStateDirect, refreshState } = useAppState();
   const { isAuthenticated: convexAuthenticated } = useConvexAuth();
-  const ensureProfile = useMutation(api.users.ensureProfile);
+  const me = useQuery(
+    api.users.me,
+    isConvexAuthConfigured() && convexAuthenticated ? {} : 'skip'
+  );
+  const [awaitingPostLoginRedirect, setAwaitingPostLoginRedirect] = useState(false);
 
   const [mode, setMode] = useState<'register' | 'login'>(initialMode);
   const [registerStep, setRegisterStep] = useState<1 | 2>(1);
@@ -168,7 +173,6 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
   const [oauthFallbackUrl, setOauthFallbackUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
-  const [demoLoadingRole, setDemoLoadingRole] = useState<'learner' | 'admin' | null>(null);
 
   const popupRef = useRef<Window | null>(null);
   const popupTimerRef = useRef<number | null>(null);
@@ -231,12 +235,46 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
   }, []);
 
   useEffect(() => {
+    if (!awaitingPostLoginRedirect) return;
+    if (me) {
+      setAwaitingPostLoginRedirect(false);
+      const target = isStaffRole(me.roleName) ? '/admin' : redirectTarget;
+      router.push(target);
+      router.refresh();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAwaitingPostLoginRedirect(false);
+      router.push(redirectTarget);
+      router.refresh();
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [awaitingPostLoginRedirect, me, redirectTarget, router]);
+
+  useEffect(() => {
     return () => {
       clearOAuthMonitor();
     };
   }, [clearOAuthMonitor]);
 
   // Redirect automatically once when Convex auth becomes active (e.g. after Google OAuth callback)
+  useEffect(() => {
+    if (!awaitingPostLoginRedirect) return;
+    if (me) {
+      setAwaitingPostLoginRedirect(false);
+      const target = isStaffRole(me.roleName) ? '/admin' : redirectTarget;
+      router.push(target);
+      router.refresh();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAwaitingPostLoginRedirect(false);
+      router.push(redirectTarget);
+      router.refresh();
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [awaitingPostLoginRedirect, me, redirectTarget, router]);
+
   useEffect(() => {
     if (autoRedirectedRef.current) return;
     const isAuthed = isConvexAuthConfigured() ? convexAuthenticated : Boolean(state?.user);
@@ -255,7 +293,6 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
     setOauthFallbackUrl(null);
     setSubmitting(false);
     setGoogleSubmitting(false);
-    setDemoLoadingRole(null);
     if (typeof window !== 'undefined') {
       const targetPath = nextMode === 'register' ? '/inscription' : '/connexion';
       if (window.location.pathname !== targetPath) {
@@ -263,6 +300,23 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
       }
     }
   };
+
+  useEffect(() => {
+    if (!awaitingPostLoginRedirect) return;
+    if (me) {
+      setAwaitingPostLoginRedirect(false);
+      const target = isStaffRole(me.roleName) ? '/admin' : redirectTarget;
+      router.push(target);
+      router.refresh();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAwaitingPostLoginRedirect(false);
+      router.push(redirectTarget);
+      router.refresh();
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [awaitingPostLoginRedirect, me, redirectTarget, router]);
 
   useEffect(() => {
     const handleOAuthMessage = async (event: MessageEvent) => {
@@ -298,12 +352,18 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
         oauthCompletedRef.current = true;
         clearOAuthMonitor();
         try {
-          // Créer le profil Learnity si absent (première connexion Google)
-          await ensureProfile({}).catch(() => null);
+          // ConvexAppSync créera automatiquement le profil Learnity dès propagation de la session
           await refreshState();
           toast.success('Connexion Google réussie.');
-          router.push('/tableau-de-bord');
-          router.refresh();
+          if (rawRedirect && isConvexAuthConfigured()) {
+            router.push(redirectTarget);
+            router.refresh();
+          } else if (isConvexAuthConfigured()) {
+            setAwaitingPostLoginRedirect(true);
+          } else {
+            router.push('/tableau-de-bord');
+            router.refresh();
+          }
         } finally {
           setGoogleSubmitting(false);
         }
@@ -444,27 +504,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
               // ignore storage errors
             }
           }
-          // Créer le profil Learnity dans la table users (avec attente courte pour propagation du JWT Convex)
-          for (let attempt = 0; attempt < 5; attempt++) {
-            try {
-              await ensureProfile({
-                goal,
-                isStudent,
-                university,
-                filiere,
-                academicLevel: level,
-                semester,
-              });
-              if (typeof window !== 'undefined') {
-                window.sessionStorage.removeItem('learnity_pending_profile');
-              }
-              break;
-            } catch {
-              if (attempt < 4) {
-                await new Promise((r) => setTimeout(r, 350));
-              }
-            }
-          }
+          // ConvexAppSync créera le profil Learnity dès que le JWT Convex sera propagé
           toast.success('Compte créé ! Bienvenue sur Learnity.');
         } else {
           if (!validateLogin()) {
@@ -480,13 +520,15 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
             toast.error(msg);
             return;
           }
-          // Créer le profil si absent (connexion après inscription incomplète)
-          await ensureProfile({}).catch(() => null);
           toast.success('Connexion réussie.');
         }
         await refreshState();
-        router.push(redirectTarget);
-        router.refresh();
+        if (rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')) {
+          router.push(redirectTarget);
+          router.refresh();
+        } else {
+          setAwaitingPostLoginRedirect(true);
+        }
         return;
       }
 
@@ -650,37 +692,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
     }
   };
 
-  const handleDemoLogin = async (role: 'learner' | 'admin') => {
-    clearOAuthMonitor();
-    setGoogleSubmitting(false);
-    setOauthFallbackUrl(null);
-    setError('');
-    setDemoLoadingRole(role);
-    try {
-      const res = await fetch('/api/auth', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'demo_login', role }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const msg = data.error || 'Impossible de lancer cet accès rapide.';
-        setError(msg);
-        toast.error(msg);
-        return;
-      }
-      setStateDirect(data);
-      toast.success(role === 'admin' ? 'Connecté en tant qu’Admin.' : 'Connecté en tant qu’Aminata.');
-      router.push(role === 'admin' ? '/admin' : '/tableau-de-bord');
-      router.refresh();
-    } catch {
-      setError('Impossible de joindre le serveur pour cet accès rapide.');
-    } finally {
-      setDemoLoadingRole(null);
-    }
-  };
-
-  const anyBusy = submitting || googleSubmitting || demoLoadingRole !== null;
+  const anyBusy = submitting || googleSubmitting || awaitingPostLoginRedirect;
   const previewInitials = computeInitials(name);
   const previewName = name.trim() || 'Aminata Diallo';
   const previewEmail = email.trim() || 'aminata@exemple.com';
@@ -1484,33 +1496,6 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
               </Button>
             )}
           </form>
-
-          {/* Quick Demo Access */}
-          <div className="pt-4 border-t border-[#E8E5DE] space-y-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6B65]">
-              Accès rapide démonstration
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={anyBusy}
-                onClick={() => handleDemoLogin('learner')}
-                className="h-10 rounded-xl bg-white border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-semibold text-[#141413] cursor-pointer whitespace-nowrap"
-              >
-                {demoLoadingRole === 'learner' ? 'Connexion Aminata…' : 'Accès rapide · Aminata'}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={anyBusy}
-                onClick={() => router.push('/admin')}
-                className="h-10 rounded-xl bg-white border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-semibold text-[#141413] cursor-pointer whitespace-nowrap"
-              >
-                Espace Admin (/admin)
-              </Button>
-            </div>
-          </div>
         </div>
 
         {/* Bottom mobile-safe spacer */}

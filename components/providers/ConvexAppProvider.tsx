@@ -37,12 +37,13 @@ function ConvexAppSync() {
   const lastSyncedUserIdRef = useRef<string | null>(null);
 
   // ── Core user ──────────────────────────────────────────────────────────────
-  const me = useQuery(api.users.me);
+  const canQueryAuth = !authLoading && !baPending && isAuthenticated && Boolean(baSession);
+  const me = useQuery(api.users.me, canQueryAuth ? {} : 'skip');
+  const resolvedMe = canQueryAuth ? me : null;
 
   // Automatically create the Convex `users` profile after Google OAuth or sign-up
   useEffect(() => {
-    if (authLoading) return;
-    if (!isAuthenticated) {
+    if (!canQueryAuth) {
       ensuredForSessionRef.current = false;
       return;
     }
@@ -61,22 +62,28 @@ function ConvexAppSync() {
         }
       }
       void ensureProfile(pendingArgs as never)
-        .then(() => refreshState())
+        .then((userId) => {
+          if (!userId) {
+            ensuredForSessionRef.current = false;
+            return;
+          }
+          return refreshState();
+        })
         .catch(() => {
           ensuredForSessionRef.current = false;
         });
     }
-  }, [authLoading, isAuthenticated, me, ensureProfile, refreshState]);
+  }, [canQueryAuth, me, ensureProfile, refreshState]);
 
   // Re-sync /api/state whenever the Convex authenticated user changes
   useEffect(() => {
-    if (me === undefined) return;
-    const currentId = me ? String(me._id) : null;
+    if (canQueryAuth && me === undefined) return;
+    const currentId = resolvedMe ? String(resolvedMe._id) : null;
     if (currentId !== lastSyncedUserIdRef.current) {
       lastSyncedUserIdRef.current = currentId;
       void refreshState();
     }
-  }, [me, refreshState]);
+  }, [canQueryAuth, me, resolvedMe, refreshState]);
 
   // ── Courses ────────────────────────────────────────────────────────────────
   const publishedCourses = useQuery(api.courses.listPublished, {});
@@ -123,6 +130,13 @@ function ConvexAppSync() {
     me !== undefined && me !== null ? {} : 'skip'
   );
 
+  // ── Admin users directory (when signed in as Admin / SuperAdmin) ──────────
+  const isConvexAdmin = me?.roleName === 'Admin' || me?.roleName === 'SuperAdmin';
+  const adminUsers = useQuery(
+    api.users.listForAdmin,
+    isConvexAdmin ? {} : 'skip'
+  );
+
   // ── Lab / coding ───────────────────────────────────────────────────────────
   const codingExercises = useQuery(api.codingExercises.listPublishedExercises, {});
   const codingChallenges = useQuery(api.codingChallenges.listPublishedChallenges, {});
@@ -130,9 +144,11 @@ function ConvexAppSync() {
 
   // ── Minimum loading gate ───────────────────────────────────────────────────
   const loading =
-    me === undefined ||
+    authLoading ||
+    baPending ||
+    (canQueryAuth && me === undefined) ||
     publishedCourses === undefined ||
-    (me !== null && enrollments === undefined);
+    (Boolean(resolvedMe) && enrollments === undefined);
 
   // ── Map Convex user (or Better Auth session fallback) → legacy User shape ─
   const legacyUser = useMemo(() => {
@@ -371,6 +387,37 @@ function ConvexAppSync() {
             : prev.aiRecommendations,
         aiLearningPath:
           (aiLearningPath as AppState['aiLearningPath']) ?? prev.aiLearningPath,
+        allUsers:
+          isConvexAdmin && adminUsers && adminUsers.length > 0
+            ? adminUsers.map((u) => ({
+                id: String(u._id),
+                name: u.name,
+                initials: u.initials,
+                avatarColor: '#141413',
+                email: u.email,
+                emailVerified: u.emailVerified,
+                role: (
+                  u.roleName === 'SuperAdmin'
+                    ? 'SuperAdmin'
+                    : u.roleName === 'Admin'
+                      ? 'admin'
+                      : u.roleName === 'Instructor'
+                        ? 'Instructor'
+                        : 'learner'
+                ) as AppState['allUsers'][number]['role'],
+                goal: u.goal,
+                level: u.level,
+                technologies: [],
+                academic: u.academic,
+                streakDays: u.streakDays,
+                notifications: {
+                  emailReminders: true,
+                  liveSessionAlerts: true,
+                  weeklyTip: false,
+                  questionReplies: true,
+                },
+              }))
+            : prev.allUsers,
       };
     });
   }, [
@@ -378,6 +425,8 @@ function ConvexAppSync() {
     baPending,
     baSession,
     isAuthenticated,
+    isConvexAdmin,
+    adminUsers,
     updateState,
     legacyUser,
     legacyEntitlements,

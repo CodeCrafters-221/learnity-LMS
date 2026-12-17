@@ -42,7 +42,7 @@ export const ensureProfile = mutation({
   handler: async (ctx, args) => {
     const authUser = await authComponent.safeGetAuthUser(ctx);
     if (!authUser) {
-      throwAppError('UNAUTHENTICATED', 'Session Better Auth requise.');
+      return null;
     }
 
     const authUserId = String(authUser._id);
@@ -274,5 +274,139 @@ export const assignRole = mutation({
     });
 
     return { userId: target._id, roleName: args.roleName };
+  },
+});
+
+/**
+ * Checks whether at least one real Better Auth SuperAdmin exists (excluding the seed placeholder).
+ */
+export const hasRealSuperAdmin = query({
+  args: {},
+  handler: async (ctx) => {
+    const superAdmins = await ctx.db
+      .query('users')
+      .withIndex('by_role', (q) => q.eq('roleName', 'SuperAdmin'))
+      .collect();
+    return superAdmins.some(
+      (u) => u.isActive && u.authUserId !== 'seed_superadmin_learnity'
+    );
+  },
+});
+
+/**
+ * Promotes the currently signed-in Better Auth user to `SuperAdmin` in Convex `users`
+ * when either:
+ * 1. No real SuperAdmin exists yet (initial bootstrap), OR
+ * 2. A valid server `ADMIN_ACCESS_PASSCODE` is provided.
+ */
+export const bootstrapSuperAdmin = mutation({
+  args: {
+    passcode: v.optional(v.string()),
+    name: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const authUser = await authComponent.safeGetAuthUser(ctx);
+    if (!authUser) {
+      throwAppError('UNAUTHENTICATED', 'Connexion email/mot de passe requise.');
+    }
+
+    const authUserId = String(authUser._id);
+    const email = String(authUser.email ?? '').trim().toLowerCase();
+    const displayName = String(
+      args.name?.trim() || authUser.name || email.split('@')[0] || 'SuperAdmin'
+    ).trim();
+
+    const superAdmins = await ctx.db
+      .query('users')
+      .withIndex('by_role', (q) => q.eq('roleName', 'SuperAdmin'))
+      .collect();
+    const realSuperAdminExists = superAdmins.some(
+      (u) => u.isActive && u.authUserId !== 'seed_superadmin_learnity'
+    );
+
+    const existing = await ctx.db
+      .query('users')
+      .withIndex('by_auth_user_id', (q) => q.eq('authUserId', authUserId))
+      .unique();
+
+    if (existing && (existing.roleName === 'SuperAdmin' || existing.roleName === 'Admin')) {
+      return { userId: existing._id, roleName: existing.roleName };
+    }
+
+    const envPasscode = process.env.ADMIN_ACCESS_PASSCODE?.trim();
+    const providedPasscode = args.passcode?.trim();
+    const passcodeValid = Boolean(
+      envPasscode && providedPasscode && providedPasscode === envPasscode
+    );
+
+    if (realSuperAdminExists && !passcodeValid) {
+      throwAppError(
+        'FORBIDDEN',
+        'Un compte SuperAdmin existe déjà. Connecte-toi avec ce compte ou fournis le code d’accès administrateur.'
+      );
+    }
+
+    const now = Date.now();
+    let superAdminRole = await ctx.db
+      .query('roles')
+      .withIndex('by_name', (q) => q.eq('name', 'SuperAdmin'))
+      .unique();
+
+    if (!superAdminRole) {
+      const def = ROLE_DEFINITIONS.SuperAdmin;
+      const roleId = await ctx.db.insert('roles', {
+        name: def.name,
+        label: def.label,
+        description: def.description,
+        permissions: def.permissions,
+        rank: def.rank,
+        isSystem: true,
+        updatedAt: now,
+      });
+      superAdminRole = await ctx.db.get(roleId);
+    }
+
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        roleName: 'SuperAdmin',
+        roleId: superAdminRole?._id,
+        emailVerified: true,
+        updatedAt: now,
+      });
+      return { userId: existing._id, roleName: 'SuperAdmin' as const };
+    }
+
+    const userId = await ctx.db.insert('users', {
+      authUserId,
+      email,
+      name: displayName,
+      initials: computeInitials(displayName),
+      avatarColor: '#141413',
+      roleName: 'SuperAdmin',
+      roleId: superAdminRole?._id,
+      emailVerified: true,
+      goal: 'Administrer la plateforme Learnity',
+      level: 'Avancé',
+      technologies: ['React', 'Next.js', 'TypeScript'],
+      academic: {
+        isStudent: false,
+        university: 'Learnity',
+        filiere: 'Administration',
+        level: 'L3',
+        semester: 'S5',
+      },
+      streakDays: 1,
+      notifications: {
+        emailReminders: true,
+        liveSessionAlerts: true,
+        weeklyTip: true,
+        questionReplies: true,
+      },
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    return { userId, roleName: 'SuperAdmin' as const };
   },
 });

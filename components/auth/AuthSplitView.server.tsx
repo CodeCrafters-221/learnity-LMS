@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { api } from "@/convex/_generated/api";
 import { isConvexAuthConfigured } from "@/lib/convex/config";
 import { getConvexAuthNextServer } from "@/lib/convex/server";
+import { isStaffRole } from "@/lib/core/rbac";
 import { SESSION_COOKIE_NAME } from "@/lib/server/session";
 import { verifySignedValue } from "@/lib/server/security";
 import { AuthSplitViewClient } from "./AuthSplitView.client";
@@ -31,7 +33,21 @@ export default async function AuthSplitView({
   }
 
   if (authenticated) {
-    redirect("/tableau-de-bord");
+    let target = "/tableau-de-bord";
+    if (isConvexAuthConfigured()) {
+      const convexServer = getConvexAuthNextServer();
+      if (convexServer) {
+        try {
+          const me = await convexServer.fetchAuthQuery(api.users.me, {});
+          if (me && isStaffRole(me.roleName)) {
+            target = "/admin";
+          }
+        } catch {
+          // fallback to /tableau-de-bord
+        }
+      }
+    }
+    redirect(target);
   }
 
   return (

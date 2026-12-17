@@ -1,11 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Archive,
   BookOpen,
+  Check,
   Compass,
+  Copy,
   Loader2,
   MessageSquarePlus,
   Send,
@@ -13,6 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { useAppState } from '@/components/providers/AppProvider';
 import type {
   AiConversation,
@@ -63,6 +66,8 @@ export function AiTutorWorkspace({
   const [sending, setSending] = useState(false);
   const [showPrefs, setShowPrefs] = useState(false);
   const [savingPrefs, setSavingPrefs] = useState(false);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const allCourses = useMemo(
     () =>
@@ -98,6 +103,20 @@ export function AiTutorWorkspace({
 
   const quota = state?.aiQuota;
   const prefs = state?.aiPreferences;
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [activeConv?.messages.length, sending]);
+
+  const handleCopyMessage = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMsgId(id);
+      setTimeout(() => setCopiedMsgId((prev) => (prev === id ? null : prev)), 1800);
+    } catch {
+      toast.error('Impossible de copier le message.');
+    }
+  };
 
   const handleNewConversation = async () => {
     const res = await fetch('/api/ai/tutor', {
@@ -459,7 +478,7 @@ export function AiTutorWorkspace({
             </div>
 
             {/* Messages Timeline */}
-            <div className="min-h-[320px] max-h-[460px] overflow-y-auto space-y-3 pr-1">
+            <div className="min-h-[340px] max-h-[520px] overflow-y-auto space-y-3.5 pr-1">
               {!activeConv || activeConv.messages.length === 0 ? (
                 <div className="rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] p-5 space-y-4">
                   <div className="flex items-start gap-3">
@@ -489,25 +508,66 @@ export function AiTutorWorkspace({
                   </div>
                 </div>
               ) : (
-                activeConv.messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`rounded-2xl p-4 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
-                      msg.role === 'user'
-                        ? 'bg-[#141413] text-white ml-8'
-                        : 'bg-[#FAF8F5] border border-[#E8E5DE] text-[#141413] mr-4'
-                    }`}
-                  >
-                    <p
-                      className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${
-                        msg.role === 'user' ? 'text-[#FF5218]' : 'text-[#6E6B65]'
-                      }`}
-                    >
-                      {msg.role === 'user' ? 'Toi' : `Tuteur IA · ${msg.mode ?? 'explain'}`}
-                    </p>
-                    {msg.content}
-                  </div>
-                ))
+                <>
+                  {activeConv.messages.map((msg) =>
+                    msg.role === 'user' ? (
+                      <div
+                        key={msg.id}
+                        className="rounded-2xl bg-[#141413] text-white p-4 ml-8 sm:ml-14 text-xs sm:text-sm leading-relaxed"
+                      >
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF7A4D] mb-1">
+                          Toi
+                        </p>
+                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                      </div>
+                    ) : (
+                      <div
+                        key={msg.id}
+                        className="rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] p-4 sm:p-5 mr-2 sm:mr-6 space-y-3"
+                      >
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E8E5DE]/80">
+                          <div className="flex items-center gap-2">
+                            <span className="w-6 h-6 rounded-lg bg-[#FFEFE8] text-[#FF5218] flex items-center justify-center shrink-0">
+                              <Sparkles className="w-3.5 h-3.5" />
+                            </span>
+                            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#141413]">
+                              Tuteur IA
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-[#EFECE6] text-[10px] font-semibold text-[#6E6B65]">
+                              {MODE_OPTIONS.find((m) => m.id === (msg.mode ?? 'explain'))?.label ?? 'Expliquer'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyMessage(msg.id, msg.content)}
+                            title="Copier la réponse"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-[#6E6B65] hover:text-[#141413] hover:bg-white border border-transparent hover:border-[#E8E5DE] transition-colors cursor-pointer"
+                          >
+                            {copiedMsgId === msg.id ? (
+                              <>
+                                <Check className="w-3 h-3 text-[#1D9A56]" />
+                                <span className="text-[#1D9A56]">Copié</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" />
+                                <span>Copier</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <AiRichResponse content={msg.content} />
+                      </div>
+                    )
+                  )}
+                  {sending && (
+                    <div className="rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] p-4 mr-6 flex items-center gap-2.5 text-xs text-[#6E6B65]">
+                      <Loader2 className="w-4 h-4 text-[#FF5218] animate-spin shrink-0" />
+                      <span>Le Tuteur IA structure sa réponse…</span>
+                    </div>
+                  )}
+                  <div ref={messagesEndRef} />
+                </>
               )}
             </div>
 
@@ -528,7 +588,7 @@ export function AiTutorWorkspace({
               />
               <div className="flex items-center justify-between gap-3">
                 <p className="text-[11px] text-[#6E6B65]">
-                  Modèle gratuit serveur : <span className="font-mono">gemini-4-hydrogen</span>
+                  Assistant pédagogique IA Learnity
                 </p>
                 <Button
                   type="submit"

@@ -3,7 +3,7 @@ import { isStaffRole } from './rbac';
 import { getSubscriptionStatus } from './subscription';
 import type { Entitlement, User } from './types';
 
-export const FREE_GEMINI_MODEL = 'gemini-4-hydrogen' as const;
+export const FREE_GEMINI_MODEL = 'gemini-3.5-flash-lite' as const;
 
 export const AI_TIER_LIMITS: Record<
   AiSubscriptionTier,
