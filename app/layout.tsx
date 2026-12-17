@@ -6,6 +6,7 @@ import { ConvexAppProvider } from '@/components/providers/ConvexAppProvider';
 import { ConvexClientProvider } from '@/components/providers/ConvexClientProvider';
 import { Toaster } from '@/components/ui/sonner';
 import { isConvexConfigured } from '@/lib/convex/config';
+import { getConvexAuthNextServer } from '@/lib/convex/server';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -44,13 +45,21 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const convexReady = isConvexConfigured();
+  let initialToken: string | null = null;
+  if (convexReady) {
+    try {
+      initialToken = (await getConvexAuthNextServer()?.getToken()) ?? null;
+    } catch {
+      initialToken = null;
+    }
+  }
 
   return (
     <html lang="fr" data-scroll-behavior="smooth" className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}>
       <body suppressHydrationWarning className="min-h-screen bg-background text-foreground font-sans antialiased">
-        <ConvexClientProvider>
+        <ConvexClientProvider initialToken={initialToken}>
           {convexReady ? (
             // Convex configured: live reactive data from the real backend.
             <ConvexAppProvider>
