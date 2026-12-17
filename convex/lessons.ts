@@ -95,9 +95,63 @@ export const get = query({
 
 export const generateMediaUploadUrl = mutation({
   args: {},
+  returns: v.string(),
   handler: async (ctx) => {
     await requirePermission(ctx, 'lesson:manage');
     return await ctx.storage.generateUploadUrl();
+  },
+});
+
+/**
+ * Called after the client POSTs a file to the Convex upload URL.
+ * Saves the returned storageId to the lesson's videoStorageId field.
+ */
+export const confirmVideoUpload = mutation({
+  args: {
+    lessonId: v.id('lessons'),
+    storageId: v.id('_storage'),
+    fileName: v.optional(v.string()),
+    detectedDuration: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const lesson = await ctx.db.get(args.lessonId);
+    if (!lesson) throwAppError('NOT_FOUND', 'Leçon introuvable.');
+    await requireCourseManager(ctx, lesson.courseId, 'lesson:manage');
+    await ctx.db.patch(lesson._id, {
+      videoStorageId: args.storageId,
+      videoSourceType: 'upload',
+      ...(args.fileName ? { videoFileName: args.fileName.trim() } : {}),
+      ...(args.detectedDuration ? { duration: args.detectedDuration } : {}),
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+/**
+ * Called after the client POSTs a resource file to the Convex upload URL.
+ * Patches the matching resource entry in lesson.resources with its storageId.
+ */
+export const confirmResourceUpload = mutation({
+  args: {
+    lessonId: v.id('lessons'),
+    resourceId: v.string(),
+    storageId: v.id('_storage'),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const lesson = await ctx.db.get(args.lessonId);
+    if (!lesson) throwAppError('NOT_FOUND', 'Leçon introuvable.');
+    await requireCourseManager(ctx, lesson.courseId, 'lesson:manage');
+    const resources = lesson.resources ?? [];
+    const updated = resources.map((r) =>
+      r.id === args.resourceId
+        ? { ...r, storageId: args.storageId, sourceType: 'upload' as const }
+        : r
+    );
+    await ctx.db.patch(lesson._id, { resources: updated, updatedAt: Date.now() });
+    return null;
   },
 });
 

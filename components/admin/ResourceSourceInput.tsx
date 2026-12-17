@@ -3,6 +3,9 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CheckCircle2, FileCode2, Link2, Loader2, Trash2, Upload } from 'lucide-react';
+import { useMutation } from 'convex/react';
+import { api } from '@/convex/_generated/api';
+import type { Id } from '@/convex/_generated/dataModel';
 import {
   ALLOWED_CODE_EXTENSIONS,
   inferResourceType,
@@ -23,6 +26,7 @@ export interface ResourceSourceValue {
   sizeLabel?: string;
   suggestedTitle?: string;
   sourceType: 'upload' | 'url';
+  storageId?: Id<'_storage'>;
 }
 
 const RESOURCE_ACCEPT = [
@@ -33,57 +37,48 @@ const RESOURCE_ACCEPT = [
   ...ALLOWED_CODE_EXTENSIONS,
 ].join(',');
 
-function uploadResourceWithProgress(
+const MAX_RESOURCE_BYTES = 50 * 1024 * 1024; // 50 MB
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} o`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} Ko`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+}
+
+/** Upload a file directly to a Convex signed upload URL and return the storageId. */
+async function uploadToConvex(
+  uploadUrl: string,
   file: File,
-  onProgress: (percent: number) => void
-): Promise<{
-  fileUrl: string;
-  fileName: string;
-  type: ResourceKind;
-  sizeLabel: string;
-}> {
+  onProgress: (pct: number) => void,
+): Promise<Id<'_storage'>> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/admin/upload-resource');
+    xhr.open('POST', uploadUrl);
 
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && event.total > 0) {
-        onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) {
+        onProgress(Math.min(99, Math.round((e.loaded / e.total) * 100)));
       }
     };
 
     xhr.onload = () => {
       try {
-        const data = JSON.parse(xhr.responseText || '{}') as {
-          fileUrl?: string;
-          fileName?: string;
-          type?: ResourceKind;
-          sizeLabel?: string;
-          error?: string;
-        };
-        if (xhr.status >= 200 && xhr.status < 300 && data.fileUrl) {
+        const data = JSON.parse(xhr.responseText || '{}') as { storageId?: string };
+        if (xhr.status >= 200 && xhr.status < 300 && data.storageId) {
           onProgress(100);
-          resolve({
-            fileUrl: data.fileUrl,
-            fileName: data.fileName ?? file.name,
-            type: data.type ?? inferResourceType(file.name),
-            sizeLabel: data.sizeLabel ?? '500 Ko',
-          });
+          resolve(data.storageId as Id<'_storage'>);
         } else {
-          reject(new Error(data.error || 'Échec du téléversement du support.'));
+          reject(new Error('Réponse Convex Storage invalide.'));
         }
       } catch {
         reject(new Error('Réponse serveur invalide lors du téléversement.'));
       }
     };
 
-    xhr.onerror = () => {
-      reject(new Error('Erreur réseau pendant le téléversement.'));
-    };
+    xhr.onerror = () => reject(new Error('Erreur réseau pendant le téléversement.'));
 
-    const formData = new FormData();
-    formData.append('file', file);
-    xhr.send(formData);
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    xhr.send(file);
   });
 }
 
@@ -91,11 +86,17 @@ export function ResourceSourceInput({
   fileUrl,
   fileName,
   sourceType,
+  lessonId,
+  resourceId,
   onChange,
 }: {
   fileUrl: string;
   fileName: string;
   sourceType: 'upload' | 'url';
+  /** Convex lessonId — required to auto-persist storageId after upload. */
+  lessonId?: Id<'lessons'>;
+  /** The temporary resource id (uuid) used to match the resource in the lesson. */
+  resourceId?: string;
   onChange: (next: ResourceSourceValue) => void;
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -108,11 +109,14 @@ export function ResourceSourceInput({
   const trimmedUrl = fileUrl.trim();
   const isUrlValid = Boolean(trimmedUrl && validateResourceUrl(trimmedUrl));
 
+  const generateUploadUrl = useMutation(api.lessons.generateMediaUploadUrl);
+  const confirmResourceUpload = useMutation(api.lessons.confirmResourceUpload);
+
   const handleFileSelected = async (file: File | undefined | null) => {
     if (!file) return;
     setUploadError('');
 
-    if (file.size > 50 * 1024 * 1024) {
+    if (file.size > MAX_RESOURCE_BYTES) {
       const msg = 'Le fichier dépasse la limite de 50 Mo.';
       setUploadError(msg);
       toast.error(msg);
@@ -123,26 +127,35 @@ export function ResourceSourceInput({
     setUploadPercent(5);
 
     try {
-      const uploaded = await uploadResourceWithProgress(file, setUploadPercent);
+      // Step 1 — get a short-lived Convex upload URL
+      const uploadUrl = await generateUploadUrl();
+
+      // Step 2 — POST the file directly to Convex Storage
+      const storageId = await uploadToConvex(uploadUrl, file, setUploadPercent);
+
+      // Step 3 — persist the storageId in the lesson document if we have refs
+      if (lessonId && resourceId) {
+        await confirmResourceUpload({ lessonId, resourceId, storageId });
+      }
+
+      const sizeLabel = formatSize(file.size);
       onChange({
-        fileUrl: uploaded.fileUrl,
-        fileName: uploaded.fileName,
-        type: uploaded.type,
-        sizeLabel: uploaded.sizeLabel,
-        suggestedTitle: inferTitleFromResourceName(uploaded.fileName),
+        fileUrl: '',           // URL will be resolved server-side from storageId
+        fileName: file.name,
+        type: inferResourceType(file.name),
+        sizeLabel,
+        suggestedTitle: inferTitleFromResourceName(file.name),
         sourceType: 'upload',
+        storageId,
       });
-      toast.success('Support importé avec succès.');
+      toast.success('Support importé dans Convex Storage.');
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Impossible d’importer ce support.';
+      const msg = err instanceof Error ? err.message : "Impossible d'importer ce support.";
       setUploadError(msg);
       toast.error(msg);
     } finally {
       setUploading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -151,9 +164,7 @@ export function ResourceSourceInput({
       <Tabs
         value={activeTab}
         onValueChange={(v) => {
-          if (v === 'upload' || v === 'url') {
-            setActiveTab(v);
-          }
+          if (v === 'upload' || v === 'url') setActiveTab(v);
         }}
         className="w-full gap-3"
       >
@@ -193,17 +204,12 @@ export function ResourceSourceInput({
                 fileInputRef.current?.click();
               }
             }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragging(true);
-            }}
+            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => {
               e.preventDefault();
               setDragging(false);
-              if (!uploading) {
-                void handleFileSelected(e.dataTransfer.files?.[0]);
-              }
+              if (!uploading) void handleFileSelected(e.dataTransfer.files?.[0]);
             }}
             className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors cursor-pointer ${
               dragging
@@ -212,7 +218,7 @@ export function ResourceSourceInput({
             }`}
           >
             <div className="flex flex-col items-center gap-2">
-              <span className="w-10 h-10 rounded-xl bg-white border border-[#E8E5DE] flex items-center justify-center text-[#141413]">
+              <span className="w-10 h-10 rounded-xl bg-white border border-[#E8E5DE] flex items-center justify-center">
                 {uploading ? (
                   <Loader2 className="w-4 h-4 animate-spin text-[#FF5218]" />
                 ) : (
@@ -221,7 +227,7 @@ export function ResourceSourceInput({
               </span>
               <p className="text-xs font-bold text-[#141413]">
                 {uploading
-                  ? `Importation en cours (${uploadPercent}%)…`
+                  ? `Importation Convex Storage (${uploadPercent}%)…`
                   : 'Glisse un PDF, une archive .zip ou un fichier source ici'}
               </p>
               <p className="text-[11px] text-[#6E6B65]">
@@ -300,12 +306,7 @@ export function ResourceSourceInput({
             variant="ghost"
             size="xs"
             onClick={() =>
-              onChange({
-                fileUrl: '',
-                fileName: '',
-                type: 'pdf',
-                sourceType: activeTab,
-              })
+              onChange({ fileUrl: '', fileName: '', type: 'pdf', sourceType: activeTab })
             }
             className="h-6 px-2 text-[#D9383A] hover:bg-[#FEECEE] text-[11px] font-bold cursor-pointer shrink-0 gap-1"
           >
