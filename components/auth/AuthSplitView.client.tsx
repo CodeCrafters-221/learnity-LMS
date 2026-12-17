@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -136,6 +138,7 @@ interface FieldErrors {
 export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' | 'login' }) {
   const router = useRouter();
   const { state, setStateDirect, refreshState } = useAppState();
+  const ensureProfile = useMutation(api.users.ensureProfile);
 
   const [mode, setMode] = useState<'register' | 'login'>(initialMode);
   const [registerStep, setRegisterStep] = useState<1 | 2>(1);
@@ -277,6 +280,8 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
         oauthCompletedRef.current = true;
         clearOAuthMonitor();
         try {
+          // Créer le profil Learnity si absent (première connexion Google)
+          await ensureProfile({}).catch(() => null);
           await refreshState();
           toast.success('Connexion Google réussie.');
           router.push('/tableau-de-bord');
@@ -403,6 +408,45 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
             }
             return;
           }
+          // Persist onboarding choices so ConvexAppSync can also complete profile if token propagation is async
+          if (typeof window !== 'undefined') {
+            try {
+              window.sessionStorage.setItem(
+                'learnity_pending_profile',
+                JSON.stringify({
+                  goal,
+                  isStudent,
+                  university,
+                  filiere,
+                  academicLevel: level,
+                  semester,
+                })
+              );
+            } catch {
+              // ignore storage errors
+            }
+          }
+          // Créer le profil Learnity dans la table users (avec attente courte pour propagation du JWT Convex)
+          for (let attempt = 0; attempt < 5; attempt++) {
+            try {
+              await ensureProfile({
+                goal,
+                isStudent,
+                university,
+                filiere,
+                academicLevel: level,
+                semester,
+              });
+              if (typeof window !== 'undefined') {
+                window.sessionStorage.removeItem('learnity_pending_profile');
+              }
+              break;
+            } catch {
+              if (attempt < 4) {
+                await new Promise((r) => setTimeout(r, 350));
+              }
+            }
+          }
           toast.success('Compte créé ! Bienvenue sur Learnity.');
         } else {
           if (!validateLogin()) {
@@ -418,6 +462,8 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
             toast.error(msg);
             return;
           }
+          // Créer le profil si absent (connexion après inscription incomplète)
+          await ensureProfile({}).catch(() => null);
           toast.success('Connexion réussie.');
         }
         await refreshState();
@@ -501,6 +547,30 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
     setOauthFallbackUrl(null);
     clearOAuthMonitor();
     setGoogleSubmitting(true);
+
+    if (isConvexAuthConfigured()) {
+      try {
+        const result = await authClient.signIn.social({
+          provider: 'google',
+          callbackURL: '/tableau-de-bord',
+        });
+        if (result?.error) {
+          const msg =
+            result.error.message ??
+            'La connexion Google est indisponible. Vérifie la configuration OAuth sur le serveur.';
+          setError(msg);
+          toast.error(msg);
+          setGoogleSubmitting(false);
+        }
+        return;
+      } catch {
+        const msg = 'Impossible de démarrer la connexion Google. Réessaie dans un instant.';
+        setError(msg);
+        toast.error(msg);
+        setGoogleSubmitting(false);
+        return;
+      }
+    }
 
     const pendingPopup = window.open('about:blank', 'learnity_google_oauth', 'width=560,height=680');
 

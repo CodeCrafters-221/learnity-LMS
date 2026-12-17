@@ -7,18 +7,126 @@ import { internal } from '../_generated/api';
 import { throwAppError } from '../lib/errors';
 import { FREE_GEMINI_MODEL, estimateTokens } from '../../lib/core/ai-quota';
 
-function getServerGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+function stripJsonCodeFences(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
+async function runConvexAiWithFailover(params: {
+  systemInstruction: string;
+  userPrompt: string;
+  jsonSchema?: unknown;
+}): Promise<{ text: string; model: string }> {
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+
+  const hasGemini = Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY');
+  const hasGroq = Boolean(groqKey && groqKey !== 'MY_GROQ_API_KEY');
+
+  if (!hasGemini && !hasGroq) {
     throwAppError(
       'INTERNAL_ERROR',
-      'Variable GEMINI_API_KEY requise côté serveur pour exécuter les actions IA.'
+      'Variable GEMINI_API_KEY ou GROQ_API_KEY requise côté serveur Convex pour exécuter les actions IA.'
     );
   }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
+
+  if (hasGemini) {
+    const ai = new GoogleGenAI({
+      apiKey: geminiKey!,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+    try {
+      const callArgs: Record<string, unknown> = {
+        model: FREE_GEMINI_MODEL,
+        system_instruction: params.systemInstruction,
+        input: params.userPrompt,
+        store: false,
+      };
+      if (params.jsonSchema) {
+        callArgs.response_format = {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: params.jsonSchema,
+        };
+      }
+      const interaction = await ai.interactions.create(callArgs as never);
+      const text = interaction.output_text?.trim();
+      if (text) {
+        return {
+          text: params.jsonSchema ? stripJsonCodeFences(text) : text,
+          model: FREE_GEMINI_MODEL,
+        };
+      }
+    } catch {
+      try {
+        const res = await ai.models.generateContent({
+          model: 'gemini-2.5-flash',
+          contents: params.userPrompt,
+          config: {
+            systemInstruction: params.systemInstruction,
+            ...(params.jsonSchema
+              ? {
+                  responseMimeType: 'application/json',
+                  responseSchema: params.jsonSchema as never,
+                }
+              : {}),
+          },
+        });
+        const text = res.text?.trim();
+        if (text) {
+          return {
+            text: params.jsonSchema ? stripJsonCodeFences(text) : text,
+            model: 'gemini-2.5-flash',
+          };
+        }
+      } catch {
+        // Fall through to Groq
+      }
+    }
+  }
+
+  if (hasGroq) {
+    const systemContent = params.jsonSchema
+      ? `${params.systemInstruction}\n\nRéponds uniquement avec un objet JSON valide.`
+      : params.systemInstruction;
+
+    const body: Record<string, unknown> = {
+      model: 'llama-3.3-70b-versatile',
+      messages: [
+        { role: 'system', content: systemContent },
+        { role: 'user', content: params.userPrompt },
+      ],
+      temperature: 0.7,
+    };
+    if (params.jsonSchema) {
+      body.response_format = { type: 'json_object' };
+    }
+
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${groqKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+
+    if (res.ok) {
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const content = data?.choices?.[0]?.message?.content?.trim();
+      if (content) {
+        return {
+          text: params.jsonSchema ? stripJsonCodeFences(content) : content,
+          model: 'llama-3.3-70b-versatile',
+        };
+      }
+    }
+  }
+
+  throwAppError('INTERNAL_ERROR', 'Impossible d’obtenir une réponse du moteur IA.');
 }
 
 export const askAiTutor = action({
@@ -55,14 +163,12 @@ export const askAiTutor = action({
       throwAppError('NOT_FOUND', 'Profil utilisateur introuvable.');
     }
 
-    const ai = getServerGeminiClient();
     const historyLines = thread.recentMessages
       .map((m) => `${m.role === 'user' ? 'Apprenant' : 'Tuteur'}: ${m.content}`)
       .join('\n');
 
-    const interaction = await ai.interactions.create({
-      model: FREE_GEMINI_MODEL,
-      system_instruction: [
+    const { text: reply, model } = await runConvexAiWithFailover({
+      systemInstruction: [
         'Tu es le Tuteur IA de Learnity.',
         'Explique clairement en français, simplifie les notions complexes, donne des exemples concrets et propose un mini-exercice de compréhension.',
         'Ne fais jamais tout le devoir à la place de l’apprenant : guide-le étape par étape.',
@@ -70,16 +176,10 @@ export const askAiTutor = action({
       ]
         .filter(Boolean)
         .join('\n'),
-      input: [historyLines, `Mode demandé: ${args.mode}`, `Question: ${args.message}`]
+      userPrompt: [historyLines, `Mode demandé: ${args.mode}`, `Question: ${args.message}`]
         .filter(Boolean)
         .join('\n\n'),
-      store: false,
     });
-
-    const reply = interaction.output_text?.trim();
-    if (!reply) {
-      throwAppError('INTERNAL_ERROR', 'Réponse vide du modèle Gemini.');
-    }
 
     await ctx.runMutation(internal.aiConversations.appendTurnInternal, {
       userId: thread.user._id,
@@ -91,7 +191,7 @@ export const askAiTutor = action({
       tier: args.tier,
     });
 
-    return { reply, model: FREE_GEMINI_MODEL };
+    return { reply, model };
   },
 });
 
@@ -115,29 +215,21 @@ export const askCodeAssistant = action({
       throwAppError('UNAUTHENTICATED', 'Authentification requise.');
     }
 
-    const ai = getServerGeminiClient();
-    const interaction = await ai.interactions.create({
-      model: FREE_GEMINI_MODEL,
-      system_instruction: [
+    const { text: feedback, model } = await runConvexAiWithFailover({
+      systemInstruction: [
         'Tu es l’assistant de code Learnity (niveau progressif).',
         'Aide l’apprenant à comprendre ses erreurs, détecter les mauvaises pratiques et améliorer son code.',
         `Niveau d'indice demandé : ${args.hintLevel ?? 1}/3. Ne donne pas toute la solution si niveau <= 2.`,
       ].join('\n'),
-      input: [
+      userPrompt: [
         `Action: ${args.action} · Langage: ${args.language}`,
         args.errorMessage ? `Erreur observée: ${args.errorMessage}` : '',
         `Code:\n${args.code.slice(0, 4000)}`,
       ]
         .filter(Boolean)
         .join('\n\n'),
-      store: false,
     });
-
-    const feedback = interaction.output_text?.trim();
-    if (!feedback) {
-      throwAppError('INTERNAL_ERROR', 'Réponse vide du modèle Gemini.');
-    }
-    return { feedback, model: FREE_GEMINI_MODEL };
+    return { feedback, model };
   },
 });
 
@@ -166,48 +258,41 @@ export const generateVerifiedQuizDraft = action({
       throwAppError('NOT_FOUND', 'Utilisateur introuvable.');
     }
 
-    const ai = getServerGeminiClient();
     const safeCount = Math.min(8, Math.max(1, Math.round(args.count)));
 
-    const interaction = await ai.interactions.create({
-      model: FREE_GEMINI_MODEL,
-      system_instruction:
+    const { text: rawJson } = await runConvexAiWithFailover({
+      systemInstruction:
         'Génère un brouillon JSON de quiz pédagogique en français uniquement basé sur le cours fourni. Chaque question nécessite une validation humaine avant publication.',
-      input: [
+      userPrompt: [
         `Génère ${safeCount} questions pour "${args.courseTitle}".`,
         args.focus ? `Focus: ${args.focus}` : '',
         args.courseContext.slice(0, 5000),
       ]
         .filter(Boolean)
         .join('\n\n'),
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            questions: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  prompt: { type: 'string' },
-                  choices: { type: 'array', items: { type: 'string' } },
-                  correctIndex: { type: 'integer' },
-                  explanation: { type: 'string' },
-                  hint: { type: 'string' },
-                },
-                required: ['prompt', 'choices', 'correctIndex', 'explanation', 'hint'],
+      jsonSchema: {
+        type: 'object',
+        properties: {
+          questions: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                prompt: { type: 'string' },
+                choices: { type: 'array', items: { type: 'string' } },
+                correctIndex: { type: 'integer' },
+                explanation: { type: 'string' },
+                hint: { type: 'string' },
               },
+              required: ['prompt', 'choices', 'correctIndex', 'explanation', 'hint'],
             },
           },
-          required: ['questions'],
         },
+        required: ['questions'],
       },
-      store: false,
     });
 
-    const parsed = JSON.parse(interaction.output_text?.trim() || '{}') as {
+    const parsed = JSON.parse(rawJson || '{}') as {
       questions?: {
         prompt: string;
         choices: string[];

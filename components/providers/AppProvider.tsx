@@ -145,6 +145,7 @@ interface AppContextValue {
   loading: boolean;
   refreshState: (ensureDemo?: 'learner') => Promise<void>;
   setStateDirect: (next: AppState) => void;
+  updateState: (updater: (prev: AppState | null) => AppState | null) => void;
 }
 
 const AppContext = createContext<AppContextValue>({
@@ -152,6 +153,7 @@ const AppContext = createContext<AppContextValue>({
   loading: true,
   refreshState: async () => {},
   setStateDirect: () => {},
+  updateState: () => {},
 });
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -179,8 +181,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setState(next);
   }, []);
 
+  const updateState = useCallback((updater: (prev: AppState | null) => AppState | null) => {
+    setState((prev) => updater(prev));
+  }, []);
+
   return (
-    <AppContext.Provider value={{ state, loading, refreshState, setStateDirect }}>
+    <AppContext.Provider value={{ state, loading, refreshState, setStateDirect, updateState }}>
       {children}
     </AppContext.Provider>
   );

@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { LearnerShell } from '@/components/layout/LearnerShell';
 import { type AppState, useAppState } from '@/components/providers/AppProvider';
+import { authClient } from '@/lib/auth-client';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import type { CourseLevel, User } from '@/lib/core/types';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -221,6 +223,9 @@ function ProfilInner({
   };
 
   const handleLogout = async () => {
+    if (isConvexAuthConfigured()) {
+      await authClient.signOut().catch(() => null);
+    }
     const res = await fetch('/api/auth', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -231,6 +236,7 @@ function ProfilInner({
       setStateDirect(data);
       toast.success('Déconnexion effectuée.');
       router.push('/');
+      router.refresh();
     }
   };
 

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type {
   BlogPost,
@@ -130,7 +131,7 @@ export interface ServerStore {
   aiUsageQuotas: StoredAiUsageEntry[];
 }
 
-const STORE_PATH = path.join('/tmp', 'learnity-v1-store.json');
+const STORE_PATH = path.join(os.tmpdir(), 'learnity-v1-store.json');
 
 function hydrateStoreMigrations(store: ServerStore): ServerStore {
   if (!store.passwordHashes || typeof store.passwordHashes !== 'object') {

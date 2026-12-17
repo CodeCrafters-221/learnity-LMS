@@ -16,7 +16,7 @@ export default function TableauDeBordPage() {
   const [courseFilter, setCourseFilter] = useState<'en_cours' | 'termines' | 'tous'>('en_cours');
 
   const user = state?.user;
-  const firstName = user?.name.split(' ')[0] ?? 'Aminata';
+  const firstName = user?.name.split(' ')[0] ?? 'Apprenant';
   const totalXp = state?.totalXp ?? 0;
   const subStatus = state?.trainingSubStatus;
   const completedIds = state?.completedLessonIds ?? [];
@@ -85,7 +85,7 @@ export default function TableauDeBordPage() {
               Bonjour {firstName}
             </h1>
             <p className="text-xs sm:text-sm text-[#6E6B65] mt-0.5">
-              Objectif : {user?.goal?.toLowerCase() ?? 'devenir développeur front-end'}
+              Objectif : {user?.goal?.toLowerCase() ?? 'explorer la tech'}
             </p>
           </div>
 
@@ -510,7 +510,7 @@ export default function TableauDeBordPage() {
                   Classement de la semaine
                 </h2>
                 <p className="text-xs text-[#6E6B65] mt-0.5">
-                  {resumeCourse?.title ?? 'React : de zéro à ta première app'}
+                  {resumeCourse?.title ?? 'Commence un cours pour reprendre ici'}
                 </p>
               </div>
 

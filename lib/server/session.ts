@@ -16,7 +16,9 @@ import type {
   StudentPortfolioProfile,
 } from '@/lib/core/lab-types';
 import { signValue, verifySignedValue } from './security';
-import type { ServerStore } from './store';
+import { saveStoreAsync, type ServerStore } from './store';
+import { getConvexAuthNextServer } from '@/lib/convex/server';
+import { api } from '@/convex/_generated/api';
 
 export const SESSION_COOKIE_NAME = 'learnity_uid';
 
@@ -46,8 +48,86 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
     const cookieStore = await cookies();
     const rawCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     const uid = verifySignedValue(rawCookie);
-    if (!uid || uid === 'guest') return null;
-    return store.users.find((u) => u.id === uid) ?? null;
+    if (uid && uid !== 'guest') {
+      const legacyUser = store.users.find((u) => u.id === uid) ?? null;
+      if (legacyUser) return legacyUser;
+    }
+
+    // Bridge Better Auth / Convex authenticated users to ServerStore so all /api/* routes work seamlessly
+    const convexServer = getConvexAuthNextServer();
+    if (convexServer && (await convexServer.isAuthenticated())) {
+      const convexUser = await convexServer
+        .fetchAuthQuery(api.users.me, {})
+        .catch(() => null);
+
+      if (convexUser) {
+        const email = convexUser.email.trim().toLowerCase();
+        const roleMap: Record<string, User['role']> = {
+          Student: 'learner',
+          Instructor: 'Instructor',
+          Admin: 'admin',
+          SuperAdmin: 'SuperAdmin',
+        };
+        const mappedRole = roleMap[convexUser.roleName] ?? 'learner';
+
+        let existing = store.users.find(
+          (u) => u.email.toLowerCase() === email || u.id === String(convexUser._id)
+        );
+        let dirty = false;
+
+        if (!existing) {
+          existing = {
+            id: String(convexUser._id),
+            name: convexUser.name,
+            initials: convexUser.initials,
+            avatarColor: convexUser.avatarColor || '#141413',
+            email,
+            emailVerified: convexUser.emailVerified,
+            role: mappedRole,
+            goal: convexUser.goal,
+            level: convexUser.level,
+            technologies: convexUser.technologies,
+            academic: convexUser.academic,
+            streakDays: convexUser.streakDays,
+            notifications: convexUser.notifications,
+          };
+          store.users.push(existing);
+          store.completedLessonIds[existing.id] = store.completedLessonIds[existing.id] ?? [];
+          store.completedExerciseIds[existing.id] = store.completedExerciseIds[existing.id] ?? [];
+          store.favoriteCourseIds[existing.id] = store.favoriteCourseIds[existing.id] ?? [];
+          store.knownQuestionIds[existing.id] = store.knownQuestionIds[existing.id] ?? [];
+          store.reviewQuestionIds[existing.id] = store.reviewQuestionIds[existing.id] ?? [];
+          store.prepaChecklistIds[existing.id] = store.prepaChecklistIds[existing.id] ?? [];
+          dirty = true;
+        } else if (existing.role !== mappedRole || existing.name !== convexUser.name) {
+          existing.role = mappedRole;
+          existing.name = convexUser.name;
+          existing.emailVerified = convexUser.emailVerified;
+          dirty = true;
+        }
+
+        if (dirty) {
+          await saveStoreAsync(store);
+        }
+        return existing;
+      }
+
+      // Fallback if Convex `users` profile hasn't been created yet: read Better Auth user directly
+      const authUser = await convexServer
+        .fetchAuthQuery(api.auth.getAuthUser, {})
+        .catch(() => null);
+
+      if (authUser && typeof authUser === 'object' && 'email' in authUser && authUser.email) {
+        const upserted = upsertExternalAuthUser(store, {
+          email: String(authUser.email),
+          name: 'name' in authUser && authUser.name ? String(authUser.name) : undefined,
+        });
+        await saveStoreAsync(store);
+        return upserted;
+      }
+    }
+
+    return null;
   } catch {
     // cookies() unavailable outside request context
     return null;
@@ -148,9 +228,7 @@ export function serializeClientState(store: ServerStore, user: User | null) {
       : [];
 
   const scopedQuizAttempts = user
-    ? store.quizAttempts.filter((qa) =>
-        qa.userId ? qa.userId === user.id : user.id === 'user_aminata'
-      )
+    ? store.quizAttempts.filter((qa) => qa.userId === user.id)
     : [];
 
   const scopedExerciseSubmissions = uid

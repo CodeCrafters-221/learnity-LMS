@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { headers } from 'next/headers';
-import { auth } from '@/lib/auth/server';
+import { getConvexAuthNextServer } from '@/lib/convex/server';
+import { SESSION_COOKIE_NAME } from '@/lib/server/session';
+import { verifySignedValue } from '@/lib/server/security';
 
 const PUBLIC_PATHS = [
   '/',
@@ -9,8 +10,18 @@ const PUBLIC_PATHS = [
   '/mot-de-passe',
   '/cgu',
   '/confidentialite',
+  '/formations',
+  '/formation',
+  '/cours',
+  '/renforcement',
+  '/abonnement',
+  '/blog',
+  '/a-propos',
+  '/contact',
+  '/auth/callback',
   '/api/better-auth',
   '/api/auth',
+  '/api/state',
   '/_next',
   '/favicon.ico',
   '/robots.txt',
@@ -23,6 +34,12 @@ function isPublicPath(pathname: string): boolean {
   );
 }
 
+function hasLegacySessionCookie(request: NextRequest): boolean {
+  const raw = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const uid = verifySignedValue(raw);
+  return Boolean(uid && uid !== 'guest');
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -30,11 +47,20 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+  let authenticated = hasLegacySessionCookie(request);
 
-  if (!session?.user) {
+  if (!authenticated) {
+    const convexServer = getConvexAuthNextServer();
+    if (convexServer) {
+      try {
+        authenticated = await convexServer.isAuthenticated();
+      } catch {
+        authenticated = false;
+      }
+    }
+  }
+
+  if (!authenticated) {
     const loginUrl = new URL('/connexion', request.url);
     loginUrl.searchParams.set('redirect', pathname);
     return NextResponse.redirect(loginUrl);

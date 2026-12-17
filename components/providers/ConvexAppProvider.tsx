@@ -17,21 +17,64 @@
  * children directly, AppProvider is used as-is (demo /tmp mode).
  */
 
-import React, { useEffect, useMemo } from 'react';
-import { useQuery } from 'convex/react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { AppProvider, useAppState } from '@/components/providers/AppProvider';
 import type { AppState } from '@/components/providers/AppProvider';
 
 // ---------------------------------------------------------------------------
-// Inner sync component — lives inside AppProvider so it can call setStateDirect
+// Inner sync component — lives inside AppProvider so it can merge Convex data
 // ---------------------------------------------------------------------------
 
 function ConvexAppSync() {
-  const { setStateDirect } = useAppState();
+  const { refreshState, updateState } = useAppState();
+  const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
+  const ensureProfile = useMutation(api.users.ensureProfile);
+  const ensuredForSessionRef = useRef(false);
+  const lastSyncedUserIdRef = useRef<string | null>(null);
 
   // ── Core user ──────────────────────────────────────────────────────────────
   const me = useQuery(api.users.me);
+
+  // Automatically create the Convex `users` profile after Google OAuth or sign-up
+  useEffect(() => {
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      ensuredForSessionRef.current = false;
+      return;
+    }
+    if (me === null && !ensuredForSessionRef.current) {
+      ensuredForSessionRef.current = true;
+      let pendingArgs: Record<string, unknown> = {};
+      if (typeof window !== 'undefined') {
+        try {
+          const raw = window.sessionStorage.getItem('learnity_pending_profile');
+          if (raw) {
+            pendingArgs = JSON.parse(raw) as Record<string, unknown>;
+            window.sessionStorage.removeItem('learnity_pending_profile');
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
+      void ensureProfile(pendingArgs as never)
+        .then(() => refreshState())
+        .catch(() => {
+          ensuredForSessionRef.current = false;
+        });
+    }
+  }, [authLoading, isAuthenticated, me, ensureProfile, refreshState]);
+
+  // Re-sync /api/state whenever the Convex authenticated user changes
+  useEffect(() => {
+    if (me === undefined) return;
+    const currentId = me ? String(me._id) : null;
+    if (currentId !== lastSyncedUserIdRef.current) {
+      lastSyncedUserIdRef.current = currentId;
+      void refreshState();
+    }
+  }, [me, refreshState]);
 
   // ── Courses ────────────────────────────────────────────────────────────────
   const publishedCourses = useQuery(api.courses.listPublished, {});
@@ -116,42 +159,6 @@ function ConvexAppSync() {
       notifications: me.notifications,
     };
   }, [me]);
-
-  // ── Map Convex courses → legacy SanitizedCourse shape ─────────────────────
-  const legacyCourses = useMemo(() => {
-    if (!publishedCourses) return [];
-    return publishedCourses.map((c) => ({
-      ...c,
-      id: String(c._id),
-      // chapters loaded on-demand on the course detail page
-      chapters: [],
-      accessInfo: {
-        hasPaidEntitlement: false,
-        canAccessQuiz: false,
-        canDownloadResources: false,
-        canEarnXp: false,
-        canAskQuestion: false,
-        reason: 'convex-gated',
-      },
-    }));
-  }, [publishedCourses]);
-
-  const legacyRenfoCourses = useMemo(() => {
-    if (!publishedRenfo) return [];
-    return publishedRenfo.map((c) => ({
-      ...c,
-      id: String(c._id),
-      chapters: [],
-      accessInfo: {
-        hasPaidEntitlement: false,
-        canAccessQuiz: false,
-        canDownloadResources: false,
-        canEarnXp: false,
-        canAskQuestion: false,
-        reason: 'convex-gated',
-      },
-    }));
-  }, [publishedRenfo]);
 
   // ── Map Convex quiz attempts → legacy shape ────────────────────────────────
   // Legacy QuizAttempt has: id, userId?, quizId, quizTitle, courseTitle, scorePercent, passed, xpEarned, date
@@ -258,78 +265,82 @@ function ConvexAppSync() {
     }));
   }, [myBadges]);
 
-  // ── Assemble and push into AppProvider context ─────────────────────────────
-  const nextState = useMemo((): AppState | null => {
-    if (loading) return null;
-    return {
-      user: legacyUser,
-      totalXp: 0,
-      entitlements: legacyEntitlements,
-      trainingSubStatus,
-      renfoSubStatus: {
-        status: (subSummary?.hasReinforcement ? 'active' : 'free') as
-          | 'active' | 'grace' | 'expired' | 'free',
-        daysRemaining: 0,
-        graceDaysRemaining: 0,
-        needsReminderJ3: false,
-        inGraceBanner: false,
-      },
-      plans: [],
-      categories: [],
-      courses: legacyCourses as AppState['courses'],
-      renforcementCourses: legacyRenfoCourses as AppState['renforcementCourses'],
-      filieres: [],
-      ueDirectory: [],
-      quizzes: [],
-      quizAttempts: legacyQuizAttempts as AppState['quizAttempts'],
-      completedLessonIds: [],
-      completedExerciseIds: [],
-      favoriteCourseIds: [],
-      knownQuestionIds: [],
-      reviewQuestionIds: [],
-      payments: [],
-      reviews: [],
-      allReviews: [],
-      lessonQuestions: [],
-      blogPosts: [],
-      liveSessions: [],
-      probableQuestions: [],
-      flashcards: [],
-      leaderboard: legacyLeaderboard as AppState['leaderboard'],
-      auditLogs: [],
-      allUsers: [],
-      allEntitlements: [],
-      codingExercises: (codingExercises ?? []).map((e) => ({
-        ...e,
-        id: String(e._id),
-      })) as AppState['codingExercises'],
-      codingChallenges: (codingChallenges ?? []).map((c) => ({
-        ...c,
-        id: String(c._id),
-      })) as AppState['codingChallenges'],
-      guidedProjects: (projects ?? []).map((p) => ({
-        ...p,
-        id: String(p._id),
-      })) as AppState['guidedProjects'],
-      exerciseSubmissions: [],
-      labDrafts: [],
-      projectSubmissions: [],
-      portfolioProfile: null,
-      portfolioAchievements,
-      aiStudentAnalysis: legacyAiStudentAnalysis as AppState['aiStudentAnalysis'],
-      aiRecommendations: legacyAiRecommendations as AppState['aiRecommendations'],
-      aiLearningPath: (aiLearningPath ?? null) as AppState['aiLearningPath'],
-      aiConversations: [],
-      aiQuizDrafts: [],
-    };
+  // ── Merge live Convex queries onto AppProvider state without wiping catalog ─
+  useEffect(() => {
+    if (loading) return;
+    updateState((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        user: legacyUser ?? prev.user,
+        entitlements:
+          legacyEntitlements.length > 0 ? legacyEntitlements : prev.entitlements,
+        trainingSubStatus:
+          legacyEntitlements.length > 0 ? trainingSubStatus : prev.trainingSubStatus,
+        renfoSubStatus: subSummary
+          ? {
+              status: (subSummary.hasReinforcement ? 'active' : 'free') as
+                | 'active'
+                | 'grace'
+                | 'expired'
+                | 'free',
+              daysRemaining: 0,
+              graceDaysRemaining: 0,
+              needsReminderJ3: false,
+              inGraceBanner: false,
+            }
+          : prev.renfoSubStatus,
+        quizAttempts:
+          legacyQuizAttempts.length > 0
+            ? (legacyQuizAttempts as AppState['quizAttempts'])
+            : prev.quizAttempts,
+        leaderboard:
+          legacyLeaderboard.length > 0
+            ? (legacyLeaderboard as AppState['leaderboard'])
+            : prev.leaderboard,
+        codingExercises:
+          codingExercises && codingExercises.length > 0
+            ? (codingExercises.map((e) => ({
+                ...e,
+                id: String(e._id),
+              })) as AppState['codingExercises'])
+            : prev.codingExercises,
+        codingChallenges:
+          codingChallenges && codingChallenges.length > 0
+            ? (codingChallenges.map((c) => ({
+                ...c,
+                id: String(c._id),
+              })) as AppState['codingChallenges'])
+            : prev.codingChallenges,
+        guidedProjects:
+          projects && projects.length > 0
+            ? (projects.map((p) => ({
+                ...p,
+                id: String(p._id),
+              })) as AppState['guidedProjects'])
+            : prev.guidedProjects,
+        portfolioAchievements:
+          portfolioAchievements.length > 0
+            ? portfolioAchievements
+            : prev.portfolioAchievements,
+        aiStudentAnalysis:
+          (legacyAiStudentAnalysis as AppState['aiStudentAnalysis']) ??
+          prev.aiStudentAnalysis,
+        aiRecommendations:
+          legacyAiRecommendations.length > 0
+            ? (legacyAiRecommendations as AppState['aiRecommendations'])
+            : prev.aiRecommendations,
+        aiLearningPath:
+          (aiLearningPath as AppState['aiLearningPath']) ?? prev.aiLearningPath,
+      };
+    });
   }, [
     loading,
+    updateState,
     legacyUser,
     legacyEntitlements,
     trainingSubStatus,
     subSummary,
-    legacyCourses,
-    legacyRenfoCourses,
     legacyQuizAttempts,
     legacyLeaderboard,
     codingExercises,
@@ -340,13 +351,6 @@ function ConvexAppSync() {
     legacyAiRecommendations,
     aiLearningPath,
   ]);
-
-  // Push into AppProvider whenever computed state changes
-  useEffect(() => {
-    if (nextState !== null) {
-      setStateDirect(nextState);
-    }
-  }, [nextState, setStateDirect]);
 
   return null;
 }

@@ -5,8 +5,14 @@ import { GeminiConfigError } from './gemini-quiz';
 export interface AiGatewayParams {
   systemInstruction: string;
   userPrompt: string;
-  jsonSchema?: any;
+  jsonSchema?: unknown;
   temperature?: number;
+}
+
+function stripJsonCodeFences(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
 }
 
 export async function callAiWithFailover(params: AiGatewayParams): Promise<string> {
@@ -23,17 +29,17 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
     );
   }
 
-  let lastError: any = null;
+  let lastError: unknown = null;
 
   // 1. Try Gemini first if configured
   if (hasGemini) {
-    try {
-      const ai = new GoogleGenAI({
-        apiKey: geminiKey!,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      });
+    const ai = new GoogleGenAI({
+      apiKey: geminiKey!,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
 
-      const callArgs: any = {
+    try {
+      const callArgs: Record<string, unknown> = {
         model: FREE_GEMINI_MODEL,
         system_instruction: params.systemInstruction,
         input: params.userPrompt,
@@ -48,26 +54,53 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
         };
       }
 
-      const interaction = await ai.interactions.create(callArgs);
+      const interaction = await ai.interactions.create(callArgs as never);
       const text = interaction.output_text?.trim();
       if (text) {
-        return text;
+        return params.jsonSchema ? stripJsonCodeFences(text) : text;
       }
     } catch (err) {
       lastError = err;
-      console.warn('Gemini call failed, attempting Groq failover...', err);
+      // Fallback to standard generateContent with gemini-2.5-flash before failing over to Groq
+      try {
+        const res = await ai.models.generateContent({
+          model: 'gemini-2.5-flash',
+          contents: params.userPrompt,
+          config: {
+            systemInstruction: params.systemInstruction,
+            temperature: params.temperature ?? 0.7,
+            ...(params.jsonSchema
+              ? {
+                  responseMimeType: 'application/json',
+                  responseSchema: params.jsonSchema as never,
+                }
+              : {}),
+          },
+        });
+        const text = res.text?.trim();
+        if (text) {
+          return params.jsonSchema ? stripJsonCodeFences(text) : text;
+        }
+      } catch (genErr) {
+        lastError = genErr;
+        console.warn('Gemini call failed, attempting Groq failover...', genErr);
+      }
     }
   }
 
   // 2. Fallback to Groq if configured
   if (hasGroq) {
     try {
+      const systemContent = params.jsonSchema
+        ? `${params.systemInstruction}\n\nRéponds uniquement avec un objet JSON valide.`
+        : params.systemInstruction;
+
       const messages = [
-        { role: 'system', content: params.systemInstruction },
+        { role: 'system', content: systemContent },
         { role: 'user', content: params.userPrompt },
       ];
 
-      const body: any = {
+      const body: Record<string, unknown> = {
         model: 'llama-3.3-70b-versatile',
         messages,
         temperature: params.temperature ?? 0.7,
@@ -80,7 +113,7 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
       const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${groqKey}`,
+          Authorization: `Bearer ${groqKey}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(body),
@@ -88,20 +121,32 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
 
       if (!res.ok) {
         const errData = await res.json().catch(() => null);
-        throw new Error(`Groq API error (${res.status}): ${JSON.stringify(errData) || res.statusText}`);
+        throw new Error(
+          `Groq API error (${res.status}): ${JSON.stringify(errData) || res.statusText}`
+        );
       }
 
-      const data = await res.json() as any;
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
       const content = data?.choices?.[0]?.message?.content?.trim();
       if (content) {
-        return content;
+        return params.jsonSchema ? stripJsonCodeFences(content) : content;
       }
       throw new Error('Réponse vide reçue de l’API Groq.');
     } catch (groqErr) {
       console.error('Groq failover call also failed:', groqErr);
-      throw new Error(`Échec des deux moteurs IA (Gemini & Groq). Dernière erreur Gemini: ${lastError?.message || 'Inconnue'}. Erreur Groq: ${(groqErr as any)?.message || 'Inconnue'}`);
+      const gemMsg =
+        lastError instanceof Error ? lastError.message : 'Non configurée';
+      const groqMsg =
+        groqErr instanceof Error ? groqErr.message : 'Inconnue';
+      throw new Error(
+        `Échec des moteurs IA (Gemini: ${gemMsg} · Groq: ${groqMsg}).`
+      );
     }
   }
 
-  throw lastError || new Error("Erreur d'appel du service IA.");
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Erreur d'appel du service IA.");
 }
