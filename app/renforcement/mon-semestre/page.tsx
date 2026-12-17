@@ -1,0 +1,270 @@
+'use client';
+
+import { Suspense, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { Navbar } from '@/components/layout/Navbar';
+import { Footer } from '@/components/layout/Footer';
+import { useAppState } from '@/components/providers/AppProvider';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+
+const SEMESTERS_BY_LEVEL: Record<'L1' | 'L2' | 'L3', ('S1' | 'S2' | 'S3' | 'S4' | 'S5')[]> = {
+  L1: ['S1', 'S2'],
+  L2: ['S3', 'S4'],
+  L3: ['S5'],
+};
+
+function MonSemestreContent() {
+  const searchParams = useSearchParams();
+  const { state } = useAppState();
+
+  const initialLevel = (searchParams.get('level') as 'L1' | 'L2' | 'L3') || 'L3';
+  const initialSemester =
+    (searchParams.get('semester') as 'S1' | 'S2' | 'S3' | 'S4' | 'S5') || 'S5';
+
+  const [level, setLevel] = useState<'L1' | 'L2' | 'L3'>(initialLevel);
+  const [semester, setSemester] = useState<'S1' | 'S2' | 'S3' | 'S4' | 'S5'>(initialSemester);
+  const [changing, setChanging] = useState(false);
+
+  const ues = (state?.ueDirectory ?? []).filter(
+    (u) => u.level === level && u.semester === semester
+  );
+  const liveSessions = (state?.liveSessions ?? []).filter((s) => s.status === 'upcoming');
+  const progressByCode: Record<string, number> = {
+    INF351: 68,
+    INF352: 40,
+    INF353: 22,
+    INF354: 0,
+  };
+
+  return (
+    <div className="max-w-[1140px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
+      <div className="text-xs text-[#6E6B65] flex items-center gap-1.5">
+        <Link href="/renforcement" className="hover:text-[#141413]">
+          Renforcement
+        </Link>
+        <span>›</span>
+        <span className="text-[#141413] font-medium">Mon semestre</span>
+      </div>
+
+      {/* Header Row */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
+            UNCHK · INFORMATIQUE, DÉVELOPPEMENT D&apos;APPLICATIONS (IDA)
+          </p>
+          <h1 className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-[#141413]">
+            {level} · Semestre {semester.replace('S', '')}
+          </h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Badge
+            variant="outline"
+            className="px-4 py-2 rounded-xl bg-[#FCE068] border-[#EBD055] text-xs font-extrabold text-[#141413] h-auto"
+          >
+            Examens dans 14 jours
+          </Badge>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setChanging((c) => !c)}
+            className="px-4 h-10 rounded-xl bg-white border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413] cursor-pointer"
+          >
+            Changer de semestre
+          </Button>
+        </div>
+      </div>
+
+      {/* Inline Semester Switcher */}
+      {changing && (
+        <Card className="rounded-2xl border border-[#141413] ring-0 py-0 shadow-none">
+          <CardContent className="p-5 flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-2">
+              {(['L1', 'L2', 'L3'] as const).map((lvl) => (
+                <Button
+                  key={lvl}
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setLevel(lvl);
+                    setSemester(SEMESTERS_BY_LEVEL[lvl][0]);
+                  }}
+                  className={`px-3.5 h-8 rounded-full text-xs font-bold cursor-pointer ${
+                    level === lvl
+                      ? 'bg-[#141413] text-white hover:bg-[#2A2926]'
+                      : 'bg-[#F1EFEA] text-[#141413] hover:bg-[#E8E5DE]'
+                  }`}
+                >
+                  {lvl}
+                </Button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              {SEMESTERS_BY_LEVEL[level].map((sem) => (
+                <Button
+                  key={sem}
+                  type="button"
+                  size="sm"
+                  onClick={() => setSemester(sem)}
+                  className={`px-3.5 h-8 rounded-full text-xs font-bold cursor-pointer ${
+                    semester === sem
+                      ? 'bg-[#FF5218] text-white hover:bg-[#E0430F]'
+                      : 'bg-[#F1EFEA] text-[#141413] hover:bg-[#E8E5DE]'
+                  }`}
+                >
+                  {sem}
+                </Button>
+              ))}
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setChanging(false)}
+              className="ml-auto text-xs font-bold text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+            >
+              Fermer
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* UE Cards Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        {ues.map((ue) => {
+          const pct = progressByCode[ue.code] ?? 0;
+          return (
+            <Card
+              key={ue.code}
+              className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none"
+            >
+              <CardContent className="p-5 h-full flex flex-col justify-between space-y-5">
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-[11px] font-mono text-[#6E6B65]">
+                      {ue.code} · {ue.credits} CRÉDITS
+                    </span>
+                    <Badge
+                      variant="secondary"
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap h-auto ${
+                        ue.examPrepReady
+                          ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                          : 'bg-[#F1EFEA] text-[#6E6B65]'
+                      }`}
+                    >
+                      {ue.examPrepReady ? 'Prépa examen prête' : 'Prépa en cours'}
+                    </Badge>
+                  </div>
+                  <h2 className="text-lg font-extrabold text-[#141413] leading-snug">
+                    {ue.title}
+                  </h2>
+                </div>
+
+                <div className="space-y-3">
+                  <Progress
+                    value={pct}
+                    trackClassName="h-1.5 bg-[#EFECE6]"
+                    indicatorClassName="bg-[#FF5218]"
+                  />
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#6E6B65] tabular-nums">{pct} % du cours</span>
+                    <Link
+                      href={`/renforcement/ue/${ue.code}`}
+                      className="font-bold text-[#141413] hover:text-[#FF5218]"
+                    >
+                      Ouvrir l&apos;UE →
+                    </Link>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Bottom Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <Card className="lg:col-span-8 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <CardContent className="p-6 space-y-4">
+            <h2 className="text-lg font-extrabold text-[#141413]">Séances live à venir</h2>
+            <div className="divide-y divide-[#F1EFEA]">
+              {liveSessions.map((session) => (
+                <div
+                  key={session.id}
+                  className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6">
+                    <span className="text-xs font-mono font-bold text-[#D94312] w-32 shrink-0">
+                      {session.dateLabel} · {session.timeLabel}
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold text-[#141413]">{session.title}</p>
+                      <p className="text-xs text-[#6E6B65]">
+                        {session.ueTitle} · {session.platform}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    nativeButton={false}
+                    variant="outline"
+                    render={
+                      <Link
+                        href={`/renforcement/ue/${session.ueCode}?tab=live`}
+                        className="self-start sm:self-center px-4 h-9 rounded-xl border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413] whitespace-nowrap"
+                      />
+                    }
+                  >
+                    Voir la séance
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-4 rounded-2xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none">
+          <CardContent className="p-6 space-y-4">
+            <h2 className="text-lg font-extrabold">Prêt pour l&apos;examen ?</h2>
+            <p className="text-xs text-[#A6A199] leading-relaxed">
+              Passe l&apos;examen blanc de chaque UE : ta check-list se remplit au fur et à mesure.
+            </p>
+            <Button
+              nativeButton={false}
+              render={
+                <Link
+                  href={`/renforcement/ue/${ues[0]?.code ?? 'INF351'}/prepa`}
+                  className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
+                />
+              }
+            >
+              Ouvrir la prépa examen
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+
+      <p className="text-xs text-[#6E6B65]">
+        Learnity est indépendant de l&apos;UNCHK. Cours conçus par l&apos;équipe Learnity en
+        suivant le programme.
+      </p>
+    </div>
+  );
+}
+
+export default function MonSemestrePage() {
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+      <Navbar />
+      <main className="flex-1">
+        <Suspense fallback={<div className="p-8 text-sm">Chargement du semestre…</div>}>
+          <MonSemestreContent />
+        </Suspense>
+      </main>
+      <Footer />
+    </div>
+  );
+}

@@ -1,0 +1,304 @@
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  buildAiQuotaSummary,
+  checkAiQuotaAllowance,
+  consumeAiQuotaUsage,
+  estimateTokens,
+} from '@/lib/core/ai-quota';
+import type { AiDraftQuizQuestion, AiQuizDraft } from '@/lib/core/ai-types';
+import { isStaffRole } from '@/lib/core/rbac';
+import {
+  GeminiConfigError,
+  generateQuizQuestionsWithAi,
+} from '@/lib/server/gemini-quiz';
+import { verifySameOriginRequest } from '@/lib/server/security';
+import { getSessionUser, serializeClientState } from '@/lib/server/session';
+import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
+
+export async function GET() {
+  const store = await loadStoreAsync();
+  const actor = await getSessionUser(store);
+  if (!actor || !isStaffRole(actor.role)) {
+    return NextResponse.json(
+      { error: 'Accès réservé aux administrateurs.' },
+      { status: actor ? 403 : 401 }
+    );
+  }
+
+  return NextResponse.json({ drafts: store.aiQuizDrafts ?? [] });
+}
+
+export async function POST(req: NextRequest) {
+  if (!verifySameOriginRequest(req)) {
+    return NextResponse.json({ error: 'Origine de requête non autorisée.' }, { status: 403 });
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Requête JSON invalide.' }, { status: 400 });
+  }
+
+  const store = await loadStoreAsync();
+  const actor = await getSessionUser(store);
+  if (!actor || !isStaffRole(actor.role)) {
+    return NextResponse.json(
+      { error: 'Accès réservé aux administrateurs.' },
+      { status: actor ? 403 : 401 }
+    );
+  }
+
+  const courseId = String(body.courseId ?? '').trim();
+  const rawChapterId = String(body.chapterId ?? '').trim();
+  const chapterId = rawChapterId && rawChapterId !== '__all__' ? rawChapterId : undefined;
+  const count = Math.min(8, Math.max(1, Number(body.count ?? 3) || 3));
+  const focus = typeof body.focus === 'string' ? body.focus.trim().slice(0, 300) : '';
+  const saveToQuizId = typeof body.saveToQuizId === 'string' ? body.saveToQuizId.trim() : '';
+  const createQuizTitle =
+    typeof body.createQuizTitle === 'string' ? body.createQuizTitle.trim() : '';
+
+  const course = [...store.courses, ...store.renforcementCourses].find((c) => c.id === courseId);
+  if (!course) {
+    return NextResponse.json({ error: 'Formation cible introuvable.' }, { status: 404 });
+  }
+
+  if (chapterId && !course.chapters.some((ch) => ch.id === chapterId)) {
+    return NextResponse.json({ error: 'Chapitre introuvable dans cette formation.' }, { status: 404 });
+  }
+
+  const quota = buildAiQuotaSummary({
+    user: actor,
+    entitlements: store.entitlements,
+    usageEntries: store.aiUsageQuotas,
+  });
+  const allowance = checkAiQuotaAllowance({
+    summary: quota,
+    promptChars: focus.length + 300,
+  });
+  if (!allowance.allowed) {
+    return NextResponse.json(
+      { error: allowance.reason, code: allowance.code, quota },
+      { status: allowance.status }
+    );
+  }
+
+  try {
+    const generated = await generateQuizQuestionsWithAi({
+      course,
+      chapterId,
+      count,
+      focus,
+    });
+
+    const nowIso = new Date().toISOString();
+    const chapter = chapterId ? course.chapters.find((c) => c.id === chapterId) : undefined;
+    const draftQuestions: AiDraftQuizQuestion[] = generated.questions.map((q) => ({
+      ...q,
+      verified: false,
+    }));
+
+    const draft: AiQuizDraft = {
+      id: `qdraft_${Date.now()}`,
+      courseId: course.id,
+      courseTitle: course.title,
+      chapterId: chapter?.id,
+      chapterTitle: generated.chapterTitle ?? chapter?.title,
+      title: createQuizTitle || `Brouillon IA · ${chapter?.title ?? course.title}`,
+      focus: focus || undefined,
+      targetQuizId: saveToQuizId || undefined,
+      status: 'pending_review',
+      createdBy: actor.id,
+      questions: draftQuestions,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    store.aiQuizDrafts.unshift(draft);
+    consumeAiQuotaUsage(store.aiUsageQuotas, {
+      userId: actor.id,
+      tokensUsed:
+        estimateTokens(JSON.stringify(generated.questions)) + 300,
+    });
+    store.auditLogs.unshift({
+      id: `audit_${Date.now()}`,
+      actor: actor.name,
+      action: 'Brouillon quiz IA (à vérifier)',
+      target: `${course.title} · ${draft.title} (${draft.questions.length} q.)`,
+      date: "Aujourd'hui",
+    });
+    await saveStoreAsync(store);
+
+    return NextResponse.json({
+      draft,
+      questions: draft.questions,
+      courseId: course.id,
+      chapterId,
+      chapterTitle: draft.chapterTitle,
+      requiresHumanVerification: true,
+      quota: buildAiQuotaSummary({
+        user: actor,
+        entitlements: store.entitlements,
+        usageEntries: store.aiUsageQuotas,
+      }),
+      state: serializeClientState(store, actor),
+    });
+  } catch (err) {
+    if (err instanceof GeminiConfigError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    const message =
+      err instanceof Error ? err.message : 'Erreur lors de la génération du quiz avec Gemini.';
+    return NextResponse.json({ error: message }, { status: 502 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  if (!verifySameOriginRequest(req)) {
+    return NextResponse.json({ error: 'Origine de requête non autorisée.' }, { status: 403 });
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Requête JSON invalide.' }, { status: 400 });
+  }
+
+  const store = await loadStoreAsync();
+  const actor = await getSessionUser(store);
+  if (!actor || !isStaffRole(actor.role)) {
+    return NextResponse.json(
+      { error: 'Accès réservé aux administrateurs.' },
+      { status: actor ? 403 : 401 }
+    );
+  }
+
+  const action = typeof body.action === 'string' ? body.action : '';
+  const draftId = String(body.draftId ?? '').trim();
+  const draft = store.aiQuizDrafts.find((d) => d.id === draftId);
+  if (!draft) {
+    return NextResponse.json({ error: 'Brouillon de quiz IA introuvable.' }, { status: 404 });
+  }
+
+  const nowIso = new Date().toISOString();
+
+  if (action === 'verify_question') {
+    const questionId = String(body.questionId ?? '').trim();
+    const verified = Boolean(body.verified);
+    const reviewNote =
+      typeof body.reviewNote === 'string' ? body.reviewNote.trim().slice(0, 300) : undefined;
+    const question = draft.questions.find((q) => q.id === questionId);
+    if (!question) {
+      return NextResponse.json({ error: 'Question introuvable dans le brouillon.' }, { status: 404 });
+    }
+    question.verified = verified;
+    question.verifiedBy = verified ? actor.id : undefined;
+    question.verifiedAt = verified ? nowIso : undefined;
+    if (reviewNote !== undefined) question.reviewNote = reviewNote;
+
+    if (typeof body.prompt === 'string' && body.prompt.trim()) {
+      question.prompt = body.prompt.trim().slice(0, 500);
+    }
+    if (typeof body.explanation === 'string' && body.explanation.trim()) {
+      question.explanation = body.explanation.trim().slice(0, 500);
+    }
+
+    const allVerified = draft.questions.length > 0 && draft.questions.every((q) => q.verified);
+    draft.status = allVerified ? 'verified' : 'pending_review';
+    draft.updatedAt = nowIso;
+
+    await saveStoreAsync(store);
+    return NextResponse.json({
+      draft,
+      state: serializeClientState(store, actor),
+    });
+  }
+
+  if (action === 'publish_draft') {
+    if (draft.status === 'published') {
+      return NextResponse.json({ error: 'Ce brouillon a déjà été publié.' }, { status: 409 });
+    }
+
+    const verifiedQuestions = draft.questions.filter((q) => q.verified);
+    if (verifiedQuestions.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            'Validation humaine obligatoire : vérifiez au moins une question avant de publier ce quiz.',
+        },
+        { status: 400 }
+      );
+    }
+
+    const course = [...store.courses, ...store.renforcementCourses].find(
+      (c) => c.id === draft.courseId
+    );
+    if (!course) {
+      return NextResponse.json({ error: 'Formation parente introuvable.' }, { status: 404 });
+    }
+
+    const cleanQuestions = verifiedQuestions.map(
+      ({ verified: _v, verifiedBy: _vb, verifiedAt: _va, reviewNote: _rn, ...rest }) => rest
+    );
+
+    const targetQuizId =
+      typeof body.saveToQuizId === 'string' && body.saveToQuizId.trim()
+        ? body.saveToQuizId.trim()
+        : draft.targetQuizId;
+
+    if (targetQuizId) {
+      const targetQuiz = store.quizzes.find(
+        (q) => q.id === targetQuizId && q.courseId === course.id
+      );
+      if (!targetQuiz) {
+        return NextResponse.json({ error: 'Quiz cible introuvable.' }, { status: 404 });
+      }
+      targetQuiz.questions.push(...cleanQuestions);
+      draft.status = 'published';
+      draft.approvedBy = actor.id;
+      draft.publishedQuizId = targetQuiz.id;
+      draft.updatedAt = nowIso;
+    } else {
+      const isFinalTest = !draft.chapterId;
+      const newQuiz = {
+        id: `quiz_${Date.now()}`,
+        courseId: course.id,
+        chapterId: draft.chapterId,
+        chapterTitle: isFinalTest ? 'Tous les chapitres' : draft.chapterTitle,
+        title:
+          typeof body.title === 'string' && body.title.trim()
+            ? body.title.trim().slice(0, 120)
+            : draft.title,
+        courseLabel: course.ueCode ? `${course.ueCode} · ${course.title}` : course.title,
+        durationSeconds: Math.max(240, cleanQuestions.length * 120),
+        passScorePercent: 60,
+        xpReward: isFinalTest ? 100 : 50,
+        isFinalTest,
+        questions: cleanQuestions,
+      };
+      store.quizzes.push(newQuiz);
+      draft.status = 'published';
+      draft.approvedBy = actor.id;
+      draft.publishedQuizId = newQuiz.id;
+      draft.updatedAt = nowIso;
+    }
+
+    store.auditLogs.unshift({
+      id: `audit_${Date.now()}`,
+      actor: actor.name,
+      action: 'Publication quiz IA vérifié',
+      target: `${course.title} · ${draft.title} (${cleanQuestions.length} q. vérifiées)`,
+      date: "Aujourd'hui",
+    });
+    await saveStoreAsync(store);
+
+    return NextResponse.json({
+      draft,
+      publishedQuizId: draft.publishedQuizId,
+      state: serializeClientState(store, actor),
+    });
+  }
+
+  return NextResponse.json({ error: 'Action brouillon non reconnue.' }, { status: 400 });
+}

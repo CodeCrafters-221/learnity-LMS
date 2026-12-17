@@ -1,0 +1,313 @@
+import { v } from 'convex/values';
+import { internalMutation, internalQuery, mutation, query } from './_generated/server';
+import { throwAppError } from './lib/errors';
+import { requireAuthUser } from './lib/rbac';
+import { AI_TIER_LIMITS, getTodayDateKey } from '../lib/core/ai-quota';
+
+const aiModuleValidator = v.union(v.literal('aiTutor'), v.literal('aiCodeAssistant'));
+const aiModeValidator = v.union(
+  v.literal('explain'),
+  v.literal('simplify'),
+  v.literal('example'),
+  v.literal('exercise'),
+  v.literal('socratic')
+);
+
+export const getPreferences = query({
+  args: {},
+  handler: async (ctx) => {
+    const auth = await requireAuthUser(ctx);
+    const pref = await ctx.db
+      .query('aiPreferences')
+      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+      .unique();
+
+    if (!pref) {
+      return {
+        userId: auth.appUser._id,
+        tutorTone: 'bienveillant' as const,
+        defaultHintLevel: 1 as const,
+        preferredLanguage: 'fr' as const,
+        neverRevealFullSolutionFirst: true,
+        updatedAt: auth.appUser.updatedAt,
+      };
+    }
+    return pref;
+  },
+});
+
+export const updatePreferences = mutation({
+  args: {
+    tutorTone: v.union(
+      v.literal('bienveillant'),
+      v.literal('concis'),
+      v.literal('socratique')
+    ),
+    defaultHintLevel: v.union(v.literal(1), v.literal(2), v.literal(3)),
+    neverRevealFullSolutionFirst: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const now = Date.now();
+    const existing = await ctx.db
+      .query('aiPreferences')
+      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+      .unique();
+
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        tutorTone: args.tutorTone,
+        defaultHintLevel: args.defaultHintLevel,
+        neverRevealFullSolutionFirst: args.neverRevealFullSolutionFirst,
+        updatedAt: now,
+      });
+      return await ctx.db.get(existing._id);
+    }
+
+    const id = await ctx.db.insert('aiPreferences', {
+      userId: auth.appUser._id,
+      tutorTone: args.tutorTone,
+      defaultHintLevel: args.defaultHintLevel,
+      preferredLanguage: 'fr',
+      neverRevealFullSolutionFirst: args.neverRevealFullSolutionFirst,
+      updatedAt: now,
+    });
+    return await ctx.db.get(id);
+  },
+});
+
+export const listMyConversations = query({
+  args: {
+    module: v.optional(aiModuleValidator),
+    includeArchived: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const all = await ctx.db
+      .query('aiConversations')
+      .withIndex('by_user_updated', (q) => q.eq('userId', auth.appUser._id))
+      .order('desc')
+      .collect();
+
+    return all.filter((conv) => {
+      if (!args.includeArchived && conv.archived) return false;
+      if (args.module && conv.module !== args.module) return false;
+      return true;
+    });
+  },
+});
+
+export const getConversationWithMessages = query({
+  args: { conversationId: v.id('aiConversations') },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const conv = await ctx.db.get(args.conversationId);
+    if (!conv) {
+      throwAppError('NOT_FOUND', 'Conversation IA introuvable.');
+    }
+    if (conv.userId !== auth.appUser._id) {
+      throwAppError(
+        'FORBIDDEN',
+        'Accès refusé : cette conversation appartient à un autre apprenant.'
+      );
+    }
+
+    const messages = await ctx.db
+      .query('aiMessages')
+      .withIndex('by_conversation_created', (q) => q.eq('conversationId', conv._id))
+      .order('asc')
+      .collect();
+
+    return { conversation: conv, messages };
+  },
+});
+
+export const createConversation = mutation({
+  args: {
+    module: aiModuleValidator,
+    title: v.string(),
+    courseId: v.optional(v.id('courses')),
+    lessonId: v.optional(v.id('lessons')),
+    exerciseSlug: v.optional(v.string()),
+    mode: aiModeValidator,
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const now = Date.now();
+    const course = args.courseId ? await ctx.db.get(args.courseId) : null;
+    const lesson = args.lessonId ? await ctx.db.get(args.lessonId) : null;
+
+    const id = await ctx.db.insert('aiConversations', {
+      userId: auth.appUser._id,
+      module: args.module,
+      title: args.title.trim().slice(0, 120) || 'Session Tuteur IA',
+      courseId: args.courseId,
+      courseTitle: course?.title,
+      lessonId: args.lessonId,
+      lessonTitle: lesson?.title,
+      exerciseSlug: args.exerciseSlug,
+      mode: args.mode,
+      archived: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    return await ctx.db.get(id);
+  },
+});
+
+export const archiveConversation = mutation({
+  args: { conversationId: v.id('aiConversations') },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const conv = await ctx.db.get(args.conversationId);
+    if (!conv) throwAppError('NOT_FOUND', 'Conversation introuvable.');
+    if (conv.userId !== auth.appUser._id) {
+      throwAppError('FORBIDDEN', 'Impossible de modifier la conversation d’un autre utilisateur.');
+    }
+    await ctx.db.patch(conv._id, { archived: true, updatedAt: Date.now() });
+    return { archived: true };
+  },
+});
+
+export const getQuotaStatus = query({
+  args: {},
+  handler: async (ctx) => {
+    const auth = await requireAuthUser(ctx);
+    const dateKey = getTodayDateKey();
+    const subs = await ctx.db
+      .query('subscriptions')
+      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+      .collect();
+    const hasActiveSub = subs.some(
+      (s) => s.status === 'active' || s.status === 'grace'
+    );
+    const tier: 'free' | 'premium' | 'staff' =
+      auth.role !== 'Student' ? 'staff' : hasActiveSub ? 'premium' : 'free';
+    const limits = AI_TIER_LIMITS[tier];
+
+    const entry = await ctx.db
+      .query('aiUsageQuotas')
+      .withIndex('by_user_date', (q) =>
+        q.eq('userId', auth.appUser._id).eq('dateKey', dateKey)
+      )
+      .unique();
+
+    const requestsUsed = entry?.requestsUsed ?? 0;
+    const tokensUsed = entry?.tokensUsed ?? 0;
+
+    return {
+      tier,
+      dateKey,
+      requestsUsed,
+      requestsLimit: limits.requestsPerDay,
+      remainingRequests: Math.max(0, limits.requestsPerDay - requestsUsed),
+      tokensUsed,
+      tokensLimit: limits.tokensPerDay,
+      remainingTokens: Math.max(0, limits.tokensPerDay - tokensUsed),
+      model: 'gemini-4-hydrogen' as const,
+    };
+  },
+});
+
+export const appendTurnInternal = internalMutation({
+  args: {
+    userId: v.id('users'),
+    conversationId: v.id('aiConversations'),
+    userContent: v.string(),
+    assistantContent: v.string(),
+    mode: aiModeValidator,
+    hintLevel: v.optional(v.union(v.literal(1), v.literal(2), v.literal(3))),
+    tokensEstimated: v.number(),
+    tier: v.union(v.literal('free'), v.literal('premium'), v.literal('staff')),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const conv = await ctx.db.get(args.conversationId);
+    if (!conv || conv.userId !== args.userId) {
+      throwAppError('FORBIDDEN', 'Conversation invalide pour cet utilisateur.');
+    }
+
+    await ctx.db.insert('aiMessages', {
+      conversationId: conv._id,
+      userId: args.userId,
+      role: 'user',
+      content: args.userContent,
+      mode: args.mode,
+      hintLevel: args.hintLevel,
+      tokensEstimated: Math.ceil(args.userContent.length / 4),
+      createdAt: now,
+    });
+
+    await ctx.db.insert('aiMessages', {
+      conversationId: conv._id,
+      userId: args.userId,
+      role: 'assistant',
+      content: args.assistantContent,
+      mode: args.mode,
+      hintLevel: args.hintLevel,
+      tokensEstimated: args.tokensEstimated,
+      createdAt: now + 1,
+    });
+
+    await ctx.db.patch(conv._id, { updatedAt: now + 1, mode: args.mode });
+
+    const dateKey = getTodayDateKey(new Date(now));
+    const quota = await ctx.db
+      .query('aiUsageQuotas')
+      .withIndex('by_user_date', (q) =>
+        q.eq('userId', args.userId).eq('dateKey', dateKey)
+      )
+      .unique();
+
+    if (quota) {
+      await ctx.db.patch(quota._id, {
+        requestsUsed: quota.requestsUsed + 1,
+        tokensUsed: quota.tokensUsed + Math.max(1, args.tokensEstimated),
+        tier: args.tier,
+        updatedAt: now,
+      });
+    } else {
+      await ctx.db.insert('aiUsageQuotas', {
+        userId: args.userId,
+        dateKey,
+        tier: args.tier,
+        requestsUsed: 1,
+        tokensUsed: Math.max(1, args.tokensEstimated),
+        updatedAt: now,
+      });
+    }
+
+    return { ok: true };
+  },
+});
+
+export const getConversationContextInternal = internalQuery({
+  args: {
+    authUserId: v.string(),
+    conversationId: v.optional(v.id('aiConversations')),
+  },
+  handler: async (ctx, args) => {
+    const user = await ctx.db
+      .query('users')
+      .withIndex('by_auth_user_id', (q) => q.eq('authUserId', args.authUserId))
+      .unique();
+    if (!user) return null;
+
+    if (!args.conversationId) {
+      return { user, conversation: null, recentMessages: [] };
+    }
+
+    const conv = await ctx.db.get(args.conversationId);
+    if (!conv || conv.userId !== user._id) {
+      throwAppError('FORBIDDEN', 'Conversation protégée inaccessible.');
+    }
+    const messages = await ctx.db
+      .query('aiMessages')
+      .withIndex('by_conversation_created', (q) => q.eq('conversationId', conv._id))
+      .order('asc')
+      .collect();
+
+    return { user, conversation: conv, recentMessages: messages.slice(-10) };
+  },
+});

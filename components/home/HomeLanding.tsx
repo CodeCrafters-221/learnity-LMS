@@ -1,0 +1,825 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { motion } from 'motion/react';
+import { Check, ChevronRight, X } from 'lucide-react';
+import { CourseArtwork } from '@/components/shared/CourseArtwork';
+import { useAppState } from '@/components/providers/AppProvider';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Progress } from '@/components/ui/progress';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+
+const SEMESTERS_BY_LEVEL: Record<'L1' | 'L2' | 'L3', ('S1' | 'S2' | 'S3' | 'S4' | 'S5')[]> = {
+  L1: ['S1', 'S2'],
+  L2: ['S3', 'S4'],
+  L3: ['S5'],
+};
+
+const DOMAINS = [
+  {
+    id: 'web',
+    title: 'Développement web',
+    shortDesc: 'HTML, CSS, JavaScript, React',
+    desc: "HTML, CSS, JavaScript, React, Next.js, Node.js : du premier site à l'app complète.",
+    variant: 'orange' as const,
+    iconText: '</>',
+    soon: false,
+    href: `/formations?domaine=${encodeURIComponent('Développement web')}`,
+  },
+  {
+    id: 'mobile',
+    title: 'Développement mobile',
+    shortDesc: 'Flutter, React Native',
+    desc: 'Flutter et React Native : publie ta première app sur ton téléphone.',
+    variant: 'dark' as const,
+    iconText: '▢',
+    soon: false,
+    href: `/formations?domaine=${encodeURIComponent('Développement mobile')}`,
+  },
+  {
+    id: 'ia',
+    title: 'IA',
+    shortDesc: "Coder plus vite avec l'IA",
+    desc: "Coder plus vite avec l'IA, sans perdre en compétences.",
+    variant: 'yellow' as const,
+    iconText: 'AI',
+    soon: false,
+    href: '/formations?domaine=IA',
+  },
+  {
+    id: 'design',
+    title: 'Web design',
+    shortDesc: 'Figma, UI et UX',
+    desc: 'Figma, UI et UX : des interfaces claires et belles.',
+    variant: 'cream' as const,
+    iconText: 'Aa',
+    soon: false,
+    href: `/formations?domaine=${encodeURIComponent('Web design')}`,
+  },
+  {
+    id: 'ecom',
+    title: 'E-commerce',
+    shortDesc: 'Boutique en ligne',
+    desc: 'Lancer et faire tourner ta boutique en ligne.',
+    variant: 'cream' as const,
+    iconText: '₣',
+    soon: false,
+    href: '/formations?domaine=E-commerce',
+  },
+];
+
+export function HomeLanding() {
+  const router = useRouter();
+  const { state } = useAppState();
+
+  const [heroChoice, setHeroChoice] = useState<'B' | 'C'>('B');
+  const [demoQuizChoice, setDemoQuizChoice] = useState<'A' | 'B'>('A');
+  const [filiere, setFiliere] = useState("Informatique, Développement d'Applications (IDA)");
+  const [level, setLevel] = useState<'L1' | 'L2' | 'L3'>('L3');
+  const [semester, setSemester] = useState<'S1' | 'S2' | 'S3' | 'S4' | 'S5'>('S5');
+
+  const handleLevelChange = (nextLevel: 'L1' | 'L2' | 'L3') => {
+    setLevel(nextLevel);
+    setSemester(SEMESTERS_BY_LEVEL[nextLevel][0]);
+  };
+
+  const featuredCourses = (state?.courses ?? []).filter((c) =>
+    ['course_html_css', 'course_react', 'course_nextjs', 'course_flutter'].includes(c.id)
+  );
+
+  return (
+    <div>
+      {/* HERO SECTION (Page 1 & Mobile Page 26) */}
+      <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-12">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 items-center">
+          {/* Left Copy */}
+          <motion.div
+            initial={false}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28 }}
+            className="md:col-span-6 space-y-6"
+          >
+            <Badge
+              variant="outline"
+              className="h-auto inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border-[#E8E5DE] text-[11px] font-bold tracking-wider uppercase text-[#6E6B65]"
+            >
+              <span className="w-2 h-2 rounded-full bg-[#FF5218]" aria-hidden="true" />
+              <span>WEB · MOBILE · IA</span>
+            </Badge>
+
+            <h1 className="text-[38px] md:text-[42px] lg:text-[54px] font-extrabold tracking-tight leading-[1.05] text-[#141413] text-balance">
+              Le <span className="highlight-yellow">déclic</span> qui lance ta carrière tech
+              <span className="text-[#FF5218]">.</span>
+            </h1>
+
+            <p className="text-base lg:text-lg text-[#5C5953] leading-relaxed max-w-xl">
+              Des cours clairs en vidéo et en texte, du code à copier, des quiz corrigés et des
+              projets concrets pour apprendre le développement web et mobile.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+              <Button
+                nativeButton={false}
+                render={<Link href="/inscription" />}
+                className="h-auto px-6 py-3.5 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold text-center whitespace-nowrap"
+              >
+                Commencer gratuitement
+              </Button>
+              <Button
+                nativeButton={false}
+                variant="outline"
+                render={<Link href="/formations" />}
+                className="h-auto px-6 py-3.5 rounded-xl bg-white hover:bg-[#F1EFEA] border-[#D8D4CC] text-[#141413] text-sm font-bold text-center whitespace-nowrap"
+              >
+                Voir les cours
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-[#5C5953] pt-1">
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5 text-[#1D9A56]" />
+                Gratuit pour commencer
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5 text-[#1D9A56]" />
+                Sans carte bancaire
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5 text-[#1D9A56]" />
+                Wave et Orange Money acceptés
+              </span>
+            </div>
+          </motion.div>
+
+          {/* Right Hero Mockup Card (Desktop & Tablet Preview Page 1) */}
+          <motion.div
+            initial={false}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.32, delay: 0.06 }}
+            className="hidden md:block md:col-span-6 relative pb-8"
+          >
+            <div className="relative ml-auto max-w-[490px] w-full">
+              {/* Orange sphere accent top right */}
+              <div
+                className="absolute -top-5 -right-4 lg:-top-7 lg:-right-7 w-16 h-16 lg:w-20 lg:h-20 rounded-full bg-[#FF5218] z-20 pointer-events-none"
+                aria-hidden="true"
+              />
+              {/* Yellow bar bottom left */}
+              <div
+                className="absolute -bottom-6 left-6 lg:left-10 w-48 lg:w-64 h-7 rounded bg-[#FCE068] z-0 pointer-events-none"
+                aria-hidden="true"
+              />
+
+              {/* Dark Container */}
+              <div className="relative z-10 rounded-3xl bg-[#141413] p-5 lg:p-6 pt-6 lg:pt-7 pb-14 shadow-xl">
+                {/* Floating Quiz Card */}
+                <Card className="bg-white rounded-2xl p-4 lg:p-5 shadow-lg border-0 ring-0 gap-4">
+                  <div className="flex items-center justify-between pr-10 text-[11px] font-mono text-[#6E6B65]">
+                    <span>Question 04 / 20</span>
+                    <span className="tabular-nums">01:45</span>
+                  </div>
+                  <Progress
+                    value={33}
+                    trackClassName="h-1.5 bg-[#EFECE6]"
+                    indicatorClassName="bg-[#FF5218]"
+                  />
+                  <p className="text-sm font-bold text-[#141413]">
+                    Que renvoie typeof null en JavaScript ?
+                  </p>
+
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setHeroChoice('B')}
+                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left text-xs font-semibold transition-colors cursor-pointer ${
+                        heroChoice === 'B'
+                          ? 'bg-[#EAF7EF] border-[#28A766] text-[#14532D]'
+                          : 'bg-white border-[#E8E5DE] text-[#141413] hover:bg-[#FAF8F5]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <span className="w-6 h-6 rounded-md bg-white border border-[#D8D4CC] flex items-center justify-center font-mono text-[11px]">
+                          B
+                        </span>
+                        <span className="font-mono">&quot;object&quot;</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[#1D9A56] font-bold">
+                        <Check className="w-3.5 h-3.5" />
+                        Juste
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setHeroChoice('C')}
+                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left text-xs font-semibold transition-colors cursor-pointer ${
+                        heroChoice === 'C'
+                          ? 'bg-[#FEECEE] border-[#D9383A] text-[#7F1D1D]'
+                          : 'bg-white border-[#E8E5DE] text-[#5C5953] hover:bg-[#FAF8F5]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <span className="w-6 h-6 rounded-md bg-[#FAF8F5] border border-[#E8E5DE] flex items-center justify-center font-mono text-[11px]">
+                          C
+                        </span>
+                        <span className="font-mono">&quot;null&quot;</span>
+                      </span>
+                      {heroChoice === 'C' && (
+                        <span className="text-[#D9383A] font-bold text-[11px]">Bug historique JS</span>
+                      )}
+                    </button>
+                  </div>
+                </Card>
+
+                {/* Overlapping Progress Card */}
+                <Card className="absolute -bottom-8 right-2 lg:-right-4 w-[250px] lg:w-[290px] bg-white rounded-2xl p-4 shadow-xl border border-[#E8E5DE] ring-0 gap-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
+                    TA PROGRESSION
+                  </p>
+                  <p className="text-xs font-bold text-[#141413]">
+                    React : de zéro à ta première app
+                  </p>
+                  <Progress
+                    value={62}
+                    trackClassName="h-1.5 bg-[#EFECE6]"
+                    indicatorClassName="bg-[#FF5218]"
+                  />
+                  <div className="flex items-center justify-between text-[11px] font-mono">
+                    <span className="text-[#6E6B65]">62 %</span>
+                    <span className="font-bold text-[#1D9A56]">+50 XP</span>
+                  </div>
+                </Card>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* QUE VEUX-TU APPRENDRE ? (Page 1 & Mobile Page 26) */}
+      <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10">
+        <h2 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#141413] mb-6">
+          Que veux-tu apprendre ?
+        </h2>
+
+        {/* Mobile Stacked List matching Page 26 */}
+        <div className="md:hidden space-y-3">
+          {DOMAINS.slice(0, 3).map((d) => (
+            <Link
+              key={d.id}
+              href={d.href}
+              className="flex items-center justify-between p-4 rounded-2xl bg-white border border-[#E8E5DE] hover:border-[#141413] transition-colors"
+            >
+              <div className="flex items-center gap-3.5">
+                <div
+                  className={`w-11 h-11 rounded-xl flex items-center justify-center font-mono font-bold text-sm shrink-0 ${
+                    d.variant === 'orange'
+                      ? 'bg-[#FF5218] text-[#141413]'
+                      : d.variant === 'dark'
+                        ? 'bg-[#141413] text-[#FF5218]'
+                        : 'bg-[#FCE068] text-[#141413]'
+                  }`}
+                >
+                  {d.iconText}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-[#141413]">{d.title}</span>
+                    {d.soon && (
+                      <Badge
+                        variant="secondary"
+                        className="h-auto px-1.5 py-0.5 rounded bg-[#EFECE6] text-[#6E6B65] text-[10px] font-bold uppercase"
+                      >
+                        BIENTÔT
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#6E6B65] mt-0.5">{d.shortDesc}</p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[#6E6B65] shrink-0" />
+            </Link>
+          ))}
+        </div>
+
+        {/* Desktop 5-Card Grid matching Page 1 */}
+        <div className="hidden md:grid grid-cols-5 gap-4">
+          {DOMAINS.map((d) => (
+            <Link
+              key={d.id}
+              href={d.href}
+              className="group rounded-2xl bg-white border border-[#E8E5DE] hover:border-[#141413] transition-all flex flex-col overflow-hidden"
+            >
+              <CourseArtwork
+                variant={d.variant}
+                iconText={d.iconText}
+                topLeftBadge={d.soon ? 'BIENTÔT' : undefined}
+                heightClass="h-28"
+              />
+              <div className="p-4 space-y-2 flex-1">
+                <h3 className="text-sm font-bold text-[#141413] group-hover:text-[#FF5218] transition-colors">
+                  {d.title}
+                </h3>
+                <p className="text-xs text-[#6E6B65] leading-relaxed">{d.desc}</p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* RENFORCEMENT UNCHK BANNER (Page 1 & Mobile Page 26) */}
+      <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8">
+        <div className="rounded-3xl bg-[#FCE068] p-6 sm:p-10 lg:p-12 border border-[#EBD055]">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-6 space-y-5">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-[#6E5C14]">
+                RENFORCEMENT · UNCHK
+              </p>
+              <h2 className="text-2xl sm:text-[34px] font-extrabold tracking-tight leading-[1.12] text-[#141413]">
+                Étudiant à l&apos;UNCHK ? Ton semestre,{' '}
+                <span className="highlight-white">UE par UE</span>.
+              </h2>
+
+              <ul className="space-y-3 text-sm text-[#141413] font-medium">
+                <li className="flex items-start gap-2.5">
+                  <Check className="w-4 h-4 text-[#1D9A56] shrink-0 mt-0.5" />
+                  <span>
+                    Des résumés et des guides complets, calés sur le programme de chaque UE
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Check className="w-4 h-4 text-[#1D9A56] shrink-0 mt-0.5" />
+                  <span>Les notions difficiles expliquées avec du code</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Check className="w-4 h-4 text-[#1D9A56] shrink-0 mt-0.5" />
+                  <span>Une prépa examen : examen blanc et questions à préparer</span>
+                </li>
+              </ul>
+
+              <p className="text-xs text-[#6E5C14] leading-relaxed pt-1">
+                Learnity est indépendant de l&apos;UNCHK. Cours conçus par l&apos;équipe Learnity en
+                suivant le programme.
+              </p>
+            </div>
+
+            <div className="lg:col-span-6">
+              <Card className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-[#E8E5DE] ring-0 gap-4">
+                <h3 className="text-base font-extrabold text-[#141413]">
+                  Trouve ton semestre
+                </h3>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="home-filiere" className="text-xs font-semibold text-[#6E6B65]">
+                    Filière
+                  </Label>
+                  <Select
+                    value={filiere}
+                    onValueChange={(v) => {
+                      if (v !== null) setFiliere(v);
+                    }}
+                  >
+                    <SelectTrigger
+                      id="home-filiere"
+                      className="w-full !h-11 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm font-medium text-[#141413]"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(state?.filieres?.filter((f) => f.status === 'Ouverte') ?? []).length > 0 ? (
+                        state!.filieres
+                          .filter((f) => f.status === 'Ouverte')
+                          .map((f) => (
+                            <SelectItem key={f.id} value={f.name}>
+                              {f.name}
+                            </SelectItem>
+                          ))
+                      ) : (
+                        <SelectItem value="Informatique, Développement d'Applications (IDA)">
+                          Informatique, Développement d&apos;Applications (IDA)
+                        </SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="home-niveau" className="text-xs font-semibold text-[#6E6B65]">
+                      Niveau
+                    </Label>
+                    <Select
+                      value={level}
+                      onValueChange={(v) => {
+                        if (v === 'L1' || v === 'L2' || v === 'L3') {
+                          handleLevelChange(v);
+                        }
+                      }}
+                    >
+                      <SelectTrigger
+                        id="home-niveau"
+                        className="w-full !h-11 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm font-medium text-[#141413]"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="L1">L1</SelectItem>
+                        <SelectItem value="L2">L2</SelectItem>
+                        <SelectItem value="L3">L3</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="home-semestre" className="text-xs font-semibold text-[#6E6B65]">
+                      Semestre
+                    </Label>
+                    <Select
+                      value={semester}
+                      onValueChange={(v) => {
+                        if (v === 'S1' || v === 'S2' || v === 'S3' || v === 'S4' || v === 'S5') {
+                          setSemester(v);
+                        }
+                      }}
+                    >
+                      <SelectTrigger
+                        id="home-semestre"
+                        className="w-full !h-11 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm font-medium text-[#141413]"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {SEMESTERS_BY_LEVEL[level].map((s) => (
+                          <SelectItem key={s} value={s}>
+                            {s}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  onClick={() =>
+                    router.push(`/renforcement/mon-semestre?level=${level}&semester=${semester}`)
+                  }
+                  className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer"
+                >
+                  Voir mon semestre
+                </Button>
+
+                <div className="text-center">
+                  <Link
+                    href="/renforcement"
+                    className="text-xs font-semibold text-[#D94312] underline underline-offset-4 hover:text-[#FF5218]"
+                  >
+                    Découvrir le renforcement →
+                  </Link>
+                </div>
+              </Card>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* LA MÉTHODE (Page 2 top) */}
+      <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12">
+        <div className="space-y-2 mb-10">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
+            LA MÉTHODE
+          </p>
+          <h2 className="text-2xl sm:text-[34px] font-extrabold tracking-tight text-[#141413]">
+            Apprendre, pratiquer, <span className="highlight-yellow">construire</span>.
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="pt-5 border-t-2 border-[#141413] space-y-2.5">
+            <span className="text-xs font-mono font-bold text-[#FF5218]">01</span>
+            <h3 className="text-lg font-extrabold text-[#141413]">Apprendre</h3>
+            <p className="text-sm text-[#5C5953] leading-relaxed">
+              Des leçons courtes en vidéo ou en texte, avec du code à copier à chaque étape.
+            </p>
+          </div>
+          <div className="pt-5 border-t-2 border-[#141413] space-y-2.5">
+            <span className="text-xs font-mono font-bold text-[#FF5218]">02</span>
+            <h3 className="text-lg font-extrabold text-[#141413]">Pratiquer</h3>
+            <p className="text-sm text-[#5C5953] leading-relaxed">
+              Des exercices et un quiz corrigé après chaque chapitre, avec une explication pour
+              chaque erreur.
+            </p>
+          </div>
+          <div className="pt-5 border-t-2 border-[#141413] space-y-2.5">
+            <span className="text-xs font-mono font-bold text-[#FF5218]">03</span>
+            <h3 className="text-lg font-extrabold text-[#141413]">Construire</h3>
+            <p className="text-sm text-[#5C5953] leading-relaxed">
+              Des projets concrets pour ton portfolio, des XP à chaque étape et un classement par
+              cours.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* COURS À LA UNE (Page 2 middle) */}
+      <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10">
+        <div className="flex items-center justify-between gap-4 mb-6">
+          <h2 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#141413]">
+            Cours à la une
+          </h2>
+          <Link
+            href="/formations"
+            className="text-xs sm:text-sm font-semibold text-[#D94312] underline underline-offset-4 hover:text-[#FF5218] whitespace-nowrap"
+          >
+            Tout le catalogue →
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {featuredCourses.map((course) => (
+            <Link
+              key={course.id}
+              href={`/cours/${course.slug}`}
+              className="group rounded-2xl bg-white border border-[#E8E5DE] hover:border-[#141413] transition-all flex flex-col overflow-hidden"
+            >
+              <CourseArtwork
+                variant={course.accentVariant}
+                iconText={course.iconText}
+                bottomBadge={course.technology.toUpperCase()}
+                heightClass="h-36"
+              />
+              <div className="p-5 flex-1 flex flex-col justify-between space-y-3">
+                <div className="space-y-1.5">
+                  <p className="text-xs text-[#6E6B65]">
+                    {course.domain} · {course.technology}
+                  </p>
+                  <h3 className="text-base font-extrabold text-[#141413] leading-snug group-hover:text-[#FF5218] transition-colors">
+                    {course.title}
+                  </h3>
+                </div>
+                <p className="text-xs text-[#6E6B65]">
+                  {course.format} · {course.lessonCount} leçons · {course.quizCount} quiz
+                </p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* QUIZ CORRIGÉS DARK SECTION (Page 2 bottom) */}
+      <section className="bg-[#141413] text-white py-14 sm:py-16 my-8">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+            <div className="lg:col-span-5 space-y-5">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
+                QUIZ CORRIGÉS
+              </p>
+              <h2 className="text-3xl sm:text-[36px] font-extrabold tracking-tight leading-[1.1]">
+                Une erreur ? On t&apos;explique pourquoi.
+              </h2>
+              <p className="text-sm text-[#A6A199] leading-relaxed">
+                Chaque réponse est corrigée avec une explication. Refais le quiz autant de fois que
+                nécessaire : les XP ne comptent qu&apos;à la première réussite, la compréhension,
+                elle, reste.
+              </p>
+              <Button
+                nativeButton={false}
+                render={<Link href="/quiz/quiz_react_hooks" />}
+                className="h-auto inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold"
+              >
+                <span>Essayer un quiz →</span>
+              </Button>
+            </div>
+
+            <div className="lg:col-span-7">
+              <Card className="rounded-2xl bg-[#1D1C1A] border border-[#2D2B27] ring-0 p-6 gap-4 text-white shadow-none">
+                <h3 className="text-base font-bold text-white">
+                  Quelle est la différence entre let et const ?
+                </h3>
+
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setDemoQuizChoice('A')}
+                    className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border text-left text-xs sm:text-sm transition-colors cursor-pointer ${
+                      demoQuizChoice === 'A'
+                        ? 'bg-[#341A1A] border-[#B43C3C] text-[#F9D5D5]'
+                        : 'bg-[#171614] border-[#2E2C28] text-[#B8B3AA] hover:border-[#4A4741]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3">
+                      <span className="font-mono text-xs text-[#9C978F]">A</span>
+                      <span>Aucune : ce sont deux synonymes</span>
+                    </span>
+                    {demoQuizChoice === 'A' && (
+                      <span className="inline-flex items-center gap-1 text-[#F87171] font-semibold text-xs whitespace-nowrap">
+                        <X className="w-3.5 h-3.5" />
+                        Ta réponse
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDemoQuizChoice('B')}
+                    className="w-full flex items-center justify-between px-4 py-3 rounded-xl border bg-[#162C20] border-[#288B53] text-[#D7F5E3] text-left text-xs sm:text-sm cursor-pointer"
+                  >
+                    <span className="flex items-center gap-3">
+                      <span className="font-mono text-xs text-[#6EE7B7]">B</span>
+                      <span className="font-medium">
+                        const empêche de réassigner la variable
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[#34D399] font-semibold text-xs whitespace-nowrap">
+                      <Check className="w-3.5 h-3.5" />
+                      Juste
+                    </span>
+                  </button>
+                </div>
+
+                <div className="rounded-xl bg-[#242320] p-4 text-xs text-[#D8D4CC] leading-relaxed">
+                  <span className="font-bold text-[#FCE068]">Explication.</span> Avec{' '}
+                  <code className="font-mono text-white">const total = 0;</code> puis{' '}
+                  <code className="font-mono text-white">total = 5;</code>, JavaScript lève une
+                  erreur. Avec <code className="font-mono text-white">let</code>, la réassignation
+                  est permise. Les deux ont une portée de bloc.
+                </div>
+              </Card>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* TARIFS SECTION (Page 3 top) */}
+      <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12">
+        <div className="text-center max-w-2xl mx-auto space-y-3 mb-10">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
+            TARIFS
+          </p>
+          <h2 className="text-2xl sm:text-[34px] font-extrabold tracking-tight text-[#141413]">
+            Commence gratuitement, passe Premium quand tu veux.
+          </h2>
+          <p className="text-sm text-[#6E6B65]">
+            Paiement par Wave, Orange Money ou carte Visa. Sans engagement.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-[1040px] mx-auto items-stretch">
+          {/* Gratuit */}
+          <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-6 shadow-none">
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-[#141413]">Gratuit</h3>
+                <p className="text-3xl font-extrabold text-[#141413] mt-2 tabular-nums">
+                  0 FCFA
+                </p>
+                <p className="text-xs text-[#6E6B65] mt-1">Pour découvrir les cours.</p>
+              </div>
+              <ul className="space-y-2.5 text-sm text-[#3D3B37]">
+                <li className="flex items-start gap-2">
+                  <span className="text-[#141413]">•</span>
+                  <span>Les 3 premières leçons de chaque cours</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-[#141413]">•</span>
+                  <span>Questions sur les leçons</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-[#141413]">•</span>
+                  <span>Fiches, programmes et avis</span>
+                </li>
+              </ul>
+            </div>
+            <Button
+              nativeButton={false}
+              variant="outline"
+              render={<Link href="/inscription" />}
+              className="w-full h-11 rounded-xl border-[#D8D4CC] hover:bg-[#FAF8F5] text-sm font-bold text-[#141413]"
+            >
+              Créer mon compte
+            </Button>
+          </Card>
+
+          {/* Premium mensuel */}
+          <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-6 shadow-none">
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-[#141413]">Premium mensuel</h3>
+                <p className="text-3xl font-extrabold text-[#141413] mt-2 tabular-nums">
+                  3 500 FCFA <span className="text-xs font-medium text-[#6E6B65]">/ mois</span>
+                </p>
+                <p className="text-xs text-[#6E6B65] mt-1">
+                  Tous les cours, quiz et exercices corrigés, PDF et code source.
+                </p>
+              </div>
+              <ul className="space-y-2.5 text-sm text-[#3D3B37]">
+                <li className="flex items-start gap-2">
+                  <span className="text-[#141413]">•</span>
+                  <span>Tous les cours en entier</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-[#141413]">•</span>
+                  <span>Quiz et exercices corrigés</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-[#141413]">•</span>
+                  <span>PDF et code source</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-[#141413]">•</span>
+                  <span>XP et classements</span>
+                </li>
+              </ul>
+            </div>
+            <Button
+              nativeButton={false}
+              render={<Link href="/paiement?plan=premium_monthly" />}
+              className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-sm font-bold text-white"
+            >
+              Choisir le mensuel
+            </Button>
+          </Card>
+
+          {/* Premium annuel */}
+          <Card className="relative rounded-2xl bg-[#141413] text-white border-0 ring-0 p-7 flex flex-col justify-between gap-6 shadow-none overflow-visible">
+            <Badge className="absolute -top-3 right-5 h-auto px-3 py-1 rounded-full bg-[#FF5218] text-white text-[10px] font-bold uppercase tracking-wider">
+              LE PLUS AVANTAGEUX · −31 %
+            </Badge>
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-white">Premium annuel</h3>
+                <p className="text-3xl font-extrabold text-white mt-2 tabular-nums">
+                  29 000 FCFA <span className="text-xs font-medium text-[#A6A199]">/ an</span>
+                </p>
+                <p className="text-xs text-[#A6A199] mt-1">
+                  Soit 2 417 FCFA par mois, 12 mois pour apprendre à ton rythme.
+                </p>
+              </div>
+              <ul className="space-y-2.5 text-sm text-[#E8E5DE]">
+                <li className="flex items-start gap-2">
+                  <span className="text-[#FF5218]">•</span>
+                  <span>Tout le Premium mensuel</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-[#FF5218]">•</span>
+                  <span>12 mois d&apos;accès</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-[#FF5218]">•</span>
+                  <span>Un seul paiement</span>
+                </li>
+              </ul>
+            </div>
+            <Button
+              nativeButton={false}
+              render={<Link href="/paiement?plan=premium_annual" />}
+              className="w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-sm font-bold text-white"
+            >
+              Choisir l&apos;annuel
+            </Button>
+          </Card>
+        </div>
+
+        <p className="text-center text-xs text-[#6E6B65] mt-8">
+          Besoin d&apos;un seul cours ? Achète-le à vie, PDF et code source compris. Étudiant à
+          l&apos;UNCHK ?{' '}
+          <Link
+            href="/renforcement#tarifs"
+            className="text-[#D94312] font-semibold underline underline-offset-4 hover:text-[#FF5218]"
+          >
+            Vois les offres Renforcement →
+          </Link>
+        </p>
+      </section>
+
+      {/* CTA BANNER ORANGE (Page 3 middle) */}
+      <section className="max-w-[1040px] mx-auto px-4 sm:px-6 pb-8">
+        <div className="relative overflow-hidden rounded-3xl bg-[#FF5218] px-7 sm:px-12 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+          <div
+            className="hidden sm:block absolute -right-10 -top-12 w-56 h-56 rounded-full bg-[#E6430C]/50 pointer-events-none"
+            aria-hidden="true"
+          />
+          <h2 className="relative z-10 text-2xl sm:text-3xl font-extrabold text-[#141413] tracking-tight leading-tight max-w-md">
+            Ton déclic commence aujourd&apos;hui.
+          </h2>
+          <Button
+            nativeButton={false}
+            render={<Link href="/inscription" />}
+            className="relative z-10 h-auto px-6 py-3.5 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold whitespace-nowrap shrink-0"
+          >
+            Commencer gratuitement
+          </Button>
+        </div>
+      </section>
+    </div>
+  );
+}

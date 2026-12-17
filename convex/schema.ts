@@ -1,0 +1,961 @@
+import { defineSchema, defineTable } from 'convex/server';
+import { v } from 'convex/values';
+
+export const roleNameValidator = v.union(
+  v.literal('Student'),
+  v.literal('Instructor'),
+  v.literal('Admin'),
+  v.literal('SuperAdmin')
+);
+
+export const courseKindValidator = v.union(
+  v.literal('training'),
+  v.literal('reinforcement')
+);
+
+export const courseFormatValidator = v.union(
+  v.literal('Vidéo'),
+  v.literal('Texte')
+);
+
+export const courseLevelValidator = v.union(
+  v.literal('Débutant'),
+  v.literal('Intermédiaire'),
+  v.literal('Avancé')
+);
+
+export const courseStatusValidator = v.union(
+  v.literal('Publié'),
+  v.literal('Brouillon'),
+  v.literal('Bientôt'),
+  v.literal('Archivé')
+);
+
+export const accessTypeValidator = v.union(
+  v.literal('free'),
+  v.literal('freemium'),
+  v.literal('premium')
+);
+
+export const lessonTypeValidator = v.union(
+  v.literal('Vidéo'),
+  v.literal('Texte'),
+  v.literal('Quiz')
+);
+
+export const questionTypeValidator = v.union(
+  v.literal('single'),
+  v.literal('multiple'),
+  v.literal('boolean')
+);
+
+export const paymentProviderValidator = v.union(
+  v.literal('paydunya'),
+  v.literal('wave'),
+  v.literal('orange_money'),
+  v.literal('visa')
+);
+
+export const paymentStatusValidator = v.union(
+  v.literal('pending'),
+  v.literal('paid'),
+  v.literal('failed'),
+  v.literal('expired'),
+  v.literal('refunded')
+);
+
+export const subscriptionScopeValidator = v.union(
+  v.literal('all_courses'),
+  v.literal('reinforcement'),
+  v.literal('course')
+);
+
+export const subscriptionStatusValidator = v.union(
+  v.literal('active'),
+  v.literal('grace'),
+  v.literal('expired'),
+  v.literal('revoked')
+);
+
+export const reviewStatusValidator = v.union(
+  v.literal('Publié'),
+  v.literal('En attente'),
+  v.literal('Masqué')
+);
+
+export const notificationTypeValidator = v.union(
+  v.literal('enrollment'),
+  v.literal('payment'),
+  v.literal('quiz'),
+  v.literal('course_update'),
+  v.literal('subscription'),
+  v.literal('system')
+);
+
+export const codeLanguageValidator = v.union(
+  v.literal('html'),
+  v.literal('css'),
+  v.literal('javascript'),
+  v.literal('typescript')
+);
+
+export const workspaceFilesValidator = v.object({
+  html: v.string(),
+  css: v.string(),
+  js: v.string(),
+  ts: v.string(),
+});
+
+export const automatedTestValidator = v.object({
+  id: v.string(),
+  label: v.string(),
+  kind: v.union(
+    v.literal('js_eval'),
+    v.literal('html_contains'),
+    v.literal('css_contains'),
+    v.literal('console_includes')
+  ),
+  assertionCode: v.optional(v.string()),
+  expectedPattern: v.optional(v.string()),
+  regexPattern: v.optional(v.string()),
+  hint: v.optional(v.string()),
+});
+
+export const testCaseResultValidator = v.object({
+  id: v.string(),
+  label: v.string(),
+  passed: v.boolean(),
+  message: v.string(),
+  hint: v.optional(v.string()),
+});
+
+export default defineSchema({
+  // 1. users
+  users: defineTable({
+    authUserId: v.string(),
+    email: v.string(),
+    name: v.string(),
+    initials: v.string(),
+    avatarColor: v.string(),
+    roleName: roleNameValidator,
+    roleId: v.optional(v.id('roles')),
+    emailVerified: v.boolean(),
+    goal: v.string(),
+    level: courseLevelValidator,
+    technologies: v.array(v.string()),
+    academic: v.object({
+      isStudent: v.boolean(),
+      university: v.string(),
+      filiere: v.string(),
+      level: v.union(v.literal('L1'), v.literal('L2'), v.literal('L3')),
+      semester: v.union(
+        v.literal('S1'),
+        v.literal('S2'),
+        v.literal('S3'),
+        v.literal('S4'),
+        v.literal('S5')
+      ),
+    }),
+    streakDays: v.number(),
+    notifications: v.object({
+      emailReminders: v.boolean(),
+      liveSessionAlerts: v.boolean(),
+      weeklyTip: v.boolean(),
+      questionReplies: v.boolean(),
+    }),
+    isActive: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_auth_user_id', ['authUserId'])
+    .index('by_email', ['email'])
+    .index('by_role', ['roleName']),
+
+  // 2. roles
+  roles: defineTable({
+    name: roleNameValidator,
+    label: v.string(),
+    description: v.string(),
+    permissions: v.array(v.string()),
+    rank: v.number(),
+    isSystem: v.boolean(),
+    updatedAt: v.number(),
+  }).index('by_name', ['name']),
+
+  // 3. categories
+  categories: defineTable({
+    domain: v.string(),
+    slug: v.string(),
+    description: v.optional(v.string()),
+    technologies: v.array(v.string()),
+    order: v.number(),
+    isActive: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_slug', ['slug'])
+    .index('by_domain', ['domain'])
+    .index('by_order', ['order']),
+
+  // 4. courses
+  courses: defineTable({
+    slug: v.string(),
+    kind: courseKindValidator,
+    title: v.string(),
+    subtitle: v.string(),
+    categoryId: v.optional(v.id('categories')),
+    domain: v.string(),
+    technology: v.string(),
+    level: courseLevelValidator,
+    format: courseFormatValidator,
+    status: courseStatusValidator,
+    accessType: accessTypeValidator,
+    isNew: v.optional(v.boolean()),
+    lifetimePriceFcfa: v.number(),
+    accentVariant: v.union(
+      v.literal('dark'),
+      v.literal('orange'),
+      v.literal('cream'),
+      v.literal('yellow'),
+      v.literal('peach')
+    ),
+    iconText: v.string(),
+    prerequisites: v.string(),
+    prerequisiteCourseSlug: v.optional(v.string()),
+    objectives: v.array(v.string()),
+    tags: v.array(v.string()),
+    ownerId: v.id('users'),
+    ueCode: v.optional(v.string()),
+    semester: v.optional(v.string()),
+    credits: v.optional(v.number()),
+    examPrepReady: v.optional(v.boolean()),
+    lessonCount: v.number(),
+    quizCount: v.number(),
+    hasFinalTest: v.optional(v.boolean()),
+    totalDuration: v.string(),
+    publishedAt: v.optional(v.number()),
+    archivedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_slug', ['slug'])
+    .index('by_status', ['status'])
+    .index('by_kind_status', ['kind', 'status'])
+    .index('by_category', ['categoryId'])
+    .index('by_owner', ['ownerId']),
+
+  // 5. chapters
+  chapters: defineTable({
+    courseId: v.id('courses'),
+    order: v.number(),
+    title: v.string(),
+    description: v.optional(v.string()),
+    isPublished: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_course', ['courseId'])
+    .index('by_course_order', ['courseId', 'order']),
+
+  // 6. lessons
+  lessons: defineTable({
+    courseId: v.id('courses'),
+    chapterId: v.id('chapters'),
+    order: v.number(),
+    title: v.string(),
+    type: lessonTypeValidator,
+    duration: v.string(),
+    previewRank: v.union(v.number(), v.null()),
+    isFreePreview: v.boolean(),
+    xpReward: v.number(),
+    videoFileName: v.optional(v.string()),
+    videoUrl: v.optional(v.string()),
+    videoSourceType: v.optional(v.union(v.literal('upload'), v.literal('url'))),
+    videoStorageId: v.optional(v.id('_storage')),
+    videoHeadline: v.optional(v.string()),
+    summary: v.string(),
+    contentMarkdown: v.optional(v.string()),
+    codeLanguage: v.optional(v.string()),
+    codeSnippet: v.optional(v.string()),
+    keyTakeaway: v.optional(v.string()),
+    exercise: v.optional(
+      v.object({
+        prompt: v.string(),
+        hint: v.string(),
+        solutionCode: v.string(),
+      })
+    ),
+    resources: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          title: v.string(),
+          fileName: v.string(),
+          type: v.union(v.literal('pdf'), v.literal('zip'), v.literal('code')),
+          size: v.string(),
+          fileUrl: v.optional(v.string()),
+          storageId: v.optional(v.id('_storage')),
+          sourceType: v.optional(v.union(v.literal('upload'), v.literal('url'))),
+        })
+      )
+    ),
+    quizId: v.optional(v.id('quizzes')),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_course', ['courseId'])
+    .index('by_chapter', ['chapterId'])
+    .index('by_chapter_order', ['chapterId', 'order'])
+    .index('by_quiz', ['quizId']),
+
+  // 7. enrollments
+  enrollments: defineTable({
+    userId: v.id('users'),
+    courseId: v.id('courses'),
+    status: v.union(v.literal('active'), v.literal('completed'), v.literal('revoked')),
+    accessSource: v.union(
+      v.literal('free'),
+      v.literal('subscription'),
+      v.literal('lifetime_purchase'),
+      v.literal('admin_grant')
+    ),
+    lastLessonId: v.optional(v.id('lessons')),
+    enrolledAt: v.number(),
+    lastAccessedAt: v.number(),
+    completedAt: v.optional(v.number()),
+  })
+    .index('by_user', ['userId'])
+    .index('by_course', ['courseId'])
+    .index('by_user_course', ['userId', 'courseId'])
+    .index('by_user_last_accessed', ['userId', 'lastAccessedAt']),
+
+  // 8. progress
+  progress: defineTable({
+    userId: v.id('users'),
+    courseId: v.id('courses'),
+    lessonId: v.id('lessons'),
+    completed: v.boolean(),
+    exerciseCompleted: v.boolean(),
+    videoPositionSeconds: v.optional(v.number()),
+    xpAwarded: v.number(),
+    completedAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index('by_user_course', ['userId', 'courseId'])
+    .index('by_user_lesson', ['userId', 'lessonId'])
+    .index('by_course', ['courseId']),
+
+  // 9. quizzes
+  quizzes: defineTable({
+    courseId: v.id('courses'),
+    chapterId: v.optional(v.id('chapters')),
+    chapterTitle: v.optional(v.string()),
+    title: v.string(),
+    courseLabel: v.string(),
+    durationSeconds: v.number(),
+    passScorePercent: v.number(),
+    xpReward: v.number(),
+    isFinalTest: v.boolean(),
+    isFreePreview: v.boolean(),
+    isPublished: v.boolean(),
+    createdBy: v.id('users'),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_course', ['courseId'])
+    .index('by_chapter', ['chapterId'])
+    .index('by_course_published', ['courseId', 'isPublished']),
+
+  // 10. questions
+  questions: defineTable({
+    quizId: v.id('quizzes'),
+    courseId: v.id('courses'),
+    order: v.number(),
+    prompt: v.string(),
+    code: v.optional(v.string()),
+    type: questionTypeValidator,
+    choices: v.array(
+      v.object({
+        id: v.string(),
+        label: v.string(),
+        text: v.string(),
+      })
+    ),
+    correctChoiceIds: v.array(v.string()),
+    explanation: v.string(),
+    hint: v.optional(v.string()),
+    chapterTitle: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_quiz', ['quizId'])
+    .index('by_quiz_order', ['quizId', 'order'])
+    .index('by_course', ['courseId']),
+
+  // 11. quizAttempts
+  quizAttempts: defineTable({
+    userId: v.id('users'),
+    quizId: v.id('quizzes'),
+    courseId: v.id('courses'),
+    quizTitle: v.string(),
+    courseTitle: v.string(),
+    scorePercent: v.number(),
+    correctCount: v.number(),
+    totalQuestions: v.number(),
+    passed: v.boolean(),
+    isPerfect: v.boolean(),
+    xpEarned: v.number(),
+    weakChapters: v.array(v.string()),
+    answersJson: v.string(),
+    submittedAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_quiz', ['quizId'])
+    .index('by_user_quiz', ['userId', 'quizId'])
+    .index('by_course', ['courseId']),
+
+  // 12. subscriptions
+  subscriptions: defineTable({
+    userId: v.id('users'),
+    planId: v.optional(v.string()),
+    scope: subscriptionScopeValidator,
+    courseId: v.optional(v.id('courses')),
+    status: subscriptionStatusValidator,
+    startsAt: v.number(),
+    endsAt: v.union(v.number(), v.null()),
+    source: v.union(v.literal('payment'), v.literal('admin_grant')),
+    paymentId: v.optional(v.id('payments')),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_scope', ['userId', 'scope'])
+    .index('by_status', ['status']),
+
+  // 13. payments
+  payments: defineTable({
+    reference: v.string(),
+    externalTransactionId: v.optional(v.string()),
+    userId: v.id('users'),
+    userName: v.string(),
+    planId: v.optional(v.string()),
+    courseId: v.optional(v.id('courses')),
+    label: v.string(),
+    provider: paymentProviderValidator,
+    amountFcfa: v.number(),
+    currency: v.literal('XOF'),
+    status: paymentStatusValidator,
+    phoneOrLast4: v.string(),
+    checkoutUrl: v.optional(v.string()),
+    webhookVerified: v.boolean(),
+    rawWebhookPayload: v.optional(v.string()),
+    verifiedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_reference', ['reference'])
+    .index('by_external_tx', ['externalTransactionId'])
+    .index('by_user', ['userId'])
+    .index('by_status', ['status'])
+    .index('by_provider_status', ['provider', 'status']),
+
+  // 14. reviews
+  reviews: defineTable({
+    courseId: v.id('courses'),
+    userId: v.id('users'),
+    authorName: v.string(),
+    rating: v.number(),
+    comment: v.string(),
+    status: reviewStatusValidator,
+    moderatedBy: v.optional(v.id('users')),
+    moderatedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_course_status', ['courseId', 'status'])
+    .index('by_user', ['userId'])
+    .index('by_status', ['status']),
+
+  // 15. notifications
+  notifications: defineTable({
+    userId: v.id('users'),
+    type: notificationTypeValidator,
+    title: v.string(),
+    message: v.string(),
+    linkUrl: v.optional(v.string()),
+    read: v.boolean(),
+    createdAt: v.number(),
+    readAt: v.optional(v.number()),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_read', ['userId', 'read'])
+    .index('by_user_created', ['userId', 'createdAt']),
+
+  // 16. codingExercises (Phase 2)
+  codingExercises: defineTable({
+    slug: v.string(),
+    title: v.string(),
+    description: v.string(),
+    category: v.union(
+      v.literal('HTML/CSS'),
+      v.literal('JavaScript'),
+      v.literal('TypeScript'),
+      v.literal('DOM')
+    ),
+    primaryLanguage: codeLanguageValidator,
+    difficulty: courseLevelValidator,
+    durationMinutes: v.number(),
+    xpReward: v.number(),
+    courseSlug: v.optional(v.string()),
+    objectives: v.array(v.string()),
+    instructions: v.array(v.string()),
+    validationCriteria: v.array(v.string()),
+    starterFiles: workspaceFilesValidator,
+    tests: v.array(automatedTestValidator),
+    solutionFiles: workspaceFilesValidator,
+    solutionExplanation: v.string(),
+    isPublished: v.boolean(),
+    createdBy: v.id('users'),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_slug', ['slug'])
+    .index('by_published', ['isPublished'])
+    .index('by_language', ['primaryLanguage']),
+
+  // 17. codingChallenges (Phase 2)
+  codingChallenges: defineTable({
+    slug: v.string(),
+    title: v.string(),
+    description: v.string(),
+    primaryLanguage: v.union(v.literal('javascript'), v.literal('typescript')),
+    difficulty: courseLevelValidator,
+    estimatedMinutes: v.number(),
+    xpReward: v.number(),
+    tags: v.array(v.string()),
+    objectives: v.array(v.string()),
+    instructions: v.array(v.string()),
+    validationCriteria: v.array(v.string()),
+    starterFiles: workspaceFilesValidator,
+    tests: v.array(automatedTestValidator),
+    solutionFiles: workspaceFilesValidator,
+    solutionExplanation: v.string(),
+    isPublished: v.boolean(),
+    createdBy: v.id('users'),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_slug', ['slug'])
+    .index('by_published', ['isPublished']),
+
+  // 18. exerciseSubmissions (Phase 2 — persists workspace drafts + verified results; never executes code in Convex)
+  exerciseSubmissions: defineTable({
+    userId: v.id('users'),
+    targetType: v.union(v.literal('exercise'), v.literal('challenge')),
+    targetId: v.string(),
+    targetSlug: v.string(),
+    language: codeLanguageValidator,
+    files: workspaceFilesValidator,
+    isDraft: v.boolean(),
+    passed: v.boolean(),
+    passedTests: v.number(),
+    totalTests: v.number(),
+    durationMs: v.number(),
+    testResults: v.array(testCaseResultValidator),
+    xpAwarded: v.number(),
+    submittedAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_target', ['userId', 'targetSlug'])
+    .index('by_target_slug', ['targetSlug']),
+
+  // 19. projects (Phase 2)
+  projects: defineTable({
+    slug: v.string(),
+    title: v.string(),
+    tagline: v.string(),
+    description: v.string(),
+    difficulty: courseLevelValidator,
+    estimatedHours: v.string(),
+    xpReward: v.number(),
+    skills: v.array(v.string()),
+    accentVariant: v.union(
+      v.literal('dark'),
+      v.literal('orange'),
+      v.literal('cream'),
+      v.literal('yellow'),
+      v.literal('peach')
+    ),
+    objectives: v.array(v.string()),
+    instructions: v.array(v.string()),
+    validationCriteria: v.array(v.string()),
+    starterFiles: workspaceFilesValidator,
+    tests: v.array(automatedTestValidator),
+    solutionFiles: workspaceFilesValidator,
+    solutionExplanation: v.string(),
+    isPublished: v.boolean(),
+    createdBy: v.id('users'),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_slug', ['slug'])
+    .index('by_published', ['isPublished']),
+
+  // 20. projectSubmissions (Phase 2)
+  projectSubmissions: defineTable({
+    userId: v.id('users'),
+    projectId: v.id('projects'),
+    projectSlug: v.string(),
+    title: v.string(),
+    summary: v.string(),
+    skills: v.array(v.string()),
+    files: workspaceFilesValidator,
+    testsPassed: v.number(),
+    totalTests: v.number(),
+    publishedToPortfolio: v.boolean(),
+    xpAwarded: v.number(),
+    updatedAt: v.number(),
+    publishedAt: v.optional(v.number()),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_project', ['userId', 'projectSlug'])
+    .index('by_published_portfolio', ['publishedToPortfolio']),
+
+  // 21. studentPortfolios (Phase 2)
+  studentPortfolios: defineTable({
+    userId: v.id('users'),
+    headline: v.string(),
+    bio: v.string(),
+    location: v.string(),
+    githubUrl: v.string(),
+    linkedinUrl: v.string(),
+    websiteUrl: v.string(),
+    availableForWork: v.boolean(),
+    customSkills: v.array(v.string()),
+    updatedAt: v.number(),
+  }).index('by_user', ['userId']),
+
+  // 22. aiPreferences (Phase 3)
+  aiPreferences: defineTable({
+    userId: v.id('users'),
+    tutorTone: v.union(
+      v.literal('bienveillant'),
+      v.literal('concis'),
+      v.literal('socratique')
+    ),
+    defaultHintLevel: v.union(v.literal(1), v.literal(2), v.literal(3)),
+    preferredLanguage: v.literal('fr'),
+    neverRevealFullSolutionFirst: v.boolean(),
+    updatedAt: v.number(),
+  }).index('by_user', ['userId']),
+
+  // 23. aiConversations (Phase 3)
+  aiConversations: defineTable({
+    userId: v.id('users'),
+    module: v.union(v.literal('aiTutor'), v.literal('aiCodeAssistant')),
+    title: v.string(),
+    courseId: v.optional(v.id('courses')),
+    courseTitle: v.optional(v.string()),
+    lessonId: v.optional(v.id('lessons')),
+    lessonTitle: v.optional(v.string()),
+    exerciseSlug: v.optional(v.string()),
+    mode: v.union(
+      v.literal('explain'),
+      v.literal('simplify'),
+      v.literal('example'),
+      v.literal('exercise'),
+      v.literal('socratic')
+    ),
+    archived: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_updated', ['userId', 'updatedAt'])
+    .index('by_course', ['courseId']),
+
+  // 24. aiMessages (Phase 3)
+  aiMessages: defineTable({
+    conversationId: v.id('aiConversations'),
+    userId: v.id('users'),
+    role: v.union(v.literal('user'), v.literal('assistant')),
+    content: v.string(),
+    mode: v.optional(
+      v.union(
+        v.literal('explain'),
+        v.literal('simplify'),
+        v.literal('example'),
+        v.literal('exercise'),
+        v.literal('socratic')
+      )
+    ),
+    hintLevel: v.optional(v.union(v.literal(1), v.literal(2), v.literal(3))),
+    tokensEstimated: v.number(),
+    createdAt: v.number(),
+  })
+    .index('by_conversation_created', ['conversationId', 'createdAt'])
+    .index('by_user', ['userId']),
+
+  // 25. aiLearningPaths (Phase 3)
+  aiLearningPaths: defineTable({
+    userId: v.id('users'),
+    goal: v.string(),
+    currentLevel: courseLevelValidator,
+    summary: v.string(),
+    focusSkills: v.array(v.string()),
+    steps: v.array(
+      v.object({
+        id: v.string(),
+        order: v.number(),
+        kind: v.union(
+          v.literal('course'),
+          v.literal('lesson'),
+          v.literal('quiz'),
+          v.literal('exercise'),
+          v.literal('project')
+        ),
+        targetId: v.string(),
+        targetSlug: v.optional(v.string()),
+        title: v.string(),
+        reason: v.string(),
+        estimatedMinutes: v.number(),
+        priority: v.union(
+          v.literal('critique'),
+          v.literal('recommandé'),
+          v.literal('consolidation')
+        ),
+        status: v.union(v.literal('todo'), v.literal('in_progress'), v.literal('done')),
+        href: v.string(),
+      })
+    ),
+    generatedBy: v.union(v.literal('ai_gemini'), v.literal('adaptive_engine')),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index('by_user', ['userId']),
+
+  // 26. aiQuizDrafts (Phase 3 — mandatory human verification before publishing)
+  aiQuizDrafts: defineTable({
+    courseId: v.id('courses'),
+    courseTitle: v.string(),
+    chapterId: v.optional(v.id('chapters')),
+    chapterTitle: v.optional(v.string()),
+    title: v.string(),
+    focus: v.optional(v.string()),
+    targetQuizId: v.optional(v.id('quizzes')),
+    status: v.union(
+      v.literal('pending_review'),
+      v.literal('verified'),
+      v.literal('published')
+    ),
+    createdBy: v.id('users'),
+    approvedBy: v.optional(v.id('users')),
+    publishedQuizId: v.optional(v.id('quizzes')),
+    questions: v.array(
+      v.object({
+        id: v.string(),
+        prompt: v.string(),
+        code: v.optional(v.string()),
+        type: questionTypeValidator,
+        choices: v.array(
+          v.object({
+            id: v.string(),
+            label: v.string(),
+            text: v.string(),
+          })
+        ),
+        correctChoiceIds: v.array(v.string()),
+        explanation: v.string(),
+        hint: v.optional(v.string()),
+        chapterTitle: v.optional(v.string()),
+        verified: v.boolean(),
+        verifiedBy: v.optional(v.id('users')),
+        verifiedAt: v.optional(v.number()),
+        reviewNote: v.optional(v.string()),
+      })
+    ),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_course', ['courseId'])
+    .index('by_status', ['status'])
+    .index('by_creator', ['createdBy']),
+
+  // 27. aiRecommendations (Phase 3)
+  aiRecommendations: defineTable({
+    userId: v.id('users'),
+    items: v.array(
+      v.object({
+        id: v.string(),
+        kind: v.union(
+          v.literal('course'),
+          v.literal('lesson'),
+          v.literal('quiz'),
+          v.literal('exercise'),
+          v.literal('challenge'),
+          v.literal('project')
+        ),
+        title: v.string(),
+        subtitle: v.string(),
+        reason: v.string(),
+        impactXp: v.number(),
+        priorityScore: v.number(),
+        href: v.string(),
+      })
+    ),
+    computedAt: v.number(),
+  }).index('by_user', ['userId']),
+
+  // 28. aiStudentAnalyses (Phase 3)
+  aiStudentAnalyses: defineTable({
+    userId: v.id('users'),
+    masteredSkills: v.array(v.string()),
+    recurringDifficulties: v.array(
+      v.object({
+        topic: v.string(),
+        evidence: v.string(),
+        severity: v.union(v.literal('moderate'), v.literal('high')),
+      })
+    ),
+    uncomprehendedLessons: v.array(
+      v.object({
+        courseId: v.string(),
+        courseTitle: v.string(),
+        lessonId: v.string(),
+        lessonTitle: v.string(),
+        reason: v.string(),
+        href: v.string(),
+      })
+    ),
+    dropoutRiskLevel: v.union(v.literal('low'), v.literal('medium'), v.literal('high')),
+    dropoutRiskScore: v.number(),
+    dropoutSignals: v.array(v.string()),
+    nextRecommendedSteps: v.array(v.string()),
+    metrics: v.object({
+      completedLessons: v.number(),
+      totalPublishedLessons: v.number(),
+      passedQuizzes: v.number(),
+      averageQuizScore: v.number(),
+      passedExercises: v.number(),
+      streakDays: v.number(),
+    }),
+    pedagogicalSummary: v.optional(v.string()),
+    computedAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_risk', ['dropoutRiskLevel']),
+
+  // 29. aiUsageQuotas (Phase 3 — daily rate & token ledger)
+  aiUsageQuotas: defineTable({
+    userId: v.id('users'),
+    dateKey: v.string(),
+    tier: v.union(v.literal('free'), v.literal('premium'), v.literal('staff')),
+    requestsUsed: v.number(),
+    tokensUsed: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_user_date', ['userId', 'dateKey'])
+    .index('by_date', ['dateKey']),
+
+  // 30. xpTransactions (Phase 4)
+  xpTransactions: defineTable({
+    userId: v.id('users'),
+    reason: v.union(
+      v.literal('lesson_complete'),
+      v.literal('quiz_pass'),
+      v.literal('quiz_perfect'),
+      v.literal('exercise_done'),
+      v.literal('project_done'),
+      v.literal('challenge_done'),
+      v.literal('community_contribution'),
+      v.literal('admin_bonus')
+    ),
+    targetId: v.string(),
+    courseId: v.optional(v.id('courses')),
+    amount: v.number(),
+    createdAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_reason', ['userId', 'reason']),
+
+  // 31. badges (Phase 4)
+  badges: defineTable({
+    slug: v.string(),
+    title: v.string(),
+    description: v.string(),
+    category: v.union(
+      v.literal('consistency'),
+      v.literal('achievement'),
+      v.literal('progression'),
+      v.literal('tech_mastery'),
+      v.literal('project')
+    ),
+    iconName: v.string(),
+    xpBonus: v.number(),
+    criteriaSummary: v.string(),
+  }).index('by_slug', ['slug']),
+
+  // 32. achievements (Phase 4)
+  achievements: defineTable({
+    userId: v.id('users'),
+    badgeSlug: v.string(),
+    earnedAt: v.number(),
+    xpAwarded: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_badge', ['userId', 'badgeSlug']),
+
+  // 33. certificates (Phase 4)
+  certificates: defineTable({
+    certificateNumber: v.string(),
+    userId: v.id('users'),
+    userName: v.string(),
+    courseId: v.id('courses'),
+    courseTitle: v.string(),
+    issuedAt: v.number(),
+    finalScorePercent: v.number(),
+    level: v.string(),
+    verificationHash: v.string(),
+  })
+    .index('by_number', ['certificateNumber'])
+    .index('by_user', ['userId'])
+    .index('by_course', ['courseId']),
+
+  // 34. discussions (Phase 4)
+  discussions: defineTable({
+    userId: v.id('users'),
+    authorName: v.string(),
+    authorRole: v.string(),
+    courseId: v.optional(v.id('courses')),
+    courseTitle: v.optional(v.string()),
+    title: v.string(),
+    content: v.string(),
+    category: v.union(
+      v.literal('Général'),
+      v.literal('Entraide'),
+      v.literal('Projet'),
+      v.literal('Bug'),
+      v.literal('Ressources')
+    ),
+    upvotesCount: v.number(),
+    upvotedUserIds: v.array(v.string()),
+    repliesCount: v.number(),
+    status: v.union(v.literal('published'), v.literal('pinned'), v.literal('locked')),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_category', ['category'])
+    .index('by_user', ['userId'])
+    .index('by_course', ['courseId']),
+
+  // 35. discussionReplies (Phase 4)
+  discussionReplies: defineTable({
+    postId: v.id('discussions'),
+    userId: v.id('users'),
+    authorName: v.string(),
+    authorRole: v.string(),
+    content: v.string(),
+    upvotesCount: v.number(),
+    createdAt: v.number(),
+  }).index('by_post', ['postId']),
+});

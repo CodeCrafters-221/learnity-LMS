@@ -1,0 +1,365 @@
+'use client';
+
+/**
+ * ConvexAppProvider
+ *
+ * Wraps AppProvider and synchronises all Convex query results into it.
+ * Pages keep calling useAppState() without any changes — they just receive
+ * live Convex data instead of the legacy /tmp JSON snapshot.
+ *
+ * Architecture:
+ *   <ConvexAppProvider>          ← sets up AppProvider context
+ *     <ConvexAppSync />          ← subscribes to Convex queries, calls setStateDirect
+ *     {children}
+ *   </ConvexAppProvider>
+ *
+ * Fallback: when NEXT_PUBLIC_CONVEX_URL is not set ConvexClientProvider renders
+ * children directly, AppProvider is used as-is (demo /tmp mode).
+ */
+
+import React, { useEffect, useMemo } from 'react';
+import { useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
+import { AppProvider, useAppState } from '@/components/providers/AppProvider';
+import type { AppState } from '@/components/providers/AppProvider';
+
+// ---------------------------------------------------------------------------
+// Inner sync component — lives inside AppProvider so it can call setStateDirect
+// ---------------------------------------------------------------------------
+
+function ConvexAppSync() {
+  const { setStateDirect } = useAppState();
+
+  // ── Core user ──────────────────────────────────────────────────────────────
+  const me = useQuery(api.users.me);
+
+  // ── Courses ────────────────────────────────────────────────────────────────
+  const publishedCourses = useQuery(api.courses.listPublished, {});
+  const publishedRenfo = useQuery(api.courses.listPublished, { kind: 'reinforcement' });
+
+  // ── Enrollments & resume ───────────────────────────────────────────────────
+  const enrollments = useQuery(
+    api.enrollments.myEnrollments,
+    me !== undefined && me !== null ? {} : 'skip'
+  );
+
+  // ── Subscriptions ──────────────────────────────────────────────────────────
+  const subSummary = useQuery(
+    api.subscriptions.mySummary,
+    me !== undefined && me !== null ? {} : 'skip'
+  );
+
+  // ── Quiz attempts ──────────────────────────────────────────────────────────
+  const quizAttempts = useQuery(
+    api.quizAttempts.myAttempts,
+    me !== undefined && me !== null ? {} : 'skip'
+  );
+
+  // ── Leaderboard ────────────────────────────────────────────────────────────
+  const leaderboard = useQuery(api.gamification.getLeaderboard, { period: 'weekly' });
+
+  // ── Achievements ───────────────────────────────────────────────────────────
+  const myBadges = useQuery(
+    api.gamification.listMyBadges,
+    me !== undefined && me !== null ? {} : 'skip'
+  );
+
+  // ── AI ─────────────────────────────────────────────────────────────────────
+  const aiStudentAnalysis = useQuery(
+    api.aiStudentAnalysis.getMyAnalysis,
+    me !== undefined && me !== null ? {} : 'skip'
+  );
+  const aiRecommendations = useQuery(
+    api.aiRecommendations.getMyRecommendations,
+    me !== undefined && me !== null ? {} : 'skip'
+  );
+  const aiLearningPath = useQuery(
+    api.aiLearningPaths.getMyLearningPath,
+    me !== undefined && me !== null ? {} : 'skip'
+  );
+
+  // ── Lab / coding ───────────────────────────────────────────────────────────
+  const codingExercises = useQuery(api.codingExercises.listPublishedExercises, {});
+  const codingChallenges = useQuery(api.codingChallenges.listPublishedChallenges, {});
+  const projects = useQuery(api.projects.listPublishedProjects, {});
+
+  // ── Minimum loading gate ───────────────────────────────────────────────────
+  const loading =
+    me === undefined ||
+    publishedCourses === undefined ||
+    (me !== null && enrollments === undefined);
+
+  // ── Map Convex user → legacy User shape ────────────────────────────────────
+  // UserRole = 'learner' | 'admin' | PlatformRole ('Student'|'Instructor'|'Admin'|'SuperAdmin')
+  const legacyUser = useMemo(() => {
+    if (!me) return null;
+    // Map Convex PlatformRole to legacy UserRole
+    const roleMap: Record<string, string> = {
+      Student: 'learner',
+      Instructor: 'Instructor',
+      Admin: 'admin',
+      SuperAdmin: 'SuperAdmin',
+    };
+    return {
+      id: String(me._id),
+      name: me.name,
+      initials: me.initials,
+      avatarColor: me.avatarColor,
+      email: me.email,
+      emailVerified: me.emailVerified,
+      role: (roleMap[me.roleName] ?? 'learner') as 'learner' | 'admin' | 'Instructor' | 'Admin' | 'SuperAdmin',
+      goal: me.goal,
+      level: me.level,
+      technologies: me.technologies,
+      academic: me.academic,
+      streakDays: me.streakDays,
+      notifications: me.notifications,
+    };
+  }, [me]);
+
+  // ── Map Convex courses → legacy SanitizedCourse shape ─────────────────────
+  const legacyCourses = useMemo(() => {
+    if (!publishedCourses) return [];
+    return publishedCourses.map((c) => ({
+      ...c,
+      id: String(c._id),
+      // chapters loaded on-demand on the course detail page
+      chapters: [],
+      accessInfo: {
+        hasPaidEntitlement: false,
+        canAccessQuiz: false,
+        canDownloadResources: false,
+        canEarnXp: false,
+        canAskQuestion: false,
+        reason: 'convex-gated',
+      },
+    }));
+  }, [publishedCourses]);
+
+  const legacyRenfoCourses = useMemo(() => {
+    if (!publishedRenfo) return [];
+    return publishedRenfo.map((c) => ({
+      ...c,
+      id: String(c._id),
+      chapters: [],
+      accessInfo: {
+        hasPaidEntitlement: false,
+        canAccessQuiz: false,
+        canDownloadResources: false,
+        canEarnXp: false,
+        canAskQuestion: false,
+        reason: 'convex-gated',
+      },
+    }));
+  }, [publishedRenfo]);
+
+  // ── Map Convex quiz attempts → legacy shape ────────────────────────────────
+  // Legacy QuizAttempt has: id, userId?, quizId, quizTitle, courseTitle, scorePercent, passed, xpEarned, date
+  const legacyQuizAttempts = useMemo(() => {
+    if (!quizAttempts) return [];
+    return quizAttempts.map((a) => ({
+      id: String(a._id),
+      userId: String(a.userId),
+      quizId: String(a.quizId),
+      quizTitle: a.quizTitle,
+      courseTitle: a.courseTitle,
+      scorePercent: a.scorePercent,
+      passed: a.passed,
+      xpEarned: a.xpEarned,
+      date: new Date(a.submittedAt).toISOString(),
+    }));
+  }, [quizAttempts]);
+
+  // ── Map Convex leaderboard → legacy LeaderboardEntry shape ─────────────────
+  const legacyLeaderboard = useMemo(() => {
+    if (!leaderboard) return [];
+    const myId = me ? String(me._id) : null;
+    return leaderboard.map((row) => ({
+      name: row.userName,
+      xp: row.xp,
+      rank: row.rank,
+      streakDays: row.streakDays,
+      isCurrentUser: row.userId === myId,
+    }));
+  }, [leaderboard, me]);
+
+  // ── Subscription status bridge ─────────────────────────────────────────────
+  const trainingSubStatus = useMemo(() => ({
+    status: (subSummary?.inGraceBanner
+      ? 'grace'
+      : subSummary?.hasAllCourses
+        ? 'active'
+        : 'free') as 'active' | 'grace' | 'expired' | 'free',
+    daysRemaining: subSummary?.daysRemaining ?? 0,
+    graceDaysRemaining: subSummary?.graceDaysRemaining ?? 0,
+    needsReminderJ3: subSummary?.needsReminderJ3 ?? false,
+    inGraceBanner: subSummary?.inGraceBanner ?? false,
+  }), [subSummary]);
+
+  // ── Entitlements ───────────────────────────────────────────────────────────
+  const legacyEntitlements = useMemo(() => {
+    if (!subSummary || !me) return [];
+    const userId = String(me._id);
+    const now = new Date().toISOString();
+    const result: AppState['entitlements'] = [];
+    if (subSummary.hasAllCourses) {
+      result.push({ id: 'sub_all', userId, scope: 'all_courses', active: true, startsAt: now, endsAt: null, source: 'payment' });
+    }
+    if (subSummary.hasReinforcement) {
+      result.push({ id: 'sub_renfo', userId, scope: 'reinforcement', active: true, startsAt: now, endsAt: null, source: 'payment' });
+    }
+    for (const courseId of subSummary.ownedCourseIds) {
+      result.push({
+        id: `sub_course_${String(courseId)}`,
+        userId,
+        scope: 'course',
+        courseId: String(courseId),
+        active: true,
+        startsAt: now,
+        endsAt: null,
+        source: 'payment',
+      });
+    }
+    return result;
+  }, [subSummary, me]);
+
+  // ── AI Student Analysis bridge ─────────────────────────────────────────────
+  const legacyAiStudentAnalysis = useMemo(() => {
+    if (!aiStudentAnalysis) return null;
+    return {
+      masteredSkills: aiStudentAnalysis.masteredSkills,
+      recurringDifficulties: aiStudentAnalysis.recurringDifficulties,
+      uncomprehendedLessons: aiStudentAnalysis.uncomprehendedLessons,
+      dropoutRiskLevel: aiStudentAnalysis.dropoutRiskLevel,
+      dropoutRiskScore: aiStudentAnalysis.dropoutRiskScore,
+      dropoutSignals: aiStudentAnalysis.dropoutSignals,
+      nextRecommendedSteps: aiStudentAnalysis.nextRecommendedSteps,
+      metrics: aiStudentAnalysis.metrics,
+      pedagogicalSummary: aiStudentAnalysis.pedagogicalSummary,
+      computedAt: new Date(aiStudentAnalysis.computedAt).toISOString(),
+    };
+  }, [aiStudentAnalysis]);
+
+  // ── AI Recommendations ─────────────────────────────────────────────────────
+  const legacyAiRecommendations = useMemo(
+    () => aiRecommendations ?? [],
+    [aiRecommendations]
+  );
+
+  // ── Portfolio achievements from badges ────────────────────────────────────
+  const portfolioAchievements = useMemo(() => {
+    if (!myBadges) return [];
+    return myBadges.map((b) => ({
+      id: String(b._id),
+      title: b.badgeSlug,
+      description: '',
+      earnedAt: new Date(b.earnedAt).toISOString(),
+      category: 'course' as const,
+    }));
+  }, [myBadges]);
+
+  // ── Assemble and push into AppProvider context ─────────────────────────────
+  const nextState = useMemo((): AppState | null => {
+    if (loading) return null;
+    return {
+      user: legacyUser,
+      totalXp: 0,
+      entitlements: legacyEntitlements,
+      trainingSubStatus,
+      renfoSubStatus: {
+        status: (subSummary?.hasReinforcement ? 'active' : 'free') as
+          | 'active' | 'grace' | 'expired' | 'free',
+        daysRemaining: 0,
+        graceDaysRemaining: 0,
+        needsReminderJ3: false,
+        inGraceBanner: false,
+      },
+      plans: [],
+      categories: [],
+      courses: legacyCourses as AppState['courses'],
+      renforcementCourses: legacyRenfoCourses as AppState['renforcementCourses'],
+      filieres: [],
+      ueDirectory: [],
+      quizzes: [],
+      quizAttempts: legacyQuizAttempts as AppState['quizAttempts'],
+      completedLessonIds: [],
+      completedExerciseIds: [],
+      favoriteCourseIds: [],
+      knownQuestionIds: [],
+      reviewQuestionIds: [],
+      payments: [],
+      reviews: [],
+      allReviews: [],
+      lessonQuestions: [],
+      blogPosts: [],
+      liveSessions: [],
+      probableQuestions: [],
+      flashcards: [],
+      leaderboard: legacyLeaderboard as AppState['leaderboard'],
+      auditLogs: [],
+      allUsers: [],
+      allEntitlements: [],
+      codingExercises: (codingExercises ?? []).map((e) => ({
+        ...e,
+        id: String(e._id),
+      })) as AppState['codingExercises'],
+      codingChallenges: (codingChallenges ?? []).map((c) => ({
+        ...c,
+        id: String(c._id),
+      })) as AppState['codingChallenges'],
+      guidedProjects: (projects ?? []).map((p) => ({
+        ...p,
+        id: String(p._id),
+      })) as AppState['guidedProjects'],
+      exerciseSubmissions: [],
+      labDrafts: [],
+      projectSubmissions: [],
+      portfolioProfile: null,
+      portfolioAchievements,
+      aiStudentAnalysis: legacyAiStudentAnalysis as AppState['aiStudentAnalysis'],
+      aiRecommendations: legacyAiRecommendations as AppState['aiRecommendations'],
+      aiLearningPath: (aiLearningPath ?? null) as AppState['aiLearningPath'],
+      aiConversations: [],
+      aiQuizDrafts: [],
+    };
+  }, [
+    loading,
+    legacyUser,
+    legacyEntitlements,
+    trainingSubStatus,
+    subSummary,
+    legacyCourses,
+    legacyRenfoCourses,
+    legacyQuizAttempts,
+    legacyLeaderboard,
+    codingExercises,
+    codingChallenges,
+    projects,
+    portfolioAchievements,
+    legacyAiStudentAnalysis,
+    legacyAiRecommendations,
+    aiLearningPath,
+  ]);
+
+  // Push into AppProvider whenever computed state changes
+  useEffect(() => {
+    if (nextState !== null) {
+      setStateDirect(nextState);
+    }
+  }, [nextState, setStateDirect]);
+
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Public provider — wraps AppProvider and injects Convex data into it
+// ---------------------------------------------------------------------------
+
+export function ConvexAppProvider({ children }: { children: React.ReactNode }) {
+  return (
+    <AppProvider>
+      <ConvexAppSync />
+      {children}
+    </AppProvider>
+  );
+}

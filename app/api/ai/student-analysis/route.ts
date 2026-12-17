@@ -1,0 +1,145 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { computeStudentAnalysis } from '@/lib/core/ai-analysis';
+import {
+  buildAiQuotaSummary,
+  checkAiQuotaAllowance,
+  consumeAiQuotaUsage,
+  estimateTokens,
+} from '@/lib/core/ai-quota';
+import { isStaffRole } from '@/lib/core/rbac';
+import { enrichStudentAnalysisWithGemini } from '@/lib/server/gemini-ai';
+import { GeminiConfigError } from '@/lib/server/gemini-quiz';
+import { verifySameOriginRequest } from '@/lib/server/security';
+import { getSessionUser, serializeClientState } from '@/lib/server/session';
+import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
+
+function computeAnalysisForUser(
+  store: Awaited<ReturnType<typeof loadStoreAsync>>,
+  user: NonNullable<Awaited<ReturnType<typeof getSessionUser>>>
+) {
+  return computeStudentAnalysis({
+    user,
+    entitlements: store.entitlements,
+    courses: [...store.courses, ...store.renforcementCourses],
+    quizzes: store.quizzes,
+    quizAttempts: store.quizAttempts.filter((qa) =>
+      qa.userId ? qa.userId === user.id : user.id === 'user_aminata'
+    ),
+    completedLessonIds: store.completedLessonIds[user.id] ?? [],
+    favoriteCourseIds: store.favoriteCourseIds[user.id] ?? [],
+    codingExercises: store.codingExercises,
+    codingChallenges: store.codingChallenges,
+    guidedProjects: store.guidedProjects,
+    exerciseSubmissions: store.exerciseSubmissions.filter((s) => s.userId === user.id),
+    projectSubmissions: store.projectSubmissions.filter((p) => p.userId === user.id),
+  });
+}
+
+export async function GET(req: NextRequest) {
+  const store = await loadStoreAsync();
+  const actor = await getSessionUser(store);
+  if (!actor) {
+    return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
+  const scope = req.nextUrl.searchParams.get('scope');
+  if (scope === 'staff') {
+    if (!isStaffRole(actor.role)) {
+      return NextResponse.json({ error: 'Accès réservé au staff pédagogique.' }, { status: 403 });
+    }
+    const atRiskStudents = store.users
+      .filter((u) => !isStaffRole(u.role))
+      .map((student) => computeAnalysisForUser(store, student))
+      .sort((a, b) => b.dropoutRisk.score - a.dropoutRisk.score);
+    return NextResponse.json({ atRiskStudents });
+  }
+
+  const analysis = computeAnalysisForUser(store, actor);
+  const stored = store.aiStudentAnalyses[actor.id];
+  const merged = {
+    ...analysis,
+    pedagogicalSummary: stored?.pedagogicalSummary,
+  };
+  store.aiStudentAnalyses[actor.id] = merged;
+  await saveStoreAsync(store);
+
+  return NextResponse.json({ analysis: merged });
+}
+
+export async function POST(req: NextRequest) {
+  if (!verifySameOriginRequest(req)) {
+    return NextResponse.json({ error: 'Origine de requête non autorisée.' }, { status: 403 });
+  }
+
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    body = {};
+  }
+
+  const store = await loadStoreAsync();
+  const actor = await getSessionUser(store);
+  if (!actor) {
+    return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
+  const analysis = computeAnalysisForUser(store, actor);
+  const withSummary = Boolean(body.withAiSummary);
+
+  if (!withSummary) {
+    const existingSummary = store.aiStudentAnalyses[actor.id]?.pedagogicalSummary;
+    const saved = { ...analysis, pedagogicalSummary: existingSummary };
+    store.aiStudentAnalyses[actor.id] = saved;
+    await saveStoreAsync(store);
+    return NextResponse.json({
+      analysis: saved,
+      state: serializeClientState(store, actor),
+    });
+  }
+
+  const quota = buildAiQuotaSummary({
+    user: actor,
+    entitlements: store.entitlements,
+    usageEntries: store.aiUsageQuotas,
+  });
+  const allowance = checkAiQuotaAllowance({
+    summary: quota,
+    promptChars: 400,
+  });
+  if (!allowance.allowed) {
+    return NextResponse.json(
+      { error: allowance.reason, code: allowance.code, quota },
+      { status: allowance.status }
+    );
+  }
+
+  try {
+    const summary = await enrichStudentAnalysisWithGemini(analysis);
+    const saved = { ...analysis, pedagogicalSummary: summary };
+    store.aiStudentAnalyses[actor.id] = saved;
+    consumeAiQuotaUsage(store.aiUsageQuotas, {
+      userId: actor.id,
+      tokensUsed: estimateTokens(summary) + 180,
+    });
+    await saveStoreAsync(store);
+
+    return NextResponse.json({
+      analysis: saved,
+      quota: buildAiQuotaSummary({
+        user: actor,
+        entitlements: store.entitlements,
+        usageEntries: store.aiUsageQuotas,
+      }),
+      state: serializeClientState(store, actor),
+    });
+  } catch (err) {
+    if (err instanceof GeminiConfigError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Erreur lors du bilan IA.' },
+      { status: 502 }
+    );
+  }
+}

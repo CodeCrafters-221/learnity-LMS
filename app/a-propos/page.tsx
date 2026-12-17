@@ -1,0 +1,58 @@
+import { InfoPageLayout } from '@/components/shared/InfoPageLayout';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Card } from '@/components/ui/card';
+
+const TEAM = [
+  { name: 'Moussa Ndiaye', role: 'Co-fondateur · Architecture & Backend' },
+  { name: 'Aminata Sow', role: 'Co-fondatrice · Front-end & UI' },
+  { name: 'Cheikh Tidiane Ba', role: 'Formateur Mobile & Renforcement IDA' },
+  { name: 'Awa Diagne', role: 'Pédagogie & Prépa Examens UNCHK' },
+];
+
+export default function AProposPage() {
+  return (
+    <InfoPageLayout activeKey="apropos">
+      <div className="space-y-6">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
+          À PROPOS
+        </p>
+        <h1 className="text-3xl sm:text-[42px] font-extrabold tracking-tight leading-[1.1] text-[#141413]">
+          Apprendre ensemble. <span className="highlight-yellow">Grandir</span> pour toujours.
+        </h1>
+        <p className="text-base text-[#3D3B37] leading-relaxed max-w-2xl">
+          Learnity est né à Dakar, créé par une équipe de développeurs web et mobile qui veut
+          rendre la tech accessible en français, avec des cours concrets et un vrai suivi.
+        </p>
+        <p className="text-sm text-[#6E6B65] leading-relaxed max-w-2xl">
+          De nos premières séances d&apos;entraide sur Google Meet avec les promotions de
+          l&apos;UNCHK jusqu&apos;aux formations pratiques en React, Next.js, Node.js et Flutter,
+          notre mission reste la même : expliquer simplement, avec du code réel, et accompagner
+          chaque apprenant jusqu&apos;à son premier projet ou la réussite de ses examens.
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4">
+          {TEAM.map((m) => (
+            <Card
+              key={m.name}
+              className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-5 gap-3 shadow-none"
+            >
+              <Avatar className="size-11">
+                <AvatarFallback className="bg-[#EFECE6] font-bold text-xs text-[#141413]">
+                  {m.name
+                    .split(' ')
+                    .map((p) => p[0])
+                    .join('')
+                    .slice(0, 2)}
+                </AvatarFallback>
+              </Avatar>
+              <div>
+                <h2 className="text-sm font-extrabold text-[#141413]">{m.name}</h2>
+                <p className="text-xs text-[#6E6B65] mt-1 leading-relaxed">{m.role}</p>
+              </div>
+            </Card>
+          ))}
+        </div>
+      </div>
+    </InfoPageLayout>
+  );
+}

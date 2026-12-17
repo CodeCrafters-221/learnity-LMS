@@ -1,0 +1,202 @@
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  buildAdaptiveLearningPath,
+  computeStudentAnalysis,
+} from '@/lib/core/ai-analysis';
+import {
+  buildAiQuotaSummary,
+  checkAiQuotaAllowance,
+  consumeAiQuotaUsage,
+  estimateTokens,
+} from '@/lib/core/ai-quota';
+import { generateAiLearningPathWithGemini } from '@/lib/server/gemini-ai';
+import { GeminiConfigError } from '@/lib/server/gemini-quiz';
+import { verifySameOriginRequest } from '@/lib/server/security';
+import { getSessionUser, serializeClientState } from '@/lib/server/session';
+import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
+
+function buildAnalyticsInputForUser(
+  store: Awaited<ReturnType<typeof loadStoreAsync>>,
+  user: NonNullable<Awaited<ReturnType<typeof getSessionUser>>>
+) {
+  return {
+    user,
+    entitlements: store.entitlements,
+    courses: [...store.courses, ...store.renforcementCourses],
+    quizzes: store.quizzes,
+    quizAttempts: store.quizAttempts.filter((qa) =>
+      qa.userId ? qa.userId === user.id : user.id === 'user_aminata'
+    ),
+    completedLessonIds: store.completedLessonIds[user.id] ?? [],
+    favoriteCourseIds: store.favoriteCourseIds[user.id] ?? [],
+    codingExercises: store.codingExercises,
+    codingChallenges: store.codingChallenges,
+    guidedProjects: store.guidedProjects,
+    exerciseSubmissions: store.exerciseSubmissions.filter((s) => s.userId === user.id),
+    projectSubmissions: store.projectSubmissions.filter((p) => p.userId === user.id),
+  };
+}
+
+export async function GET() {
+  const store = await loadStoreAsync();
+  const actor = await getSessionUser(store);
+  if (!actor) {
+    return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
+  let learningPath = store.aiLearningPaths[actor.id] ?? null;
+  if (!learningPath) {
+    learningPath = buildAdaptiveLearningPath(buildAnalyticsInputForUser(store, actor));
+    store.aiLearningPaths[actor.id] = learningPath;
+    await saveStoreAsync(store);
+  }
+
+  return NextResponse.json({ learningPath });
+}
+
+export async function POST(req: NextRequest) {
+  if (!verifySameOriginRequest(req)) {
+    return NextResponse.json({ error: 'Origine de requête non autorisée.' }, { status: 403 });
+  }
+
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    body = {};
+  }
+
+  const store = await loadStoreAsync();
+  const actor = await getSessionUser(store);
+  if (!actor) {
+    return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
+  const useAi = body.useAi !== false;
+  const customGoal =
+    typeof body.goal === 'string' && body.goal.trim()
+      ? body.goal.trim().slice(0, 140)
+      : actor.goal;
+
+  const input = buildAnalyticsInputForUser(store, { ...actor, goal: customGoal });
+  const fallbackPath = buildAdaptiveLearningPath(input);
+
+  if (!useAi) {
+    store.aiLearningPaths[actor.id] = fallbackPath;
+    await saveStoreAsync(store);
+    return NextResponse.json({
+      learningPath: fallbackPath,
+      state: serializeClientState(store, actor),
+    });
+  }
+
+  const quota = buildAiQuotaSummary({
+    user: actor,
+    entitlements: store.entitlements,
+    usageEntries: store.aiUsageQuotas,
+  });
+  const allowance = checkAiQuotaAllowance({
+    summary: quota,
+    promptChars: customGoal.length + 200,
+  });
+  if (!allowance.allowed) {
+    return NextResponse.json(
+      { error: allowance.reason, code: allowance.code, quota },
+      { status: allowance.status }
+    );
+  }
+
+  try {
+    const analysis = computeStudentAnalysis(input);
+    const enrichedPath = await generateAiLearningPathWithGemini({
+      goal: customGoal,
+      analysis,
+      fallbackPath,
+    });
+    store.aiLearningPaths[actor.id] = enrichedPath;
+    consumeAiQuotaUsage(store.aiUsageQuotas, {
+      userId: actor.id,
+      tokensUsed: estimateTokens(enrichedPath.summary) + 250,
+    });
+    await saveStoreAsync(store);
+
+    return NextResponse.json({
+      learningPath: enrichedPath,
+      quota: buildAiQuotaSummary({
+        user: actor,
+        entitlements: store.entitlements,
+        usageEntries: store.aiUsageQuotas,
+      }),
+      state: serializeClientState(store, actor),
+    });
+  } catch (err) {
+    if (err instanceof GeminiConfigError) {
+      // Deterministic adaptive fallback remains usable when user did not strictly block fallback,
+      // or report 503 explicitly if requested
+      if (body.strictAi === true) {
+        return NextResponse.json({ error: err.message }, { status: err.status });
+      }
+      store.aiLearningPaths[actor.id] = fallbackPath;
+      await saveStoreAsync(store);
+      return NextResponse.json({
+        learningPath: fallbackPath,
+        warning: err.message,
+        state: serializeClientState(store, actor),
+      });
+    }
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Erreur de génération du parcours IA.' },
+      { status: 502 }
+    );
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  if (!verifySameOriginRequest(req)) {
+    return NextResponse.json({ error: 'Origine de requête non autorisée.' }, { status: 403 });
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Requête JSON invalide.' }, { status: 400 });
+  }
+
+  const store = await loadStoreAsync();
+  const actor = await getSessionUser(store);
+  if (!actor) {
+    return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
+  const stepId = String(body.stepId ?? '').trim();
+  const status =
+    body.status === 'in_progress' || body.status === 'done' || body.status === 'todo'
+      ? body.status
+      : null;
+
+  if (!stepId || !status) {
+    return NextResponse.json({ error: 'stepId et status valides requis.' }, { status: 400 });
+  }
+
+  let learningPath = store.aiLearningPaths[actor.id];
+  if (!learningPath) {
+    learningPath = buildAdaptiveLearningPath(buildAnalyticsInputForUser(store, actor));
+  }
+
+  learningPath = {
+    ...learningPath,
+    steps: learningPath.steps.map((step) =>
+      step.id === stepId ? { ...step, status } : step
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+
+  store.aiLearningPaths[actor.id] = learningPath;
+  await saveStoreAsync(store);
+
+  return NextResponse.json({
+    learningPath,
+    state: serializeClientState(store, actor),
+  });
+}

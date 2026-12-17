@@ -1,0 +1,6 @@
+{
+  "summary":  "Plan complet d'implémentation des interfaces administratives manquantes et de correction des parcours formation sur Learnity avec composants shadcn/ui (modales Dialog, tables, onglets, formulaires et export CSV).",
+  "updatedAt":  "2026-11-29T16:06:38.050142017Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}

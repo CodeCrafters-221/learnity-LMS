@@ -1,0 +1,182 @@
+export type CodeLanguage = 'html' | 'css' | 'javascript' | 'typescript';
+
+export type LabDifficulty = 'Débutant' | 'Intermédiaire' | 'Avancé';
+
+export type WorkspaceTabKey = 'html' | 'css' | 'js' | 'ts';
+
+export interface WorkspaceFiles {
+  html: string;
+  css: string;
+  js: string;
+  ts: string;
+}
+
+export type AutomatedTestKind =
+  | 'js_eval'
+  | 'html_contains'
+  | 'css_contains'
+  | 'console_includes';
+
+export interface AutomatedTestCase {
+  id: string;
+  label: string;
+  kind: AutomatedTestKind;
+  /** Expression JS évaluée dans le contexte sandbox (ex: "typeof saluer === 'function' && saluer('Aminata') === 'Bonjour Aminata'") */
+  assertionCode?: string;
+  /** Motif attendu dans HTML, CSS ou console stdout */
+  expectedPattern?: string;
+  /** Optionnel: expression regex (sans flag dangereux) */
+  regexPattern?: string;
+  hint?: string;
+}
+
+export interface TestCaseResult {
+  id: string;
+  label: string;
+  passed: boolean;
+  message: string;
+  hint?: string;
+}
+
+export interface SandboxConsoleLine {
+  level: 'log' | 'warn' | 'error' | 'info';
+  text: string;
+}
+
+export interface ExecutionResult {
+  ok: boolean;
+  timedOut: boolean;
+  memoryLimitExceeded: boolean;
+  durationMs: number;
+  consoleLines: SandboxConsoleLine[];
+  testResults: TestCaseResult[];
+  allPassed: boolean;
+  passedCount: number;
+  totalTests: number;
+  errorMessage?: string;
+  transpiledJs?: string;
+}
+
+export interface CodingExercise {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  category: 'HTML/CSS' | 'JavaScript' | 'TypeScript' | 'DOM';
+  primaryLanguage: CodeLanguage;
+  difficulty: LabDifficulty;
+  durationMinutes: number;
+  xpReward: number;
+  courseSlug?: string;
+  objectives: string[];
+  instructions: string[];
+  validationCriteria: string[];
+  starterFiles: WorkspaceFiles;
+  tests: AutomatedTestCase[];
+  solutionFiles: WorkspaceFiles;
+  solutionExplanation: string;
+  isPublished: boolean;
+}
+
+export interface CodingChallenge {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  primaryLanguage: 'javascript' | 'typescript';
+  difficulty: LabDifficulty;
+  estimatedMinutes: number;
+  xpReward: number;
+  tags: string[];
+  objectives: string[];
+  instructions: string[];
+  validationCriteria: string[];
+  starterFiles: WorkspaceFiles;
+  tests: AutomatedTestCase[];
+  solutionFiles: WorkspaceFiles;
+  solutionExplanation: string;
+  isPublished: boolean;
+}
+
+export interface ExerciseSubmission {
+  id: string;
+  userId: string;
+  targetType: 'exercise' | 'challenge';
+  targetId: string;
+  targetSlug: string;
+  language: CodeLanguage;
+  files: WorkspaceFiles;
+  passed: boolean;
+  passedTests: number;
+  totalTests: number;
+  durationMs: number;
+  testResults: TestCaseResult[];
+  xpAwarded: number;
+  submittedAt: string;
+}
+
+export interface GuidedProject {
+  id: string;
+  slug: string;
+  title: string;
+  tagline: string;
+  description: string;
+  difficulty: LabDifficulty;
+  estimatedHours: string;
+  xpReward: number;
+  skills: string[];
+  accentVariant: 'dark' | 'orange' | 'cream' | 'yellow' | 'peach';
+  objectives: string[];
+  instructions: string[];
+  validationCriteria: string[];
+  starterFiles: WorkspaceFiles;
+  tests: AutomatedTestCase[];
+  solutionFiles: WorkspaceFiles;
+  solutionExplanation: string;
+  isPublished: boolean;
+}
+
+export interface ProjectSubmission {
+  id: string;
+  userId: string;
+  projectId: string;
+  projectSlug: string;
+  title: string;
+  summary: string;
+  skills: string[];
+  files: WorkspaceFiles;
+  testsPassed: number;
+  totalTests: number;
+  publishedToPortfolio: boolean;
+  xpAwarded: number;
+  updatedAt: string;
+  publishedAt?: string;
+}
+
+export interface PortfolioAchievement {
+  id: string;
+  title: string;
+  description: string;
+  earnedAt: string;
+  category: 'exercise' | 'challenge' | 'project' | 'course';
+}
+
+export interface StudentPortfolioProfile {
+  userId: string;
+  headline: string;
+  bio: string;
+  location: string;
+  githubUrl: string;
+  linkedinUrl: string;
+  websiteUrl: string;
+  availableForWork: boolean;
+  customSkills: string[];
+  updatedAt: string;
+}
+
+export interface LabWorkspaceDraft {
+  targetId: string;
+  language: CodeLanguage;
+  files: WorkspaceFiles;
+  updatedAt: string;
+}

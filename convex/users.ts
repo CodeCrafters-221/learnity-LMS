@@ -1,0 +1,278 @@
+import { v } from 'convex/values';
+import { mutation, query } from './_generated/server';
+import { authComponent } from './auth';
+import { courseLevelValidator, roleNameValidator } from './schema';
+import {
+  getOptionalAuthUser,
+  requireAuthUser,
+  requirePermission,
+  ROLE_DEFINITIONS,
+} from './lib/rbac';
+import { throwAppError } from './lib/errors';
+
+function computeInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return (name.trim().slice(0, 2) || 'LN').toUpperCase();
+}
+
+/**
+ * Ensures the authenticated Better Auth user has a corresponding `users` record.
+ * Always assigns least-privilege `Student` role on self-registration (unless bootstrapping the very first user if explicitly promoted server-side).
+ */
+export const ensureProfile = mutation({
+  args: {
+    goal: v.optional(v.string()),
+    isStudent: v.optional(v.boolean()),
+    university: v.optional(v.string()),
+    filiere: v.optional(v.string()),
+    academicLevel: v.optional(v.union(v.literal('L1'), v.literal('L2'), v.literal('L3'))),
+    semester: v.optional(
+      v.union(
+        v.literal('S1'),
+        v.literal('S2'),
+        v.literal('S3'),
+        v.literal('S4'),
+        v.literal('S5')
+      )
+    ),
+  },
+  handler: async (ctx, args) => {
+    const authUser = await authComponent.safeGetAuthUser(ctx);
+    if (!authUser) {
+      throwAppError('UNAUTHENTICATED', 'Session Better Auth requise.');
+    }
+
+    const authUserId = String(authUser._id);
+    const email = String(authUser.email ?? '').trim().toLowerCase();
+    const displayName = String(authUser.name ?? email.split('@')[0] ?? 'Apprenant').trim();
+
+    const existing = await ctx.db
+      .query('users')
+      .withIndex('by_auth_user_id', (q) => q.eq('authUserId', authUserId))
+      .unique();
+
+    const now = Date.now();
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        emailVerified: Boolean(authUser.emailVerified),
+        updatedAt: now,
+      });
+      return existing._id;
+    }
+
+    // Ensure Student role record exists and bind it
+    let studentRole = await ctx.db
+      .query('roles')
+      .withIndex('by_name', (q) => q.eq('name', 'Student'))
+      .unique();
+    if (!studentRole) {
+      const def = ROLE_DEFINITIONS.Student;
+      const roleId = await ctx.db.insert('roles', {
+        name: def.name,
+        label: def.label,
+        description: def.description,
+        permissions: def.permissions,
+        rank: def.rank,
+        isSystem: true,
+        updatedAt: now,
+      });
+      studentRole = await ctx.db.get(roleId);
+    }
+
+    const userId = await ctx.db.insert('users', {
+      authUserId,
+      email,
+      name: displayName,
+      initials: computeInitials(displayName),
+      avatarColor: '#141413',
+      roleName: 'Student',
+      roleId: studentRole?._id,
+      emailVerified: Boolean(authUser.emailVerified),
+      goal: args.goal?.trim() || 'Découvrir la tech',
+      level: 'Débutant',
+      technologies: ['HTML/CSS', 'JavaScript'],
+      academic: {
+        isStudent: args.isStudent ?? true,
+        university:
+          args.university?.trim() || 'UNCHK — Université numérique Cheikh Hamidou Kane',
+        filiere:
+          args.filiere?.trim() || "Informatique, Développement d'Applications (IDA)",
+        level: args.academicLevel ?? 'L3',
+        semester: args.semester ?? 'S5',
+      },
+      streakDays: 1,
+      notifications: {
+        emailReminders: true,
+        liveSessionAlerts: true,
+        weeklyTip: false,
+        questionReplies: true,
+      },
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await ctx.db.insert('notifications', {
+      userId,
+      type: 'system',
+      title: 'Bienvenue sur Learnity',
+      message:
+        'Ton compte est prêt. Explore les leçons gratuites ou passe Premium pour débloquer tous les cours.',
+      linkUrl: '/formations',
+      read: false,
+      createdAt: now,
+    });
+
+    return userId;
+  },
+});
+
+export const me = query({
+  args: {},
+  handler: async (ctx) => {
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return null;
+    return {
+      ...auth.appUser,
+      permissions: ROLE_DEFINITIONS[auth.role].permissions,
+    };
+  },
+});
+
+export const updateMyProfile = mutation({
+  args: {
+    name: v.optional(v.string()),
+    goal: v.optional(v.string()),
+    level: v.optional(courseLevelValidator),
+    technologies: v.optional(v.array(v.string())),
+    academic: v.optional(
+      v.object({
+        isStudent: v.boolean(),
+        university: v.string(),
+        filiere: v.string(),
+        level: v.union(v.literal('L1'), v.literal('L2'), v.literal('L3')),
+        semester: v.union(
+          v.literal('S1'),
+          v.literal('S2'),
+          v.literal('S3'),
+          v.literal('S4'),
+          v.literal('S5')
+        ),
+      })
+    ),
+    notifications: v.optional(
+      v.object({
+        emailReminders: v.boolean(),
+        liveSessionAlerts: v.boolean(),
+        weeklyTip: v.boolean(),
+        questionReplies: v.boolean(),
+      })
+    ),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const trimmedName = args.name?.trim();
+    if (args.name !== undefined && (!trimmedName || trimmedName.length < 2)) {
+      throwAppError('VALIDATION_ERROR', 'Le nom doit contenir au moins 2 caractères.');
+    }
+
+    await ctx.db.patch(auth.appUser._id, {
+      ...(trimmedName
+        ? { name: trimmedName, initials: computeInitials(trimmedName) }
+        : {}),
+      ...(args.goal !== undefined ? { goal: args.goal.trim() } : {}),
+      ...(args.level !== undefined ? { level: args.level } : {}),
+      ...(args.technologies !== undefined ? { technologies: args.technologies } : {}),
+      ...(args.academic !== undefined ? { academic: args.academic } : {}),
+      ...(args.notifications !== undefined ? { notifications: args.notifications } : {}),
+      updatedAt: Date.now(),
+    });
+    return auth.appUser._id;
+  },
+});
+
+/**
+ * Admin / SuperAdmin directory — strips raw authUserId tokens and checks `user:read_all`.
+ */
+export const listForAdmin = query({
+  args: {
+    roleFilter: v.optional(roleNameValidator),
+  },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, 'user:read_all');
+    const users = args.roleFilter
+      ? await ctx.db
+          .query('users')
+          .withIndex('by_role', (q) => q.eq('roleName', args.roleFilter!))
+          .collect()
+      : await ctx.db.query('users').collect();
+
+    return users.map((u) => ({
+      _id: u._id,
+      name: u.name,
+      initials: u.initials,
+      email: u.email,
+      emailVerified: u.emailVerified,
+      roleName: u.roleName,
+      goal: u.goal,
+      level: u.level,
+      academic: u.academic,
+      streakDays: u.streakDays,
+      isActive: u.isActive,
+      createdAt: u.createdAt,
+    }));
+  },
+});
+
+/**
+ * Strict SuperAdmin-only role assignment. Prevents privilege escalation.
+ */
+export const assignRole = mutation({
+  args: {
+    targetUserId: v.id('users'),
+    roleName: roleNameValidator,
+  },
+  handler: async (ctx, args) => {
+    const actor = await requirePermission(
+      ctx,
+      'role:manage',
+      'Seul un SuperAdmin peut modifier le rôle d’un utilisateur.'
+    );
+    const target = await ctx.db.get(args.targetUserId);
+    if (!target) {
+      throwAppError('NOT_FOUND', 'Utilisateur introuvable.');
+    }
+    if (target._id === actor.appUser._id && args.roleName !== 'SuperAdmin') {
+      throwAppError(
+        'VALIDATION_ERROR',
+        'Un SuperAdmin ne peut pas révoquer son propre rôle SuperAdmin.'
+      );
+    }
+
+    const roleDoc = await ctx.db
+      .query('roles')
+      .withIndex('by_name', (q) => q.eq('name', args.roleName))
+      .unique();
+
+    await ctx.db.patch(target._id, {
+      roleName: args.roleName,
+      roleId: roleDoc?._id,
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert('notifications', {
+      userId: target._id,
+      type: 'system',
+      title: 'Rôle mis à jour',
+      message: `Ton rôle Learnity est désormais : ${ROLE_DEFINITIONS[args.roleName].label}.`,
+      linkUrl: '/tableau-de-bord',
+      read: false,
+      createdAt: Date.now(),
+    });
+
+    return { userId: target._id, roleName: args.roleName };
+  },
+});

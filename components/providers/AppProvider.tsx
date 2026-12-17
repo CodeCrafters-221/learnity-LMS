@@ -1,0 +1,191 @@
+'use client';
+
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import type {
+  BlogPost,
+  CategoryNode,
+  ContactMessage,
+  Course,
+  CourseReview,
+  Entitlement,
+  FiliereItem,
+  Flashcard,
+  LessonQuestion,
+  LiveSession,
+  PaymentRecord,
+  Plan,
+  ProbableQuestion,
+  QuizAttempt,
+  UeDirectoryItem,
+  User,
+} from '@/lib/core/types';
+import type {
+  AiConversation,
+  AiLearningPath,
+  AiPreferences,
+  AiQuizDraft,
+  AiQuotaSummary,
+  AiRecommendationItem,
+  AiStudentAnalysis,
+} from '@/lib/core/ai-types';
+import type {
+  CodingChallenge,
+  CodingExercise,
+  ExerciseSubmission,
+  GuidedProject,
+  LabWorkspaceDraft,
+  PortfolioAchievement,
+  ProjectSubmission,
+  StudentPortfolioProfile,
+} from '@/lib/core/lab-types';
+import type { LeaderboardEntry } from '@/lib/core/xp';
+import type { CertificateRecord, DiscussionPost } from '@/lib/core/gamification-types';
+
+export interface SanitizedCourse extends Course {
+  accessInfo: {
+    hasPaidEntitlement: boolean;
+    canAccessQuiz: boolean;
+    canDownloadResources: boolean;
+    canEarnXp: boolean;
+    canAskQuestion: boolean;
+    reason: string;
+  };
+}
+
+export interface ClientQuiz {
+  id: string;
+  courseId: string;
+  chapterId?: string;
+  chapterTitle?: string;
+  title: string;
+  courseLabel: string;
+  durationSeconds: number;
+  passScorePercent: number;
+  xpReward: number;
+  isFinalTest?: boolean;
+  questions: {
+    id: string;
+    prompt: string;
+    code?: string;
+    type: 'single' | 'multiple' | 'boolean';
+    choices: { id: string; label: string; text: string }[];
+    chapterTitle?: string;
+    hasHint?: boolean;
+  }[];
+}
+
+export interface SubStatusSummary {
+  status: 'active' | 'grace' | 'expired' | 'free';
+  daysRemaining: number;
+  graceDaysRemaining: number;
+  needsReminderJ3: boolean;
+  inGraceBanner: boolean;
+}
+
+export interface AppState {
+  user: User | null;
+  totalXp: number;
+  courseXpByCourseId?: Record<string, number>;
+  entitlements: Entitlement[];
+  trainingSubStatus: SubStatusSummary;
+  renfoSubStatus: SubStatusSummary;
+  plans: Plan[];
+  categories: CategoryNode[];
+  courses: SanitizedCourse[];
+  renforcementCourses: SanitizedCourse[];
+  filieres: FiliereItem[];
+  ueDirectory: UeDirectoryItem[];
+  quizzes: ClientQuiz[];
+  quizAttempts: QuizAttempt[];
+  completedLessonIds: string[];
+  completedExerciseIds: string[];
+  favoriteCourseIds: string[];
+  knownQuestionIds: string[];
+  reviewQuestionIds: string[];
+  prepaChecklistIds?: string[];
+  payments: PaymentRecord[];
+  reviews: CourseReview[];
+  allReviews: CourseReview[];
+  lessonQuestions: LessonQuestion[];
+  blogPosts: BlogPost[];
+  liveSessions: LiveSession[];
+  probableQuestions: ProbableQuestion[];
+  flashcards: Flashcard[];
+  leaderboard: LeaderboardEntry[];
+  auditLogs: { id: string; actor: string; action: string; target: string; date: string }[];
+  contactMessages?: ContactMessage[];
+  allUsers: User[];
+  allEntitlements: Entitlement[];
+  adminSetupRequired?: boolean;
+  adminPasscodeConfigured?: boolean;
+  // Phase 2 Interactive Lab & Portfolio
+  codingExercises?: CodingExercise[];
+  codingChallenges?: CodingChallenge[];
+  guidedProjects?: GuidedProject[];
+  exerciseSubmissions?: ExerciseSubmission[];
+  labDrafts?: LabWorkspaceDraft[];
+  projectSubmissions?: ProjectSubmission[];
+  portfolioProfile?: StudentPortfolioProfile | null;
+  portfolioAchievements?: PortfolioAchievement[];
+  // Phase 3 AI Ecosystem
+  aiQuota?: AiQuotaSummary;
+  aiPreferences?: AiPreferences | null;
+  aiConversations?: AiConversation[];
+  aiLearningPath?: AiLearningPath | null;
+  aiRecommendations?: AiRecommendationItem[];
+  aiStudentAnalysis?: AiStudentAnalysis | null;
+  aiQuizDrafts?: AiQuizDraft[];
+  // Phase 4 Gamification & Community
+  certificates?: CertificateRecord[];
+  discussions?: DiscussionPost[];
+}
+
+interface AppContextValue {
+  state: AppState | null;
+  loading: boolean;
+  refreshState: (ensureDemo?: 'learner') => Promise<void>;
+  setStateDirect: (next: AppState) => void;
+}
+
+const AppContext = createContext<AppContextValue>({
+  state: null,
+  loading: true,
+  refreshState: async () => {},
+  setStateDirect: () => {},
+});
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [state, setState] = useState<AppState | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const refreshState = useCallback(async (ensureDemo?: 'learner') => {
+    try {
+      const url = ensureDemo ? `/api/state?ensureDemo=${ensureDemo}` : '/api/state';
+      const res = await fetch(url, { cache: 'no-store' });
+      if (res.ok) {
+        const data = (await res.json()) as AppState;
+        setState(data);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshState();
+  }, [refreshState]);
+
+  const setStateDirect = useCallback((next: AppState) => {
+    setState(next);
+  }, []);
+
+  return (
+    <AppContext.Provider value={{ state, loading, refreshState, setStateDirect }}>
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useAppState() {
+  return useContext(AppContext);
+}

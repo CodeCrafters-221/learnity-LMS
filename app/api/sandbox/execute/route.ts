@@ -1,0 +1,223 @@
+import { NextRequest, NextResponse } from 'next/server';
+import type {
+  AutomatedTestCase,
+  CodeLanguage,
+  ExerciseSubmission,
+  ProjectSubmission,
+  WorkspaceFiles,
+} from '@/lib/core/lab-types';
+import { awardXpEvent } from '@/lib/core/xp';
+import { executeInIsolatedSandbox } from '@/lib/server/code-sandbox';
+import { verifySameOriginRequest } from '@/lib/server/security';
+import {
+  ensureDemoLearner,
+  getSessionUser,
+  serializeClientState,
+} from '@/lib/server/session';
+import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
+
+function sanitizeFiles(input: unknown): WorkspaceFiles {
+  const obj = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  return {
+    html: typeof obj.html === 'string' ? obj.html : '',
+    css: typeof obj.css === 'string' ? obj.css : '',
+    js: typeof obj.js === 'string' ? obj.js : '',
+    ts: typeof obj.ts === 'string' ? obj.ts : '',
+  };
+}
+
+export async function POST(req: NextRequest) {
+  if (!verifySameOriginRequest(req)) {
+    return NextResponse.json({ error: 'Origine de requête invalide.' }, { status: 403 });
+  }
+
+  let body: {
+    language?: CodeLanguage;
+    files?: WorkspaceFiles;
+    targetType?: 'exercise' | 'challenge' | 'project';
+    targetSlug?: string;
+    submit?: boolean;
+  };
+
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'Requête JSON invalide.' }, { status: 400 });
+  }
+
+  const language: CodeLanguage =
+    body.language === 'html' ||
+    body.language === 'css' ||
+    body.language === 'javascript' ||
+    body.language === 'typescript'
+      ? body.language
+      : 'javascript';
+
+  const files = sanitizeFiles(body.files);
+  const store = await loadStoreAsync();
+
+  let targetId = 'playground';
+  let targetSlug = 'playground';
+  let xpReward = 30;
+  let serverTests: AutomatedTestCase[] = [];
+  let matchedProject: (typeof store.guidedProjects)[number] | undefined;
+
+  if (body.targetType === 'exercise' && body.targetSlug) {
+    const ex = store.codingExercises.find((e) => e.slug === body.targetSlug);
+    if (!ex) {
+      return NextResponse.json({ error: 'Exercice introuvable.' }, { status: 404 });
+    }
+    targetId = ex.id;
+    targetSlug = ex.slug;
+    xpReward = ex.xpReward;
+    serverTests = ex.tests;
+  } else if (body.targetType === 'challenge' && body.targetSlug) {
+    const ch = store.codingChallenges.find((c) => c.slug === body.targetSlug);
+    if (!ch) {
+      return NextResponse.json({ error: 'Défi introuvable.' }, { status: 404 });
+    }
+    targetId = ch.id;
+    targetSlug = ch.slug;
+    xpReward = ch.xpReward;
+    serverTests = ch.tests;
+  } else if (body.targetType === 'project' && body.targetSlug) {
+    matchedProject = store.guidedProjects.find((p) => p.slug === body.targetSlug);
+    if (!matchedProject) {
+      return NextResponse.json({ error: 'Projet introuvable.' }, { status: 404 });
+    }
+    targetId = matchedProject.id;
+    targetSlug = matchedProject.slug;
+    xpReward = matchedProject.xpReward;
+    serverTests = matchedProject.tests;
+  }
+
+  // Exécution isolée côté serveur (Worker + VM sans réseau/fs/env)
+  const execution = await executeInIsolatedSandbox({
+    language,
+    files,
+    tests: serverTests,
+  });
+
+  const sessionUser = await getSessionUser(store);
+  const user = ensureDemoLearner(store, sessionUser);
+
+  // Sauvegarde automatique du brouillon
+  if (body.targetSlug) {
+    const userDrafts = store.labDrafts[user.id] ?? [];
+    const draftIdx = userDrafts.findIndex((d) => d.targetId === targetId);
+    const nextDraft = {
+      targetId,
+      language,
+      files,
+      updatedAt: new Date().toISOString(),
+    };
+    if (draftIdx >= 0) userDrafts[draftIdx] = nextDraft;
+    else userDrafts.push(nextDraft);
+    store.labDrafts[user.id] = userDrafts;
+  }
+
+  let xpGained = 0;
+
+  if (body.submit && (body.targetType === 'exercise' || body.targetType === 'challenge')) {
+    let xpAdded = false;
+    if (execution.allPassed) {
+      const award = awardXpEvent(store.xpEvents, {
+        userId: user.id,
+        reason: 'exercise_done',
+        targetId: `lab_${targetId}`,
+        courseId: 'learnity_lab',
+        hasPaidEntitlement: true,
+        customAmount: xpReward,
+      });
+      if (award.added && award.event) {
+        store.xpEvents.push(award.event);
+        xpAdded = true;
+        xpGained = award.event.amount;
+      }
+      if (!store.completedExerciseIds[user.id]) {
+        store.completedExerciseIds[user.id] = [];
+      }
+      if (!store.completedExerciseIds[user.id].includes(targetId)) {
+        store.completedExerciseIds[user.id].push(targetId);
+      }
+    }
+
+    const submission: ExerciseSubmission = {
+      id: `sub_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      userId: user.id,
+      targetType: body.targetType,
+      targetId,
+      targetSlug,
+      language,
+      files,
+      passed: execution.allPassed,
+      passedTests: execution.passedCount,
+      totalTests: execution.totalTests,
+      durationMs: execution.durationMs,
+      testResults: execution.testResults,
+      xpAwarded: xpAdded ? xpGained : 0,
+      submittedAt: new Date().toISOString(),
+    };
+
+    store.exerciseSubmissions.unshift(submission);
+    // Keep bounded submission history per user
+    if (store.exerciseSubmissions.length > 500) {
+      store.exerciseSubmissions = store.exerciseSubmissions.slice(0, 500);
+    }
+  } else if (body.submit && body.targetType === 'project' && matchedProject) {
+    let xpAdded = false;
+    if (execution.allPassed) {
+      const award = awardXpEvent(store.xpEvents, {
+        userId: user.id,
+        reason: 'exercise_done',
+        targetId: `proj_${matchedProject.id}`,
+        courseId: 'learnity_projects',
+        hasPaidEntitlement: true,
+        customAmount: matchedProject.xpReward,
+      });
+      if (award.added && award.event) {
+        store.xpEvents.push(award.event);
+        xpAdded = true;
+        xpGained = award.event.amount;
+      }
+    }
+
+    const existingSub = store.projectSubmissions.find(
+      (p) => p.userId === user.id && p.projectSlug === matchedProject!.slug
+    );
+    const nowIso = new Date().toISOString();
+
+    if (existingSub) {
+      existingSub.files = files;
+      existingSub.testsPassed = execution.passedCount;
+      existingSub.totalTests = execution.totalTests;
+      existingSub.updatedAt = nowIso;
+      if (xpAdded) existingSub.xpAwarded += xpGained;
+    } else {
+      const newSub: ProjectSubmission = {
+        id: `psub_${Date.now()}`,
+        userId: user.id,
+        projectId: matchedProject.id,
+        projectSlug: matchedProject.slug,
+        title: matchedProject.title,
+        summary: matchedProject.tagline,
+        skills: [...matchedProject.skills],
+        files,
+        testsPassed: execution.passedCount,
+        totalTests: execution.totalTests,
+        publishedToPortfolio: false,
+        xpAwarded: xpAdded ? xpGained : 0,
+        updatedAt: nowIso,
+      };
+      store.projectSubmissions.push(newSub);
+    }
+  }
+
+  await saveStoreAsync(store);
+
+  return NextResponse.json({
+    execution,
+    xpGained,
+    state: serializeClientState(store, user),
+  });
+}

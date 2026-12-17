@@ -1,0 +1,2335 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { toast } from 'sonner';
+import {
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  Edit,
+  Eye,
+  GripVertical,
+  Plus,
+  Sparkles,
+  Trash2,
+  Video,
+} from 'lucide-react';
+import { AdminShell } from '@/components/layout/AdminShell';
+import { VideoSourceInput } from '@/components/admin/VideoSourceInput';
+import { useAppState } from '@/components/providers/AppProvider';
+import type {
+  Course,
+  CourseStatus,
+  FiliereItem,
+  Flashcard,
+  LiveSession,
+  ProbableQuestion,
+  UeDirectoryItem,
+} from '@/lib/core/types';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+
+const SEMESTER_OPTIONS = [
+  'IDA · S5 · L3',
+  'IDA · S4 · L2',
+  'IDA · S3 · L2',
+  'IDA · S2 · L1',
+  'IDA · S1 · L1',
+];
+
+const YEAR_OPTIONS = ['2026-2027', '2025-2026'];
+
+export default function AdminRenforcementPage() {
+  const { state, setStateDirect } = useAppState();
+  const [tab, setTab] = useState<'referentiel' | 'contenus' | 'questions' | 'lives'>('referentiel');
+
+  // New UE inline form
+  const [semester, setSemester] = useState('IDA · S5 · L3');
+  const [code, setCode] = useState('INF355');
+  const [title, setTitle] = useState('');
+  const [academicYear, setAcademicYear] = useState('2026-2027');
+  const [notice, setNotice] = useState('');
+
+  // Filière modals
+  const [addFiliereOpen, setAddFiliereOpen] = useState(false);
+  const [filName, setFilName] = useState('');
+  const [filCode, setFilCode] = useState('');
+  const [filStatus, setFilStatus] = useState<'Ouverte' | 'Bientôt'>('Bientôt');
+
+  const [editFiliere, setEditFiliere] = useState<FiliereItem | null>(null);
+
+  // UE edit modal
+  const [editUe, setEditUe] = useState<UeDirectoryItem | null>(null);
+
+  // Renforcement courses states
+  const [addCourseOpen, setAddCourseOpen] = useState(false);
+  const [newCourseUe, setNewCourseUe] = useState('INF351');
+  const [newCourseTitle, setNewCourseTitle] = useState('');
+  const [newCourseSubtitle, setNewCourseSubtitle] = useState('');
+  const [newCourseSemester, setNewCourseSemester] = useState('S5');
+  const [newCourseLevel, setNewCourseLevel] = useState<'Débutant' | 'Intermédiaire' | 'Avancé'>('Intermédiaire');
+  const [newCourseStatus, setNewCourseStatus] = useState<CourseStatus>('Publié');
+  const [newCourseLessonTitle, setNewCourseLessonTitle] = useState('');
+  const [newCourseVideoUrl, setNewCourseVideoUrl] = useState('');
+  const [newCourseVideoName, setNewCourseVideoName] = useState('');
+  const [newCourseDuration, setNewCourseDuration] = useState('12:00');
+  const [newCourseSourceType, setNewCourseSourceType] = useState<'upload' | 'url'>('upload');
+
+  const [editCourse, setEditCourse] = useState<Course | null>(null);
+
+  // Exam questions & flashcards modals
+  const [pqFilterUe, setPqFilterUe] = useState('Tous');
+  const [addPqOpen, setAddPqOpen] = useState(false);
+  const [editPq, setEditPq] = useState<ProbableQuestion | null>(null);
+  const [pqUe, setPqUe] = useState('INF351');
+  const [pqQuestion, setPqQuestion] = useState('');
+  const [pqAnswer, setPqAnswer] = useState('');
+
+  const [addFcOpen, setAddFcOpen] = useState(false);
+  const [editFc, setEditFc] = useState<Flashcard | null>(null);
+  const [fcUe, setFcUe] = useState('INF351');
+  const [fcFront, setFcFront] = useState('');
+  const [fcBack, setFcBack] = useState('');
+
+  // Live session modals
+  const [addLiveOpen, setAddLiveOpen] = useState(false);
+  const [liveUe, setLiveUe] = useState('INF351');
+  const [liveTitle, setLiveTitle] = useState('');
+  const [liveDate, setLiveDate] = useState('Sam 28 nov.');
+  const [liveTime, setLiveTime] = useState('16:00 GMT');
+  const [liveMeetUrl, setLiveMeetUrl] = useState('https://meet.google.com/learnity-inf351');
+
+  const [editLive, setEditLive] = useState<LiveSession | null>(null);
+
+  const ues = state?.ueDirectory ?? [];
+  const filieres = state?.filieres ?? [];
+  const ueCodes = Array.from(new Set(ues.map((u) => u.code)));
+  const renforcementCourses = state?.renforcementCourses ?? [];
+  const filteredPqs = (state?.probableQuestions ?? []).filter((pq) =>
+    pqFilterUe === 'Tous' ? true : pq.ueCode === pqFilterUe
+  );
+
+  const handleCreateUe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!code.trim() || !title.trim()) return;
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'add_ue',
+        semester,
+        code,
+        title,
+        academicYear,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      const msg = `UE ${code.toUpperCase()} créée dans le référentiel.`;
+      setTitle('');
+      setCode(`INF${356 + ues.length}`);
+      setNotice(msg);
+      toast.success(msg);
+    } else {
+      toast.error('Impossible de créer cette UE.');
+    }
+  };
+
+  const handleAddFiliere = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!filName.trim() || !filCode.trim()) return;
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'add_filiere',
+        name: filName.trim(),
+        code: filCode.trim().toUpperCase(),
+        status: filStatus,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      toast.success(`Filière ${filCode.toUpperCase()} ajoutée.`);
+      setFilName('');
+      setFilCode('');
+      setAddFiliereOpen(false);
+    } else {
+      toast.error('Impossible d’ajouter la filière.');
+    }
+  };
+
+  const handleUpdateFiliere = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editFiliere) return;
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'update_filiere',
+        filiereId: editFiliere.id,
+        name: editFiliere.name,
+        status: editFiliere.status,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      setEditFiliere(null);
+      toast.success('Filière mise à jour.');
+    } else {
+      toast.error('Impossible de mettre à jour la filière.');
+    }
+  };
+
+  const handleDeleteFiliere = async (filiereId: string, name: string) => {
+    if (!window.confirm(`Supprimer la filière "${name}" ?`)) return;
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete_filiere', filiereId }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      toast.success('Filière supprimée.');
+    } else {
+      toast.error('Impossible de supprimer cette filière.');
+    }
+  };
+
+  const handleUpdateUe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editUe) return;
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'update_ue',
+        code: editUe.code,
+        title: editUe.title,
+        credits: editUe.credits,
+        status: editUe.status,
+        examPrepReady: editUe.examPrepReady,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      setEditUe(null);
+      toast.success(`UE ${editUe.code} mise à jour.`);
+    } else {
+      toast.error('Impossible de mettre à jour cette UE.');
+    }
+  };
+
+  const handleDeleteUe = async (ueCode: string, ueTitle: string) => {
+    if (!window.confirm(`Supprimer l'UE "${ueCode} · ${ueTitle}" du référentiel ?`)) return;
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete_ue', code: ueCode }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      toast.success(`UE ${ueCode} supprimée.`);
+    } else {
+      toast.error("Impossible de supprimer cette UE.");
+    }
+  };
+
+  const handleCreateRenforcementCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCourseTitle.trim() || !newCourseUe.trim()) {
+      toast.error("Veuillez renseigner le code UE et le titre du cours.");
+      return;
+    }
+
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'create_renforcement_course',
+        title: newCourseTitle.trim(),
+        ueCode: newCourseUe.trim().toUpperCase(),
+        semester: newCourseSemester,
+        level: newCourseLevel,
+        subtitle: newCourseSubtitle.trim(),
+        status: newCourseStatus,
+        lessonTitle: newCourseLessonTitle.trim() || `Introduction à l'UE ${newCourseUe}`,
+        videoUrl: newCourseVideoUrl.trim(),
+        duration: newCourseDuration.trim() || '12:00',
+      }),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      toast.success(`Cours de renforcement "${newCourseUe}" créé avec succès !`);
+      setNewCourseTitle('');
+      setNewCourseSubtitle('');
+      setNewCourseLessonTitle('');
+      setNewCourseVideoUrl('');
+      setNewCourseVideoName('');
+      setNewCourseDuration('12:00');
+      setAddCourseOpen(false);
+    } else {
+      const err = await res.json().catch(() => null);
+      toast.error(err?.error ?? 'Impossible de créer le cours de renforcement.');
+    }
+  };
+
+  const handleUpdateRenforcementCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editCourse) return;
+
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'update_course_settings',
+        courseId: editCourse.id,
+        title: editCourse.title,
+        subtitle: editCourse.subtitle,
+        ueCode: editCourse.ueCode,
+        semester: editCourse.semester,
+        level: editCourse.level,
+        status: editCourse.status,
+      }),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      setEditCourse(null);
+      toast.success('Contenu de renforcement mis à jour.');
+    } else {
+      toast.error('Impossible de modifier ce cours.');
+    }
+  };
+
+  const handleToggleCourseStatus = async (courseId: string) => {
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'toggle_course_status', courseId }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      toast.success('Statut du cours mis à jour.');
+    } else {
+      toast.error('Impossible de changer le statut.');
+    }
+  };
+
+  const handleDeleteCourse = async (courseId: string, courseTitle: string) => {
+    if (!window.confirm(`Supprimer définitivement le cours de renforcement "${courseTitle}" ?`)) return;
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete_course', courseId }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      toast.success('Cours de renforcement supprimé.');
+    } else {
+      toast.error('Impossible de supprimer ce cours.');
+    }
+  };
+
+  const handleAddProbableQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pqQuestion.trim() || !pqAnswer.trim()) return;
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'add_probable_question',
+        ueCode: pqUe,
+        question: pqQuestion.trim(),
+        modelAnswer: pqAnswer.trim(),
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      setPqQuestion('');
+      setPqAnswer('');
+      setAddPqOpen(false);
+      toast.success('Question probable ajoutée.');
+    } else {
+      toast.error("Impossible d'ajouter cette question.");
+    }
+  };
+
+  const handleDeleteProbableQuestion = async (id: string) => {
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete_probable_question', id }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      toast.info('Question supprimée.');
+    } else {
+      toast.error('Impossible de supprimer cette question.');
+    }
+  };
+
+  const handleUpdateProbableQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editPq) return;
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'update_probable_question',
+        id: editPq.id,
+        ueCode: editPq.ueCode,
+        question: editPq.question,
+        modelAnswer: editPq.modelAnswer,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      setEditPq(null);
+      toast.success('Question probable mise à jour.');
+    } else {
+      toast.error('Impossible de modifier cette question.');
+    }
+  };
+
+  const handleAddFlashcard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fcFront.trim() || !fcBack.trim()) return;
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'add_flashcard',
+        ueCode: fcUe,
+        front: fcFront.trim(),
+        back: fcBack.trim(),
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      setFcFront('');
+      setFcBack('');
+      setAddFcOpen(false);
+      toast.success('Flashcard ajoutée.');
+    } else {
+      toast.error("Impossible d'ajouter cette flashcard.");
+    }
+  };
+
+  const handleDeleteFlashcard = async (id: string) => {
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete_flashcard', id }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      toast.info('Flashcard supprimée.');
+    } else {
+      toast.error('Impossible de supprimer cette flashcard.');
+    }
+  };
+
+  const handleUpdateFlashcard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editFc) return;
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'update_flashcard',
+        id: editFc.id,
+        ueCode: editFc.ueCode,
+        front: editFc.front,
+        back: editFc.back,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      setEditFc(null);
+      toast.success('Flashcard mise à jour.');
+    } else {
+      toast.error('Impossible de modifier cette flashcard.');
+    }
+  };
+
+  const handleAddLive = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'add_live_session',
+        ueCode: liveUe,
+        title: liveTitle.trim(),
+        dateLabel: liveDate.trim(),
+        timeLabel: liveTime.trim(),
+        meetUrl: liveMeetUrl.trim(),
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      setLiveTitle('');
+      setAddLiveOpen(false);
+      toast.success('Séance Google Meet planifiée.');
+    } else {
+      const err = await res.json().catch(() => null);
+      toast.error(err?.error ?? 'Vérifie le titre et le lien HTTPS Google Meet.');
+    }
+  };
+
+  const handleUpdateLive = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editLive) return;
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'update_live_session',
+        id: editLive.id,
+        title: editLive.title,
+        dateLabel: editLive.dateLabel,
+        timeLabel: editLive.timeLabel,
+        meetUrl: editLive.meetUrl,
+        replayUrl: editLive.replayUrl ?? '',
+        status: editLive.status,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      setEditLive(null);
+      toast.success('Séance live mise à jour.');
+    } else {
+      const err = await res.json().catch(() => null);
+      toast.error(err?.error ?? 'Lien URL invalide.');
+    }
+  };
+
+  const handleDeleteLive = async (id: string) => {
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete_live_session', id }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      toast.info('Séance supprimée.');
+    } else {
+      toast.error('Impossible de supprimer cette séance.');
+    }
+  };
+
+  return (
+    <AdminShell>
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">
+            Renforcement UNCHK
+          </h1>
+          <div className="flex items-center gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAddFiliereOpen(true)}
+              className="px-4 h-10 rounded-xl border-[#D8D4CC] bg-white hover:border-[#141413] text-xs font-bold text-[#141413] cursor-pointer"
+            >
+              + Ajouter une filière
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setTab('referentiel');
+                setTimeout(() => document.getElementById('ue-title-input')?.focus(), 50);
+              }}
+              className="px-4 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+            >
+              + Ajouter une UE
+            </Button>
+          </div>
+        </div>
+
+        <Tabs
+          value={tab}
+          onValueChange={(value) => {
+            if (
+              value === 'referentiel' ||
+              value === 'contenus' ||
+              value === 'questions' ||
+              value === 'lives'
+            ) {
+              setTab(value);
+            }
+          }}
+          className="flex flex-col w-full gap-6"
+        >
+          <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+            <TabsTrigger
+              value="referentiel"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+            >
+              Référentiel
+            </TabsTrigger>
+            <TabsTrigger
+              value="contenus"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+            >
+              Contenus par UE
+            </TabsTrigger>
+            <TabsTrigger
+              value="questions"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+            >
+              Questions d&apos;examen
+            </TabsTrigger>
+            <TabsTrigger
+              value="lives"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+            >
+              Séances live
+            </TabsTrigger>
+          </TabsList>
+
+          {notice && (
+            <p className="text-xs font-bold text-[#1D9A56] bg-[#EAF7EF] px-4 py-2.5 rounded-xl">
+              {notice}
+            </p>
+          )}
+
+          {/* TAB 1: Référentiel */}
+          <TabsContent value="referentiel" className="mt-0">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Hierarchical Tree */}
+              <Card className="lg:col-span-8 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none divide-y divide-[#F1EFEA] overflow-hidden">
+                <div className="px-5 py-4 flex items-center justify-between gap-2 bg-[#FAF8F5]">
+                  <div className="flex items-center gap-2 text-sm font-extrabold text-[#141413]">
+                    <GripVertical className="w-4 h-4 text-[#BDB8AF]" />
+                    <span>UNCHK — Université numérique Cheikh Hamidou Kane</span>
+                  </div>
+                  <Badge className="px-2.5 py-0.5 rounded bg-[#FCE068] text-[#141413] text-[10px] font-bold h-auto">
+                    {filieres.length} filière(s)
+                  </Badge>
+                </div>
+
+                {/* Filières dynamiques */}
+                {filieres.map((fil) => (
+                  <div key={fil.id} className="divide-y divide-[#F1EFEA]">
+                    <div className="px-7 py-3.5 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-sm font-bold text-[#141413] min-w-0">
+                        <GripVertical className="w-4 h-4 text-[#BDB8AF] shrink-0" />
+                        <span className="truncate">
+                          {fil.name} ({fil.code})
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <Badge
+                          variant="secondary"
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold h-auto ${
+                            fil.status === 'Ouverte'
+                              ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                              : 'bg-[#F1EFEA] text-[#6E6B65]'
+                          }`}
+                        >
+                          {fil.status}
+                        </Badge>
+                        <Button
+                          type="button"
+                          variant="link"
+                          onClick={() => setEditFiliere({ ...fil })}
+                          className="h-auto p-0 text-xs font-bold text-[#D94312] cursor-pointer"
+                        >
+                          Modifier
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => void handleDeleteFiliere(fil.id, fil.name)}
+                          aria-label={`Supprimer ${fil.name}`}
+                          className="h-7 w-7 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    {fil.code === 'IDA' && (
+                      <>
+                        {(['S1', 'S2', 'S3', 'S4', 'S5'] as const).map((semCode) => {
+                          const semUes = ues.filter((u) => u.semester === semCode);
+                          const lvl = semCode === 'S1' || semCode === 'S2' ? 'L1' : semCode === 'S3' || semCode === 'S4' ? 'L2' : 'L3';
+                          return (
+                            <div key={semCode} className="divide-y divide-[#F1EFEA]">
+                              <div className="px-11 py-2.5 flex items-center justify-between text-xs bg-[#FAF8F5]/70">
+                                <span className="flex items-center gap-2 font-bold text-[#141413]">
+                                  <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF]" />
+                                  {semCode} · {lvl}
+                                </span>
+                                <Badge
+                                  variant="secondary"
+                                  className={`px-2 py-0.5 rounded font-bold text-[10px] h-auto ${
+                                    semUes.length > 0
+                                      ? 'bg-[#FFEFE8] text-[#D94312]'
+                                      : 'bg-[#F1EFEA] text-[#6E6B65]'
+                                  }`}
+                                >
+                                  {semUes.length > 0 ? `${semUes.length} UE` : '4 UE (tronc commun)'}
+                                </Badge>
+                              </div>
+                              {semUes.map((ue) => (
+                                <div
+                                  key={ue.code}
+                                  className="px-14 py-3 flex items-center justify-between gap-3 text-xs"
+                                >
+                                  <span className="flex items-center gap-2 text-[#141413] font-medium min-w-0">
+                                    <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF] shrink-0" />
+                                    <span className="truncate">
+                                      <strong className="font-mono">{ue.code}</strong> · {ue.title}
+                                    </span>
+                                  </span>
+                                  <div className="flex items-center gap-2.5 shrink-0">
+                                    <span className="text-[11px] font-mono text-[#6E6B65]">
+                                      {ue.credits} cr.
+                                    </span>
+                                    <Badge
+                                      variant="secondary"
+                                      className={`px-2 py-0.5 rounded text-[10px] font-bold h-auto ${
+                                        ue.status === 'Publiée'
+                                          ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                                          : 'bg-[#F1EFEA] text-[#6E6B65]'
+                                      }`}
+                                    >
+                                      {ue.status}
+                                    </Badge>
+                                    <Button
+                                      type="button"
+                                      variant="link"
+                                      onClick={() => setEditUe({ ...ue })}
+                                      className="h-auto p-0 text-xs font-bold text-[#D94312] cursor-pointer"
+                                    >
+                                      Modifier
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon-xs"
+                                      onClick={() => void handleDeleteUe(ue.code, ue.title)}
+                                      aria-label={`Supprimer ${ue.code}`}
+                                      className="h-7 w-7 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </Button>
+                                    <Link
+                                      href={`/renforcement/ue/${ue.code}`}
+                                      className="text-xs font-semibold text-[#141413] hover:text-[#FF5218]"
+                                    >
+                                      Voir ↗
+                                    </Link>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })}
+                        <div className="px-11 py-3 flex items-center justify-between text-xs text-[#6E6B65]">
+                          <span className="flex items-center gap-2">
+                            <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF]" />
+                            S6 · L3 — projet tuteuré, sans examen écrit
+                          </span>
+                          <Badge
+                            variant="secondary"
+                            className="px-2 py-0.5 rounded bg-[#F1EFEA] text-[#6E6B65] text-[10px] font-bold h-auto"
+                          >
+                            Non couvert
+                          </Badge>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </Card>
+
+              {/* Right Nouvelle UE Form */}
+              <Card className="lg:col-span-4 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+                <CardContent className="p-6">
+                  <form onSubmit={handleCreateUe} className="space-y-4">
+                    <h2 className="text-base font-extrabold text-[#141413]">Nouvelle UE</h2>
+
+                    <div className="space-y-1">
+                      <Label htmlFor="ue-sem" className="text-xs font-semibold text-[#141413]">
+                        Semestre
+                      </Label>
+                      <Select
+                        value={semester}
+                        onValueChange={(value) => {
+                          if (value !== null) setSemester(value);
+                        }}
+                      >
+                        <SelectTrigger
+                          id="ue-sem"
+                          className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                        >
+                          <SelectValue>{semester}</SelectValue>
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                          {SEMESTER_OPTIONS.map((sem) => (
+                            <SelectItem key={sem} value={sem} className="text-xs">
+                              {sem}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label htmlFor="ue-code" className="text-xs font-semibold text-[#141413]">
+                        Code
+                      </Label>
+                      <Input
+                        id="ue-code"
+                        type="text"
+                        required
+                        value={code}
+                        onChange={(e) => setCode(e.target.value)}
+                        className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label
+                        htmlFor="ue-title-input"
+                        className="text-xs font-semibold text-[#141413]"
+                      >
+                        Intitulé
+                      </Label>
+                      <Input
+                        id="ue-title-input"
+                        type="text"
+                        required
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        placeholder="Intitulé de l'UE"
+                        className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label htmlFor="ue-year" className="text-xs font-semibold text-[#141413]">
+                        Année académique
+                      </Label>
+                      <Select
+                        value={academicYear}
+                        onValueChange={(value) => {
+                          if (value !== null) setAcademicYear(value);
+                        }}
+                      >
+                        <SelectTrigger
+                          id="ue-year"
+                          className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                        >
+                          <SelectValue>{academicYear}</SelectValue>
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                          {YEAR_OPTIONS.map((yr) => (
+                            <SelectItem key={yr} value={yr} className="text-xs">
+                              {yr}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <Button
+                      type="submit"
+                      className="w-full h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                    >
+                      Créer l&apos;UE
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          {/* TAB 2: Contenus par UE */}
+          <TabsContent value="contenus" className="mt-0 space-y-4">
+            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+              <CardContent className="p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#141413]">
+                      Contenus de renforcement par UE ({renforcementCourses.length})
+                    </h2>
+                    <p className="text-xs text-[#6E6B65]">
+                      Cours complets UNCHK avec vidéos, chapitres, exercices corrigés et quiz d&apos;évaluation.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      if (ues.length > 0) {
+                        setNewCourseUe(ues[0].code);
+                        setNewCourseSemester(ues[0].semester);
+                      }
+                      setAddCourseOpen(true);
+                    }}
+                    className="px-3.5 h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Nouveau cours de renforcement</span>
+                  </Button>
+                </div>
+
+                {renforcementCourses.length === 0 ? (
+                  <div className="p-8 text-center rounded-xl border border-dashed border-[#D8D4CC] bg-[#FAF8F5] space-y-2">
+                    <p className="text-sm font-bold text-[#141413]">Aucun cours de renforcement configuré</p>
+                    <p className="text-xs text-[#6E6B65]">
+                      Crée un premier cours pour une UE du référentiel pour y ajouter des chapitres et des vidéos.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#F1EFEA]">
+                    {renforcementCourses.map((rc) => (
+                      <div key={rc.id} className="py-4 flex flex-wrap items-center justify-between gap-4">
+                        <div className="space-y-1.5 min-w-0 max-w-xl">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#FFF4EE] text-[#FF5218] border border-[#F3D7B6]">
+                              {rc.ueCode}
+                            </span>
+                            <Badge variant="outline" className="text-[10px] font-bold text-[#6E6B65]">
+                              {rc.semester} · {rc.level}
+                            </Badge>
+                            <Badge variant="outline" className="text-[10px] font-bold text-[#6E6B65]">
+                              {rc.technology}
+                            </Badge>
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleCourseStatus(rc.id)}
+                              title="Cliquer pour changer le statut"
+                              className="cursor-pointer"
+                            >
+                              <Badge
+                                variant="secondary"
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold h-auto transition-colors ${
+                                  rc.status === 'Publié'
+                                    ? 'bg-[#EAF7EF] text-[#1D9A56] hover:bg-[#D4EFE0]'
+                                    : 'bg-[#F1EFEA] text-[#6E6B65] hover:bg-[#E8E5DE]'
+                                }`}
+                              >
+                                {rc.status}
+                              </Badge>
+                            </button>
+                          </div>
+                          <h3 className="text-sm font-extrabold text-[#141413]">
+                            {rc.title}
+                          </h3>
+                          <p className="text-xs text-[#6E6B65] line-clamp-1">
+                            {rc.subtitle}
+                          </p>
+                          <p className="text-[11px] text-[#8C887E]">
+                            {rc.chapters.length} chapitres · {rc.lessonCount} leçons · {rc.quizCount} quiz · Durée totale : {rc.totalDuration}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => setEditCourse({ ...rc })}
+                            className="px-2.5 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold text-[#141413] hover:border-[#141413] cursor-pointer"
+                          >
+                            <Edit className="w-3.5 h-3.5 mr-1" />
+                            Paramètres
+                          </Button>
+                          <Button
+                            nativeButton={false}
+                            size="xs"
+                            render={
+                              <Link
+                                href={`/admin/cours/${rc.id}`}
+                                className="px-3 h-8 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
+                              />
+                            }
+                          >
+                            Éditer chapitres &amp; PDF
+                          </Button>
+                          <Link
+                            href={`/renforcement/ue/${rc.ueCode}`}
+                            target="_blank"
+                            className="text-xs font-bold text-[#D94312] hover:underline px-1"
+                          >
+                            Voir ↗
+                          </Link>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => void handleDeleteCourse(rc.id, rc.title)}
+                            aria-label={`Supprimer ${rc.title}`}
+                            className="h-8 w-8 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* TAB 3: Questions d'examen & Flashcards */}
+          <TabsContent value="questions" className="mt-0 space-y-6">
+            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+              <CardContent className="p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#141413]">
+                      Questions probables d&apos;examen ({filteredPqs.length})
+                    </h2>
+                    <p className="text-xs text-[#6E6B65]">
+                      Sujets récurrents et corrigés modèles affichés dans la prépa examen UNCHK.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <Select
+                      value={pqFilterUe}
+                      onValueChange={(v) => {
+                        if (v !== null) setPqFilterUe(v);
+                      }}
+                    >
+                      <SelectTrigger className="w-32 !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                        <SelectValue>{pqFilterUe}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                        <SelectItem value="Tous" className="text-xs">Toutes UE</SelectItem>
+                        {ueCodes.map((c) => (
+                          <SelectItem key={c} value={c} className="text-xs">{c}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    <Button
+                      type="button"
+                      onClick={() => setAddPqOpen(true)}
+                      className="px-3.5 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold gap-1.5 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Question probable</span>
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {filteredPqs.map((pq) => (
+                    <div
+                      key={pq.id}
+                      className="p-4 rounded-xl border border-[#E8E5DE] flex items-start justify-between gap-4"
+                    >
+                      <div className="space-y-1">
+                        <p className="text-[11px] font-mono font-bold text-[#FF5218]">{pq.ueCode}</p>
+                        <p className="text-sm font-bold text-[#141413]">{pq.question}</p>
+                        <p className="text-xs text-[#6E6B65] leading-relaxed">{pq.modelAnswer}</p>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => setEditPq({ ...pq })}
+                          aria-label="Modifier cette question"
+                          className="h-8 w-8 rounded-lg text-[#141413] hover:bg-[#F1EFEA] cursor-pointer"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => handleDeleteProbableQuestion(pq.id)}
+                          aria-label="Supprimer cette question"
+                          className="h-8 w-8 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+              <CardContent className="p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#141413]">
+                      Flashcards de révision ({(state?.flashcards ?? []).length})
+                    </h2>
+                    <p className="text-xs text-[#6E6B65]">
+                      Cartes recto / verso pour la mémorisation rapide avant partiels.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setAddFcOpen(true)}
+                    className="px-3.5 h-9 rounded-xl border-[#D8D4CC] text-xs font-bold gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Nouvelle flashcard</span>
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {(state?.flashcards ?? []).map((fc) => (
+                    <div
+                      key={fc.id}
+                      className="p-4 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] flex items-start justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <Badge
+                          variant="secondary"
+                          className="bg-white text-[#141413] font-mono text-[10px] font-bold px-2 py-0.5 rounded h-auto"
+                        >
+                          {fc.ueCode}
+                        </Badge>
+                        <p className="text-xs font-bold text-[#141413] pt-1">{fc.front}</p>
+                        <p className="text-xs text-[#6E6B65]">{fc.back}</p>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => setEditFc({ ...fc })}
+                          aria-label="Modifier flashcard"
+                          className="h-7 w-7 rounded-lg text-[#141413] hover:bg-[#E8E5DE] cursor-pointer"
+                        >
+                          <Edit className="w-3 h-3" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => handleDeleteFlashcard(fc.id)}
+                          aria-label="Supprimer flashcard"
+                          className="h-7 w-7 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] shrink-0 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* TAB 4: Séances live Google Meet */}
+          <TabsContent value="lives" className="mt-0">
+            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+              <CardContent className="p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#141413]">
+                      Séances Google Meet ({(state?.liveSessions ?? []).length})
+                    </h2>
+                    <p className="text-xs text-[#6E6B65]">
+                      Planifie les directs hebdomadaires par UE et publie le lien replay après la séance.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    onClick={() => setAddLiveOpen(true)}
+                    className="px-4 h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold gap-1.5 cursor-pointer"
+                  >
+                    <Video className="w-3.5 h-3.5" />
+                    <span>Planifier une séance</span>
+                  </Button>
+                </div>
+
+                <div className="space-y-3">
+                  {(state?.liveSessions ?? []).map((s) => (
+                    <div
+                      key={s.id}
+                      className="p-4 rounded-xl border border-[#E8E5DE] flex flex-wrap items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <p className="text-sm font-bold text-[#141413]">
+                          <span className="font-mono text-[#FF5218]">{s.ueCode}</span> · {s.title}
+                        </p>
+                        <p className="text-xs text-[#6E6B65] truncate">
+                          {s.dateLabel} · {s.timeLabel} · {s.meetUrl}
+                        </p>
+                        {s.replayUrl && (
+                          <p className="text-[11px] font-mono text-[#1D9A56] truncate">
+                            Replay : {s.replayUrl}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Badge
+                          variant="secondary"
+                          className={`px-2.5 py-1 rounded text-[11px] font-bold h-auto ${
+                            s.status === 'replay'
+                              ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                              : 'bg-[#FFEFE8] text-[#D94312]'
+                          }`}
+                        >
+                          {s.status === 'replay' ? 'Replay ajouté' : 'Planifiée'}
+                        </Badge>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => setEditLive({ ...s })}
+                          className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                        >
+                          Modifier / Replay
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => handleDeleteLive(s.id)}
+                          aria-label={`Supprimer ${s.title}`}
+                          className="h-8 w-8 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* Add Filière Dialog */}
+      <Dialog open={addFiliereOpen} onOpenChange={setAddFiliereOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+              Ajouter une filière UNCHK
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[#6E6B65]">
+              Les filières ouvertes apparaissent sur le sélecteur public et le tableau de bord.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleAddFiliere} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="fil-code" className="text-xs font-semibold text-[#141413]">
+                Code court
+              </Label>
+              <Input
+                id="fil-code"
+                type="text"
+                required
+                value={filCode}
+                onChange={(e) => setFilCode(e.target.value)}
+                placeholder="Ex. MIC, AGN, CD"
+                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono uppercase"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="fil-name" className="text-xs font-semibold text-[#141413]">
+                Nom complet
+              </Label>
+              <Input
+                id="fil-name"
+                type="text"
+                required
+                value={filName}
+                onChange={(e) => setFilName(e.target.value)}
+                placeholder="Ex. Multimédia, Internet et Communication"
+                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="fil-status" className="text-xs font-semibold text-[#141413]">
+                Statut d&apos;ouverture
+              </Label>
+              <Select
+                value={filStatus}
+                onValueChange={(v) => {
+                  if (v === 'Ouverte' || v === 'Bientôt') setFilStatus(v);
+                }}
+              >
+                <SelectTrigger id="fil-status" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectValue>{filStatus}</SelectValue>
+                </SelectTrigger>
+                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectItem value="Ouverte" className="text-xs">Ouverte</SelectItem>
+                  <SelectItem value="Bientôt" className="text-xs">Bientôt</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAddFiliereOpen(false)}
+                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+              >
+                Annuler
+              </Button>
+              <Button
+                type="submit"
+                className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+              >
+                Ajouter la filière
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Filière Dialog */}
+      <Dialog open={Boolean(editFiliere)} onOpenChange={(o) => !o && setEditFiliere(null)}>
+        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+              Modifier la filière ({editFiliere?.code})
+            </DialogTitle>
+          </DialogHeader>
+          {editFiliere && (
+            <form onSubmit={handleUpdateFiliere} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="ef-name" className="text-xs font-semibold text-[#141413]">
+                  Nom de la filière
+                </Label>
+                <Input
+                  id="ef-name"
+                  type="text"
+                  required
+                  value={editFiliere.name}
+                  onChange={(e) => setEditFiliere({ ...editFiliere, name: e.target.value })}
+                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="ef-status" className="text-xs font-semibold text-[#141413]">
+                  Statut
+                </Label>
+                <Select
+                  value={editFiliere.status}
+                  onValueChange={(v) => {
+                    if (v === 'Ouverte' || v === 'Bientôt') {
+                      setEditFiliere({ ...editFiliere, status: v });
+                    }
+                  }}
+                >
+                  <SelectTrigger id="ef-status" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectValue>{editFiliere.status}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectItem value="Ouverte" className="text-xs">Ouverte</SelectItem>
+                    <SelectItem value="Bientôt" className="text-xs">Bientôt</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditFiliere(null)}
+                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                >
+                  Annuler
+                </Button>
+                <Button
+                  type="submit"
+                  className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                >
+                  Enregistrer
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit UE Dialog */}
+      <Dialog open={Boolean(editUe)} onOpenChange={(o) => !o && setEditUe(null)}>
+        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+              Modifier l&apos;UE {editUe?.code}
+            </DialogTitle>
+          </DialogHeader>
+          {editUe && (
+            <form onSubmit={handleUpdateUe} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="eue-title" className="text-xs font-semibold text-[#141413]">
+                  Intitulé
+                </Label>
+                <Input
+                  id="eue-title"
+                  type="text"
+                  required
+                  value={editUe.title}
+                  onChange={(e) => setEditUe({ ...editUe, title: e.target.value })}
+                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="eue-credits" className="text-xs font-semibold text-[#141413]">
+                    Crédits ECTS
+                  </Label>
+                  <Input
+                    id="eue-credits"
+                    type="number"
+                    min={1}
+                    value={editUe.credits}
+                    onChange={(e) => setEditUe({ ...editUe, credits: Number(e.target.value) || 5 })}
+                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="eue-status" className="text-xs font-semibold text-[#141413]">
+                    Statut
+                  </Label>
+                  <Select
+                    value={editUe.status}
+                    onValueChange={(v) => {
+                      if (v === 'Publiée' || v === 'Brouillon') {
+                        setEditUe({ ...editUe, status: v });
+                      }
+                    }}
+                  >
+                    <SelectTrigger id="eue-status" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectValue>{editUe.status}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectItem value="Publiée" className="text-xs">Publiée</SelectItem>
+                      <SelectItem value="Brouillon" className="text-xs">Brouillon</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5 pt-1">
+                <Checkbox
+                  id="eue-prep"
+                  checked={editUe.examPrepReady}
+                  onCheckedChange={(checked) =>
+                    setEditUe({ ...editUe, examPrepReady: Boolean(checked) })
+                  }
+                />
+                <Label htmlFor="eue-prep" className="text-xs font-medium text-[#141413] cursor-pointer">
+                  Prépa examen &amp; sujets blancs prêts
+                </Label>
+              </div>
+              <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditUe(null)}
+                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                >
+                  Annuler
+                </Button>
+                <Button
+                  type="submit"
+                  className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                >
+                  Enregistrer
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Probable Question Dialog */}
+      <Dialog open={addPqOpen} onOpenChange={setAddPqOpen}>
+        <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+              Ajouter une question probable d&apos;examen
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleAddProbableQuestion} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="pq-ue" className="text-xs font-semibold text-[#141413]">
+                UE ciblée
+              </Label>
+              <Select
+                value={pqUe}
+                onValueChange={(v) => {
+                  if (v !== null) setPqUe(v);
+                }}
+              >
+                <SelectTrigger id="pq-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectValue>{pqUe}</SelectValue>
+                </SelectTrigger>
+                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  {ueCodes.map((c) => (
+                    <SelectItem key={c} value={c} className="text-xs">{c}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pq-q" className="text-xs font-semibold text-[#141413]">
+                Question d&apos;examen
+              </Label>
+              <Textarea
+                id="pq-q"
+                rows={2}
+                required
+                value={pqQuestion}
+                onChange={(e) => setPqQuestion(e.target.value)}
+                placeholder="Ex. Expliquer le modèle OSI et le rôle du protocole TCP."
+                className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pq-a" className="text-xs font-semibold text-[#141413]">
+                Réponse modèle / barème
+              </Label>
+              <Textarea
+                id="pq-a"
+                rows={3}
+                required
+                value={pqAnswer}
+                onChange={(e) => setPqAnswer(e.target.value)}
+                placeholder="Points attendus par le correcteur..."
+                className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+              />
+            </div>
+            <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAddPqOpen(false)}
+                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+              >
+                Annuler
+              </Button>
+              <Button
+                type="submit"
+                className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+              >
+                Ajouter la question
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Flashcard Dialog */}
+      <Dialog open={addFcOpen} onOpenChange={setAddFcOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+              Nouvelle flashcard UNCHK
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleAddFlashcard} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="fc-ue" className="text-xs font-semibold text-[#141413]">
+                UE
+              </Label>
+              <Select
+                value={fcUe}
+                onValueChange={(v) => {
+                  if (v !== null) setFcUe(v);
+                }}
+              >
+                <SelectTrigger id="fc-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectValue>{fcUe}</SelectValue>
+                </SelectTrigger>
+                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  {ueCodes.map((c) => (
+                    <SelectItem key={c} value={c} className="text-xs">{c}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="fc-front" className="text-xs font-semibold text-[#141413]">
+                Recto (question courte)
+              </Label>
+              <Input
+                id="fc-front"
+                type="text"
+                required
+                value={fcFront}
+                onChange={(e) => setFcFront(e.target.value)}
+                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="fc-back" className="text-xs font-semibold text-[#141413]">
+                Verso (réponse clé)
+              </Label>
+              <Textarea
+                id="fc-back"
+                rows={2}
+                required
+                value={fcBack}
+                onChange={(e) => setFcBack(e.target.value)}
+                className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+              />
+            </div>
+            <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAddFcOpen(false)}
+                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+              >
+                Annuler
+              </Button>
+              <Button
+                type="submit"
+                className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+              >
+                Ajouter
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Live Session Dialog */}
+      <Dialog open={addLiveOpen} onOpenChange={setAddLiveOpen}>
+        <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+              Planifier une séance Google Meet
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[#6E6B65]">
+              Un lien HTTPS Google Meet valide est requis pour protéger les apprenants.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleAddLive} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="live-ue" className="text-xs font-semibold text-[#141413]">UE</Label>
+                <Select
+                  value={liveUe}
+                  onValueChange={(v) => {
+                    if (v !== null) setLiveUe(v);
+                  }}
+                >
+                  <SelectTrigger id="live-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectValue>{liveUe}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    {ueCodes.map((c) => (
+                      <SelectItem key={c} value={c} className="text-xs">{c}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="live-date" className="text-xs font-semibold text-[#141413]">Date</Label>
+                <Input
+                  id="live-date"
+                  type="text"
+                  required
+                  value={liveDate}
+                  onChange={(e) => setLiveDate(e.target.value)}
+                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="live-time" className="text-xs font-semibold text-[#141413]">Heure</Label>
+                <Input
+                  id="live-time"
+                  type="text"
+                  required
+                  value={liveTime}
+                  onChange={(e) => setLiveTime(e.target.value)}
+                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="live-title" className="text-xs font-semibold text-[#141413]">
+                Thème de la séance
+              </Label>
+              <Input
+                id="live-title"
+                type="text"
+                required
+                value={liveTitle}
+                onChange={(e) => setLiveTitle(e.target.value)}
+                placeholder="Ex. Correction sujet blanc INF351"
+                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="live-url" className="text-xs font-semibold text-[#141413]">
+                Lien Google Meet
+              </Label>
+              <Input
+                id="live-url"
+                type="url"
+                required
+                value={liveMeetUrl}
+                onChange={(e) => setLiveMeetUrl(e.target.value)}
+                placeholder="https://meet.google.com/..."
+                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+              />
+            </div>
+            <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAddLiveOpen(false)}
+                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+              >
+                Annuler
+              </Button>
+              <Button
+                type="submit"
+                className="rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer"
+              >
+                Planifier la séance
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit / Replay Live Session Dialog */}
+      <Dialog open={Boolean(editLive)} onOpenChange={(o) => !o && setEditLive(null)}>
+        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E8E5DE] bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+              Modifier séance &amp; vidéo Replay ({editLive?.ueCode})
+            </DialogTitle>
+          </DialogHeader>
+          {editLive && (
+            <form onSubmit={handleUpdateLive} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="el-title" className="text-xs font-semibold text-[#141413]">Titre</Label>
+                <Input
+                  id="el-title"
+                  type="text"
+                  required
+                  value={editLive.title}
+                  onChange={(e) => setEditLive({ ...editLive, title: e.target.value })}
+                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="el-date" className="text-xs font-semibold text-[#141413]">Date</Label>
+                  <Input
+                    id="el-date"
+                    type="text"
+                    value={editLive.dateLabel}
+                    onChange={(e) => setEditLive({ ...editLive, dateLabel: e.target.value })}
+                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="el-status" className="text-xs font-semibold text-[#141413]">Statut</Label>
+                  <Select
+                    value={editLive.status}
+                    onValueChange={(v) => {
+                      if (v === 'upcoming' || v === 'replay') setEditLive({ ...editLive, status: v });
+                    }}
+                  >
+                    <SelectTrigger id="el-status" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectValue>
+                        {editLive.status === 'replay' ? 'Replay ajouté' : 'Planifiée'}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectItem value="upcoming" className="text-xs">Planifiée</SelectItem>
+                      <SelectItem value="replay" className="text-xs">Replay ajouté</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="el-meet" className="text-xs font-semibold text-[#141413]">
+                  Lien Google Meet
+                </Label>
+                <Input
+                  id="el-meet"
+                  type="url"
+                  value={editLive.meetUrl}
+                  onChange={(e) => setEditLive({ ...editLive, meetUrl: e.target.value })}
+                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                />
+              </div>
+              <div className="space-y-2 rounded-xl border border-[#E8E5DE] p-3.5 bg-white">
+                <Label className="text-xs font-semibold text-[#141413]">
+                  Vidéo Replay (upload ou lien URL, optionnel)
+                </Label>
+                <VideoSourceInput
+                  videoUrl={editLive.replayUrl ?? ''}
+                  fileName={editLive.replayUrl ? `${editLive.ueCode}-replay` : ''}
+                  sourceType={
+                    editLive.replayUrl?.startsWith('/api/videos/') ? 'upload' : 'url'
+                  }
+                  previewTitle={`Replay · ${editLive.title}`}
+                  onChange={(next) =>
+                    setEditLive({
+                      ...editLive,
+                      replayUrl: next.videoUrl,
+                      status: next.videoUrl ? 'replay' : editLive.status,
+                    })
+                  }
+                />
+              </div>
+              <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditLive(null)}
+                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                >
+                  Annuler
+                </Button>
+                <Button
+                  type="submit"
+                  className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                >
+                  Enregistrer
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Reinforcement Course Dialog */}
+      <Dialog open={addCourseOpen} onOpenChange={setAddCourseOpen}>
+        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E8E5DE] bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+              Nouveau cours de renforcement UNCHK
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[#6E6B65]">
+              Crée un contenu complet pour une unité d&apos;enseignement avec chapitres, vidéos et ressources.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateRenforcementCourse} className="space-y-4 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="rc-ue" className="text-xs font-semibold text-[#141413]">
+                  Code de l&apos;UE
+                </Label>
+                {ues.length > 0 ? (
+                  <Select
+                    value={newCourseUe}
+                    onValueChange={(val) => {
+                      if (val) {
+                        setNewCourseUe(val);
+                        const match = ues.find((u) => u.code === val);
+                        if (match) {
+                          setNewCourseSemester(match.semester);
+                          if (!newCourseTitle) setNewCourseTitle(match.title);
+                        }
+                      }
+                    }}
+                  >
+                    <SelectTrigger id="rc-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs font-mono font-bold">
+                      <SelectValue>{newCourseUe}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      {ues.map((u) => (
+                        <SelectItem key={u.code} value={u.code} className="text-xs">
+                          {u.code} · {u.title} ({u.semester})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    id="rc-ue"
+                    required
+                    value={newCourseUe}
+                    onChange={(e) => setNewCourseUe(e.target.value.toUpperCase())}
+                    placeholder="INF351"
+                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                  />
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="rc-sem" className="text-xs font-semibold text-[#141413]">
+                  Semestre
+                </Label>
+                <Select
+                  value={newCourseSemester}
+                  onValueChange={(v) => v && setNewCourseSemester(v)}
+                >
+                  <SelectTrigger id="rc-sem" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectValue>{newCourseSemester}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    {['S1', 'S2', 'S3', 'S4', 'S5'].map((s) => (
+                      <SelectItem key={s} value={s} className="text-xs">
+                        Semestre {s}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="rc-title" className="text-xs font-semibold text-[#141413]">
+                Intitulé du cours
+              </Label>
+              <Input
+                id="rc-title"
+                required
+                value={newCourseTitle}
+                onChange={(e) => setNewCourseTitle(e.target.value)}
+                placeholder="Ex. Programmation web avancée"
+                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm font-bold"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="rc-sub" className="text-xs font-semibold text-[#141413]">
+                Sous-titre / Résumé
+              </Label>
+              <Input
+                id="rc-sub"
+                value={newCourseSubtitle}
+                onChange={(e) => setNewCourseSubtitle(e.target.value)}
+                placeholder="Ex. Architecture client-serveur, API REST Node.js/Express..."
+                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="rc-lvl" className="text-xs font-semibold text-[#141413]">
+                  Niveau
+                </Label>
+                <Select
+                  value={newCourseLevel}
+                  onValueChange={(v) => v && setNewCourseLevel(v as any)}
+                >
+                  <SelectTrigger id="rc-lvl" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectValue>{newCourseLevel}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    {['Débutant', 'Intermédiaire', 'Avancé'].map((lvl) => (
+                      <SelectItem key={lvl} value={lvl} className="text-xs">
+                        {lvl}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="rc-status" className="text-xs font-semibold text-[#141413]">
+                  Statut initial
+                </Label>
+                <Select
+                  value={newCourseStatus}
+                  onValueChange={(v) => v && setNewCourseStatus(v as any)}
+                >
+                  <SelectTrigger id="rc-status" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectValue>{newCourseStatus}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectItem value="Publié" className="text-xs">Publié</SelectItem>
+                    <SelectItem value="Brouillon" className="text-xs">Brouillon</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Video configuration with automatic duration detection */}
+            <div className="space-y-3 rounded-xl border border-[#E8E5DE] p-4 bg-[#FAF8F5]">
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-[#141413] flex items-center gap-1.5">
+                  <Video className="w-4 h-4 text-[#FF5218]" />
+                  <span>Vidéo d&apos;introduction (optionnelle)</span>
+                </p>
+                <p className="text-[11px] text-[#6E6B65]">
+                  Téléverse un fichier vidéo ou colle un lien URL. La durée (heures / minutes) sera calculée et remplie automatiquement.
+                </p>
+              </div>
+
+              <VideoSourceInput
+                videoUrl={newCourseVideoUrl}
+                fileName={newCourseVideoName}
+                sourceType={newCourseSourceType}
+                duration={newCourseDuration}
+                previewTitle={newCourseTitle || 'Vidéo introductive'}
+                onChange={(next) => {
+                  setNewCourseVideoUrl(next.videoUrl);
+                  setNewCourseVideoName(next.fileName);
+                  setNewCourseSourceType(next.sourceType);
+                  if (next.detectedDuration) {
+                    setNewCourseDuration(next.detectedDuration);
+                  }
+                }}
+                onDurationChange={(dur) => {
+                  setNewCourseDuration(dur);
+                }}
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="space-y-1">
+                  <Label htmlFor="rc-lesson-title" className="text-[11px] font-semibold text-[#141413]">
+                    Titre de la première leçon
+                  </Label>
+                  <Input
+                    id="rc-lesson-title"
+                    value={newCourseLessonTitle}
+                    onChange={(e) => setNewCourseLessonTitle(e.target.value)}
+                    placeholder="Ex. Présentation générale du cours"
+                    className="h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="rc-dur" className="text-[11px] font-semibold text-[#141413] flex items-center justify-between">
+                    <span>Durée de la vidéo</span>
+                    <span className="text-[10px] text-[#1D9A56] font-normal flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      Auto-remplie
+                    </span>
+                  </Label>
+                  <Input
+                    id="rc-dur"
+                    value={newCourseDuration}
+                    onChange={(e) => setNewCourseDuration(e.target.value)}
+                    placeholder="12:00 ou 1:15:30"
+                    className="h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs font-mono font-bold"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAddCourseOpen(false)}
+                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+              >
+                Annuler
+              </Button>
+              <Button
+                type="submit"
+                className="rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer"
+              >
+                Créer le cours de renforcement
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Reinforcement Course Dialog */}
+      <Dialog open={Boolean(editCourse)} onOpenChange={(o) => !o && setEditCourse(null)}>
+        <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E8E5DE] bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+              Modifier paramètres du cours ({editCourse?.ueCode})
+            </DialogTitle>
+          </DialogHeader>
+          {editCourse && (
+            <form onSubmit={handleUpdateRenforcementCourse} className="space-y-4 pt-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="ec-title" className="text-xs font-semibold text-[#141413]">
+                  Titre du cours
+                </Label>
+                <Input
+                  id="ec-title"
+                  required
+                  value={editCourse.title}
+                  onChange={(e) => setEditCourse({ ...editCourse, title: e.target.value })}
+                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm font-bold"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="ec-sub" className="text-xs font-semibold text-[#141413]">
+                  Sous-titre / Descriptif
+                </Label>
+                <Input
+                  id="ec-sub"
+                  value={editCourse.subtitle}
+                  onChange={(e) => setEditCourse({ ...editCourse, subtitle: e.target.value })}
+                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="ec-ue" className="text-xs font-semibold text-[#141413]">
+                    Code UE
+                  </Label>
+                  <Input
+                    id="ec-ue"
+                    value={editCourse.ueCode ?? ''}
+                    onChange={(e) => setEditCourse({ ...editCourse, ueCode: e.target.value.toUpperCase() })}
+                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono font-bold uppercase"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="ec-sem" className="text-xs font-semibold text-[#141413]">
+                    Semestre
+                  </Label>
+                  <Select
+                    value={editCourse.semester ?? 'S5'}
+                    onValueChange={(v) => v && setEditCourse({ ...editCourse, semester: v })}
+                  >
+                    <SelectTrigger id="ec-sem" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectValue>{editCourse.semester ?? 'S5'}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      {['S1', 'S2', 'S3', 'S4', 'S5'].map((s) => (
+                        <SelectItem key={s} value={s} className="text-xs">
+                          Semestre {s}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="ec-lvl" className="text-xs font-semibold text-[#141413]">
+                    Niveau
+                  </Label>
+                  <Select
+                    value={editCourse.level}
+                    onValueChange={(v) => v && setEditCourse({ ...editCourse, level: v as any })}
+                  >
+                    <SelectTrigger id="ec-lvl" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectValue>{editCourse.level}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      {['Débutant', 'Intermédiaire', 'Avancé'].map((lvl) => (
+                        <SelectItem key={lvl} value={lvl} className="text-xs">
+                          {lvl}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="ec-status" className="text-xs font-semibold text-[#141413]">
+                    Statut
+                  </Label>
+                  <Select
+                    value={editCourse.status}
+                    onValueChange={(v) => v && setEditCourse({ ...editCourse, status: v as any })}
+                  >
+                    <SelectTrigger id="ec-status" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectValue>{editCourse.status}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectItem value="Publié" className="text-xs">Publié</SelectItem>
+                      <SelectItem value="Brouillon" className="text-xs">Brouillon</SelectItem>
+                      <SelectItem value="Archivé" className="text-xs">Archivé</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditCourse(null)}
+                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                >
+                  Annuler
+                </Button>
+                <Button
+                  type="submit"
+                  className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                >
+                  Enregistrer
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Probable Question Dialog */}
+      <Dialog open={Boolean(editPq)} onOpenChange={(o) => !o && setEditPq(null)}>
+        <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+              Modifier la question probable ({editPq?.ueCode})
+            </DialogTitle>
+          </DialogHeader>
+          {editPq && (
+            <form onSubmit={handleUpdateProbableQuestion} className="space-y-4 pt-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="epq-ue" className="text-xs font-semibold text-[#141413]">UE</Label>
+                <Input
+                  id="epq-ue"
+                  value={editPq.ueCode}
+                  onChange={(e) => setEditPq({ ...editPq, ueCode: e.target.value.toUpperCase() })}
+                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono uppercase"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="epq-q" className="text-xs font-semibold text-[#141413]">Énoncé de la question</Label>
+                <Textarea
+                  id="epq-q"
+                  rows={3}
+                  required
+                  value={editPq.question}
+                  onChange={(e) => setEditPq({ ...editPq, question: e.target.value })}
+                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="epq-a" className="text-xs font-semibold text-[#141413]">Corrigé modèle</Label>
+                <Textarea
+                  id="epq-a"
+                  rows={4}
+                  required
+                  value={editPq.modelAnswer}
+                  onChange={(e) => setEditPq({ ...editPq, modelAnswer: e.target.value })}
+                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                />
+              </div>
+              <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditPq(null)}
+                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                >
+                  Annuler
+                </Button>
+                <Button
+                  type="submit"
+                  className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                >
+                  Enregistrer
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Flashcard Dialog */}
+      <Dialog open={Boolean(editFc)} onOpenChange={(o) => !o && setEditFc(null)}>
+        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+              Modifier la flashcard ({editFc?.ueCode})
+            </DialogTitle>
+          </DialogHeader>
+          {editFc && (
+            <form onSubmit={handleUpdateFlashcard} className="space-y-4 pt-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="efc-ue" className="text-xs font-semibold text-[#141413]">UE</Label>
+                <Input
+                  id="efc-ue"
+                  value={editFc.ueCode}
+                  onChange={(e) => setEditFc({ ...editFc, ueCode: e.target.value.toUpperCase() })}
+                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono uppercase"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="efc-front" className="text-xs font-semibold text-[#141413]">Recto (Question / Notion)</Label>
+                <Textarea
+                  id="efc-front"
+                  rows={2}
+                  required
+                  value={editFc.front}
+                  onChange={(e) => setEditFc({ ...editFc, front: e.target.value })}
+                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="efc-back" className="text-xs font-semibold text-[#141413]">Verso (Réponse / Définition)</Label>
+                <Textarea
+                  id="efc-back"
+                  rows={3}
+                  required
+                  value={editFc.back}
+                  onChange={(e) => setEditFc({ ...editFc, back: e.target.value })}
+                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                />
+              </div>
+              <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditFc(null)}
+                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                >
+                  Annuler
+                </Button>
+                <Button
+                  type="submit"
+                  className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                >
+                  Enregistrer
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </AdminShell>
+  );
+}

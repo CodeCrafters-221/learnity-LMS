@@ -1,0 +1,1448 @@
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  recomputeCourseCounts,
+  slugifyCourseTitle,
+  validateHttpUrl,
+} from '@/lib/core/admin';
+import { validateVideoUrl } from '@/lib/core/video';
+import { validateResourceUrl } from '@/lib/core/resource';
+import { processPaymentWebhook } from '@/lib/core/payment';
+import {
+  hasPermission,
+  isStaffRole,
+  normalizeRole,
+  type PlatformRole,
+} from '@/lib/core/rbac';
+import type {
+  Course,
+  CourseStatus,
+  Lesson,
+  UeDirectoryItem,
+} from '@/lib/core/types';
+import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
+import { verifySameOriginRequest } from '@/lib/server/security';
+import { getSessionUser, serializeClientState } from '@/lib/server/session';
+
+export async function POST(req: NextRequest) {
+  if (!verifySameOriginRequest(req)) {
+    return NextResponse.json({ error: 'Origine de requête non autorisée.' }, { status: 403 });
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Requête JSON invalide.' }, { status: 400 });
+  }
+
+  const store = await loadStoreAsync();
+  const sessionUser = await getSessionUser(store);
+
+  if (!sessionUser || !isStaffRole(sessionUser.role)) {
+    return NextResponse.json(
+      { error: 'Accès réservé à l’équipe pédagogique et aux administrateurs.' },
+      { status: sessionUser ? 403 : 401 }
+    );
+  }
+
+  const actor = sessionUser;
+  const actorRole = normalizeRole(actor.role);
+
+  const action = String(body.action ?? '');
+
+  const logAudit = (act: string, target: string) => {
+    store.auditLogs.unshift({
+      id: `audit_${Date.now()}`,
+      actor: actor.name,
+      action: act,
+      target,
+      date: "Aujourd'hui",
+    });
+  };
+
+  const syncCourseCounts = (course: Course) => {
+    const counts = recomputeCourseCounts(course);
+    course.lessonCount = counts.lessonCount;
+    course.quizCount = counts.quizCount;
+    course.hasFinalTest = counts.hasFinalTest;
+  };
+
+  /* -------------------- COURSES & STUDIO CRUD -------------------- */
+
+  if (action === 'create_course') {
+    const title = String(body.title ?? '').trim();
+    const subtitle =
+      String(body.subtitle ?? '').trim() ||
+      'Nouveau cours créé depuis le studio Learnity.';
+    const technology = String(body.technology ?? 'JavaScript').trim();
+    const domain = String(body.domain ?? 'Développement web').trim();
+    const level = (body.level ?? 'Débutant') as Course['level'];
+    const format = (body.format ?? 'Vidéo') as Course['format'];
+    const status = (body.status ?? 'Brouillon') as CourseStatus;
+    const lifetimePriceFcfa = Math.max(0, Number(body.lifetimePriceFcfa ?? 15000) || 15000);
+
+    if (!title) {
+      return NextResponse.json({ error: 'Titre requis.' }, { status: 400 });
+    }
+
+    const courseId = `course_${Date.now()}`;
+    const chId = `ch_${Date.now()}`;
+    const slug = `${slugifyCourseTitle(title)}-${Date.now().toString().slice(-4)}`;
+
+    const newCourse: Course = {
+      id: courseId,
+      slug,
+      kind: 'training',
+      title,
+      subtitle,
+      domain,
+      technology,
+      level,
+      format,
+      status,
+      isNew: true,
+      lessonCount: 1,
+      quizCount: 0,
+      totalDuration: '1 h 00',
+      lifetimePriceFcfa,
+      accentVariant:
+        domain === 'IA'
+          ? 'dark'
+          : domain === 'Web design'
+            ? 'yellow'
+            : domain === 'E-commerce'
+              ? 'peach'
+              : 'orange',
+      iconText:
+        domain === 'IA'
+          ? 'AI'
+          : domain === 'Web design'
+            ? 'Aa'
+            : domain === 'E-commerce'
+              ? '₣'
+              : '</>',
+      prerequisites: 'Aucun prérequis.',
+      objectives: [
+        'Comprendre les fondamentaux',
+        'Mettre en pratique sur un mini-projet',
+      ],
+      tags: [technology.toLowerCase()],
+      ownerId: actor.id,
+      chapters: [
+        {
+          id: chId,
+          courseId,
+          order: 1,
+          title: 'Introduction',
+          lessons: [
+            {
+              id: `l_${Date.now()}`,
+              chapterId: chId,
+              title: 'Première leçon',
+              type: format === 'Texte' ? 'Texte' : 'Vidéo',
+              duration: '10:00',
+              previewRank: 1,
+              xpReward: 10,
+              summary: 'Introduction au cours.',
+            },
+          ],
+        },
+      ],
+    };
+
+    syncCourseCounts(newCourse);
+    store.courses.push(newCourse);
+    logAudit('Création cours', title);
+    await saveStoreAsync(store);
+    return NextResponse.json({
+      createdCourseId: newCourse.id,
+      state: serializeClientState(store, actor),
+    });
+  }
+
+  if (action === 'duplicate_course') {
+    const courseId = String(body.courseId ?? '');
+    const source = store.courses.find((c) => c.id === courseId);
+    if (!source) {
+      return NextResponse.json({ error: 'Cours introuvable.' }, { status: 404 });
+    }
+    const stamp = Date.now();
+    const copyId = `course_${stamp}`;
+    const clonedChapters = source.chapters.map((ch, idx) => {
+      const chId = `ch_${stamp}_${idx}`;
+      return {
+        ...ch,
+        id: chId,
+        courseId: copyId,
+        lessons: ch.lessons.map((l, lIdx) => ({
+          ...l,
+          id: `l_${stamp}_${idx}_${lIdx}`,
+          chapterId: chId,
+        })),
+      };
+    });
+
+    const duplicate: Course = {
+      ...source,
+      id: copyId,
+      slug: `${slugifyCourseTitle(source.title)}-copie-${String(stamp).slice(-4)}`,
+      title: `${source.title} (copie)`,
+      status: 'Brouillon',
+      chapters: clonedChapters,
+    };
+    syncCourseCounts(duplicate);
+    store.courses.push(duplicate);
+    logAudit('Duplication cours', duplicate.title);
+    await saveStoreAsync(store);
+    return NextResponse.json({
+      createdCourseId: duplicate.id,
+      state: serializeClientState(store, actor),
+    });
+  }
+
+  if (action === 'delete_course') {
+    const courseId = String(body.courseId ?? '');
+    let removed: Course | undefined;
+    const trainingIdx = store.courses.findIndex((c) => c.id === courseId);
+    if (trainingIdx !== -1) {
+      [removed] = store.courses.splice(trainingIdx, 1);
+    } else {
+      const renfoIdx = (store.renforcementCourses ?? []).findIndex((c) => c.id === courseId);
+      if (renfoIdx !== -1) {
+        [removed] = store.renforcementCourses.splice(renfoIdx, 1);
+      }
+    }
+    if (!removed) {
+      return NextResponse.json({ error: 'Cours introuvable.' }, { status: 404 });
+    }
+    logAudit('Suppression cours', removed.title);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'toggle_course_status') {
+    const courseId = String(body.courseId ?? '');
+    const course =
+      store.courses.find((c) => c.id === courseId) ??
+      (store.renforcementCourses ?? []).find((c) => c.id === courseId);
+    if (!course) {
+      return NextResponse.json({ error: 'Cours introuvable.' }, { status: 404 });
+    }
+    course.status = (course.status === 'Publié' ? 'Brouillon' : 'Publié') as CourseStatus;
+    logAudit('Changement statut cours', `${course.title} → ${course.status}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'update_course_settings') {
+    const courseId = String(body.courseId ?? '');
+    const course =
+      store.courses.find((c) => c.id === courseId) ??
+      store.renforcementCourses.find((c) => c.id === courseId);
+    if (!course) {
+      return NextResponse.json({ error: 'Cours introuvable.' }, { status: 404 });
+    }
+    if (body.title !== undefined && String(body.title).trim()) {
+      course.title = String(body.title).trim();
+    }
+    if (body.subtitle !== undefined) {
+      course.subtitle = String(body.subtitle).trim();
+    }
+    if (body.domain !== undefined && String(body.domain).trim()) {
+      course.domain = String(body.domain).trim();
+    }
+    if (body.technology !== undefined && String(body.technology).trim()) {
+      course.technology = String(body.technology).trim();
+    }
+    if (body.lifetimePriceFcfa !== undefined) {
+      course.lifetimePriceFcfa = Math.max(0, Number(body.lifetimePriceFcfa) || 0);
+    }
+    if (body.level === 'Débutant' || body.level === 'Intermédiaire' || body.level === 'Avancé') {
+      course.level = body.level;
+    }
+    if (body.format === 'Vidéo' || body.format === 'Texte') {
+      course.format = body.format;
+    }
+    if (body.status === 'Publié' || body.status === 'Brouillon' || body.status === 'Bientôt' || body.status === 'Archivé') {
+      course.status = body.status;
+    }
+    if (body.prerequisites !== undefined) {
+      course.prerequisites = String(body.prerequisites).trim();
+    }
+    if (body.ueCode !== undefined) {
+      course.ueCode = String(body.ueCode).trim().toUpperCase();
+      if (!course.iconText) course.iconText = course.ueCode;
+    }
+    if (body.semester !== undefined) {
+      course.semester = String(body.semester).trim();
+    }
+    if (body.tags !== undefined) {
+      course.tags = String(body.tags)
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+    }
+    if (body.lessonId && body.lessonTitle) {
+      for (const ch of course.chapters) {
+        const l = ch.lessons.find((item) => item.id === body.lessonId);
+        if (l) {
+          l.title = String(body.lessonTitle).trim();
+          if (body.lessonType === 'Vidéo' || body.lessonType === 'Texte' || body.lessonType === 'Quiz') {
+            l.type = body.lessonType;
+          }
+          if (body.lessonDuration !== undefined && String(body.lessonDuration).trim()) {
+            l.duration = String(body.lessonDuration).trim();
+          }
+          if (body.lessonVideoFileName !== undefined) {
+            l.videoFileName = String(body.lessonVideoFileName).trim() || undefined;
+          }
+          if (body.lessonVideoUrl !== undefined) {
+            const rawVideoUrl = String(body.lessonVideoUrl).trim();
+            if (!rawVideoUrl) {
+              l.videoUrl = undefined;
+              l.videoSourceType = undefined;
+            } else {
+              const safeVideoUrl = validateVideoUrl(rawVideoUrl);
+              if (!safeVideoUrl) {
+                return NextResponse.json(
+                  { error: 'URL vidéo invalide (HTTP/HTTPS ou fichier importé requis).' },
+                  { status: 400 }
+                );
+              }
+              l.videoUrl = safeVideoUrl;
+              l.videoSourceType =
+                body.lessonVideoSourceType === 'upload' ||
+                safeVideoUrl.startsWith('/api/videos/')
+                  ? 'upload'
+                  : 'url';
+            }
+          }
+          if (body.lessonSummary !== undefined) l.summary = String(body.lessonSummary);
+          if (body.lessonCodeLanguage !== undefined) {
+            l.codeLanguage = String(body.lessonCodeLanguage).trim() || undefined;
+          }
+          if (body.lessonCodeSnippet !== undefined) {
+            l.codeSnippet = String(body.lessonCodeSnippet).trim() || undefined;
+          }
+          if (body.lessonKeyTakeaway !== undefined) {
+            l.keyTakeaway = String(body.lessonKeyTakeaway).trim() || undefined;
+          }
+          if (body.lessonXp !== undefined) l.xpReward = Math.max(0, Number(body.lessonXp) || 10);
+          if (body.lessonPreviewRank !== undefined) {
+            l.previewRank =
+              body.lessonPreviewRank === 'null' || body.lessonPreviewRank === null
+                ? null
+                : Number(body.lessonPreviewRank);
+          }
+          if (body.lessonQuizId !== undefined) {
+            l.quizId = String(body.lessonQuizId).trim() || undefined;
+          }
+        }
+      }
+    }
+    syncCourseCounts(course);
+    logAudit('Modification cours', course.title);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'add_chapter') {
+    const courseId = String(body.courseId ?? '');
+    const title = String(body.title ?? '').trim();
+    const course =
+      store.courses.find((c) => c.id === courseId) ??
+      store.renforcementCourses.find((c) => c.id === courseId);
+    if (!course || !title) {
+      return NextResponse.json({ error: 'Cours et titre du chapitre requis.' }, { status: 400 });
+    }
+    const newChapter = {
+      id: `ch_${Date.now()}`,
+      courseId: course.id,
+      order: course.chapters.length + 1,
+      title,
+      lessons: [] as Lesson[],
+    };
+    course.chapters.push(newChapter);
+    syncCourseCounts(course);
+    logAudit('Ajout chapitre', `${course.title} › ${title}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({
+      createdChapterId: newChapter.id,
+      state: serializeClientState(store, actor),
+    });
+  }
+
+  if (action === 'update_chapter') {
+    const courseId = String(body.courseId ?? '');
+    const chapterId = String(body.chapterId ?? '');
+    const title = String(body.title ?? '').trim();
+    const course =
+      store.courses.find((c) => c.id === courseId) ??
+      store.renforcementCourses.find((c) => c.id === courseId);
+    const ch = course?.chapters.find((item) => item.id === chapterId);
+    if (!course || !ch || !title) {
+      return NextResponse.json({ error: 'Chapitre introuvable ou titre vide.' }, { status: 400 });
+    }
+    ch.title = title;
+    logAudit('Modification chapitre', `${course.title} › ${title}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'delete_chapter') {
+    const courseId = String(body.courseId ?? '');
+    const chapterId = String(body.chapterId ?? '');
+    const course =
+      store.courses.find((c) => c.id === courseId) ??
+      store.renforcementCourses.find((c) => c.id === courseId);
+    if (!course) {
+      return NextResponse.json({ error: 'Cours introuvable.' }, { status: 404 });
+    }
+    const idx = course.chapters.findIndex((c) => c.id === chapterId);
+    if (idx === -1) {
+      return NextResponse.json({ error: 'Chapitre introuvable.' }, { status: 404 });
+    }
+    const [removed] = course.chapters.splice(idx, 1);
+    course.chapters.forEach((c, i) => {
+      c.order = i + 1;
+    });
+    syncCourseCounts(course);
+    logAudit('Suppression chapitre', `${course.title} › ${removed.title}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'add_lesson') {
+    const courseId = String(body.courseId ?? '');
+    const chapterId = String(body.chapterId ?? '');
+    const title = String(body.title ?? '').trim();
+    const type = (body.type ?? 'Vidéo') as Lesson['type'];
+    const duration = String(body.duration ?? (type === 'Quiz' ? '5 q.' : '12:00')).trim();
+    const previewRank =
+      body.previewRank === 'null' || body.previewRank === null || body.previewRank === undefined
+        ? null
+        : Number(body.previewRank);
+    const xpReward = Math.max(0, Number(body.xpReward ?? (type === 'Quiz' ? 50 : 10)) || 10);
+    const summary = String(body.summary ?? '').trim() || 'Contenu pédagogique de la leçon.';
+    const course =
+      store.courses.find((c) => c.id === courseId) ??
+      store.renforcementCourses.find((c) => c.id === courseId);
+    const chapter = course?.chapters.find((c) => c.id === chapterId);
+    if (!course || !chapter || !title) {
+      return NextResponse.json({ error: 'Chapitre et titre de leçon requis.' }, { status: 400 });
+    }
+    const requestedQuizId =
+      type === 'Quiz' ? String(body.quizId ?? '').trim() : '';
+    const matchedCourseQuiz = requestedQuizId
+      ? store.quizzes.find((q) => q.id === requestedQuizId && q.courseId === course.id)
+      : store.quizzes.find((q) => q.courseId === course.id && q.chapterId === chapter.id) ??
+        store.quizzes.find((q) => q.courseId === course.id);
+    const quizId = type === 'Quiz' ? matchedCourseQuiz?.id : undefined;
+    const rawNewVideoUrl =
+      type === 'Vidéo' && body.videoUrl ? String(body.videoUrl).trim() : '';
+    const safeNewVideoUrl = rawNewVideoUrl ? validateVideoUrl(rawNewVideoUrl) : null;
+    if (rawNewVideoUrl && !safeNewVideoUrl) {
+      return NextResponse.json(
+        { error: 'URL vidéo invalide (HTTP/HTTPS ou fichier importé requis).' },
+        { status: 400 }
+      );
+    }
+
+    const newLesson: Lesson = {
+      id: `l_${Date.now()}`,
+      chapterId: chapter.id,
+      title,
+      type,
+      duration,
+      previewRank,
+      xpReward,
+      summary,
+      quizId: quizId || undefined,
+      questionCount: type === 'Quiz' ? 5 : undefined,
+      videoFileName:
+        type === 'Vidéo'
+          ? String(body.videoFileName ?? '').trim() || `${slugifyCourseTitle(title)}.mp4`
+          : undefined,
+      videoUrl: type === 'Vidéo' ? (safeNewVideoUrl ?? undefined) : undefined,
+      videoSourceType:
+        type === 'Vidéo' && safeNewVideoUrl
+          ? body.videoSourceType === 'upload' ||
+            safeNewVideoUrl.startsWith('/api/videos/')
+            ? 'upload'
+            : 'url'
+          : undefined,
+      videoHeadline: type === 'Vidéo' ? title.slice(0, 18) : undefined,
+    };
+    chapter.lessons.push(newLesson);
+    syncCourseCounts(course);
+    logAudit('Ajout leçon', `${course.title} › ${title}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({
+      createdLessonId: newLesson.id,
+      state: serializeClientState(store, actor),
+    });
+  }
+
+  if (action === 'delete_lesson') {
+    const courseId = String(body.courseId ?? '');
+    const lessonId = String(body.lessonId ?? '');
+    const course =
+      store.courses.find((c) => c.id === courseId) ??
+      store.renforcementCourses.find((c) => c.id === courseId);
+    if (!course) {
+      return NextResponse.json({ error: 'Cours introuvable.' }, { status: 404 });
+    }
+    let deletedTitle = '';
+    for (const ch of course.chapters) {
+      const idx = ch.lessons.findIndex((l) => l.id === lessonId);
+      if (idx !== -1) {
+        deletedTitle = ch.lessons[idx].title;
+        ch.lessons.splice(idx, 1);
+        break;
+      }
+    }
+    syncCourseCounts(course);
+    logAudit('Suppression leçon', `${course.title} › ${deletedTitle || lessonId}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'add_lesson_resource') {
+    const courseId = String(body.courseId ?? '');
+    const lessonId = String(body.lessonId ?? '');
+    const title = String(body.title ?? '').trim();
+    const fileName = String(body.fileName ?? '').trim();
+    const type =
+      body.type === 'zip' ? 'zip' : body.type === 'code' ? 'code' : 'pdf';
+    const size = String(body.size ?? '500 Ko').trim();
+    const rawFileUrl = body.fileUrl ? String(body.fileUrl).trim() : '';
+    const safeFileUrl = rawFileUrl ? validateResourceUrl(rawFileUrl) : null;
+    if (rawFileUrl && !safeFileUrl) {
+      return NextResponse.json(
+        { error: 'URL de support invalide (HTTP/HTTPS ou fichier importé requis).' },
+        { status: 400 }
+      );
+    }
+    const course =
+      store.courses.find((c) => c.id === courseId) ??
+      store.renforcementCourses.find((c) => c.id === courseId);
+    if (!course || !title || !fileName) {
+      return NextResponse.json({ error: 'Titre et nom de fichier requis.' }, { status: 400 });
+    }
+    for (const ch of course.chapters) {
+      const l = ch.lessons.find((item) => item.id === lessonId);
+      if (l) {
+        l.resources = l.resources ?? [];
+        l.resources.push({
+          id: `res_${Date.now()}`,
+          title,
+          fileName,
+          type,
+          size,
+          fileUrl: safeFileUrl ?? undefined,
+          sourceType: safeFileUrl
+            ? body.sourceType === 'upload' ||
+              safeFileUrl.startsWith('/api/resources/files/')
+              ? 'upload'
+              : 'url'
+            : undefined,
+        });
+        break;
+      }
+    }
+    logAudit('Ajout support PDF/ZIP/Code', `${fileName} (${course.title})`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'delete_lesson_resource') {
+    const courseId = String(body.courseId ?? '');
+    const lessonId = String(body.lessonId ?? '');
+    const resourceId = String(body.resourceId ?? '');
+    const course =
+      store.courses.find((c) => c.id === courseId) ??
+      store.renforcementCourses.find((c) => c.id === courseId);
+    if (!course) {
+      return NextResponse.json({ error: 'Cours introuvable.' }, { status: 404 });
+    }
+    for (const ch of course.chapters) {
+      const l = ch.lessons.find((item) => item.id === lessonId);
+      if (l && l.resources) {
+        l.resources = l.resources.filter((r) => r.id !== resourceId);
+        break;
+      }
+    }
+    logAudit('Suppression support PDF/ZIP', resourceId);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  /* -------------------- QUIZZES & QUESTIONS CRUD -------------------- */
+
+  if (action === 'create_quiz') {
+    const title = String(body.title ?? '').trim();
+    const courseId = String(body.courseId ?? store.courses[0]?.id ?? 'course_react');
+    const rawChapterId = body.chapterId ? String(body.chapterId).trim() : '';
+    const isFinalTest = Boolean(body.isFinalTest) || rawChapterId === '__all__';
+    const passScorePercent = Math.min(100, Math.max(10, Number(body.passScorePercent ?? 60) || 60));
+    const xpReward = Math.max(10, Number(body.xpReward ?? 50) || 50);
+    const durationSeconds = Math.max(60, Number(body.durationSeconds ?? 600) || 600);
+    const course = [...store.courses, ...store.renforcementCourses].find((c) => c.id === courseId);
+    if (!course) {
+      return NextResponse.json({ error: 'Cours associé introuvable.' }, { status: 400 });
+    }
+    if (!title) {
+      return NextResponse.json({ error: 'Titre du quiz requis.' }, { status: 400 });
+    }
+    const chapter =
+      !isFinalTest && rawChapterId
+        ? course.chapters.find((ch) => ch.id === rawChapterId)
+        : undefined;
+    const sanitizeBatchQuestions = (rawList: unknown[]) => {
+      const labels = ['A', 'B', 'C', 'D'];
+      return rawList
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .slice(0, 12)
+        .map((item, idx) => {
+          const rawChoices = Array.isArray(item.choices) ? item.choices : [];
+          const choices = rawChoices
+            .slice(0, 4)
+            .map((c, cIdx) => {
+              const obj = (c && typeof c === 'object' ? c : {}) as Record<string, unknown>;
+              return {
+                id: labels[cIdx].toLowerCase(),
+                label: labels[cIdx],
+                text: String(obj.text ?? c ?? '').trim() || `Option ${labels[cIdx]}`,
+              };
+            });
+          if (choices.length < 2) return null;
+          const rawCorrect = Array.isArray(item.correctChoiceIds)
+            ? item.correctChoiceIds.map(String)
+            : ['a'];
+          const validCorrect = rawCorrect.filter((id) => choices.some((ch) => ch.id === id));
+          return {
+            id: `q_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+            prompt: String(item.prompt ?? '').trim() || 'Question',
+            code: typeof item.code === 'string' && item.code.trim() ? item.code.trim() : undefined,
+            type: 'single' as const,
+            choices,
+            correctChoiceIds: validCorrect.length > 0 ? validCorrect : [choices[0].id],
+            explanation:
+              String(item.explanation ?? '').trim() || 'Bonne réponse validée par Learnity.',
+            hint: typeof item.hint === 'string' && item.hint.trim() ? item.hint.trim() : undefined,
+            chapterTitle:
+              typeof item.chapterTitle === 'string' && item.chapterTitle.trim()
+                ? item.chapterTitle.trim()
+                : undefined,
+          };
+        })
+        .filter((q): q is NonNullable<typeof q> => Boolean(q));
+    };
+
+    const initialQuestions = Array.isArray(body.questions)
+      ? sanitizeBatchQuestions(body.questions)
+      : [];
+
+    const newQuiz = {
+      id: `quiz_${Date.now()}`,
+      courseId: course.id,
+      chapterId: isFinalTest ? undefined : chapter?.id,
+      chapterTitle: isFinalTest ? 'Tous les chapitres' : chapter?.title,
+      title,
+      courseLabel: course.ueCode ? `${course.ueCode} · ${course.title}` : course.title,
+      durationSeconds,
+      passScorePercent,
+      xpReward,
+      isFinalTest,
+      questions: initialQuestions.map((q) => ({
+        ...q,
+        chapterTitle: q.chapterTitle ?? (isFinalTest ? 'Tous les chapitres' : chapter?.title),
+      })),
+    };
+    store.quizzes.push(newQuiz);
+    logAudit('Création quiz', `${newQuiz.courseLabel} · ${title}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({
+      createdQuizId: newQuiz.id,
+      state: serializeClientState(store, actor),
+    });
+  }
+
+  if (action === 'append_quiz_questions') {
+    const quizId = String(body.quizId ?? '');
+    const quiz = store.quizzes.find((q) => q.id === quizId);
+    if (!quiz) {
+      return NextResponse.json({ error: 'Quiz introuvable.' }, { status: 404 });
+    }
+    const rawList = Array.isArray(body.questions) ? body.questions : [];
+    const labels = ['A', 'B', 'C', 'D'];
+    const added = rawList
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .slice(0, 12)
+      .map((item, idx) => {
+        const rawChoices = Array.isArray(item.choices) ? item.choices : [];
+        const choices = rawChoices.slice(0, 4).map((c, cIdx) => {
+          const obj = (c && typeof c === 'object' ? c : {}) as Record<string, unknown>;
+          return {
+            id: labels[cIdx].toLowerCase(),
+            label: labels[cIdx],
+            text: String(obj.text ?? c ?? '').trim() || `Option ${labels[cIdx]}`,
+          };
+        });
+        if (choices.length < 2) return null;
+        const rawCorrect = Array.isArray(item.correctChoiceIds)
+          ? item.correctChoiceIds.map(String)
+          : ['a'];
+        const validCorrect = rawCorrect.filter((id) => choices.some((ch) => ch.id === id));
+        return {
+          id: `q_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+          prompt: String(item.prompt ?? '').trim() || 'Question',
+          code: typeof item.code === 'string' && item.code.trim() ? item.code.trim() : undefined,
+          type: 'single' as const,
+          choices,
+          correctChoiceIds: validCorrect.length > 0 ? validCorrect : [choices[0].id],
+          explanation:
+            String(item.explanation ?? '').trim() || 'Bonne réponse validée par Learnity.',
+          hint: typeof item.hint === 'string' && item.hint.trim() ? item.hint.trim() : undefined,
+          chapterTitle:
+            typeof item.chapterTitle === 'string' && item.chapterTitle.trim()
+              ? item.chapterTitle.trim()
+              : quiz.chapterTitle,
+        };
+      })
+      .filter((q): q is NonNullable<typeof q> => Boolean(q));
+
+    if (added.length === 0) {
+      return NextResponse.json({ error: 'Aucune question valide à ajouter.' }, { status: 400 });
+    }
+    quiz.questions.push(...added);
+    logAudit('Ajout lot questions quiz', `${quiz.title} (+${added.length})`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'update_quiz') {
+    const quizId = String(body.quizId ?? '');
+    const quiz = store.quizzes.find((q) => q.id === quizId);
+    if (!quiz) {
+      return NextResponse.json({ error: 'Quiz introuvable.' }, { status: 404 });
+    }
+    if (body.courseId !== undefined && String(body.courseId).trim()) {
+      const nextCourse = [...store.courses, ...store.renforcementCourses].find(
+        (c) => c.id === String(body.courseId).trim()
+      );
+      if (!nextCourse) {
+        return NextResponse.json({ error: 'Cours associé introuvable.' }, { status: 400 });
+      }
+      quiz.courseId = nextCourse.id;
+      quiz.courseLabel = nextCourse.ueCode ? `${nextCourse.ueCode} · ${nextCourse.title}` : nextCourse.title;
+      if (quiz.chapterId && !nextCourse.chapters.some((ch) => ch.id === quiz.chapterId)) {
+        quiz.chapterId = undefined;
+        quiz.chapterTitle = undefined;
+      }
+    }
+    if (body.chapterId !== undefined) {
+      const rawCh = String(body.chapterId ?? '').trim();
+      const parentCourse = [...store.courses, ...store.renforcementCourses].find(
+        (c) => c.id === quiz.courseId
+      );
+      if (!rawCh || rawCh === '__all__') {
+        quiz.chapterId = undefined;
+        quiz.isFinalTest = rawCh === '__all__' || Boolean(body.isFinalTest);
+        quiz.chapterTitle = quiz.isFinalTest ? 'Tous les chapitres' : undefined;
+      } else {
+        const ch = parentCourse?.chapters.find((c) => c.id === rawCh);
+        quiz.chapterId = ch?.id;
+        quiz.chapterTitle = ch?.title;
+        quiz.isFinalTest = false;
+      }
+    } else if (body.isFinalTest !== undefined) {
+      quiz.isFinalTest = Boolean(body.isFinalTest);
+      if (quiz.isFinalTest) {
+        quiz.chapterId = undefined;
+        quiz.chapterTitle = 'Tous les chapitres';
+      }
+    }
+    if (body.title !== undefined && String(body.title).trim()) {
+      quiz.title = String(body.title).trim();
+    }
+    if (body.passScorePercent !== undefined) {
+      quiz.passScorePercent = Math.min(100, Math.max(10, Number(body.passScorePercent) || 60));
+    }
+    if (body.xpReward !== undefined) {
+      quiz.xpReward = Math.max(0, Number(body.xpReward) || 50);
+    }
+    if (body.durationSeconds !== undefined) {
+      quiz.durationSeconds = Math.max(60, Number(body.durationSeconds) || 600);
+    }
+    logAudit('Modification quiz', quiz.title);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'add_question') {
+    const quizId = String(body.quizId ?? '');
+    const prompt = String(body.prompt ?? '').trim();
+    const options: string[] = Array.isArray(body.options) ? body.options.map(String) : [];
+    const correctIndex = Number(body.correctIndex ?? 1);
+    const explanation = String(body.explanation ?? '').trim();
+    const hint = String(body.hint ?? '').trim();
+    const code = String(body.code ?? '').trim();
+
+    if (!prompt || options.filter((o) => o.trim()).length < 2) {
+      return NextResponse.json(
+        { error: 'Énoncé et au moins 2 réponses requis.' },
+        { status: 400 }
+      );
+    }
+
+    const quiz = store.quizzes.find((q) => q.id === quizId);
+    if (!quiz) {
+      return NextResponse.json({ error: 'Quiz cible introuvable.' }, { status: 404 });
+    }
+    const labels = ['A', 'B', 'C', 'D'];
+    const choices = options
+      .filter((t) => t.trim().length > 0)
+      .slice(0, 4)
+      .map((text, idx) => ({
+        id: labels[idx].toLowerCase(),
+        label: labels[idx],
+        text,
+      }));
+    const correctChoice = choices[correctIndex] ?? choices[0];
+
+    quiz.questions.push({
+      id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      prompt,
+      code: code || undefined,
+      type: 'single',
+      choices,
+      correctChoiceIds: [correctChoice.id],
+      explanation: explanation || 'Bonne réponse validée par l’équipe Learnity.',
+      hint: hint || undefined,
+      chapterTitle: String(body.chapterTitle ?? '').trim() || quiz.chapterTitle,
+    });
+    logAudit('Ajout question quiz', quiz.title);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'update_question') {
+    const quizId = String(body.quizId ?? '');
+    const questionId = String(body.questionId ?? '');
+    const prompt = String(body.prompt ?? '').trim();
+    const options: string[] = Array.isArray(body.options) ? body.options.map(String) : [];
+    const correctIndex = Number(body.correctIndex ?? 0);
+    const explanation = String(body.explanation ?? '').trim();
+    const hint = body.hint !== undefined ? String(body.hint).trim() : undefined;
+
+    const quiz = store.quizzes.find((q) => q.id === quizId);
+    const question = quiz?.questions.find((q) => q.id === questionId);
+    if (!quiz || !question || !prompt) {
+      return NextResponse.json({ error: 'Question introuvable ou énoncé vide.' }, { status: 400 });
+    }
+    const labels = ['A', 'B', 'C', 'D'];
+    const filtered = options.filter((t) => t.trim().length > 0).slice(0, 4);
+    if (filtered.length >= 2) {
+      question.choices = filtered.map((text, idx) => ({
+        id: labels[idx].toLowerCase(),
+        label: labels[idx],
+        text,
+      }));
+      const correctChoice = question.choices[correctIndex] ?? question.choices[0];
+      question.correctChoiceIds = [correctChoice.id];
+    }
+    question.prompt = prompt;
+    if (explanation) question.explanation = explanation;
+    if (hint !== undefined) question.hint = hint || undefined;
+
+    logAudit('Modification question quiz', quiz.title);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'delete_question') {
+    const quizId = String(body.quizId ?? '');
+    const questionId = String(body.questionId ?? '');
+    const quiz = store.quizzes.find((q) => q.id === quizId);
+    if (!quiz) {
+      return NextResponse.json({ error: 'Quiz introuvable.' }, { status: 404 });
+    }
+    quiz.questions = quiz.questions.filter((q) => q.id !== questionId);
+    logAudit('Suppression question quiz', quiz.title);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  /* -------------------- PLANS / OFFERS -------------------- */
+
+  if (action === 'update_plan') {
+    const planId = String(body.planId ?? '');
+    const plan = store.plans.find((p) => p.id === planId);
+    if (!plan) {
+      return NextResponse.json({ error: 'Offre introuvable.' }, { status: 404 });
+    }
+    if (body.name !== undefined && String(body.name).trim()) {
+      plan.name = String(body.name).trim();
+    }
+    if (body.priceFcfa !== undefined) {
+      plan.priceFcfa = Math.max(0, Number(body.priceFcfa) || 0);
+    }
+    if (body.periodLabel !== undefined) {
+      plan.periodLabel = String(body.periodLabel).trim();
+    }
+    if (body.description !== undefined && String(body.description).trim()) {
+      plan.description = String(body.description).trim();
+    }
+    if (body.discountBadge !== undefined) {
+      plan.discountBadge = String(body.discountBadge).trim() || undefined;
+    }
+    if (body.highlighted !== undefined) {
+      plan.highlighted = Boolean(body.highlighted);
+    }
+    logAudit('Modification offre', `${plan.name} · ${plan.priceFcfa} FCFA`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  /* -------------------- PAYMENTS & LEARNERS -------------------- */
+
+  if (action === 'verify_payment') {
+    if (!hasPermission(actorRole, 'payment:reconcile')) {
+      return NextResponse.json({ error: 'Permission payment:reconcile requise.' }, { status: 403 });
+    }
+    const paymentId = String(body.paymentId ?? '');
+    const idx = store.payments.findIndex((p) => p.id === paymentId);
+    if (idx === -1) {
+      return NextResponse.json({ error: 'Paiement introuvable.' }, { status: 404 });
+    }
+    const payment = store.payments[idx];
+    const plan = payment.planId
+      ? store.plans.find((p) => p.id === payment.planId)
+      : undefined;
+    const result = processPaymentWebhook({
+      payment,
+      existingEntitlements: store.entitlements,
+      plan,
+    });
+    store.payments[idx] = result.updatedPayment;
+    for (const ent of result.createdOrExtendedEntitlements) {
+      store.entitlements.push(ent);
+    }
+    logAudit('Rapprochement paiement', payment.reference);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'refund_payment') {
+    if (!hasPermission(actorRole, 'payment:refund')) {
+      return NextResponse.json({ error: 'Permission payment:refund requise.' }, { status: 403 });
+    }
+    const paymentId = String(body.paymentId ?? '');
+    const payment = store.payments.find((p) => p.id === paymentId);
+    if (payment) {
+      payment.status = 'refunded';
+      logAudit('Remboursement', payment.reference);
+      await saveStoreAsync(store);
+    }
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'grant_entitlement') {
+    if (!hasPermission(actorRole, 'subscription:manage')) {
+      return NextResponse.json({ error: 'Permission subscription:manage requise.' }, { status: 403 });
+    }
+    const userId = String(body.userId ?? 'user_aminata');
+    const scope = (body.scope ?? 'all_courses') as 'all_courses' | 'reinforcement';
+    const endsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    store.entitlements.push({
+      id: `ent_grant_${Date.now()}`,
+      userId,
+      scope,
+      startsAt: new Date().toISOString(),
+      endsAt,
+      source: 'admin_grant',
+      active: true,
+    });
+    logAudit('Geste admin (+30j)', `${userId} · ${scope}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'revoke_entitlement') {
+    if (!hasPermission(actorRole, 'subscription:manage')) {
+      return NextResponse.json({ error: 'Permission subscription:manage requise.' }, { status: 403 });
+    }
+    const entitlementId = String(body.entitlementId ?? '');
+    const ent = store.entitlements.find((e) => e.id === entitlementId);
+    if (ent) {
+      ent.active = false;
+      logAudit('Révocation accès', `${ent.userId} · ${ent.scope}`);
+      await saveStoreAsync(store);
+    }
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'assign_user_role') {
+    if (!hasPermission(actorRole, 'role:manage') && actor.role !== 'admin') {
+      return NextResponse.json({ error: 'Permission role:manage requise.' }, { status: 403 });
+    }
+    const targetUserId = String(body.userId ?? '');
+    const nextRole = String(body.roleName ?? 'Student') as PlatformRole;
+    if (!['Student', 'Instructor', 'Admin', 'SuperAdmin'].includes(nextRole)) {
+      return NextResponse.json({ error: 'Rôle invalide.' }, { status: 400 });
+    }
+    const targetUser = store.users.find((u) => u.id === targetUserId);
+    if (!targetUser) {
+      return NextResponse.json({ error: 'Utilisateur introuvable.' }, { status: 404 });
+    }
+    targetUser.role = nextRole;
+    logAudit('Attribution rôle RBAC', `${targetUser.name} → ${nextRole}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  /* -------------------- MODERATION & CATEGORIES -------------------- */
+
+  if (action === 'answer_question') {
+    const qId = String(body.questionId ?? '');
+    const reply = String(body.reply ?? '').trim();
+    const q = store.lessonQuestions.find((item) => item.id === qId);
+    if (q && reply) {
+      q.status = 'Répondu';
+      q.replies.push({
+        id: `lqr_${Date.now()}`,
+        author: 'Équipe Learnity',
+        role: 'team',
+        date: "Aujourd'hui",
+        content: reply,
+      });
+      logAudit('Réponse question', q.author);
+      await saveStoreAsync(store);
+    }
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'moderate_review') {
+    const reviewId = String(body.reviewId ?? '');
+    const status = body.status as 'Publié' | 'Masqué' | 'En attente';
+    const rev = store.reviews.find((r) => r.id === reviewId);
+    if (rev) {
+      rev.status = status;
+      logAudit('Modération avis', `${rev.author} → ${status}`);
+      await saveStoreAsync(store);
+    }
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'mark_contact_status') {
+    const messageId = String(body.messageId ?? '');
+    const status = body.status === 'Traité' ? 'Traité' : 'Nouveau';
+    const msg = (store.contactMessages ?? []).find((m) => m.id === messageId);
+    if (msg) {
+      msg.status = status;
+      logAudit('Traitement message contact', `${msg.name} → ${status}`);
+      await saveStoreAsync(store);
+    }
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'add_category') {
+    const domain = String(body.domain ?? '').trim();
+    const tech = String(body.technology ?? '').trim();
+    if (domain && tech) {
+      const cat = store.categories.find(
+        (c) => c.domain.toLowerCase() === domain.toLowerCase()
+      );
+      if (cat) {
+        if (!cat.technologies.includes(tech)) cat.technologies.push(tech);
+      } else {
+        store.categories.push({
+          id: `cat_${Date.now()}`,
+          domain,
+          technologies: [tech],
+        });
+      }
+      logAudit('Ajout catégorie', `${domain} › ${tech}`);
+      await saveStoreAsync(store);
+    }
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  /* -------------------- UNCHK RENFORCEMENT ADMIN -------------------- */
+
+  if (action === 'add_filiere') {
+    const name = String(body.name ?? '').trim();
+    const code = String(body.code ?? '').trim().toUpperCase();
+    const status = body.status === 'Ouverte' ? 'Ouverte' : 'Bientôt';
+    if (!name || !code) {
+      return NextResponse.json({ error: 'Nom et code de la filière requis.' }, { status: 400 });
+    }
+    store.filieres = store.filieres ?? [];
+    store.filieres.push({
+      id: `fil_${Date.now()}`,
+      code,
+      name,
+      university: 'UNCHK — Université numérique Cheikh Hamidou Kane',
+      status,
+      semesters: ['S1 · L1', 'S2 · L1'],
+    });
+    logAudit('Création filière UNCHK', `${code} · ${name}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'update_filiere') {
+    const filiereId = String(body.filiereId ?? '');
+    const fil = (store.filieres ?? []).find((f) => f.id === filiereId);
+    if (!fil) {
+      return NextResponse.json({ error: 'Filière introuvable.' }, { status: 404 });
+    }
+    if (body.name !== undefined && String(body.name).trim()) {
+      fil.name = String(body.name).trim();
+    }
+    if (body.status === 'Ouverte' || body.status === 'Bientôt') {
+      fil.status = body.status;
+    }
+    logAudit('Modification filière UNCHK', fil.name);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'delete_filiere') {
+    const filiereId = String(body.filiereId ?? '');
+    const idx = (store.filieres ?? []).findIndex((f) => f.id === filiereId);
+    if (idx === -1) {
+      return NextResponse.json({ error: 'Filière introuvable.' }, { status: 404 });
+    }
+    const [removed] = store.filieres.splice(idx, 1);
+    logAudit('Suppression filière UNCHK', `${removed.code} · ${removed.name}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'add_ue') {
+    const code = String(body.code ?? '').trim().toUpperCase();
+    const title = String(body.title ?? '').trim();
+    const semesterRaw = String(body.semester ?? 'IDA · S5 · L3');
+    const academicYear = String(body.academicYear ?? '2026-2027');
+    if (!code || !title) {
+      return NextResponse.json(
+        { error: 'Code et intitulé de l’UE requis.' },
+        { status: 400 }
+      );
+    }
+    const levelMatch = semesterRaw.match(/L[1-3]/);
+    const semMatch = semesterRaw.match(/S[1-5]/);
+    const level = (levelMatch?.[0] ?? 'L3') as 'L1' | 'L2' | 'L3';
+    const semester = (semMatch?.[0] ?? 'S5') as 'S1' | 'S2' | 'S3' | 'S4' | 'S5';
+
+    const newUe: UeDirectoryItem = {
+      code,
+      title,
+      university: 'UNCHK',
+      filiere: "Informatique, Développement d'Applications (IDA)",
+      level,
+      semester,
+      credits: Math.max(1, Number(body.credits ?? 5) || 5),
+      academicYear,
+      status: body.status === 'Publiée' ? 'Publiée' : 'Brouillon',
+      examPrepReady: Boolean(body.examPrepReady),
+      courseSlug: 'inf351-programmation-web-avancee',
+    };
+    store.ueDirectory.push(newUe);
+    logAudit('Création UE', `${code} · ${title}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'update_ue') {
+    const code = String(body.code ?? '').trim().toUpperCase();
+    const ue = store.ueDirectory.find((u) => u.code === code);
+    if (!ue) {
+      return NextResponse.json({ error: 'UE introuvable.' }, { status: 404 });
+    }
+    if (body.title !== undefined && String(body.title).trim()) {
+      ue.title = String(body.title).trim();
+    }
+    if (body.credits !== undefined) {
+      ue.credits = Math.max(1, Number(body.credits) || ue.credits);
+    }
+    if (body.status === 'Publiée' || body.status === 'Brouillon') {
+      ue.status = body.status;
+    }
+    if (body.examPrepReady !== undefined) {
+      ue.examPrepReady = Boolean(body.examPrepReady);
+    }
+    logAudit('Modification UE', `${ue.code} · ${ue.title}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'delete_ue') {
+    const code = String(body.code ?? '').trim().toUpperCase();
+    const idx = (store.ueDirectory ?? []).findIndex((u) => u.code === code);
+    if (idx === -1) {
+      return NextResponse.json({ error: 'UE introuvable.' }, { status: 404 });
+    }
+    const [removed] = store.ueDirectory.splice(idx, 1);
+    logAudit('Suppression UE', `${removed.code} · ${removed.title}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'create_renforcement_course') {
+    const title = String(body.title ?? '').trim();
+    const ueCode = String(body.ueCode ?? '').trim().toUpperCase();
+    const semester = String(body.semester ?? 'S5').trim();
+    const level = (body.level ?? 'Intermédiaire') as Course['level'];
+    const subtitle = String(body.subtitle ?? '').trim() || `Contenu de renforcement pour l'UE ${ueCode}`;
+    const technology = String(body.technology ?? 'Informatique / Web').trim();
+    const credits = Math.max(1, Number(body.credits ?? 5) || 5);
+    const initialLessonTitle = String(body.lessonTitle ?? '').trim() || `Présentation de l'UE ${ueCode}`;
+    const initialLessonVideoUrl = String(body.videoUrl ?? '').trim();
+    const initialLessonDuration = String(body.duration ?? '12:00').trim();
+
+    if (!title || !ueCode) {
+      return NextResponse.json({ error: 'Titre et code UE requis.' }, { status: 400 });
+    }
+
+    const courseId = `ue_${ueCode.toLowerCase()}_${Date.now()}`;
+    const slug = `${ueCode.toLowerCase()}-${slugifyCourseTitle(title)}-${Date.now().toString().slice(-4)}`;
+    const chId = `ch_${Date.now()}`;
+    const lessonId = `l_${Date.now()}`;
+
+    const newCourse: Course = {
+      id: courseId,
+      slug,
+      kind: 'reinforcement',
+      ueCode,
+      semester,
+      credits,
+      examPrepReady: true,
+      title,
+      subtitle,
+      domain: 'Renforcement UNCHK',
+      technology,
+      level,
+      format: initialLessonVideoUrl ? 'Vidéo' : 'Texte',
+      status: (body.status ?? 'Brouillon') as CourseStatus,
+      isNew: true,
+      lessonCount: 1,
+      quizCount: 0,
+      totalDuration: initialLessonDuration || '1 h 00',
+      lifetimePriceFcfa: 0,
+      accentVariant: 'dark',
+      iconText: ueCode,
+      prerequisites: 'Programme UNCHK de la filière.',
+      objectives: [
+        'Comprendre les fondamentaux de cette unité d’enseignement',
+        'Acquérir les méthodes pour réussir les examens',
+      ],
+      tags: ['unchk', ueCode.toLowerCase(), semester.toLowerCase()],
+      ownerId: actor.id,
+      chapters: [
+        {
+          id: chId,
+          courseId,
+          order: 1,
+          title: 'Chapitre 1 : Introduction & Fondamentaux',
+          description: `Concepts fondamentaux de l'UE ${ueCode}`,
+          lessons: [
+            {
+              id: lessonId,
+              chapterId: chId,
+              title: initialLessonTitle,
+              type: initialLessonVideoUrl ? 'Vidéo' : 'Texte',
+              duration: initialLessonDuration,
+              previewRank: 1,
+              xpReward: 10,
+              summary: `Introduction générale au programme de l'UE ${ueCode}.`,
+              videoUrl: initialLessonVideoUrl || undefined,
+              videoSourceType: initialLessonVideoUrl?.startsWith('/api/videos/') ? 'upload' : 'url',
+            },
+          ],
+        },
+      ],
+    };
+
+    syncCourseCounts(newCourse);
+    store.renforcementCourses = store.renforcementCourses ?? [];
+    store.renforcementCourses.push(newCourse);
+
+    const ue = (store.ueDirectory ?? []).find((u) => u.code === ueCode);
+    if (ue) {
+      ue.courseSlug = slug;
+    }
+
+    logAudit('Création cours renforcement', `${ueCode} · ${title}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({
+      createdCourseId: newCourse.id,
+      state: serializeClientState(store, actor),
+    });
+  }
+
+  if (action === 'add_probable_question') {
+    const ueCode = String(body.ueCode ?? 'INF351').trim().toUpperCase();
+    const question = String(body.question ?? '').trim();
+    const modelAnswer = String(body.modelAnswer ?? '').trim();
+    if (!question || !modelAnswer) {
+      return NextResponse.json({ error: 'Question et réponse type requises.' }, { status: 400 });
+    }
+    store.probableQuestions.push({
+      id: `pq_${Date.now()}`,
+      ueCode,
+      question,
+      modelAnswer,
+    });
+    logAudit('Ajout question examen', ueCode);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'update_probable_question') {
+    const id = String(body.id ?? '');
+    const pq = (store.probableQuestions ?? []).find((p) => p.id === id);
+    if (!pq) {
+      return NextResponse.json({ error: 'Question introuvable.' }, { status: 404 });
+    }
+    if (body.ueCode) pq.ueCode = String(body.ueCode).trim().toUpperCase();
+    if (body.question) pq.question = String(body.question).trim();
+    if (body.modelAnswer) pq.modelAnswer = String(body.modelAnswer).trim();
+    logAudit('Modification question examen', `${pq.ueCode} · ${pq.question.slice(0, 30)}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'delete_probable_question') {
+    const id = String(body.id ?? '');
+    store.probableQuestions = store.probableQuestions.filter((p) => p.id !== id);
+    logAudit('Suppression question examen', id);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'add_flashcard') {
+    const ueCode = String(body.ueCode ?? 'INF351').trim().toUpperCase();
+    const front = String(body.front ?? '').trim();
+    const back = String(body.back ?? '').trim();
+    if (!front || !back) {
+      return NextResponse.json({ error: 'Recto et verso requis.' }, { status: 400 });
+    }
+    store.flashcards.push({
+      id: `fc_${Date.now()}`,
+      ueCode,
+      front,
+      back,
+    });
+    logAudit('Ajout flashcard', ueCode);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'update_flashcard') {
+    const id = String(body.id ?? '');
+    const fc = (store.flashcards ?? []).find((f) => f.id === id);
+    if (!fc) {
+      return NextResponse.json({ error: 'Flashcard introuvable.' }, { status: 404 });
+    }
+    if (body.ueCode) fc.ueCode = String(body.ueCode).trim().toUpperCase();
+    if (body.front) fc.front = String(body.front).trim();
+    if (body.back) fc.back = String(body.back).trim();
+    logAudit('Modification flashcard', `${fc.ueCode} · ${fc.front.slice(0, 30)}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'delete_flashcard') {
+    const id = String(body.id ?? '');
+    store.flashcards = store.flashcards.filter((f) => f.id !== id);
+    logAudit('Suppression flashcard', id);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'add_live_session') {
+    const ueCode = String(body.ueCode ?? 'INF351').trim().toUpperCase();
+    const title = String(body.title ?? '').trim();
+    const dateLabel = String(body.dateLabel ?? '').trim();
+    const timeLabel = String(body.timeLabel ?? '').trim();
+    const safeMeet = validateHttpUrl(String(body.meetUrl ?? ''));
+    const ue = store.ueDirectory.find((u) => u.code === ueCode);
+
+    if (!title || !dateLabel || !timeLabel || !safeMeet) {
+      return NextResponse.json(
+        { error: 'Titre, date, heure et lien Google Meet HTTPS valide requis.' },
+        { status: 400 }
+      );
+    }
+
+    store.liveSessions.unshift({
+      id: `live_${Date.now()}`,
+      ueCode,
+      ueTitle: ue?.title ?? 'Renforcement UNCHK',
+      title,
+      dateLabel,
+      timeLabel,
+      platform: 'Google Meet',
+      meetUrl: safeMeet,
+      status: 'upcoming',
+    });
+    logAudit('Planification live', `${ueCode} · ${title}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'update_live_session') {
+    const id = String(body.id ?? '');
+    const session = store.liveSessions.find((s) => s.id === id);
+    if (!session) {
+      return NextResponse.json({ error: 'Séance introuvable.' }, { status: 404 });
+    }
+    if (body.title !== undefined && String(body.title).trim()) {
+      session.title = String(body.title).trim();
+    }
+    if (body.dateLabel !== undefined && String(body.dateLabel).trim()) {
+      session.dateLabel = String(body.dateLabel).trim();
+    }
+    if (body.timeLabel !== undefined && String(body.timeLabel).trim()) {
+      session.timeLabel = String(body.timeLabel).trim();
+    }
+    if (body.meetUrl !== undefined && String(body.meetUrl).trim()) {
+      const safeMeet = validateHttpUrl(String(body.meetUrl));
+      if (!safeMeet) {
+        return NextResponse.json({ error: 'Lien Google Meet invalide.' }, { status: 400 });
+      }
+      session.meetUrl = safeMeet;
+    }
+    if (body.replayUrl !== undefined) {
+      const rawReplay = String(body.replayUrl).trim();
+      if (!rawReplay) {
+        session.replayUrl = undefined;
+      } else {
+        const safeReplay = validateVideoUrl(rawReplay);
+        if (!safeReplay) {
+          return NextResponse.json({ error: 'Lien Replay invalide.' }, { status: 400 });
+        }
+        session.replayUrl = safeReplay;
+      }
+    }
+    if (body.status === 'upcoming' || body.status === 'replay') {
+      session.status = body.status;
+    }
+    logAudit('Mise à jour séance live', `${session.ueCode} · ${session.status}`);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'delete_live_session') {
+    const id = String(body.id ?? '');
+    store.liveSessions = store.liveSessions.filter((s) => s.id !== id);
+    logAudit('Suppression séance live', id);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  return NextResponse.json({ error: 'Action admin inconnue.' }, { status: 400 });
+}

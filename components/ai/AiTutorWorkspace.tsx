@@ -1,0 +1,552 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  Archive,
+  BookOpen,
+  Compass,
+  Loader2,
+  MessageSquarePlus,
+  Send,
+  Settings2,
+  Sparkles,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { useAppState } from '@/components/providers/AppProvider';
+import type {
+  AiConversation,
+  AiTutorMode,
+  AiTutorTone,
+} from '@/lib/core/ai-types';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+
+const MODE_OPTIONS: { id: AiTutorMode; label: string; hint: string }[] = [
+  { id: 'explain', label: 'Expliquer', hint: 'Décompose la notion pas à pas' },
+  { id: 'simplify', label: 'Simplifier', hint: 'Analogies claires sans jargon' },
+  { id: 'example', label: 'Exemples', hint: 'Cas concrets issus du cours' },
+  { id: 'exercise', label: 'Mini-exercice', hint: 'Pratique guidée sans spoiler' },
+  { id: 'socratic', label: 'Méthode socratique', hint: 'Questions qui font réfléchir' },
+];
+
+const STARTER_PROMPTS = [
+  'Explique-moi cette leçon avec un exemple concret du quotidien.',
+  'Je bloque sur un concept clé : pose-moi une question pour vérifier si j’ai compris.',
+  'Propose-moi un petit exercice progressif sur ce chapitre sans donner la réponse.',
+];
+
+export function AiTutorWorkspace({
+  initialCourseId,
+  initialLessonId,
+}: {
+  initialCourseId?: string;
+  initialLessonId?: string;
+}) {
+  const { state, setStateDirect } = useAppState();
+  const conversations = useMemo(() => state?.aiConversations ?? [], [state?.aiConversations]);
+
+  const [selectedConvId, setSelectedConvId] = useState<string>('');
+  const [courseId, setCourseId] = useState<string>(initialCourseId ?? '');
+  const [lessonId, setLessonId] = useState<string>(initialLessonId ?? '');
+  const [mode, setMode] = useState<AiTutorMode>('explain');
+  const [draftMessage, setDraftMessage] = useState('');
+  const [sending, setSending] = useState(false);
+  const [showPrefs, setShowPrefs] = useState(false);
+  const [savingPrefs, setSavingPrefs] = useState(false);
+
+  const allCourses = useMemo(
+    () =>
+      [...(state?.courses ?? []), ...(state?.renforcementCourses ?? [])].filter(
+        (c) => c.status === 'Publié'
+      ),
+    [state?.courses, state?.renforcementCourses]
+  );
+
+  const activeConv: AiConversation | null = useMemo(() => {
+    if (selectedConvId) {
+      return conversations.find((c) => c.id === selectedConvId) ?? null;
+    }
+    if (initialCourseId || initialLessonId) {
+      return (
+        conversations.find(
+          (c) =>
+            c.courseId === initialCourseId &&
+            (!initialLessonId || c.lessonId === initialLessonId)
+        ) ?? null
+      );
+    }
+    return conversations[0] ?? null;
+  }, [conversations, selectedConvId, initialCourseId, initialLessonId]);
+
+  const effectiveCourseId = activeConv?.courseId ?? courseId;
+  const effectiveLessonId = activeConv?.lessonId ?? lessonId;
+  const selectedCourse = allCourses.find((c) => c.id === effectiveCourseId) ?? null;
+  const courseLessons = useMemo(
+    () => selectedCourse?.chapters.flatMap((ch) => ch.lessons) ?? [],
+    [selectedCourse]
+  );
+
+  const quota = state?.aiQuota;
+  const prefs = state?.aiPreferences;
+
+  const handleNewConversation = async () => {
+    const res = await fetch('/api/ai/tutor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'create_conversation',
+        courseId: courseId || undefined,
+        lessonId: lessonId || undefined,
+        mode,
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      toast.error(data?.error ?? 'Impossible de créer une nouvelle session.');
+      return;
+    }
+    if (data.state) setStateDirect(data.state);
+    if (data.conversation?.id) setSelectedConvId(data.conversation.id);
+    toast.success('Nouvelle conversation prête.');
+  };
+
+  const handleArchiveConversation = async (id: string) => {
+    const res = await fetch('/api/ai/tutor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'archive_conversation', conversationId: id }),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.state) {
+      setStateDirect(data.state);
+      if (selectedConvId === id) setSelectedConvId('');
+      toast.info('Conversation archivée.');
+    }
+  };
+
+  const handleSendMessage = async (textOverride?: string) => {
+    const message = (textOverride ?? draftMessage).trim();
+    if (!message || sending) return;
+    setSending(true);
+    try {
+      const res = await fetch('/api/ai/tutor', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'send_message',
+          conversationId: activeConv?.id || undefined,
+          courseId: effectiveCourseId || undefined,
+          lessonId: effectiveLessonId || undefined,
+          mode,
+          message,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast.error(data?.error ?? 'Réponse du Tuteur IA indisponible.');
+        return;
+      }
+      if (data.state) setStateDirect(data.state);
+      if (data.conversation?.id) setSelectedConvId(data.conversation.id);
+      if (!textOverride) setDraftMessage('');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleUpdatePrefs = async (patch: {
+    tutorTone?: AiTutorTone;
+    defaultHintLevel?: 1 | 2 | 3;
+    neverRevealFullSolutionFirst?: boolean;
+  }) => {
+    setSavingPrefs(true);
+    try {
+      const res = await fetch('/api/ai/tutor', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.state) {
+        setStateDirect(data.state);
+        toast.success('Préférences pédagogiques mises à jour.');
+      } else {
+        toast.error(data?.error ?? 'Mise à jour impossible.');
+      }
+    } finally {
+      setSavingPrefs(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header + Quota Meter */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
+            ACCOMPAGNEMENT PÉDAGOGIQUE
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413] mt-0.5">
+            Tuteur IA Learnity
+          </h1>
+          <p className="text-xs sm:text-sm text-[#6E6B65] mt-1">
+            Comprends tes cours en profondeur, obtiens des exemples ciblés et entraîne-toi sans raccourcis.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {quota && (
+            <div className="rounded-xl border border-[#E8E5DE] bg-white px-3.5 py-2 text-xs">
+              <span className="text-[#6E6B65]">Quota du jour : </span>
+              <span className="font-mono font-bold text-[#141413] tabular-nums">
+                {quota.remainingRequests}/{quota.requestsLimitToday} req.
+              </span>
+              <span className="text-[#6E6B65] ml-2">({quota.tier})</span>
+            </div>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setShowPrefs((v) => !v)}
+            className="h-9 px-3.5 rounded-xl border-[#E8E5DE] bg-white text-xs font-bold text-[#141413] cursor-pointer"
+          >
+            <Settings2 className="w-3.5 h-3.5 mr-1.5" />
+            Réglages tuteur
+          </Button>
+          <Button
+            nativeButton={false}
+            render={
+              <Link
+                href="/parcours-ia"
+                className="h-9 px-3.5 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold inline-flex items-center gap-1.5"
+              />
+            }
+          >
+            <Compass className="w-3.5 h-3.5" />
+            <span>Parcours &amp; Analyse</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Collapsible Tutor Preferences */}
+      {showPrefs && prefs && (
+        <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+          <CardContent className="p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold text-[#141413]">Ton du Tuteur</Label>
+              <Select
+                value={prefs.tutorTone}
+                onValueChange={(v) => {
+                  if (v === 'bienveillant' || v === 'concis' || v === 'socratique') {
+                    void handleUpdatePrefs({ tutorTone: v });
+                  }
+                }}
+              >
+                <SelectTrigger className="w-full !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectValue>{prefs.tutorTone}</SelectValue>
+                </SelectTrigger>
+                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectItem value="bienveillant" className="text-xs">Bienveillant &amp; structuré</SelectItem>
+                  <SelectItem value="concis" className="text-xs">Concis &amp; direct</SelectItem>
+                  <SelectItem value="socratique" className="text-xs">Socratique (questions)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold text-[#141413]">Niveau d’indice par défaut</Label>
+              <Select
+                value={String(prefs.defaultHintLevel)}
+                onValueChange={(v) => {
+                  if (v === '1' || v === '2' || v === '3') {
+                    void handleUpdatePrefs({ defaultHintLevel: Number(v) as 1 | 2 | 3 });
+                  }
+                }}
+              >
+                <SelectTrigger className="w-full !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectValue>Niveau {prefs.defaultHintLevel}/3</SelectValue>
+                </SelectTrigger>
+                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectItem value="1" className="text-xs">Niveau 1 · Piste légère</SelectItem>
+                  <SelectItem value="2" className="text-xs">Niveau 2 · Indice structuré</SelectItem>
+                  <SelectItem value="3" className="text-xs">Niveau 3 · Déblocage guidé</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <label className="flex items-center gap-2.5 text-xs font-medium text-[#141413] pb-2 cursor-pointer">
+              <input
+                type="checkbox"
+                disabled={savingPrefs}
+                checked={prefs.neverRevealFullSolutionFirst}
+                onChange={(e) =>
+                  void handleUpdatePrefs({ neverRevealFullSolutionFirst: e.target.checked })
+                }
+                className="w-4 h-4 accent-[#FF5218]"
+              />
+              <span>Ne jamais donner la solution complète d’emblée</span>
+            </label>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Main Split Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left Sidebar: Saved Conversations & Course Scope */}
+        <div className="lg:col-span-4 space-y-4">
+          <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+            <CardContent className="p-4 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[#6E6B65]">
+                  Contexte pédagogique
+                </h2>
+                <Button
+                  type="button"
+                  size="xs"
+                  onClick={handleNewConversation}
+                  className="h-7 px-2.5 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-bold cursor-pointer"
+                >
+                  <MessageSquarePlus className="w-3.5 h-3.5 mr-1" />
+                  Nouveau fil
+                </Button>
+              </div>
+
+              <div className="space-y-2">
+                <Select
+                  value={courseId || '__none__'}
+                  onValueChange={(v) => {
+                    const nextCourseId = v && v !== '__none__' ? v : '';
+                    setCourseId(nextCourseId);
+                    setLessonId('');
+                    if (activeConv && activeConv.courseId !== nextCourseId) {
+                      setSelectedConvId('');
+                    }
+                  }}
+                >
+                  <SelectTrigger className="w-full !h-9 px-3 rounded-xl border-[#D8D4CC] bg-[#FAF8F5] text-xs">
+                    <SelectValue>
+                      {selectedCourse ? selectedCourse.title : 'Tutorat général (sans cours lié)'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectItem value="__none__" className="text-xs">
+                      Tutorat général (sans cours lié)
+                    </SelectItem>
+                    {allCourses.map((c) => (
+                      <SelectItem key={c.id} value={c.id} className="text-xs">
+                        {c.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                {selectedCourse && courseLessons.length > 0 && (
+                  <Select
+                    value={lessonId || '__all__'}
+                    onValueChange={(v) => setLessonId(v && v !== '__all__' ? v : '')}
+                  >
+                    <SelectTrigger className="w-full !h-9 px-3 rounded-xl border-[#D8D4CC] bg-[#FAF8F5] text-xs">
+                      <SelectValue>
+                        {courseLessons.find((l) => l.id === lessonId)?.title ??
+                          'Ensemble du cours'}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectItem value="__all__" className="text-xs">
+                        Ensemble du cours
+                      </SelectItem>
+                      {courseLessons.map((l) => (
+                        <SelectItem key={l.id} value={l.id} className="text-xs">
+                          {l.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+            <CardContent className="p-4 space-y-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#6E6B65]">
+                Historique protégé ({conversations.length})
+              </h2>
+              {conversations.length === 0 ? (
+                <p className="text-xs text-[#6E6B65] py-3">
+                  Pose une première question pour démarrer ton historique pédagogique.
+                </p>
+              ) : (
+                <div className="space-y-1.5 max-h-[340px] overflow-y-auto">
+                  {conversations.map((conv) => {
+                    const isActive = activeConv?.id === conv.id;
+                    return (
+                      <div
+                        key={conv.id}
+                        className={`rounded-xl border p-2.5 flex items-start justify-between gap-2 transition-colors ${
+                          isActive
+                            ? 'bg-[#FFEFE8] border-[#FF5218]'
+                            : 'bg-[#FAF8F5] border-transparent hover:border-[#E8E5DE]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedConvId(conv.id)}
+                          className="text-left min-w-0 flex-1 cursor-pointer"
+                        >
+                          <p className="text-xs font-bold text-[#141413] truncate">
+                            {conv.title}
+                          </p>
+                          <p className="text-[11px] text-[#6E6B65] truncate">
+                            {conv.messages.length} message(s) · {conv.mode}
+                          </p>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Archiver la conversation"
+                          onClick={() => void handleArchiveConversation(conv.id)}
+                          className="text-[#6E6B65] hover:text-[#141413] p-1 cursor-pointer shrink-0"
+                        >
+                          <Archive className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right Chat Column */}
+        <Card className="lg:col-span-8 rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+          <CardContent className="p-5 space-y-4">
+            {/* Mode Selector */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E8E5DE]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {MODE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    title={opt.hint}
+                    onClick={() => setMode(opt.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                      mode === opt.id
+                        ? 'bg-[#141413] text-white'
+                        : 'bg-[#FAF8F5] text-[#6E6B65] hover:text-[#141413] border border-[#E8E5DE]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              {selectedCourse && (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#6E6B65]">
+                  <BookOpen className="w-3.5 h-3.5 text-[#FF5218]" />
+                  {selectedCourse.title}
+                </span>
+              )}
+            </div>
+
+            {/* Messages Timeline */}
+            <div className="min-h-[320px] max-h-[460px] overflow-y-auto space-y-3 pr-1">
+              {!activeConv || activeConv.messages.length === 0 ? (
+                <div className="rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] p-5 space-y-4">
+                  <div className="flex items-start gap-3">
+                    <span className="w-9 h-9 rounded-xl bg-[#FFEFE8] text-[#FF5218] flex items-center justify-center shrink-0">
+                      <Sparkles className="w-4 h-4" />
+                    </span>
+                    <div className="space-y-1">
+                      <p className="text-sm font-extrabold text-[#141413]">
+                        Prêt à t’accompagner sur Learnity
+                      </p>
+                      <p className="text-xs text-[#6E6B65] leading-relaxed">
+                        Je m’appuie sur le contenu de tes cours autorisés pour simplifier les notions, donner des exemples et te guider pas à pas sans faire le travail à ta place.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {STARTER_PROMPTS.map((starter) => (
+                      <button
+                        key={starter}
+                        type="button"
+                        onClick={() => void handleSendMessage(starter)}
+                        className="text-left px-3.5 py-2.5 rounded-xl bg-white border border-[#E8E5DE] hover:border-[#FF5218] text-xs font-medium text-[#141413] cursor-pointer transition-colors"
+                      >
+                        {starter}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                activeConv.messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`rounded-2xl p-4 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
+                      msg.role === 'user'
+                        ? 'bg-[#141413] text-white ml-8'
+                        : 'bg-[#FAF8F5] border border-[#E8E5DE] text-[#141413] mr-4'
+                    }`}
+                  >
+                    <p
+                      className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${
+                        msg.role === 'user' ? 'text-[#FF5218]' : 'text-[#6E6B65]'
+                      }`}
+                    >
+                      {msg.role === 'user' ? 'Toi' : `Tuteur IA · ${msg.mode ?? 'explain'}`}
+                    </p>
+                    {msg.content}
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Composer */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSendMessage();
+              }}
+              className="space-y-2.5 pt-2 border-t border-[#E8E5DE]"
+            >
+              <Textarea
+                rows={3}
+                value={draftMessage}
+                onChange={(e) => setDraftMessage(e.target.value)}
+                placeholder="Pose ta question au Tuteur IA (ex. Quelle est la différence entre props et state ?)"
+                className="p-3.5 rounded-xl border-[#D8D4CC] bg-[#FAF8F5] text-sm"
+              />
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[11px] text-[#6E6B65]">
+                  Modèle gratuit serveur : <span className="font-mono">gemini-4-hydrogen</span>
+                </p>
+                <Button
+                  type="submit"
+                  disabled={sending || !draftMessage.trim()}
+                  className="h-10 px-5 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer"
+                >
+                  {sending ? (
+                    <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4 mr-1.5" />
+                  )}
+                  {sending ? 'Réflexion…' : 'Envoyer au Tuteur'}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

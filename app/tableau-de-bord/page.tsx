@@ -1,0 +1,545 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { LearnerShell } from '@/components/layout/LearnerShell';
+import { useAppState } from '@/components/providers/AppProvider';
+import { calculateCourseProgress } from '@/lib/core/xp';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+export default function TableauDeBordPage() {
+  const { state } = useAppState();
+  const [courseFilter, setCourseFilter] = useState<'en_cours' | 'termines' | 'tous'>('en_cours');
+
+  const user = state?.user;
+  const firstName = user?.name.split(' ')[0] ?? 'Aminata';
+  const totalXp = state?.totalXp ?? 0;
+  const subStatus = state?.trainingSubStatus;
+  const completedIds = state?.completedLessonIds ?? [];
+  const favIds = state?.favoriteCourseIds ?? [];
+
+  const allPublished = (state?.courses ?? []).filter((c) => c.status === 'Publié');
+  const progressByCourseId: Record<string, number> = {};
+  for (const c of allPublished) {
+    const lessonIds = c.chapters.flatMap((ch) => ch.lessons.map((l) => l.id));
+    progressByCourseId[c.id] = calculateCourseProgress(completedIds, lessonIds);
+  }
+
+  const myCourses = allPublished.filter(
+    (c) => (progressByCourseId[c.id] ?? 0) > 0 || favIds.includes(c.id)
+  );
+  const displayCourses = myCourses.length > 0 ? myCourses : allPublished.slice(0, 3);
+
+  const filteredMyCourses = displayCourses.filter((c) => {
+    const pct = progressByCourseId[c.id] ?? 0;
+    if (courseFilter === 'en_cours') return pct < 100;
+    if (courseFilter === 'termines') return pct === 100;
+    return true;
+  });
+
+  // Dynamic resume target: first uncompleted lesson of the most advanced active course
+  const resumeCourse =
+    displayCourses.find((c) => {
+      const pct = progressByCourseId[c.id] ?? 0;
+      return pct > 0 && pct < 100;
+    }) ?? displayCourses[0];
+  const resumeLessons = resumeCourse?.chapters.flatMap((ch) => ch.lessons) ?? [];
+  const resumeNextLesson =
+    resumeLessons.find((l) => !completedIds.includes(l.id)) ?? resumeLessons[0];
+  const resumePct = resumeCourse ? (progressByCourseId[resumeCourse.id] ?? 0) : 0;
+
+  const userSemester = user?.academic.semester ?? 'S5';
+  const userLevel = user?.academic.level ?? 'L3';
+  const ues = (state?.ueDirectory ?? []).filter(
+    (u) => u.level === userLevel && u.semester === userSemester
+  );
+  const nextLive = state?.liveSessions.find((s) => s.status === 'upcoming');
+  const completedLessonsTotal = completedIds.length;
+  const passedQuizzesCount = (state?.quizAttempts ?? []).filter((a) => a.passed).length;
+  const activeCoursesCount = displayCourses.filter(
+    (c) => (progressByCourseId[c.id] ?? 0) < 100
+  ).length;
+
+  // Dynamic leaderboard gap to next rank
+  const leaderboard = state?.leaderboard ?? [];
+  const currentUserEntry = leaderboard.find((r) => r.isCurrentUser);
+  const nextHigherEntry =
+    currentUserEntry && currentUserEntry.rank > 1
+      ? leaderboard.find((r) => r.rank === currentUserEntry.rank - 1)
+      : null;
+  const xpGapToNext = nextHigherEntry && currentUserEntry
+    ? Math.max(0, nextHigherEntry.xp - currentUserEntry.xp + 1)
+    : 0;
+
+  return (
+    <LearnerShell>
+      <div className="space-y-6">
+        {/* Top Greeting Row */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413]">
+              Bonjour {firstName}
+            </h1>
+            <p className="text-xs sm:text-sm text-[#6E6B65] mt-0.5">
+              Objectif : {user?.goal?.toLowerCase() ?? 'devenir développeur front-end'}
+            </p>
+          </div>
+
+          <Badge
+            variant="secondary"
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FFEFE8] text-[#D94312] text-xs font-extrabold tabular-nums h-auto"
+          >
+            <span className="w-2 h-2 rounded-full bg-[#FF5218]" aria-hidden="true" />
+            {totalXp.toLocaleString('fr-FR')} XP
+          </Badge>
+        </div>
+
+        {/* Expiration J-3 / Grace Banner */}
+        {(subStatus?.needsReminderJ3 || subStatus?.inGraceBanner) && (
+          <Card className="rounded-2xl bg-[#FFF6F2] border border-[#F9B99F] ring-0 py-0 shadow-none">
+            <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-sm font-extrabold text-[#141413]">
+                  {subStatus.inGraceBanner
+                    ? `Période de grâce : encore ${subStatus.graceDaysRemaining} jours d'accès`
+                    : `Ton Premium se termine dans ${subStatus.daysRemaining} jours`}
+                </p>
+                <p className="text-xs text-[#6E6B65]">
+                  Renouvelle maintenant pour ne perdre aucun jour : la nouvelle période démarre à la
+                  fin de l&apos;actuelle.
+                </p>
+              </div>
+              <Button
+                nativeButton={false}
+                render={
+                  <Link
+                    href="/paiement?plan=premium_monthly"
+                    className="px-4 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold whitespace-nowrap shrink-0"
+                  />
+                }
+              >
+                Renouveler · Wave ou OM
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* 4 KPI Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <CardContent className="p-4 sm:p-5 space-y-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                COURS EN COURS
+              </p>
+              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+                {activeCoursesCount}
+              </p>
+            </CardContent>
+          </Card>
+          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <CardContent className="p-4 sm:p-5 space-y-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                LEÇONS TERMINÉES
+              </p>
+              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+                {completedLessonsTotal}
+              </p>
+            </CardContent>
+          </Card>
+          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <CardContent className="p-4 sm:p-5 space-y-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                QUIZ RÉUSSIS
+              </p>
+              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+                {passedQuizzesCount}
+              </p>
+            </CardContent>
+          </Card>
+          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <CardContent className="p-4 sm:p-5 space-y-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                SÉRIE
+              </p>
+              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+                {user?.streakDays ?? 1} jours
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Dark REPRENDRE Hero Card */}
+        {resumeCourse && (
+          <Card className="relative overflow-hidden rounded-2xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none">
+            <div
+              className="hidden sm:block absolute -top-10 right-16 w-28 h-28 rounded-full bg-[#FF5218] pointer-events-none"
+              aria-hidden="true"
+            />
+            <CardContent className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+              <div className="flex items-center gap-4 relative z-10 min-w-0">
+                <div className="w-16 h-16 rounded-2xl bg-[#EFECE6] text-[#141413] flex items-center justify-center text-3xl font-mono shrink-0">
+                  {resumeCourse.iconText}
+                </div>
+                <div className="space-y-1.5 min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
+                    REPRENDRE
+                  </p>
+                  <h2 className="text-lg font-extrabold truncate">{resumeCourse.title}</h2>
+                  <p className="text-xs text-[#A6A199] truncate">
+                    {resumeNextLesson
+                      ? resumeNextLesson.title
+                      : `${resumeCourse.lessonCount} leçons`}
+                  </p>
+                  <div className="flex items-center gap-3 pt-1">
+                    <Progress
+                      value={resumePct}
+                      className="w-40 sm:w-56"
+                      trackClassName="h-1.5 bg-[#2E2C28]"
+                      indicatorClassName="bg-[#FF5218]"
+                    />
+                    <span className="text-xs font-mono text-[#A6A199] tabular-nums">
+                      {resumePct} %
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <Button
+                nativeButton={false}
+                render={
+                  <Link
+                    href={
+                      resumeNextLesson
+                        ? `/cours/${resumeCourse.slug}/lecons/${resumeNextLesson.id}`
+                        : `/cours/${resumeCourse.slug}`
+                    }
+                    className="relative z-10 px-5 h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs sm:text-sm font-bold whitespace-nowrap shrink-0"
+                  />
+                }
+              >
+                Continuer →
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Interactive Coding Lab Shortcut */}
+        <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+          <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
+                ENVIRONNEMENT PRATIQUE · MONACO IDE
+              </p>
+              <h2 className="text-base font-extrabold text-[#141413]">
+                Code, teste et publie tes projets
+              </h2>
+              <p className="text-xs text-[#6E6B65]">
+                {(state?.codingExercises ?? []).length} exercices guidés ·{' '}
+                {(state?.codingChallenges ?? []).length} défis ·{' '}
+                {(state?.guidedProjects ?? []).length} projets concrets pour ton portfolio.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                nativeButton={false}
+                variant="outline"
+                render={
+                  <Link
+                    href="/projets"
+                    className="h-9 px-3.5 rounded-xl border-[#E8E5DE] bg-[#FAF8F5] text-xs font-bold text-[#141413] whitespace-nowrap"
+                  />
+                }
+              >
+                Projets guidés
+              </Button>
+              <Button
+                nativeButton={false}
+                variant="outline"
+                render={
+                  <Link
+                    href="/portfolio"
+                    className="h-9 px-3.5 rounded-xl border-[#E8E5DE] bg-[#FAF8F5] text-xs font-bold text-[#141413] whitespace-nowrap"
+                  />
+                }
+              >
+                Mon portfolio
+              </Button>
+              <Button
+                nativeButton={false}
+                render={
+                  <Link
+                    href="/pratique"
+                    className="h-9 px-4 rounded-xl bg-[#141413] hover:bg-[#FF5218] text-white text-xs font-bold whitespace-nowrap transition-colors"
+                  />
+                }
+              >
+                Ouvrir le labo →
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Phase 3 AI Pedagogical Companion Summary */}
+        <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+          <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
+                ACCOMPAGNEMENT IA · PARCOURS &amp; DIAGNOSTIC
+              </p>
+              <h2 className="text-base font-extrabold text-[#141413]">
+                {state?.aiRecommendations?.[0]?.title ?? 'Tuteur IA, parcours adaptatif & suivi des acquis'}
+              </h2>
+              <p className="text-xs text-[#6E6B65]">
+                {state?.aiStudentAnalysis
+                  ? `${state.aiStudentAnalysis.masteredSkills.length} compétence(s) maîtrisée(s) · ${
+                      state.aiStudentAnalysis.uncomprehendedLessons.length
+                    } leçon(s) à consolider · ${
+                      state.aiQuota?.remainingRequests ?? 15
+                    } requêtes IA restantes aujourd'hui.`
+                  : state?.aiStudentAnalysis?.nextRecommendedSteps?.[0]
+                    ? `Prochaine étape : ${state.aiStudentAnalysis.nextRecommendedSteps[0]}`
+                    : 'Pose tes questions de cours au Tuteur IA.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                nativeButton={false}
+                variant="outline"
+                render={
+                  <Link
+                    href="/parcours-ia"
+                    className="h-9 px-3.5 rounded-xl border-[#E8E5DE] bg-[#FAF8F5] text-xs font-bold text-[#141413] whitespace-nowrap"
+                  />
+                }
+              >
+                Mon parcours &amp; analyse
+              </Button>
+              <Button
+                nativeButton={false}
+                render={
+                  <Link
+                    href="/tuteur-ia"
+                    className="h-9 px-4 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold whitespace-nowrap transition-colors"
+                  />
+                }
+              >
+                Parler au Tuteur IA →
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Yellow RENFORCEMENT · UNCHK · IDA Block */}
+        <Card className="rounded-3xl bg-[#FCE068] border border-[#EBD055] ring-0 py-0 shadow-none">
+          <CardContent className="p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E5C14]">
+                  RENFORCEMENT · UNCHK · IDA
+                </p>
+                <h2 className="text-xl font-extrabold text-[#141413] mt-0.5">
+                  Mon semestre · {userLevel} {userSemester}
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Badge
+                  variant="outline"
+                  className="px-3 py-1.5 rounded-xl bg-[#FDF2C0] border-[#E3C751] text-xs font-bold text-[#141413] h-auto"
+                >
+                  {ues.length} UE suivies
+                </Badge>
+                <Button
+                  nativeButton={false}
+                  render={
+                    <Link
+                      href={`/renforcement/mon-semestre?level=${userLevel}&semester=${userSemester}`}
+                      className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold whitespace-nowrap"
+                    />
+                  }
+                >
+                  Voir mon semestre
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {ues.slice(0, 4).map((ue) => {
+                const renfoCourse = (state?.renforcementCourses ?? []).find(
+                  (c) => c.ueCode === ue.code || c.slug === ue.courseSlug
+                );
+                const ueLessonIds = renfoCourse?.chapters.flatMap((ch) => ch.lessons.map((l) => l.id)) ?? [];
+                const pct = calculateCourseProgress(completedIds, ueLessonIds);
+                return (
+                  <Link
+                    key={ue.code}
+                    href={`/renforcement/ue/${ue.code}`}
+                    className="rounded-2xl bg-white p-4 space-y-2 hover:shadow-xs transition-shadow"
+                  >
+                    <p className="text-[10px] font-mono font-bold text-[#6E6B65]">
+                      {ue.code} · UE
+                    </p>
+                    <h3 className="text-xs font-extrabold text-[#141413] leading-snug">
+                      {ue.title}
+                    </h3>
+                    <Progress
+                      value={pct}
+                      trackClassName="h-1.5 bg-[#EFECE6]"
+                      indicatorClassName="bg-[#FF5218]"
+                    />
+                    <p className="text-[11px] text-[#6E6B65] tabular-nums">
+                      {pct} % {ue.examPrepReady ? '· Prépa examen prête' : ''}
+                    </p>
+                  </Link>
+                );
+              })}
+            </div>
+
+            {nextLive && (
+              <p className="text-xs text-[#3D330B]">
+                Prochaine séance live :{' '}
+                <span className="font-bold">
+                  {nextLive.ueTitle} · {nextLive.title}
+                </span>{' '}
+                · {nextLive.dateLabel} à {nextLive.timeLabel}, sur Google Meet
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Bottom Split: Mes cours + Classement de la semaine */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <Card className="lg:col-span-7 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <CardContent className="p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold text-[#141413]">Mes cours</h2>
+                <Tabs
+                  value={courseFilter}
+                  onValueChange={(value) => {
+                    if (value === 'en_cours' || value === 'termines' || value === 'tous') {
+                      setCourseFilter(value);
+                    }
+                  }}
+                >
+                  <TabsList className="inline-flex !h-8 items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+                    <TabsTrigger
+                      value="en_cours"
+                      className="px-3 py-0.5 rounded-lg text-[11px] font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                    >
+                      En cours
+                    </TabsTrigger>
+                    <TabsTrigger
+                      value="termines"
+                      className="px-3 py-0.5 rounded-lg text-[11px] font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                    >
+                      Terminés
+                    </TabsTrigger>
+                    <TabsTrigger
+                      value="tous"
+                      className="px-3 py-0.5 rounded-lg text-[11px] font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                    >
+                      Tous
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </div>
+
+              {filteredMyCourses.length === 0 ? (
+                <p className="text-xs text-[#6E6B65] py-4">
+                  Aucun cours dans cette vue — continue ta progression !
+                </p>
+              ) : (
+                <div className="divide-y divide-[#F1EFEA]">
+                  {filteredMyCourses.map((c) => {
+                    const pct = progressByCourseId[c.id] ?? 0;
+                    return (
+                      <Link
+                        key={c.id}
+                        href={`/cours/${c.slug}`}
+                        className="py-3.5 flex items-center justify-between gap-3 group"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                          <span
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-sm font-bold shrink-0 ${
+                              c.accentVariant === 'orange'
+                                ? 'bg-[#FF5218] text-[#141413]'
+                                : 'bg-[#EFECE6] text-[#141413]'
+                            }`}
+                          >
+                            {c.iconText}
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <p className="text-xs sm:text-sm font-bold text-[#141413] truncate group-hover:text-[#FF5218]">
+                              {c.title}
+                            </p>
+                            <div className="flex items-center gap-2.5">
+                              <Progress
+                                value={pct}
+                                className="flex-1 max-w-[180px]"
+                                trackClassName="h-1.5 bg-[#EFECE6]"
+                                indicatorClassName="bg-[#FF5218]"
+                              />
+                              <span className="text-[11px] font-mono text-[#6E6B65] tabular-nums">
+                                {pct} %
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border-[#E8E5DE] text-[11px] font-semibold text-[#6E6B65] shrink-0 h-auto"
+                        >
+                          {pct === 100 ? 'Terminé' : 'En cours'}
+                        </Badge>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-5 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <CardContent className="p-5 space-y-4">
+              <div>
+                <h2 className="text-base font-extrabold text-[#141413]">
+                  Classement de la semaine
+                </h2>
+                <p className="text-xs text-[#6E6B65] mt-0.5">
+                  {resumeCourse?.title ?? 'React : de zéro à ta première app'}
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                {leaderboard.slice(0, 5).map((row) => (
+                  <div
+                    key={row.name}
+                    className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold ${
+                      row.isCurrentUser ? 'bg-[#FCE068] text-[#141413]' : 'text-[#3D3B37]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3">
+                      <span className="font-mono text-[#6E6B65] w-4 tabular-nums">{row.rank}</span>
+                      <span className={row.isCurrentUser ? 'font-extrabold' : ''}>{row.name}</span>
+                    </span>
+                    <span className="font-mono font-bold tabular-nums">{row.xp} XP</span>
+                  </div>
+                ))}
+              </div>
+
+              <p className="text-[11px] text-[#6E6B65] leading-relaxed">
+                {nextHigherEntry
+                  ? `Encore ${xpGapToNext} XP pour passer ${nextHigherEntry.rank}e : termine des leçons ou un quiz.`
+                  : 'Tu es en tête du classement cette semaine !'}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </LearnerShell>
+  );
+}

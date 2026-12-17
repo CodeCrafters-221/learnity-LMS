@@ -1,0 +1,437 @@
+import { v } from 'convex/values';
+import {
+  internalMutation,
+  internalQuery,
+  mutation,
+  query,
+} from './_generated/server';
+import {
+  paymentProviderValidator,
+  paymentStatusValidator,
+} from './schema';
+import { requireAuthUser, requirePermission } from './lib/rbac';
+import { throwAppError } from './lib/errors';
+import { findPlanById } from '../lib/core/plans';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function sanitizePaymentForClient<
+  T extends {
+    rawWebhookPayload?: string;
+  },
+>(payment: T): Omit<T, 'rawWebhookPayload'> {
+  const { rawWebhookPayload: _stripped, ...rest } = payment;
+  return rest;
+}
+
+export const myPayments = query({
+  args: {},
+  handler: async (ctx) => {
+    const auth = await requireAuthUser(ctx);
+    const rows = await ctx.db
+      .query('payments')
+      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+      .collect();
+    return rows
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map(sanitizePaymentForClient);
+  },
+});
+
+export const listAllForAdmin = query({
+  args: {
+    status: v.optional(paymentStatusValidator),
+    provider: v.optional(paymentProviderValidator),
+  },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, 'payment:read_all');
+    const rows = args.status
+      ? await ctx.db
+          .query('payments')
+          .withIndex('by_status', (q) => q.eq('status', args.status!))
+          .collect()
+      : await ctx.db.query('payments').collect();
+
+    return rows
+      .filter((p) => (args.provider ? p.provider === args.provider : true))
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map(sanitizePaymentForClient);
+  },
+});
+
+export const getCheckoutTargetInternal = internalQuery({
+  args: {
+    authUserId: v.string(),
+    planId: v.optional(v.string()),
+    courseId: v.optional(v.id('courses')),
+  },
+  handler: async (ctx, args) => {
+    const user = await ctx.db
+      .query('users')
+      .withIndex('by_auth_user_id', (q) => q.eq('authUserId', args.authUserId))
+      .unique();
+    if (!user || !user.isActive) {
+      throwAppError('UNAUTHENTICATED', 'Profil utilisateur Learnity introuvable.');
+    }
+
+    if (args.planId) {
+      const plan = findPlanById(args.planId);
+      if (!plan || plan.priceFcfa <= 0) {
+        throwAppError(
+          'VALIDATION_ERROR',
+          'Plan payant introuvable dans le catalogue serveur.'
+        );
+      }
+      return {
+        user,
+        amountFcfa: Math.round(plan.priceFcfa),
+        label: plan.name,
+        planId: plan.id,
+        courseId: undefined,
+      };
+    }
+
+    if (args.courseId) {
+      const course = await ctx.db.get(args.courseId);
+      if (!course || course.status === 'Archivé') {
+        throwAppError('NOT_FOUND', 'Formation introuvable.');
+      }
+      if (course.kind === 'reinforcement') {
+        throwAppError(
+          'VALIDATION_ERROR',
+          'Le renforcement UNCHK est accessible uniquement via le Pass Renforcement.'
+        );
+      }
+      if (course.lifetimePriceFcfa <= 0) {
+        throwAppError(
+          'VALIDATION_ERROR',
+          'Cette formation est gratuite, aucun paiement requis.'
+        );
+      }
+      return {
+        user,
+        amountFcfa: Math.round(course.lifetimePriceFcfa),
+        label: `${course.title} (à vie)`,
+        planId: undefined,
+        courseId: course._id,
+      };
+    }
+
+    throwAppError('VALIDATION_ERROR', 'Précise planId ou courseId pour payer.');
+  },
+});
+
+export const getByReferenceInternal = internalQuery({
+  args: {
+    reference: v.string(),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query('payments')
+      .withIndex('by_reference', (q) => q.eq('reference', args.reference))
+      .unique();
+  },
+});
+
+export const createPendingInternal = internalMutation({
+  args: {
+    reference: v.string(),
+    userId: v.id('users'),
+    userName: v.string(),
+    planId: v.optional(v.string()),
+    courseId: v.optional(v.id('courses')),
+    label: v.string(),
+    provider: paymentProviderValidator,
+    amountFcfa: v.number(),
+    phoneOrLast4: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query('payments')
+      .withIndex('by_reference', (q) => q.eq('reference', args.reference))
+      .unique();
+    if (existing) {
+      return existing._id;
+    }
+
+    const now = Date.now();
+    return await ctx.db.insert('payments', {
+      reference: args.reference,
+      userId: args.userId,
+      userName: args.userName,
+      planId: args.planId,
+      courseId: args.courseId,
+      label: args.label,
+      provider: args.provider,
+      amountFcfa: Math.round(args.amountFcfa),
+      currency: 'XOF',
+      status: 'pending',
+      phoneOrLast4: args.phoneOrLast4,
+      webhookVerified: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+  },
+});
+
+export const attachCheckoutDetailsInternal = internalMutation({
+  args: {
+    paymentId: v.id('payments'),
+    externalTransactionId: v.optional(v.string()),
+    checkoutUrl: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.paymentId, {
+      ...(args.externalTransactionId
+        ? { externalTransactionId: args.externalTransactionId }
+        : {}),
+      ...(args.checkoutUrl ? { checkoutUrl: args.checkoutUrl } : {}),
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/**
+ * Server-only internal mutation called exclusively after webhook HMAC/SHA-512 signature verification
+ * or verified server-to-server provider API confirmation.
+ */
+export const confirmVerifiedPaymentInternal = internalMutation({
+  args: {
+    reference: v.string(),
+    provider: paymentProviderValidator,
+    externalTransactionId: v.optional(v.string()),
+    verifiedAmountFcfa: v.optional(v.number()),
+    rawPayload: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const payment = await ctx.db
+      .query('payments')
+      .withIndex('by_reference', (q) => q.eq('reference', args.reference))
+      .unique();
+
+    if (!payment) {
+      throwAppError(
+        'NOT_FOUND',
+        `Transaction introuvable pour la référence ${args.reference}.`
+      );
+    }
+
+    if (payment.provider !== args.provider) {
+      throwAppError(
+        'VALIDATION_ERROR',
+        `Fournisseur incohérent (${args.provider} reçu, ${payment.provider} attendu).`
+      );
+    }
+
+    // Strict idempotency: already paid payments are never re-applied
+    if (payment.status === 'paid') {
+      return { alreadyProcessed: true, paymentId: payment._id };
+    }
+
+    if (
+      args.verifiedAmountFcfa !== undefined &&
+      Math.round(args.verifiedAmountFcfa) < payment.amountFcfa
+    ) {
+      await ctx.db.patch(payment._id, {
+        status: 'failed',
+        rawWebhookPayload: args.rawPayload,
+        updatedAt: Date.now(),
+      });
+      throwAppError(
+        'ANTI_FRAUD_BLOCKED',
+        'Montant confirmé inférieur au tarif serveur.'
+      );
+    }
+
+    const now = Date.now();
+    await ctx.db.patch(payment._id, {
+      status: 'paid',
+      webhookVerified: true,
+      externalTransactionId:
+        args.externalTransactionId ?? payment.externalTransactionId,
+      rawWebhookPayload: args.rawPayload,
+      verifiedAt: now,
+      updatedAt: now,
+    });
+
+    const createdSubscriptionIds: string[] = [];
+
+    if (payment.courseId) {
+      const existingSubs = await ctx.db
+        .query('subscriptions')
+        .withIndex('by_user_scope', (q) =>
+          q.eq('userId', payment.userId).eq('scope', 'course')
+        )
+        .collect();
+      const alreadyOwned = existingSubs.find(
+        (s) => s.courseId === payment.courseId && s.status !== 'revoked'
+      );
+
+      if (!alreadyOwned) {
+        const subId = await ctx.db.insert('subscriptions', {
+          userId: payment.userId,
+          scope: 'course',
+          courseId: payment.courseId,
+          status: 'active',
+          startsAt: now,
+          endsAt: null,
+          source: 'payment',
+          paymentId: payment._id,
+          createdAt: now,
+          updatedAt: now,
+        });
+        createdSubscriptionIds.push(subId);
+      }
+
+      // Ensure enrollment exists for lifetime course purchase
+      const existingEnrollment = await ctx.db
+        .query('enrollments')
+        .withIndex('by_user_course', (q) =>
+          q.eq('userId', payment.userId).eq('courseId', payment.courseId!)
+        )
+        .unique();
+      if (!existingEnrollment) {
+        await ctx.db.insert('enrollments', {
+          userId: payment.userId,
+          courseId: payment.courseId,
+          status: 'active',
+          accessSource: 'lifetime_purchase',
+          enrolledAt: now,
+          lastAccessedAt: now,
+        });
+      }
+    } else if (payment.planId) {
+      const plan = findPlanById(payment.planId);
+      if (plan) {
+        for (const scope of plan.scopes) {
+          const existingSubs = await ctx.db
+            .query('subscriptions')
+            .withIndex('by_user_scope', (q) =>
+              q.eq('userId', payment.userId).eq('scope', scope)
+            )
+            .collect();
+          const current = existingSubs.find((s) => s.status !== 'revoked');
+          const nextEndsAt =
+            plan.durationDays > 0
+              ? Math.max(now, current?.endsAt ?? now) +
+                plan.durationDays * DAY_MS
+              : null;
+
+          if (current) {
+            await ctx.db.patch(current._id, {
+              planId: plan.id,
+              status: 'active',
+              endsAt: nextEndsAt,
+              paymentId: payment._id,
+              updatedAt: now,
+            });
+            createdSubscriptionIds.push(current._id);
+          } else {
+            const subId = await ctx.db.insert('subscriptions', {
+              userId: payment.userId,
+              planId: plan.id,
+              scope,
+              status: 'active',
+              startsAt: now,
+              endsAt: nextEndsAt,
+              source: 'payment',
+              paymentId: payment._id,
+              createdAt: now,
+              updatedAt: now,
+            });
+            createdSubscriptionIds.push(subId);
+          }
+        }
+      }
+    }
+
+    await ctx.db.insert('notifications', {
+      userId: payment.userId,
+      type: 'payment',
+      title: 'Paiement confirmé',
+      message: `${payment.label} (${payment.amountFcfa.toLocaleString('fr-FR')} FCFA) validé côté serveur.`,
+      linkUrl: '/tableau-de-bord',
+      read: false,
+      createdAt: now,
+    });
+
+    return {
+      alreadyProcessed: false,
+      paymentId: payment._id,
+      subscriptionIds: createdSubscriptionIds,
+    };
+  },
+});
+
+export const failPaymentInternal = internalMutation({
+  args: {
+    reference: v.string(),
+    status: v.union(v.literal('failed'), v.literal('expired')),
+    rawPayload: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const payment = await ctx.db
+      .query('payments')
+      .withIndex('by_reference', (q) => q.eq('reference', args.reference))
+      .unique();
+    if (!payment || payment.status === 'paid') {
+      return { updated: false };
+    }
+    await ctx.db.patch(payment._id, {
+      status: args.status,
+      rawWebhookPayload: args.rawPayload,
+      updatedAt: Date.now(),
+    });
+    return { updated: true, paymentId: payment._id };
+  },
+});
+
+/**
+ * SuperAdmin / Finance Admin refund mutation — revokes linked payment subscriptions safely.
+ */
+export const adminRefund = mutation({
+  args: {
+    paymentId: v.id('payments'),
+  },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, 'payment:refund');
+    const payment = await ctx.db.get(args.paymentId);
+    if (!payment) {
+      throwAppError('NOT_FOUND', 'Paiement introuvable.');
+    }
+    if (payment.status !== 'paid') {
+      throwAppError(
+        'VALIDATION_ERROR',
+        'Seul un paiement confirmé peut être remboursé.'
+      );
+    }
+
+    const now = Date.now();
+    await ctx.db.patch(payment._id, {
+      status: 'refunded',
+      updatedAt: now,
+    });
+
+    const userSubs = await ctx.db
+      .query('subscriptions')
+      .withIndex('by_user', (q) => q.eq('userId', payment.userId))
+      .collect();
+    for (const sub of userSubs) {
+      if (sub.paymentId === payment._id) {
+        await ctx.db.patch(sub._id, { status: 'revoked', updatedAt: now });
+      }
+    }
+
+    await ctx.db.insert('notifications', {
+      userId: payment.userId,
+      type: 'payment',
+      title: 'Paiement remboursé',
+      message: `La transaction ${payment.reference} a été remboursée.`,
+      linkUrl: '/paiement',
+      read: false,
+      createdAt: now,
+    });
+
+    return { paymentId: payment._id, status: 'refunded' as const };
+  },
+});
