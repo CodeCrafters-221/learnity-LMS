@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { isAdminRole } from '@/lib/core/rbac';
 import {
   getPaymentProviderStatus,
@@ -38,6 +39,9 @@ export async function POST(req: NextRequest) {
   const store = await loadStoreAsync();
   let user = await getSessionUser(store);
   if (!user) {
+    if (isConvexAuthConfigured()) {
+      return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+    }
     user = ensureDemoLearner(store, user);
   }
 

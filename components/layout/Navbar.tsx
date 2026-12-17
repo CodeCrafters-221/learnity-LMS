@@ -2,10 +2,13 @@
 
 import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { Menu } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { LogOut, Menu } from 'lucide-react';
+import { toast } from 'sonner';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { useAppState } from '@/components/providers/AppProvider';
+import { authClient } from '@/lib/auth-client';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { isStaffRole } from '@/lib/core/rbac';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -35,8 +38,28 @@ function getScrolledServerSnapshot() {
 
 export function Navbar() {
   const pathname = usePathname();
-  const { state } = useAppState();
+  const router = useRouter();
+  const { state, setStateDirect } = useAppState();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const handleLogout = async () => {
+    if (isConvexAuthConfigured()) {
+      await authClient.signOut().catch(() => null);
+    }
+    const res = await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    }).catch(() => null);
+    if (res?.ok) {
+      const data = await res.json().catch(() => null);
+      if (data) setStateDirect(data);
+    }
+    setMobileOpen(false);
+    toast.success('Déconnexion effectuée.');
+    router.push('/');
+    router.refresh();
+  };
   const scrolled = useSyncExternalStore(
     subscribeScroll,
     getScrolledSnapshot,
@@ -138,7 +161,18 @@ export function Navbar() {
                     {user.initials}
                   </AvatarFallback>
                 </Avatar>
-                <span>{isStaffRole(user.role) ? 'Admin' : `${state?.totalXp ?? 1250} XP`}</span>
+                <span>{isStaffRole(user.role) ? 'Admin' : `${state?.totalXp ?? 0} XP`}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={handleLogout}
+                title="Se déconnecter"
+                aria-label="Se déconnecter"
+                className="w-9 h-9 rounded-xl text-[#6E6B65] hover:text-[#C93B10] hover:bg-[#FFF0EB] cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
               </Button>
             </>
           ) : (
@@ -248,23 +282,47 @@ export function Navbar() {
             <Separator className="my-4 bg-[#E8E5DE]" />
 
             <div className="flex items-center gap-3">
-              <Button
-                nativeButton={false}
-                variant="outline"
-                onClick={() => setMobileOpen(false)}
-                render={<Link href="/connexion" />}
-                className="flex-1 h-10 rounded-xl border-[#E8E5DE] bg-white text-sm font-semibold text-[#141413]"
-              >
-                Connexion
-              </Button>
-              <Button
-                nativeButton={false}
-                onClick={() => setMobileOpen(false)}
-                render={<Link href="/inscription" />}
-                className="flex-1 h-10 rounded-xl bg-[#141413] text-white text-sm font-semibold"
-              >
-                S&apos;inscrire
-              </Button>
+              {user ? (
+                <>
+                  <Button
+                    nativeButton={false}
+                    onClick={() => setMobileOpen(false)}
+                    render={<Link href="/tableau-de-bord" />}
+                    className="flex-1 h-10 rounded-xl bg-[#141413] text-white text-sm font-semibold"
+                  >
+                    Mon espace
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleLogout}
+                    className="h-10 px-3 rounded-xl border-[#E8E5DE] bg-white text-sm font-semibold text-[#C93B10] cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4 mr-1.5" />
+                    Quitter
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    nativeButton={false}
+                    variant="outline"
+                    onClick={() => setMobileOpen(false)}
+                    render={<Link href="/connexion" />}
+                    className="flex-1 h-10 rounded-xl border-[#E8E5DE] bg-white text-sm font-semibold text-[#141413]"
+                  >
+                    Connexion
+                  </Button>
+                  <Button
+                    nativeButton={false}
+                    onClick={() => setMobileOpen(false)}
+                    render={<Link href="/inscription" />}
+                    className="flex-1 h-10 rounded-xl bg-[#141413] text-white text-sm font-semibold"
+                  >
+                    S&apos;inscrire
+                  </Button>
+                </>
+              )}
             </div>
           </SheetContent>
         </Sheet>

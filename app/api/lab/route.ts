@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import type {
   CodeLanguage,
   ProjectSubmission,
@@ -53,6 +54,9 @@ export async function POST(req: NextRequest) {
   const action = typeof body.action === 'string' ? body.action : '';
   const store = await loadStoreAsync();
   const sessionUser = await getSessionUser(store);
+  if (!sessionUser && isConvexAuthConfigured()) {
+    return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
   const user = ensureDemoLearner(store, sessionUser);
 
   if (action === 'save_draft') {

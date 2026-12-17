@@ -7,7 +7,7 @@ import {
   resolveAuthProviderMode,
 } from '@/lib/core/auth-config';
 
-export const OAUTH_STATE_COOKIE = 'learnity_oauth_state';
+const OAUTH_STATE_COOKIE = 'learnity_oauth_state';
 
 export async function GET(req: NextRequest) {
   const mode = resolveAuthProviderMode();

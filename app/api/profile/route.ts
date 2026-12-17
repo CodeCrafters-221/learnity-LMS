@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
@@ -32,6 +33,9 @@ export async function POST(req: NextRequest) {
   const store = await loadStoreAsync();
   const sessionUser = await getSessionUser(store);
   const hadSession = Boolean(sessionUser);
+  if (!sessionUser && isConvexAuthConfigured()) {
+    return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
   const user = ensureDemoLearner(store, sessionUser);
 
   const respond = (payload: unknown) => {

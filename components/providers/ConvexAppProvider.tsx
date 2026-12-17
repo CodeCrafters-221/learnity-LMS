@@ -20,6 +20,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
+import { authClient } from '@/lib/auth-client';
 import { AppProvider, useAppState } from '@/components/providers/AppProvider';
 import type { AppState } from '@/components/providers/AppProvider';
 
@@ -30,6 +31,7 @@ import type { AppState } from '@/components/providers/AppProvider';
 function ConvexAppSync() {
   const { refreshState, updateState } = useAppState();
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
+  const { data: baSession, isPending: baPending } = authClient.useSession();
   const ensureProfile = useMutation(api.users.ensureProfile);
   const ensuredForSessionRef = useRef(false);
   const lastSyncedUserIdRef = useRef<string | null>(null);
@@ -132,33 +134,69 @@ function ConvexAppSync() {
     publishedCourses === undefined ||
     (me !== null && enrollments === undefined);
 
-  // ── Map Convex user → legacy User shape ────────────────────────────────────
-  // UserRole = 'learner' | 'admin' | PlatformRole ('Student'|'Instructor'|'Admin'|'SuperAdmin')
+  // ── Map Convex user (or Better Auth session fallback) → legacy User shape ─
   const legacyUser = useMemo(() => {
-    if (!me) return null;
-    // Map Convex PlatformRole to legacy UserRole
-    const roleMap: Record<string, string> = {
-      Student: 'learner',
-      Instructor: 'Instructor',
-      Admin: 'admin',
-      SuperAdmin: 'SuperAdmin',
-    };
-    return {
-      id: String(me._id),
-      name: me.name,
-      initials: me.initials,
-      avatarColor: me.avatarColor,
-      email: me.email,
-      emailVerified: me.emailVerified,
-      role: (roleMap[me.roleName] ?? 'learner') as 'learner' | 'admin' | 'Instructor' | 'Admin' | 'SuperAdmin',
-      goal: me.goal,
-      level: me.level,
-      technologies: me.technologies,
-      academic: me.academic,
-      streakDays: me.streakDays,
-      notifications: me.notifications,
-    };
-  }, [me]);
+    if (me) {
+      const roleMap: Record<string, string> = {
+        Student: 'learner',
+        Instructor: 'Instructor',
+        Admin: 'admin',
+        SuperAdmin: 'SuperAdmin',
+      };
+      return {
+        id: String(me._id),
+        name: me.name,
+        initials: me.initials,
+        avatarColor: me.avatarColor,
+        email: me.email,
+        emailVerified: me.emailVerified,
+        role: (roleMap[me.roleName] ?? 'learner') as 'learner' | 'admin' | 'Instructor' | 'Admin' | 'SuperAdmin',
+        goal: me.goal,
+        level: me.level,
+        technologies: me.technologies,
+        academic: me.academic,
+        streakDays: me.streakDays,
+        notifications: me.notifications,
+      };
+    }
+
+    if (baSession?.user?.email) {
+      const displayName = (baSession.user.name || baSession.user.email.split('@')[0] || 'Apprenant').trim();
+      const parts = displayName.split(/\s+/).filter(Boolean);
+      const initials =
+        parts.length >= 2
+          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+          : displayName.slice(0, 2).toUpperCase();
+      return {
+        id: baSession.user.id,
+        name: displayName,
+        initials,
+        avatarColor: '#141413',
+        email: baSession.user.email,
+        emailVerified: Boolean(baSession.user.emailVerified),
+        role: 'learner' as const,
+        goal: 'Découvrir la tech',
+        level: 'Débutant' as const,
+        technologies: ['HTML/CSS', 'JavaScript'],
+        academic: {
+          isStudent: true,
+          university: 'UNCHK — Université numérique Cheikh Hamidou Kane',
+          filiere: "Informatique, Développement d'Applications (IDA)",
+          level: 'L3' as const,
+          semester: 'S5' as const,
+        },
+        streakDays: 1,
+        notifications: {
+          emailReminders: true,
+          liveSessionAlerts: true,
+          weeklyTip: false,
+          questionReplies: true,
+        },
+      };
+    }
+
+    return null;
+  }, [me, baSession]);
 
   // ── Map Convex quiz attempts → legacy shape ────────────────────────────────
   // Legacy QuizAttempt has: id, userId?, quizId, quizTitle, courseTitle, scorePercent, passed, xpEarned, date
@@ -267,12 +305,13 @@ function ConvexAppSync() {
 
   // ── Merge live Convex queries onto AppProvider state without wiping catalog ─
   useEffect(() => {
-    if (loading) return;
+    if (authLoading || baPending) return;
+    const loggedIn = isAuthenticated || Boolean(baSession?.user);
     updateState((prev) => {
       if (!prev) return prev;
       return {
         ...prev,
-        user: legacyUser ?? prev.user,
+        user: loggedIn ? (legacyUser ?? prev.user) : null,
         entitlements:
           legacyEntitlements.length > 0 ? legacyEntitlements : prev.entitlements,
         trainingSubStatus:
@@ -335,7 +374,10 @@ function ConvexAppSync() {
       };
     });
   }, [
-    loading,
+    authLoading,
+    baPending,
+    baSession,
+    isAuthenticated,
     updateState,
     legacyUser,
     legacyEntitlements,

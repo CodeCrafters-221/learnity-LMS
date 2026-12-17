@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { getConvexAuthNextServer } from '@/lib/convex/server';
 import { SESSION_COOKIE_NAME } from '@/lib/server/session';
 import { verifySignedValue } from '@/lib/server/security';
@@ -47,9 +48,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  let authenticated = hasLegacySessionCookie(request);
+  let authenticated = false;
 
-  if (!authenticated) {
+  if (isConvexAuthConfigured()) {
     const convexServer = getConvexAuthNextServer();
     if (convexServer) {
       try {
@@ -58,6 +59,8 @@ export async function proxy(request: NextRequest) {
         authenticated = false;
       }
     }
+  } else {
+    authenticated = hasLegacySessionCookie(request);
   }
 
   if (!authenticated) {

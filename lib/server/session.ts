@@ -1,5 +1,5 @@
 import type { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { getAccess } from '@/lib/core/access';
 import {
   computeRecommendations,
@@ -17,6 +17,7 @@ import type {
 } from '@/lib/core/lab-types';
 import { signValue, verifySignedValue } from './security';
 import { saveStoreAsync, type ServerStore } from './store';
+import { isConvexAuthConfigured, getConvexSiteUrl } from '@/lib/convex/config';
 import { getConvexAuthNextServer } from '@/lib/convex/server';
 import { api } from '@/convex/_generated/api';
 
@@ -45,17 +46,14 @@ export function setSessionCookie(
 
 export async function getSessionUser(store: ServerStore): Promise<User | null> {
   try {
-    const cookieStore = await cookies();
-    const rawCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-    const uid = verifySignedValue(rawCookie);
-    if (uid && uid !== 'guest') {
-      const legacyUser = store.users.find((u) => u.id === uid) ?? null;
-      if (legacyUser) return legacyUser;
-    }
+    // When Convex Auth is configured, it is the single source of truth for sessions.
+    // Never fall back to the legacy demo cookie (`learnity_uid` / user_aminata).
+    if (isConvexAuthConfigured()) {
+      const convexServer = getConvexAuthNextServer();
+      if (!convexServer || !(await convexServer.isAuthenticated())) {
+        return null;
+      }
 
-    // Bridge Better Auth / Convex authenticated users to ServerStore so all /api/* routes work seamlessly
-    const convexServer = getConvexAuthNextServer();
-    if (convexServer && (await convexServer.isAuthenticated())) {
       const convexUser = await convexServer
         .fetchAuthQuery(api.users.me, {})
         .catch(() => null);
@@ -112,7 +110,7 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
         return existing;
       }
 
-      // Fallback if Convex `users` profile hasn't been created yet: read Better Auth user directly
+      // Fallback 1: read Better Auth user via Convex query
       const authUser = await convexServer
         .fetchAuthQuery(api.auth.getAuthUser, {})
         .catch(() => null);
@@ -125,9 +123,46 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
         await saveStoreAsync(store);
         return upserted;
       }
+
+      // Fallback 2: query Better Auth /get-session directly with incoming cookies
+      const convexSiteUrl = getConvexSiteUrl();
+      if (convexSiteUrl) {
+        const reqHeaders = await headers();
+        const cookieHeader = reqHeaders.get('cookie') ?? '';
+        for (const basePath of ['/api/better-auth', '/api/auth']) {
+          try {
+            const res = await fetch(`${convexSiteUrl}${basePath}/get-session`, {
+              headers: { cookie: cookieHeader },
+              cache: 'no-store',
+            });
+            if (res.ok) {
+              const data = (await res.json()) as {
+                user?: { email?: string; name?: string } | null;
+              } | null;
+              if (data?.user?.email) {
+                const upserted = upsertExternalAuthUser(store, {
+                  email: data.user.email,
+                  name: data.user.name,
+                });
+                await saveStoreAsync(store);
+                return upserted;
+              }
+            }
+          } catch {
+            // try next basePath
+          }
+        }
+      }
+
+      return null;
     }
 
-    return null;
+    // Legacy local demo mode (when Convex is not configured)
+    const cookieStore = await cookies();
+    const rawCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    const uid = verifySignedValue(rawCookie);
+    if (!uid || uid === 'guest') return null;
+    return store.users.find((u) => u.id === uid) ?? null;
   } catch {
     // cookies() unavailable outside request context
     return null;

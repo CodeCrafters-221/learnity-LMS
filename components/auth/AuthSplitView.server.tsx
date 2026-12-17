@@ -1,6 +1,10 @@
-import { auth } from "@/lib/auth/server";
-import { headers } from "next/headers";
+import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { isConvexAuthConfigured } from "@/lib/convex/config";
+import { getConvexAuthNextServer } from "@/lib/convex/server";
+import { SESSION_COOKIE_NAME } from "@/lib/server/session";
+import { verifySignedValue } from "@/lib/server/security";
 import { AuthSplitViewClient } from "./AuthSplitView.client";
 
 export default async function AuthSplitView({
@@ -8,14 +12,31 @@ export default async function AuthSplitView({
 }: {
   initialMode: "register" | "login";
 }) {
-  const headersList = await headers();
-  const session = await auth.api.getSession({
-    headers: headersList,
-  });
+  let authenticated = false;
 
-  if (session?.user) {
+  if (isConvexAuthConfigured()) {
+    const convexServer = getConvexAuthNextServer();
+    if (convexServer) {
+      try {
+        authenticated = await convexServer.isAuthenticated();
+      } catch {
+        authenticated = false;
+      }
+    }
+  } else {
+    const cookieStore = await cookies();
+    const rawLegacyCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    const legacyUid = verifySignedValue(rawLegacyCookie);
+    authenticated = Boolean(legacyUid && legacyUid !== "guest");
+  }
+
+  if (authenticated) {
     redirect("/tableau-de-bord");
   }
 
-  return <AuthSplitViewClient initialMode={initialMode} />;
+  return (
+    <Suspense fallback={null}>
+      <AuthSplitViewClient initialMode={initialMode} />
+    </Suspense>
+  );
 }

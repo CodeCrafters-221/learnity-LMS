@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMutation } from 'convex/react';
+import { useConvexAuth, useMutation } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertCircle,
   ArrowLeft,
@@ -137,7 +137,14 @@ interface FieldErrors {
 
 export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' | 'login' }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawRedirect = searchParams.get('redirect') ?? '';
+  const redirectTarget =
+    rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+      ? rawRedirect
+      : '/tableau-de-bord';
   const { state, setStateDirect, refreshState } = useAppState();
+  const { isAuthenticated: convexAuthenticated } = useConvexAuth();
   const ensureProfile = useMutation(api.users.ensureProfile);
 
   const [mode, setMode] = useState<'register' | 'login'>(initialMode);
@@ -166,6 +173,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
   const popupRef = useRef<Window | null>(null);
   const popupTimerRef = useRef<number | null>(null);
   const oauthCompletedRef = useRef(false);
+  const autoRedirectedRef = useRef(false);
 
   const availableFilieres = useMemo(() => {
     const fromState = (state?.filieres ?? []).map((f) => f.name).filter(Boolean);
@@ -227,6 +235,16 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
       clearOAuthMonitor();
     };
   }, [clearOAuthMonitor]);
+
+  // Redirect automatically once when Convex auth becomes active (e.g. after Google OAuth callback)
+  useEffect(() => {
+    if (autoRedirectedRef.current) return;
+    const isAuthed = isConvexAuthConfigured() ? convexAuthenticated : Boolean(state?.user);
+    if (isAuthed) {
+      autoRedirectedRef.current = true;
+      router.replace(redirectTarget);
+    }
+  }, [convexAuthenticated, state?.user, router, redirectTarget]);
 
   const handleModeSwitch = (nextMode: 'register' | 'login') => {
     clearOAuthMonitor();
@@ -467,7 +485,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
           toast.success('Connexion réussie.');
         }
         await refreshState();
-        router.push('/tableau-de-bord');
+        router.push(redirectTarget);
         router.refresh();
         return;
       }
@@ -530,7 +548,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
       } else {
         setStateDirect(data);
         toast.success(mode === 'register' ? 'Compte créé ! Bienvenue sur Learnity.' : 'Connexion réussie.');
-        router.push('/tableau-de-bord');
+        router.push(redirectTarget);
         router.refresh();
       }
     } catch {
@@ -552,7 +570,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
       try {
         const result = await authClient.signIn.social({
           provider: 'google',
-          callbackURL: '/tableau-de-bord',
+          callbackURL: redirectTarget,
         });
         if (result?.error) {
           const msg =
@@ -561,6 +579,11 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
           setError(msg);
           toast.error(msg);
           setGoogleSubmitting(false);
+          return;
+        }
+        const redirectUrl = (result?.data as { url?: string } | undefined)?.url;
+        if (redirectUrl) {
+          window.location.assign(redirectUrl);
         }
         return;
       } catch {

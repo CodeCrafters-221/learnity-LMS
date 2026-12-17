@@ -15,13 +15,17 @@ import {
   GraduationCap,
   Home,
   LayoutGrid,
+  LogOut,
   Sparkles,
   Trophy,
   User as UserIcon,
   Users,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { useAppState } from '@/components/providers/AppProvider';
+import { authClient } from '@/lib/auth-client';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { Separator } from '@/components/ui/separator';
 
 const NAV_ITEMS = [
@@ -42,13 +46,36 @@ const NAV_ITEMS = [
 
 export function LearnerShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { state, refreshState } = useAppState();
+  const router = useRouter();
+  const { state, refreshState, setStateDirect } = useAppState();
+  const convexAuth = isConvexAuthConfigured();
 
   useEffect(() => {
+    if (convexAuth) {
+      return;
+    }
     if (state && !state.user) {
       void refreshState('learner');
     }
-  }, [state, refreshState]);
+  }, [convexAuth, state, refreshState]);
+
+  const handleLogout = async () => {
+    if (convexAuth) {
+      await authClient.signOut().catch(() => null);
+    }
+    const res = await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    }).catch(() => null);
+    if (res?.ok) {
+      const data = await res.json().catch(() => null);
+      if (data) setStateDirect(data);
+    }
+    toast.success('Déconnexion effectuée.');
+    router.push('/');
+    router.refresh();
+  };
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] flex flex-col md:flex-row">
@@ -97,6 +124,14 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
             <GraduationCap className="w-3.5 h-3.5" />
             <span>Mon semestre UNCHK</span>
           </Link>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#C93B10] hover:bg-[#FFF0EB] cursor-pointer transition-colors"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Déconnexion</span>
+          </button>
         </div>
       </aside>
 

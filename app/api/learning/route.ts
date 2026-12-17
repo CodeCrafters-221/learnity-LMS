@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { getAccess } from '@/lib/core/access';
 import { awardXpEvent } from '@/lib/core/xp';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
@@ -29,8 +30,8 @@ export async function POST(req: NextRequest) {
   const action = String(body.action ?? '');
 
   if (!user) {
-    // Allow interactive demo learning actions by ensuring demo learner when explicitly interacting inside learner flows
-    if (body.autoSession) {
+    // Allow interactive demo learning actions only when Convex Auth is not configured
+    if (!isConvexAuthConfigured() && body.autoSession) {
       user = ensureDemoLearner(store, user);
     } else {
       return NextResponse.json(

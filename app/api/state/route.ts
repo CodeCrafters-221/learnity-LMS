@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { loadStoreAsync } from '@/lib/server/store';
 import {
   ensureDemoLearner,
@@ -13,14 +14,14 @@ export async function GET(req: NextRequest) {
 
   const ensureMode = req.nextUrl.searchParams.get('ensureDemo');
 
-  // Never allow unauthenticated elevation to admin via query parameter.
-  if (ensureMode === 'learner' && !user) {
+  // Never auto-login into demo Aminata when Convex Auth is configured
+  if (!isConvexAuthConfigured() && ensureMode === 'learner' && !user) {
     user = ensureDemoLearner(store, user);
   }
 
   const payload = serializeClientState(store, user);
   const response = NextResponse.json(payload);
-  if (user && ensureMode === 'learner') {
+  if (!isConvexAuthConfigured() && user && ensureMode === 'learner') {
     setSessionCookie(response, req, user.id);
   }
   return response;

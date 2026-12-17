@@ -37,7 +37,7 @@ export const createAuth = (
           },
         }
       : {}),
-    plugins: [convex({ authConfig })],
+    plugins: [convex({ authConfig, options: baseOptions })],
   });
 };
 
