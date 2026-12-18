@@ -161,7 +161,11 @@ export function Navbar() {
                     {user.initials}
                   </AvatarFallback>
                 </Avatar>
-                <span>{isStaffRole(user.role) ? 'Admin' : `${state?.totalXp ?? 0} XP`}</span>
+                <span>
+                  {isStaffRole(user.role)
+                    ? `Admin · ${state?.totalXp ?? 0} XP`
+                    : `${state?.totalXp ?? 0} XP`}
+                </span>
               </Button>
               <Button
                 type="button"

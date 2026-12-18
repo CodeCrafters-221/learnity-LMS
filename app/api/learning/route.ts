@@ -91,7 +91,20 @@ export async function POST(req: NextRequest) {
     if (!course) {
       return NextResponse.json({ error: 'Cours introuvable.' }, { status: 404 });
     }
+    const lesson = course.chapters
+      .flatMap((ch) => ch.lessons)
+      .find((l) => l.id === lessonId);
+    if (!lesson) {
+      return NextResponse.json({ error: 'Leçon introuvable.' }, { status: 404 });
+    }
     const access = getAccess(user, store.entitlements, course);
+    const canAccess = access.canAccessLesson(lesson);
+    if (!canAccess) {
+      return NextResponse.json(
+        { error: 'Accès requis pour valider cet exercice.' },
+        { status: 403 }
+      );
+    }
     const list = store.completedExerciseIds[user.id] ?? [];
     if (!list.includes(lessonId)) {
       list.push(lessonId);
@@ -103,7 +116,7 @@ export async function POST(req: NextRequest) {
       reason: 'exercise_done',
       targetId: lessonId,
       courseId: course.id,
-      hasPaidEntitlement: access.hasPaidEntitlement,
+      hasPaidEntitlement: access.hasPaidEntitlement || canAccess,
     });
     if (xpRes.added && xpRes.event) {
       store.xpEvents.push(xpRes.event);

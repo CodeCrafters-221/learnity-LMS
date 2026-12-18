@@ -320,7 +320,11 @@ export default function LessonExerciseStudioPage() {
       if (res.ok) {
         const data = await res.json();
         setStateDirect(data.state);
-        toast.success('Exercice validé (+20 XP) !');
+        const msg =
+          data.xpAdded > 0
+            ? `Exercice validé (+${data.xpAdded} XP) !`
+            : 'Exercice validé !';
+        toast.success(msg);
       } else {
         toast.error('Impossible de valider cet exercice.');
       }
@@ -387,6 +391,9 @@ export default function LessonExerciseStudioPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <Badge className="hidden lg:inline-flex bg-[#262522] text-[#F5F2EC] border border-[#35332F] text-xs font-bold px-2.5 py-1">
+            {state.totalXp.toLocaleString('fr-FR')} XP
+          </Badge>
           <button
             type="button"
             onClick={() => {
