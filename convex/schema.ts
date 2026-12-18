@@ -275,6 +275,7 @@ export default defineSchema({
     videoHeadline: v.optional(v.string()),
     summary: v.string(),
     contentMarkdown: v.optional(v.string()),
+    contentBlocksJson: v.optional(v.string()),
     codeLanguage: v.optional(v.string()),
     codeSnippet: v.optional(v.string()),
     keyTakeaway: v.optional(v.string()),

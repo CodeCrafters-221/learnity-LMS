@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
+import { LessonBlocksRenderer } from '@/components/course/LessonBlocksRenderer';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { ExerciseIllustration } from '@/components/shared/ExerciseIllustration';
@@ -658,10 +659,17 @@ export default function LessonPlayerPage() {
                     </p>
                   )}
 
-                  {currentLesson.contentMarkdown && (
-                    <div className="rounded-2xl bg-white border border-[#E8E5DE] p-5 sm:p-7">
-                      <AiRichResponse content={currentLesson.contentMarkdown} />
-                    </div>
+                  {currentLesson.contentBlocks && currentLesson.contentBlocks.length > 0 ? (
+                    <LessonBlocksRenderer
+                      blocks={currentLesson.contentBlocks}
+                      lessonId={currentLesson.id}
+                    />
+                  ) : (
+                    currentLesson.contentMarkdown && (
+                      <div className="rounded-2xl bg-white border border-[#E8E5DE] p-5 sm:p-7">
+                        <AiRichResponse content={currentLesson.contentMarkdown} />
+                      </div>
+                    )
                   )}
 
                   {currentLesson.codeSnippet && (

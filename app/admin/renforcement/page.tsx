@@ -16,6 +16,7 @@ import {
   Video,
 } from 'lucide-react';
 import { AdminShell } from '@/components/layout/AdminShell';
+import { PdfCourseImportModal } from '@/components/admin/PdfCourseImportModal';
 import { VideoSourceInput } from '@/components/admin/VideoSourceInput';
 import { useAppState } from '@/components/providers/AppProvider';
 import type {
@@ -905,20 +906,28 @@ export default function AdminRenforcementPage() {
                       Cours complets UNCHK avec vidéos, chapitres, exercices corrigés et quiz d&apos;évaluation.
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    onClick={() => {
-                      if (ues.length > 0) {
-                        setNewCourseUe(ues[0].code);
-                        setNewCourseSemester(ues[0].semester);
-                      }
-                      setAddCourseOpen(true);
-                    }}
-                    className="px-3.5 h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold gap-1.5 cursor-pointer shadow-xs"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Nouveau cours de renforcement</span>
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <PdfCourseImportModal
+                      kind="reinforcement"
+                      ueOptions={ues}
+                      triggerLabel="Importer un PDF"
+                      triggerClassName="px-3.5 h-9 rounded-xl border-[#141413] bg-white hover:bg-[#FAF8F5] text-[#141413] text-xs font-bold gap-1.5 cursor-pointer"
+                    />
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        if (ues.length > 0) {
+                          setNewCourseUe(ues[0].code);
+                          setNewCourseSemester(ues[0].semester);
+                        }
+                        setAddCourseOpen(true);
+                      }}
+                      className="px-3.5 h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold gap-1.5 cursor-pointer shadow-xs"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Nouveau cours de renforcement</span>
+                    </Button>
+                  </div>
                 </div>
 
                 {renforcementCourses.length === 0 ? (

@@ -1,4 +1,10 @@
 import type { PlatformRole } from './rbac';
+import type { LessonContentBlock } from './lesson-blocks';
+export type {
+  LessonContentBlock,
+  PdfCoursePlan,
+  PdfPlanChapter,
+} from './lesson-blocks';
 import type {
   ConvexCourse,
   ConvexChapter,
@@ -195,6 +201,7 @@ export interface Lesson {
   videoHeadline?: string;
   summary: string;
   contentMarkdown?: string;
+  contentBlocks?: LessonContentBlock[];
   codeLanguage?: string;
   codeSnippet?: string;
   keyTakeaway?: string;

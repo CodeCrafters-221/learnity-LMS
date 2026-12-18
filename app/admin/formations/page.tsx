@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Copy, ExternalLink, Plus, Search, Trash2 } from 'lucide-react';
 import { AdminShell } from '@/components/layout/AdminShell';
+import { PdfCourseImportModal } from '@/components/admin/PdfCourseImportModal';
 import { useAppState } from '@/components/providers/AppProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -174,7 +175,10 @@ export default function AdminFormationsPage() {
             </p>
           </div>
 
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <PdfCourseImportModal kind="training" triggerLabel="Importer un PDF" />
+
+            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
             <DialogTrigger
               render={
                 <Button
@@ -281,6 +285,7 @@ export default function AdminFormationsPage() {
               </form>
             </DialogContent>
           </Dialog>
+          </div>
         </div>
 
         {/* Filters Toolbar */}

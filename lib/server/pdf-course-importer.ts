@@ -1,0 +1,739 @@
+import { GoogleGenAI } from '@google/genai';
+import { FREE_GEMINI_MODEL } from '@/lib/core/ai-quota';
+import type {
+  AtelierSignalTone,
+  CalloutTone,
+  ComparisonTone,
+  LessonContentBlock,
+  PdfCoursePlan,
+  PdfPlanChapter,
+  ZoneTone,
+} from '@/lib/core/lesson-blocks';
+import type { CourseLevel, LessonExercise, QuizChoice } from '@/lib/core/types';
+import { GeminiConfigError } from './gemini-quiz';
+
+export type PdfSplitMode = 'two_lessons' | 'one_lesson';
+
+export interface ExtractedLessonPayload {
+  title: string;
+  type: 'Texte' | 'Quiz';
+  duration: string;
+  summary: string;
+  contentMarkdown: string;
+  contentBlocks: LessonContentBlock[];
+  codeLanguage?: string;
+  codeSnippet?: string;
+  keyTakeaway?: string;
+  exercise?: LessonExercise;
+}
+
+export interface ExtractedQuizQuestionPayload {
+  prompt: string;
+  code?: string;
+  type: 'single' | 'multiple' | 'boolean';
+  choices: QuizChoice[];
+  correctChoiceIds: string[];
+  explanation: string;
+  hint?: string;
+  chapterTitle?: string;
+}
+
+export interface ExtractedChapterPayload {
+  order: number;
+  title: string;
+  description: string;
+  lessons: ExtractedLessonPayload[];
+  quizTitle?: string;
+  quizQuestions?: ExtractedQuizQuestionPayload[];
+}
+
+export interface ExtractedPdfCourseResult {
+  chapters: ExtractedChapterPayload[];
+  modelUsed: string;
+}
+
+const PDF_GEMINI_MODELS = [
+  FREE_GEMINI_MODEL,
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+] as const;
+
+function stripJsonCodeFences(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
+function parseJsonSafe<T>(raw: string): T {
+  const cleaned = stripJsonCodeFences(raw);
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as T;
+    }
+    throw new Error("Impossible d'analyser la réponse JSON structurée de l'IA.");
+  }
+}
+
+async function callGeminiWithPdf(params: {
+  pdfBase64: string;
+  systemInstruction: string;
+  userPrompt: string;
+  temperature?: number;
+}): Promise<{ text: string; model: string }> {
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!geminiKey || geminiKey === 'MY_GEMINI_API_KEY') {
+    throw new GeminiConfigError(
+      "Clé GEMINI_API_KEY requise côté serveur pour analyser les PDF de cours en mode multimodal.",
+      503
+    );
+  }
+
+  const ai = new GoogleGenAI({
+    apiKey: geminiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+
+  let lastErr: unknown = null;
+
+  for (const model of PDF_GEMINI_MODELS) {
+    try {
+      const res = await ai.models.generateContent({
+        model,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                inlineData: {
+                  mimeType: 'application/pdf',
+                  data: params.pdfBase64,
+                },
+              },
+              { text: params.userPrompt },
+            ],
+          },
+        ],
+        config: {
+          systemInstruction: params.systemInstruction,
+          temperature: params.temperature ?? 0.2,
+          responseMimeType: 'application/json',
+        },
+      });
+
+      const text = res.text?.trim();
+      if (text) {
+        return { text, model };
+      }
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+
+  throw new GeminiConfigError(
+    `L'analyse IA du PDF a échoué : ${lastErr instanceof Error ? lastErr.message : 'Erreur Gemini inconnue'}`,
+    502
+  );
+}
+
+function normalizeLevel(raw: unknown): CourseLevel {
+  const v = String(raw ?? '').toLowerCase();
+  if (v.includes('avanc')) return 'Avancé';
+  if (v.includes('interm')) return 'Intermédiaire';
+  return 'Débutant';
+}
+
+function normalizeComparisonTone(raw: unknown): ComparisonTone {
+  const v = String(raw ?? '').toLowerCase();
+  if (v === 'danger' || v === 'red' || v === 'obsolete') return 'danger';
+  if (v === 'success' || v === 'green' || v === 'modern') return 'success';
+  if (v === 'orange' || v === 'accent') return 'orange';
+  return 'neutral';
+}
+
+function normalizeZoneTone(raw: unknown): ZoneTone {
+  const v = String(raw ?? '').toLowerCase();
+  if (v === 'green' || v === 'vert') return 'green';
+  if (v === 'orange' || v === 'amber') return 'orange';
+  if (v === 'red' || v === 'rouge' || v === 'danger') return 'red';
+  return 'neutral';
+}
+
+function normalizeCalloutTone(raw: unknown): CalloutTone {
+  const v = String(raw ?? '').toLowerCase();
+  if (v === 'warning' || v === 'amber') return 'warning';
+  if (v === 'accent' || v === 'orange') return 'accent';
+  if (v === 'dark' || v === 'black') return 'dark';
+  return 'info';
+}
+
+function normalizeAtelierTone(raw: unknown, index: number): AtelierSignalTone {
+  const v = String(raw ?? '').toLowerCase();
+  if (v === 'dark' || v === 'orange' || v === 'green' || v === 'amber') return v;
+  const defaults: AtelierSignalTone[] = ['dark', 'orange', 'green', 'amber'];
+  return defaults[index % defaults.length];
+}
+
+function sanitizeContentBlocks(rawBlocks: unknown): LessonContentBlock[] {
+  if (!Array.isArray(rawBlocks)) return [];
+  const result: LessonContentBlock[] = [];
+
+  for (const item of rawBlocks) {
+    if (!item || typeof item !== 'object') continue;
+    const b = item as Record<string, unknown>;
+    const type = String(b.type ?? '').trim();
+
+    if (type === 'markdown') {
+      const content = String(b.content ?? '').trim();
+      if (!content) continue;
+      result.push({
+        type: 'markdown',
+        title: typeof b.title === 'string' && b.title.trim() ? b.title.trim() : undefined,
+        content,
+      });
+    } else if (type === 'code') {
+      const code = String(b.code ?? '').trim();
+      if (!code) continue;
+      result.push({
+        type: 'code',
+        title: typeof b.title === 'string' && b.title.trim() ? b.title.trim() : undefined,
+        language: String(b.language ?? 'text').trim() || 'text',
+        code,
+      });
+    } else if (type === 'table') {
+      const headers = Array.isArray(b.headers)
+        ? b.headers.map((h) => String(h ?? '').trim()).filter(Boolean)
+        : [];
+      const rows = Array.isArray(b.rows)
+        ? b.rows
+            .filter((r): r is unknown[] => Array.isArray(r))
+            .map((r) => r.map((cell) => String(cell ?? '').trim()))
+            .filter((r) => r.some(Boolean))
+        : [];
+      if (headers.length === 0 || rows.length === 0) continue;
+      result.push({
+        type: 'table',
+        title: typeof b.title === 'string' && b.title.trim() ? b.title.trim() : undefined,
+        headers,
+        rows,
+      });
+    } else if (type === 'comparison') {
+      const left = (b.left ?? {}) as Record<string, unknown>;
+      const right = (b.right ?? {}) as Record<string, unknown>;
+      const leftItems = Array.isArray(left.items)
+        ? left.items.map((x) => String(x ?? '').trim()).filter(Boolean)
+        : [];
+      const rightItems = Array.isArray(right.items)
+        ? right.items.map((x) => String(x ?? '').trim()).filter(Boolean)
+        : [];
+      if (leftItems.length === 0 && rightItems.length === 0) continue;
+      result.push({
+        type: 'comparison',
+        title: typeof b.title === 'string' && b.title.trim() ? b.title.trim() : undefined,
+        left: {
+          title: String(left.title ?? 'Colonne 1').trim(),
+          tone: normalizeComparisonTone(left.tone),
+          items: leftItems,
+        },
+        right: {
+          title: String(right.title ?? 'Colonne 2').trim(),
+          tone: normalizeComparisonTone(right.tone),
+          items: rightItems,
+        },
+      });
+    } else if (type === 'zones') {
+      const cards = Array.isArray(b.cards)
+        ? b.cards
+            .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+            .map((c) => ({
+              title: String(c.title ?? '').trim(),
+              tone: normalizeZoneTone(c.tone),
+              body: String(c.body ?? '').trim(),
+            }))
+            .filter((c) => c.title && c.body)
+        : [];
+      if (cards.length === 0) continue;
+      result.push({
+        type: 'zones',
+        title: typeof b.title === 'string' && b.title.trim() ? b.title.trim() : undefined,
+        cards,
+      });
+    } else if (type === 'callout') {
+      const body = String(b.body ?? '').trim();
+      if (!body) continue;
+      result.push({
+        type: 'callout',
+        title: String(b.title ?? 'Note importante').trim(),
+        tone: normalizeCalloutTone(b.tone),
+        body,
+      });
+    } else if (type === 'live_coding_atelier') {
+      const steps = Array.isArray(b.steps)
+        ? b.steps
+            .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+            .map((s, idx) => ({
+              number: Number(s.number) || idx + 1,
+              label: String(s.label ?? `Étape ${idx + 1}`).trim(),
+              tone: normalizeAtelierTone(s.tone, idx),
+              content: String(s.content ?? '').trim(),
+            }))
+            .filter((s) => s.content)
+        : [];
+      if (steps.length === 0) continue;
+      result.push({
+        type: 'live_coding_atelier',
+        title: String(b.title ?? 'Atelier Live-Coding').trim(),
+        duration: typeof b.duration === 'string' && b.duration.trim() ? b.duration.trim() : undefined,
+        fileTarget:
+          typeof b.fileTarget === 'string' && b.fileTarget.trim() ? b.fileTarget.trim() : undefined,
+        steps,
+      });
+    } else if (type === 'checklist') {
+      const columns = Array.isArray(b.columns)
+        ? b.columns
+            .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+            .map((c) => ({
+              title: String(c.title ?? 'Contrôle').trim(),
+              items: Array.isArray(c.items)
+                ? c.items.map((x) => String(x ?? '').trim()).filter(Boolean)
+                : [],
+            }))
+            .filter((c) => c.items.length > 0)
+        : [];
+      if (columns.length === 0) continue;
+      result.push({
+        type: 'checklist',
+        title: String(b.title ?? 'Checklist de validation').trim(),
+        columns,
+      });
+    } else if (type === 'spaced_repetition') {
+      const rows = Array.isArray(b.rows)
+        ? b.rows
+            .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+            .map((r) => ({
+              due: String(r.due ?? '').trim(),
+              challenge: String(r.challenge ?? '').trim(),
+              duration: String(r.duration ?? '5 min').trim(),
+            }))
+            .filter((r) => r.due && r.challenge)
+        : [];
+      if (rows.length === 0) continue;
+      result.push({
+        type: 'spaced_repetition',
+        title: String(b.title ?? 'Plan de répétition espacée').trim(),
+        rows,
+      });
+    }
+  }
+
+  return result;
+}
+
+function blocksToFallbackMarkdown(blocks: LessonContentBlock[]): string {
+  const parts: string[] = [];
+  for (const b of blocks) {
+    switch (b.type) {
+      case 'markdown':
+        if (b.title) parts.push(`## ${b.title}`);
+        parts.push(b.content);
+        break;
+      case 'code':
+        if (b.title) parts.push(`### ${b.title}`);
+        parts.push(`\`\`\`${b.language.toLowerCase()}\n${b.code}\n\`\`\``);
+        break;
+      case 'table': {
+        if (b.title) parts.push(`### ${b.title}`);
+        const header = `| ${b.headers.join(' | ')} |`;
+        const sep = `| ${b.headers.map(() => '---').join(' | ')} |`;
+        const rows = b.rows.map((r) => `| ${r.join(' | ')} |`).join('\n');
+        parts.push(`${header}\n${sep}\n${rows}`);
+        break;
+      }
+      case 'comparison':
+        if (b.title) parts.push(`### ${b.title}`);
+        parts.push(
+          `**${b.left.title}**\n${b.left.items.map((x) => `- ${x}`).join('\n')}\n\n**${b.right.title}**\n${b.right.items.map((x) => `- ${x}`).join('\n')}`
+        );
+        break;
+      case 'zones':
+        if (b.title) parts.push(`### ${b.title}`);
+        parts.push(b.cards.map((c) => `- **${c.title}** : ${c.body}`).join('\n'));
+        break;
+      case 'callout':
+        parts.push(`> **${b.title}** — ${b.body}`);
+        break;
+      case 'live_coding_atelier':
+        parts.push(
+          `### ${b.title}${b.duration ? ` (${b.duration})` : ''}\n` +
+            b.steps.map((s) => `- **${s.number} · ${s.label}** : ${s.content}`).join('\n')
+        );
+        break;
+      case 'checklist':
+        parts.push(
+          `### ${b.title}\n` +
+            b.columns
+              .map((col) => `**${col.title}**\n${col.items.map((i) => `- [ ] ${i}`).join('\n')}`)
+              .join('\n\n')
+        );
+        break;
+      case 'spaced_repetition':
+        parts.push(
+          `### ${b.title}\n` +
+            b.rows.map((r) => `- **${r.due}** (${r.duration}) : ${r.challenge}`).join('\n')
+        );
+        break;
+    }
+  }
+  return parts.join('\n\n').trim();
+}
+
+/**
+ * Step 1: Analyze the PDF table of contents, metadata, and chapter boundaries.
+ */
+export async function analyzePdfCoursePlan(params: {
+  pdfBuffer: Buffer;
+  originalFileName: string;
+}): Promise<{ plan: PdfCoursePlan; modelUsed: string }> {
+  const pdfBase64 = params.pdfBuffer.toString('base64');
+
+  const systemInstruction = `Tu es l'architecte pédagogique de Learnity LMS.
+Tu analyses un PDF de cours (manuel Learnity, polycopié ou support technique) pour en extraire fidèlement le plan structuré en JSON strict.
+Règles :
+- Conserve EXACTEMENT les titres, l'ordre et la structure du PDF (ex: M00, CH1, CH2, ..., CH6).
+- Repère si chaque chapitre contient un Atelier Live-Coding, un Audit IA / exercice, ou un Quiz / Bilan final.
+- Réponds UNIQUEMENT avec un objet JSON valide, sans texte hors JSON.`;
+
+  const userPrompt = `Analyse intégralement ce PDF (${params.originalFileName}) et renvoie un objet JSON avec cette structure exacte :
+{
+  "title": "Titre principal du cours (fidèle au PDF)",
+  "subtitle": "Sous-titre pédagogique clair en 1-2 phrases",
+  "domain": "Un domaine parmi : Développement web, Programmation, IA, Data & IA, Web design, Bases de données, Réseaux, E-commerce",
+  "technology": "Technologie principale (ex: HTML & CSS, JavaScript, Python, SQL, React, TypeScript...)",
+  "level": "Débutant | Intermédiaire | Avancé",
+  "prerequisites": "Prérequis résumés en 1 phrase (ex: Aucun prérequis, un ordinateur avec VS Code)",
+  "objectives": ["Objectif 1", "Objectif 2", "Objectif 3", "Objectif 4"],
+  "tags": ["Tag1", "Tag2", "Tag3", "Tag4"],
+  "totalDuration": "Durée estimée lisible (ex: 3 h 30)",
+  "totalPages": 14,
+  "detectedQuizCount": 1,
+  "detectedAtelierCount": 5,
+  "detectedAuditCount": 5,
+  "chapters": [
+    {
+      "order": 1,
+      "code": "M00 ou CH1...",
+      "title": "Titre exact du chapitre",
+      "description": "Résumé d'une phrase du chapitre",
+      "pageStart": 2,
+      "pageEnd": 2,
+      "hasAtelier": false,
+      "hasAuditIa": false,
+      "isQuizOrSummary": false
+    }
+  ]
+}`;
+
+  const { text, model } = await callGeminiWithPdf({
+    pdfBase64,
+    systemInstruction,
+    userPrompt,
+    temperature: 0.15,
+  });
+
+  const parsed = parseJsonSafe<Partial<PdfCoursePlan>>(text);
+  const rawChapters = Array.isArray(parsed.chapters) ? parsed.chapters : [];
+
+  const chapters: PdfPlanChapter[] = rawChapters.map((ch, idx) => ({
+    order: Number(ch.order) || idx + 1,
+    code: String(ch.code ?? `CH${idx + 1}`).trim(),
+    title: String(ch.title ?? `Chapitre ${idx + 1}`).trim(),
+    description: String(ch.description ?? '').trim(),
+    pageStart: Math.max(1, Number(ch.pageStart) || idx + 1),
+    pageEnd: Math.max(1, Number(ch.pageEnd) || Number(ch.pageStart) || idx + 1),
+    hasAtelier: Boolean(ch.hasAtelier),
+    hasAuditIa: Boolean(ch.hasAuditIa),
+    isQuizOrSummary: Boolean(ch.isQuizOrSummary),
+  }));
+
+  if (chapters.length === 0) {
+    throw new Error("Aucun chapitre n'a pu être détecté dans ce PDF.");
+  }
+
+  const plan: PdfCoursePlan = {
+    title:
+      String(parsed.title ?? '').trim() ||
+      params.originalFileName.replace(/\.pdf$/i, ''),
+    subtitle:
+      String(parsed.subtitle ?? '').trim() ||
+      'Cours structuré automatiquement depuis un support PDF Learnity.',
+    domain: String(parsed.domain ?? 'Développement web').trim(),
+    technology: String(parsed.technology ?? 'HTML & CSS').trim(),
+    level: normalizeLevel(parsed.level),
+    prerequisites:
+      String(parsed.prerequisites ?? '').trim() ||
+      'Aucun prérequis particulier.',
+    objectives: Array.isArray(parsed.objectives)
+      ? parsed.objectives.map((x) => String(x ?? '').trim()).filter(Boolean).slice(0, 6)
+      : ['Maîtriser les notions clés présentées dans le support PDF.'],
+    tags: Array.isArray(parsed.tags)
+      ? parsed.tags.map((x) => String(x ?? '').trim()).filter(Boolean).slice(0, 6)
+      : ['PDF', 'Cours structuré'],
+    totalDuration: String(parsed.totalDuration ?? '2 h 30').trim(),
+    totalPages: Math.max(1, Number(parsed.totalPages) || chapters[chapters.length - 1].pageEnd),
+    chapters,
+    detectedQuizCount:
+      Number(parsed.detectedQuizCount) || chapters.filter((c) => c.isQuizOrSummary).length,
+    detectedAtelierCount:
+      Number(parsed.detectedAtelierCount) || chapters.filter((c) => c.hasAtelier).length,
+    detectedAuditCount:
+      Number(parsed.detectedAuditCount) || chapters.filter((c) => c.hasAuditIa).length,
+  };
+
+  return { plan, modelUsed: model };
+}
+
+/**
+ * Step 2: Extract full structured pedagogical blocks, exercises (with reconciled answer keys),
+ * and quizzes from the PDF in chapter batches to avoid output token truncation.
+ */
+export async function extractPdfCourseContent(params: {
+  pdfBuffer: Buffer;
+  plan: PdfCoursePlan;
+  splitMode: PdfSplitMode;
+}): Promise<ExtractedPdfCourseResult> {
+  const pdfBase64 = params.pdfBuffer.toString('base64');
+  const BATCH_SIZE = 3;
+  const allChapters: ExtractedChapterPayload[] = [];
+  let modelUsed: string = FREE_GEMINI_MODEL;
+
+  const systemInstruction = `Tu es l'ingénieur pédagogique de Learnity LMS.
+Tu convertis des chapitres d'un PDF de cours en contenu structuré ultra-fidèle au document original, prêt à être affiché dans le lecteur interactif Learnity.
+
+RÈGLES DE FIDÉLITÉ STRICTES :
+1. Ne résume PAS de façon paresseuse : conserve TOUS les exemples de code, TOUS les tableaux, TOUTES les comparaisons (ex: Édition 2013 vs Standards 2026), TOUTES les étapes des Ateliers Live-Coding, TOUS les Audits IA et TOUTES les questions de Quiz présents dans les pages demandées.
+2. RÉCONCILIATION DES CORRIGÉS : Si un chapitre contient un "Audit IA" (ex: Audit IA #01, #02...) ou un exercice dont le corrigé est situé sur une autre page du PDF (ex: page "Corrigés Expliqués"), va lire ce corrigé dans le PDF et place-le DIRECTEMENT dans exercise.solutionCode de la leçon concernée !
+3. TYPES DE BLOCS PÉDAGOGIQUES DISPONIBLES dans contentBlocks :
+   - { "type": "markdown", "title"?: "...", "content": "Texte markdown avec **gras**, \`code\`, listes..." }
+   - { "type": "code", "title": "TITRE DU BLOC (ex: INDEX.HTML · SQUELETTE HTML5 2026)", "language": "html|css|js|ts|text", "code": "..." }
+   - { "type": "table", "title": "...", "headers": ["Col 1", "Col 2"], "rows": [["val1", "val2"]] }
+   - { "type": "comparison", "title"?: "...", "left": { "title": "...", "tone": "danger|neutral|orange|success", "items": ["..."] }, "right": { "title": "...", "tone": "success|neutral|orange|danger", "items": ["..."] } }
+   - { "type": "zones", "title": "...", "cards": [{ "title": "Zone Verte · Tuteur", "tone": "green|orange|red|neutral", "body": "..." }] }
+   - { "type": "callout", "title": "...", "tone": "info|warning|accent|dark", "body": "..." }
+   - { "type": "live_coding_atelier", "title": "ATELIER LIVE-CODING 01 · ...", "duration": "10 min", "fileTarget": "index.html", "steps": [{ "number": 1, "label": "EXPLIQUER À L'ORAL", "tone": "dark", "content": "..." }, { "number": 2, "label": "DIRECTION VS CODE", "tone": "orange", "content": "..." }, { "number": 3, "label": "PAUSE ÉTUDIANT", "tone": "green", "content": "..." }, { "number": 4, "label": "BRIQUE PROJET", "tone": "amber", "content": "..." }] }
+   - { "type": "checklist", "title": "...", "columns": [{ "title": "Contrôle HTML5", "items": ["..."] }] }
+   - { "type": "spaced_repetition", "title": "...", "rows": [{ "due": "J+1", "challenge": "...", "duration": "5 min" }] }
+4. DÉCOUPAGE DES LEÇONS (${params.splitMode === 'two_lessons' ? '2 LEÇONS PAR CHAPITRE QUAND UN ATELIER OU AUDIT EXISTE' : '1 LEÇON COMPLÈTE PAR CHAPITRE'}) :
+   ${
+     params.splitMode === 'two_lessons'
+       ? `- Si le chapitre a du cours théorique ET un Atelier Live-Coding / Audit IA : crée 2 leçons dans ce chapitre :
+     * Leçon 1 (type "Texte") : le cours théorique complet (markdown, comparison, table, code, callout, keyTakeaway).
+     * Leçon 2 (type "Texte") : "Atelier Live-Coding & Audit IA" contenant le bloc "live_coding_atelier" complet + le champ "exercise" rempli avec l'Audit IA (prompt, hint, solutionCode récupéré depuis les corrigés du PDF).
+   - Si le chapitre est un module d'intro/méthode sans atelier (ex: M00) : crée 1 leçon riche (inclut aussi le tableau 2013 vs 2026 de la page 1 si pertinent).
+   - Si le chapitre est un chapitre Bilan/Quiz (ex: CH6) : crée 1 leçon "Texte" (Checklist de validation + Plan de répétition espacée + Prochaine étape) ET remplis "quizTitle" + "quizQuestions" avec de vraies questions QCM (4 choix plausibles A/B/C/D dont 1 bonne réponse exacte issue des corrigés du PDF, avec explication claire).`
+       : `- Crée 1 leçon complète par chapitre combinant théorie, atelier Live-Coding et Audit IA (avec corrigé réconcilié dans exercise). Si le chapitre contient un Quiz de validation, remplis aussi "quizTitle" et "quizQuestions".`
+   }
+5. Réponds UNIQUEMENT avec un objet JSON valide.`;
+
+  for (let start = 0; start < params.plan.chapters.length; start += BATCH_SIZE) {
+    const batch = params.plan.chapters.slice(start, start + BATCH_SIZE);
+    const batchSpec = batch
+      .map(
+        (ch) =>
+          `- Chapitre ${ch.order} (${ch.code}) : "${ch.title}" (pages ${ch.pageStart} à ${ch.pageEnd}) | hasAtelier=${ch.hasAtelier} | hasAuditIa=${ch.hasAuditIa} | isQuizOrSummary=${ch.isQuizOrSummary}`
+      )
+      .join('\n');
+
+    const userPrompt = `Cours : "${params.plan.title}" (${params.plan.technology}, niveau ${params.plan.level}).
+Extrais UNIQUEMENT les chapitres suivants du PDF avec une fidélité maximale :
+${batchSpec}
+
+Renvoie un JSON strict de la forme :
+{
+  "chapters": [
+    {
+      "order": 1,
+      "title": "Titre du chapitre",
+      "description": "Description courte",
+      "lessons": [
+        {
+          "title": "Titre de la leçon",
+          "type": "Texte",
+          "duration": "12 min",
+          "summary": "Résumé clair de 1-2 phrases",
+          "contentBlocks": [ ... ],
+          "codeLanguage": "html",
+          "codeSnippet": "Optionnel : extrait de code principal uniquement si non déjà dans contentBlocks",
+          "keyTakeaway": "Point clé essentiel à retenir",
+          "exercise": {
+            "prompt": "Question complète de l'Audit IA ou de l'exercice",
+            "hint": "Indice utile sans dévoiler toute la réponse",
+            "solutionCode": "Corrigé complet et expliqué (récupéré depuis la page Corrigés du PDF si présent)"
+          }
+        }
+      ],
+      "quizTitle": "Optionnel : uniquement si ce chapitre contient un Quiz dans le PDF",
+      "quizQuestions": [
+        {
+          "prompt": "Question du quiz",
+          "type": "single",
+          "choices": [
+            { "id": "a", "label": "A", "text": "Choix A" },
+            { "id": "b", "label": "B", "text": "Choix B" },
+            { "id": "c", "label": "C", "text": "Choix C" },
+            { "id": "d", "label": "D", "text": "Choix D" }
+          ],
+          "correctChoiceIds": ["a"],
+          "explanation": "Explication issue du corrigé du PDF",
+          "hint": "Indice court"
+        }
+      ]
+    }
+  ]
+}`;
+
+    const { text, model } = await callGeminiWithPdf({
+      pdfBase64,
+      systemInstruction,
+      userPrompt,
+      temperature: 0.2,
+    });
+    modelUsed = model;
+
+    const parsed = parseJsonSafe<{ chapters?: unknown[] }>(text);
+    const extractedList = Array.isArray(parsed.chapters) ? parsed.chapters : [];
+
+    for (let idx = 0; idx < batch.length; idx++) {
+      const planCh = batch[idx];
+      const rawCh = (extractedList[idx] ?? {}) as Record<string, unknown>;
+      const rawLessons = Array.isArray(rawCh.lessons) ? rawCh.lessons : [];
+
+      const lessons: ExtractedLessonPayload[] = rawLessons
+        .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === 'object'))
+        .map((l, lIdx) => {
+          const contentBlocks = sanitizeContentBlocks(l.contentBlocks);
+          const rawMd = typeof l.contentMarkdown === 'string' ? l.contentMarkdown.trim() : '';
+          const fallbackMd = rawMd || blocksToFallbackMarkdown(contentBlocks);
+
+          const rawEx =
+            l.exercise && typeof l.exercise === 'object'
+              ? (l.exercise as Record<string, unknown>)
+              : null;
+          const exercise: LessonExercise | undefined =
+            rawEx && String(rawEx.prompt ?? '').trim()
+              ? {
+                  prompt: String(rawEx.prompt ?? '').trim(),
+                  hint:
+                    String(rawEx.hint ?? '').trim() ||
+                    'Relis attentivement les bonnes pratiques du chapitre avant de vérifier le corrigé.',
+                  solutionCode: String(rawEx.solutionCode ?? '').trim(),
+                }
+              : undefined;
+
+          return {
+            title: String(l.title ?? `${planCh.title} — Partie ${lIdx + 1}`).trim(),
+            type: 'Texte' as const,
+            duration: String(l.duration ?? '12 min').trim(),
+            summary: String(l.summary ?? planCh.description ?? '').trim(),
+            contentMarkdown: fallbackMd,
+            contentBlocks,
+            codeLanguage:
+              typeof l.codeLanguage === 'string' && l.codeLanguage.trim()
+                ? l.codeLanguage.trim()
+                : undefined,
+            codeSnippet:
+              typeof l.codeSnippet === 'string' && l.codeSnippet.trim()
+                ? l.codeSnippet.trim()
+                : undefined,
+            keyTakeaway:
+              typeof l.keyTakeaway === 'string' && l.keyTakeaway.trim()
+                ? l.keyTakeaway.trim()
+                : undefined,
+            exercise,
+          };
+        });
+
+      // Fallback lesson if Gemini returned empty lessons for a chapter
+      if (lessons.length === 0) {
+        lessons.push({
+          title: planCh.title,
+          type: 'Texte',
+          duration: '12 min',
+          summary: planCh.description || 'Contenu extrait du support PDF.',
+          contentMarkdown: planCh.description || 'Contenu à compléter depuis le PDF joint.',
+          contentBlocks: [
+            {
+              type: 'markdown',
+              content: planCh.description || 'Contenu à compléter depuis le PDF joint.',
+            },
+          ],
+        });
+      }
+
+      const rawQuestions = Array.isArray(rawCh.quizQuestions) ? rawCh.quizQuestions : [];
+      const quizQuestions: ExtractedQuizQuestionPayload[] = rawQuestions
+        .filter((q): q is Record<string, unknown> => Boolean(q && typeof q === 'object'))
+        .map((q) => {
+          const choices: QuizChoice[] = Array.isArray(q.choices)
+            ? q.choices
+                .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+                .map((c, cIdx) => {
+                  const letter = ['A', 'B', 'C', 'D'][cIdx] ?? String(cIdx + 1);
+                  return {
+                    id: String(c.id ?? letter.toLowerCase()).trim(),
+                    label: String(c.label ?? letter).trim(),
+                    text: String(c.text ?? '').trim(),
+                  };
+                })
+                .filter((c) => c.text)
+            : [];
+
+          const validIds = new Set(choices.map((c) => c.id));
+          const correctChoiceIds = Array.isArray(q.correctChoiceIds)
+            ? q.correctChoiceIds.map((id) => String(id).trim()).filter((id) => validIds.has(id))
+            : [];
+
+          const qType: 'single' | 'multiple' | 'boolean' =
+            q.type === 'multiple'
+              ? 'multiple'
+              : q.type === 'boolean'
+                ? 'boolean'
+                : 'single';
+
+          return {
+            prompt: String(q.prompt ?? '').trim(),
+            code: typeof q.code === 'string' && q.code.trim() ? q.code.trim() : undefined,
+            type: qType,
+            choices,
+            correctChoiceIds:
+              correctChoiceIds.length > 0
+                ? correctChoiceIds
+                : choices[0]
+                  ? [choices[0].id]
+                  : [],
+            explanation:
+              String(q.explanation ?? '').trim() || 'Voir le corrigé du support PDF.',
+            hint: typeof q.hint === 'string' && q.hint.trim() ? q.hint.trim() : undefined,
+            chapterTitle: planCh.title,
+          };
+        })
+        .filter((q) => q.prompt && q.choices.length >= 2 && q.correctChoiceIds.length > 0);
+
+      allChapters.push({
+        order: planCh.order,
+        title: String(rawCh.title ?? planCh.title).trim(),
+        description: String(rawCh.description ?? planCh.description).trim(),
+        lessons,
+        quizTitle:
+          quizQuestions.length > 0
+            ? String(rawCh.quizTitle ?? `Quiz — ${planCh.title}`).trim()
+            : undefined,
+        quizQuestions: quizQuestions.length > 0 ? quizQuestions : undefined,
+      });
+    }
+  }
+
+  return { chapters: allChapters, modelUsed };
+}

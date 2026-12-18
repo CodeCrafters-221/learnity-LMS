@@ -137,6 +137,7 @@ export const getBySlugWithCurriculum = query({
                 ? lesson.summary
                 : 'Contenu réservé aux membres disposant d’un accès actif.',
               contentMarkdown: unlocked ? lesson.contentMarkdown : undefined,
+              contentBlocksJson: unlocked ? lesson.contentBlocksJson : undefined,
               videoFileName: unlocked ? lesson.videoFileName : undefined,
               videoUrl: unlocked ? lesson.videoUrl : undefined,
               videoSourceType: unlocked ? lesson.videoSourceType : undefined,
