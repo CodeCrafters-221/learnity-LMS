@@ -17,7 +17,7 @@ import {
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { CodeBlock } from '@/components/shared/CodeBlock';
-import { LessonCodeSandbox } from '@/components/shared/LessonCodeSandbox';
+import { ExerciseIllustration } from '@/components/shared/ExerciseIllustration';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
 import { useAppState } from '@/components/providers/AppProvider';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -700,15 +700,36 @@ export default function LessonPlayerPage() {
                             </Badge>
                           )}
                         </div>
-                        <p className="text-sm text-[#141413] font-medium">
-                          {currentLesson.exercise.prompt}
-                        </p>
-
-                        <LessonCodeSandbox
-                          lessonId={currentLesson.id}
-                          technology={course.technology}
-                          codeLanguage={currentLesson.codeLanguage}
-                        />
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                          <div className="md:col-span-7 space-y-3">
+                            <p className="text-sm text-[#141413] font-medium leading-relaxed">
+                              {currentLesson.exercise.prompt}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                              <Button
+                                nativeButton={false}
+                                render={
+                                  <Link
+                                    href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
+                                    className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2"
+                                  />
+                                }
+                              >
+                                <Play className="w-3.5 h-3.5 fill-current" />
+                                <span>Ouvrir l&apos;atelier de code →</span>
+                              </Button>
+                            </div>
+                          </div>
+                          <div className="md:col-span-5">
+                            <Link
+                              href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
+                              className="block hover:opacity-95 transition-opacity"
+                              aria-label="Ouvrir l'atelier de code de l'exercice"
+                            >
+                              <ExerciseIllustration technology={course.technology} compact />
+                            </Link>
+                          </div>
+                        </div>
 
                         <div className="space-y-3 pt-1">
                           <div className="flex flex-wrap items-center gap-4">

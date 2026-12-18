@@ -43,6 +43,7 @@ import type {
   WorkspaceTabKey,
 } from '@/lib/core/lab-types';
 import { useAppState } from '@/components/providers/AppProvider';
+import { registerTailwindIntelliSense } from '@/lib/editor/monaco-tailwind';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -1100,7 +1101,10 @@ export function CodeEditorWorkspace(props: CodeWorkspaceProps) {
                     theme={editorTheme}
                     value={files[activeTab]}
                     onChange={(val) => handleFileChange(val ?? '')}
-                    onMount={() => setMonacoMounted(true)}
+                    onMount={(_, monaco) => {
+                      registerTailwindIntelliSense(monaco);
+                      setMonacoMounted(true);
+                    }}
                     options={{
                       fontSize: editorFontSize,
                       wordWrap: wordWrap ? 'on' : 'off',
