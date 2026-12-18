@@ -19,7 +19,11 @@ import type {
   Lesson,
   UeDirectoryItem,
 } from '@/lib/core/types';
-import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
+import {
+  loadStoreAsync,
+  purgeDeletedCourseArtifacts,
+  saveStoreAsync,
+} from '@/lib/server/store';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 
@@ -215,6 +219,8 @@ export async function POST(req: NextRequest) {
     if (!removed) {
       return NextResponse.json({ error: 'Cours introuvable.' }, { status: 404 });
     }
+    const removedLessonIds = removed.chapters.flatMap((ch) => ch.lessons.map((l) => l.id));
+    purgeDeletedCourseArtifacts(store, courseId, removedLessonIds);
     logAudit('Suppression cours', removed.title);
     await saveStoreAsync(store);
     return NextResponse.json({ state: serializeClientState(store, actor) });
@@ -430,6 +436,15 @@ export async function POST(req: NextRequest) {
     course.chapters.forEach((c, i) => {
       c.order = i + 1;
     });
+    for (const q of store.quizzes) {
+      if (q.courseId === courseId && q.chapterId === chapterId) {
+        q.chapterId = undefined;
+        q.chapterTitle = undefined;
+      }
+    }
+    store.aiQuizDrafts = (store.aiQuizDrafts ?? []).filter(
+      (d) => !(d.courseId === courseId && d.chapterId === chapterId && d.status !== 'published')
+    );
     syncCourseCounts(course);
     logAudit('Suppression chapitre', `${course.title} › ${removed.title}`);
     await saveStoreAsync(store);
@@ -956,6 +971,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Quiz introuvable.' }, { status: 404 });
     }
     const [removed] = store.quizzes.splice(idx, 1);
+    if (!Array.isArray(store.deletedQuizIds)) {
+      store.deletedQuizIds = [];
+    }
+    if (!store.deletedQuizIds.includes(quizId)) {
+      store.deletedQuizIds.push(quizId);
+    }
+    for (const draft of store.aiQuizDrafts ?? []) {
+      if (draft.targetQuizId === quizId) {
+        draft.targetQuizId = undefined;
+      }
+    }
     for (const c of [...store.courses, ...store.renforcementCourses]) {
       for (const ch of c.chapters) {
         for (const l of ch.lessons) {

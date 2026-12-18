@@ -67,7 +67,12 @@ function AdminGestionInner({
   const [notice, setNotice] = useState('');
 
   // Active quiz selection & creation/edit
-  const quizzes = state?.quizzes ?? [];
+  const allCourses = [...(state?.courses ?? []), ...(state?.renforcementCourses ?? [])];
+  const validCourseIdSet = new Set(allCourses.map((c) => c.id));
+  const quizzes = (state?.quizzes ?? []).filter((q) => validCourseIdSet.has(q.courseId));
+  const pendingAiDrafts = (state?.aiQuizDrafts ?? []).filter(
+    (d) => d.status !== 'published' && validCourseIdSet.has(d.courseId)
+  );
   const [selectedQuizId, setSelectedQuizId] = useState<string>(initialQuizId);
   const activeQuiz: ClientQuiz | undefined =
     quizzes.find((q) => q.id === selectedQuizId) ?? quizzes[0];
@@ -142,18 +147,20 @@ function AdminGestionInner({
   // Moderation reply
   const [replyByQ, setReplyByQ] = useState<Record<string, string>>({});
 
-  const allCourses = [...(state?.courses ?? []), ...(state?.renforcementCourses ?? [])];
+  const effectiveNewQuizCourseId = allCourses.some((c) => c.id === newQuizCourseId)
+    ? newQuizCourseId
+    : (allCourses[0]?.id ?? '');
 
   const handleCreateQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newQuizTitle.trim()) return;
+    if (!newQuizTitle.trim() || !effectiveNewQuizCourseId) return;
     const res = await fetch('/api/admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action: 'create_quiz',
         title: newQuizTitle.trim(),
-        courseId: newQuizCourseId,
+        courseId: effectiveNewQuizCourseId,
         chapterId: newQuizChapterId,
         isFinalTest: newQuizChapterId === '__all__',
         passScorePercent: Number(newQuizPass) || 60,
@@ -287,8 +294,11 @@ function AdminGestionInner({
       }),
     });
     const data = await res.json().catch(() => null);
-    if (res.ok && data?.state) {
+    if (data?.state) {
       setStateDirect(data.state);
+    }
+    if (!res.ok) {
+      toast.error(data?.error ?? 'Impossible de vérifier cette question.');
     }
   };
 
@@ -299,12 +309,49 @@ function AdminGestionInner({
       body: JSON.stringify({ action: 'publish_draft', draftId }),
     });
     const data = await res.json().catch(() => null);
+    if (data?.state) {
+      setStateDirect(data.state);
+    }
     if (!res.ok) {
       toast.error(data?.error ?? 'Vérification humaine requise avant publication.');
       return;
     }
-    setStateDirect(data.state);
     toast.success('Brouillon vérifié et publié.');
+  };
+
+  const handleDiscardDraftFromQueue = async (draftId: string) => {
+    const res = await fetch('/api/admin/ai-quiz', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'discard_draft', draftId }),
+    });
+    const data = await res.json().catch(() => null);
+    if (data?.state) {
+      setStateDirect(data.state);
+    }
+    if (!res.ok) {
+      toast.error(data?.error ?? 'Impossible de supprimer ce brouillon.');
+      return;
+    }
+    toast.info('Brouillon IA supprimé.');
+  };
+
+  const handleDeleteQuiz = async (quizId: string, quizTitle: string) => {
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete_quiz', quizId }),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.state) {
+      setStateDirect(data.state);
+      if (selectedQuizId === quizId) {
+        setSelectedQuizId('');
+      }
+      toast.info(`Quiz « ${quizTitle} » supprimé.`);
+    } else {
+      toast.error(data?.error ?? 'Impossible de supprimer ce quiz.');
+    }
   };
 
   const handleSaveGeneratedQuestions = async () => {
@@ -327,11 +374,13 @@ function AdminGestionInner({
           }),
         });
         const data = await res.json().catch(() => null);
+        if (data?.state) {
+          setStateDirect(data.state);
+        }
         if (!res.ok) {
           toast.error(data?.error ?? 'Impossible d’enregistrer les questions.');
           return;
         }
-        setStateDirect(data.state);
         setAiGenOpen(false);
         setAiGenDraft([]);
         setAiGenDraftId(null);
@@ -629,7 +678,7 @@ function AdminGestionInner({
               </Button>
             </div>
 
-            {(state?.aiQuizDrafts ?? []).filter((d) => d.status !== 'published').length > 0 && (
+            {pendingAiDrafts.length > 0 && (
               <Card className="rounded-2xl border border-[#F3D7B6] bg-[#FFF9F0] ring-0 py-0 shadow-none">
                 <CardContent className="p-4 space-y-3">
                   <p className="text-xs font-extrabold text-[#141413] flex items-center gap-1.5">
@@ -637,22 +686,31 @@ function AdminGestionInner({
                     <span>Brouillons IA en attente de validation humaine</span>
                   </p>
                   <div className="space-y-3">
-                    {(state?.aiQuizDrafts ?? [])
-                      .filter((d) => d.status !== 'published')
-                      .map((draft) => (
-                        <div
-                          key={draft.id}
-                          className="rounded-xl bg-white border border-[#E8E5DE] p-3.5 space-y-2.5"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <p className="text-xs font-bold text-[#141413]">
-                                {draft.title} · {draft.courseTitle}
-                              </p>
-                              <p className="text-[11px] text-[#6E6B65]">
-                                {draft.questions.filter((q) => q.verified).length}/{draft.questions.length} question(s) vérifiée(s)
-                              </p>
-                            </div>
+                    {pendingAiDrafts.map((draft) => (
+                      <div
+                        key={draft.id}
+                        className="rounded-xl bg-white border border-[#E8E5DE] p-3.5 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-bold text-[#141413]">
+                              {draft.title} · {draft.courseTitle}
+                            </p>
+                            <p className="text-[11px] text-[#6E6B65]">
+                              {draft.questions.filter((q) => q.verified).length}/{draft.questions.length} question(s) vérifiée(s)
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              onClick={() => void handleDiscardDraftFromQueue(draft.id)}
+                              aria-label="Supprimer le brouillon IA"
+                              className="h-8 w-8 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </Button>
                             <Button
                               type="button"
                               size="sm"
@@ -663,89 +721,29 @@ function AdminGestionInner({
                               Publier les vérifiées
                             </Button>
                           </div>
-                          <div className="space-y-1.5">
-                            {draft.questions.map((dq, idx) => (
-                              <label
-                                key={dq.id}
-                                className="flex items-start gap-2 text-xs text-[#3D3B37] cursor-pointer"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={dq.verified}
-                                  onChange={(e) =>
-                                    void handleVerifyDraftQuestion(draft.id, dq.id, e.target.checked)
-                                  }
-                                  className="mt-0.5 w-3.5 h-3.5 accent-[#1D9A56]"
-                                />
-                                <span>
-                                  <strong>Q{idx + 1}.</strong> {dq.prompt}
-                                </span>
-                              </label>
-                            ))}
-                          </div>
                         </div>
-                      ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {(state?.aiQuizDrafts ?? []).filter((d) => d.status !== 'published').length > 0 && (
-              <Card className="rounded-2xl border border-[#F3D7B6] bg-[#FFF9F0] ring-0 py-0 shadow-none">
-                <CardContent className="p-4 space-y-3">
-                  <p className="text-xs font-extrabold text-[#141413] flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
-                    <span>Brouillons IA en attente de validation humaine</span>
-                  </p>
-                  <div className="space-y-3">
-                    {(state?.aiQuizDrafts ?? [])
-                      .filter((d) => d.status !== 'published')
-                      .map((draft) => (
-                        <div
-                          key={draft.id}
-                          className="rounded-xl bg-white border border-[#E8E5DE] p-3.5 space-y-2.5"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <p className="text-xs font-bold text-[#141413]">
-                                {draft.title} · {draft.courseTitle}
-                              </p>
-                              <p className="text-[11px] text-[#6E6B65]">
-                                {draft.questions.filter((q) => q.verified).length}/{draft.questions.length} question(s) vérifiée(s)
-                              </p>
-                            </div>
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={draft.questions.every((q) => !q.verified)}
-                              onClick={() => void handlePublishDraftFromQueue(draft.id)}
-                              className="h-8 px-3 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                        <div className="space-y-1.5">
+                          {draft.questions.map((dq, idx) => (
+                            <label
+                              key={dq.id}
+                              className="flex items-start gap-2 text-xs text-[#3D3B37] cursor-pointer"
                             >
-                              Publier les vérifiées
-                            </Button>
-                          </div>
-                          <div className="space-y-1.5">
-                            {draft.questions.map((dq, idx) => (
-                              <label
-                                key={dq.id}
-                                className="flex items-start gap-2 text-xs text-[#3D3B37] cursor-pointer"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={dq.verified}
-                                  onChange={(e) =>
-                                    void handleVerifyDraftQuestion(draft.id, dq.id, e.target.checked)
-                                  }
-                                  className="mt-0.5 w-3.5 h-3.5 accent-[#1D9A56]"
-                                />
-                                <span>
-                                  <strong>Q{idx + 1}.</strong> {dq.prompt}
-                                </span>
-                              </label>
-                            ))}
-                          </div>
+                              <input
+                                type="checkbox"
+                                checked={dq.verified}
+                                onChange={(e) =>
+                                  void handleVerifyDraftQuestion(draft.id, dq.id, e.target.checked)
+                                }
+                                className="mt-0.5 w-3.5 h-3.5 accent-[#1D9A56]"
+                              />
+                              <span>
+                                <strong>Q{idx + 1}.</strong> {dq.prompt}
+                              </span>
+                            </label>
+                          ))}
                         </div>
-                      ))}
+                      </div>
+                    ))}
                   </div>
                 </CardContent>
               </Card>
@@ -864,6 +862,16 @@ function AdminGestionInner({
                           >
                             <Pencil className="w-3 h-3" />
                             <span>Paramètres</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void handleDeleteQuiz(activeQuiz.id, activeQuiz.title)}
+                            className="px-2.5 h-8 rounded-xl border-[#F2C6C7] text-[#D9383A] hover:bg-[#FEECEE] text-xs font-bold cursor-pointer"
+                            aria-label="Supprimer le quiz"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
                           </Button>
                         </div>
                       </div>
@@ -1625,7 +1633,7 @@ function AdminGestionInner({
                 Formation associée
               </Label>
               <Select
-                value={newQuizCourseId}
+                value={effectiveNewQuizCourseId}
                 onValueChange={(v) => {
                   if (v !== null) {
                     setNewQuizCourseId(v);
@@ -1636,7 +1644,7 @@ function AdminGestionInner({
               >
                 <SelectTrigger id="cq-course" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
                   <SelectValue>
-                    {allCourses.find((c) => c.id === newQuizCourseId)?.title ?? 'Formation'}
+                    {allCourses.find((c) => c.id === effectiveNewQuizCourseId)?.title ?? 'Formation'}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
@@ -1663,12 +1671,12 @@ function AdminGestionInner({
                     {newQuizChapterId === '__all__'
                       ? 'Tous les chapitres (Test final)'
                       : (allCourses
-                          .find((c) => c.id === newQuizCourseId)
+                          .find((c) => c.id === effectiveNewQuizCourseId)
                           ?.chapters.find((ch) => ch.id === newQuizChapterId)?.title ?? 'Chapitre')}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                  {(allCourses.find((c) => c.id === newQuizCourseId)?.chapters ?? []).map((ch) => (
+                  {(allCourses.find((c) => c.id === effectiveNewQuizCourseId)?.chapters ?? []).map((ch) => (
                     <SelectItem key={ch.id} value={ch.id} className="text-xs">
                       {String(ch.order).padStart(2, '0')} · {ch.title}
                     </SelectItem>

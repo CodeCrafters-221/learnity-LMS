@@ -348,9 +348,24 @@ export const remove = mutation({
       .query('lessons')
       .withIndex('by_course', (q) => q.eq('courseId', course._id))
       .collect();
-    for (const lesson of lessons) await ctx.db.delete(lesson._id);
-    for (const chapter of chapters) await ctx.db.delete(chapter._id);
-    await ctx.db.delete(course._id);
+    const questions = await ctx.db
+      .query('questions')
+      .withIndex('by_course', (q) => q.eq('courseId', course._id))
+      .collect();
+    const quizzes = await ctx.db
+      .query('quizzes')
+      .withIndex('by_course', (q) => q.eq('courseId', course._id))
+      .collect();
+    const aiQuizDrafts = await ctx.db
+      .query('aiQuizDrafts')
+      .withIndex('by_course', (q) => q.eq('courseId', course._id))
+      .collect();
+    for (const question of questions) await ctx.db.delete('questions', question._id);
+    for (const quiz of quizzes) await ctx.db.delete('quizzes', quiz._id);
+    for (const draft of aiQuizDrafts) await ctx.db.delete('aiQuizDrafts', draft._id);
+    for (const lesson of lessons) await ctx.db.delete('lessons', lesson._id);
+    for (const chapter of chapters) await ctx.db.delete('chapters', chapter._id);
+    await ctx.db.delete('courses', course._id);
     return { deleted: true };
   },
 });

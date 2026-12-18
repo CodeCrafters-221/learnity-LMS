@@ -42,11 +42,20 @@ export const listQuizDrafts = query({
       : await ctx.db.query('aiQuizDrafts').collect();
 
     if (isAdminRole(auth.role)) {
-      return all.sort((a, b) => b.createdAt - a.createdAt);
+      const validDrafts = [];
+      for (const draft of all) {
+        const course = await ctx.db.get('courses', draft.courseId);
+        if (course) validDrafts.push(draft);
+      }
+      return validDrafts.sort((a, b) => b.createdAt - a.createdAt);
     }
-    return all
-      .filter((d) => d.createdBy === auth.appUser._id)
-      .sort((a, b) => b.createdAt - a.createdAt);
+    const ownValidDrafts = [];
+    for (const draft of all) {
+      if (draft.createdBy !== auth.appUser._id) continue;
+      const course = await ctx.db.get('courses', draft.courseId);
+      if (course) ownValidDrafts.push(draft);
+    }
+    return ownValidDrafts.sort((a, b) => b.createdAt - a.createdAt);
   },
 });
 
@@ -309,5 +318,28 @@ export const approveAndPublishDraft = mutation({
       publishedQuestionCount: verifiedQuestions.length,
       alreadyPublished: false,
     };
+  },
+});
+
+export const discardDraft = mutation({
+  args: { draftId: v.id('aiQuizDrafts') },
+  handler: async (ctx, args) => {
+    const auth = await requirePermission(
+      ctx,
+      'quiz:manage',
+      'Accès réservé aux formateurs et administrateurs.'
+    );
+    const draft = await ctx.db.get('aiQuizDrafts', args.draftId);
+    if (!draft) return { deleted: false };
+
+    const course = await ctx.db.get('courses', draft.courseId);
+    if (course) {
+      await requireCourseManager(ctx, draft.courseId, 'quiz:manage');
+    } else if (!isAdminRole(auth.role) && draft.createdBy !== auth.appUser._id) {
+      throwAppError('FORBIDDEN', 'Suppression non autorisée pour ce brouillon.');
+    }
+
+    await ctx.db.delete('aiQuizDrafts', draft._id);
+    return { deleted: true };
   },
 });

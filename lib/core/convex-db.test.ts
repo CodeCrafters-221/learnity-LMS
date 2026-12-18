@@ -21,6 +21,7 @@ const rootModules: Record<string, () => Promise<any>> = {
   '../../convex/exerciseSubmissions.ts': () => import('../../convex/exerciseSubmissions'),
   '../../convex/payments.ts': () => import('../../convex/payments'),
   '../../convex/projects.ts': () => import('../../convex/projects'),
+  '../../convex/quizzes.ts': () => import('../../convex/quizzes'),
   '../../convex/studentPortfolios.ts': () => import('../../convex/studentPortfolios'),
   '../../convex/subscriptions.ts': () => import('../../convex/subscriptions'),
   '../../convex/users.ts': () => import('../../convex/users'),
@@ -401,6 +402,40 @@ test('Convex Phase 3: protects AI conversation ownership, enforces human quiz ve
   });
   assert.equal(published.alreadyPublished, false);
   assert.ok(published.publishedQuizId);
+
+  // Create another pending AI draft on the same course, then delete the parent course:
+  // quizzes, questions, and AI drafts linked to the deleted course must be cleaned up.
+  await admin.client.mutation(api.aiQuizGenerator.createQuizDraft, {
+    courseId: course.courseId,
+    title: 'Quiz IA · Orphelin test',
+    questions: [
+      {
+        id: 'q2',
+        prompt: 'Quel mot-clé déclare une interface ?',
+        type: 'single',
+        choices: [
+          { id: 'a', label: 'A', text: 'interface' },
+          { id: 'b', label: 'B', text: 'class' },
+        ],
+        correctChoiceIds: ['a'],
+        explanation: 'interface déclare un contrat structurel.',
+      },
+    ],
+  });
+
+  await admin.client.mutation(api.courses.remove, {
+    courseId: course.courseId,
+  });
+
+  const remainingDrafts = await admin.client.query(api.aiQuizGenerator.listQuizDrafts, {});
+  assert.equal(
+    remainingDrafts.filter((d: { courseId: Id<'courses'> }) => d.courseId === course.courseId).length,
+    0
+  );
+  const remainingQuizzes = await admin.client.query(api.quizzes.listByCourse, {
+    courseId: course.courseId,
+  });
+  assert.equal(remainingQuizzes.length, 0);
 
   // 3. Student analysis computation & staff-only risk view RBAC
   const aliceAnalysis = await alice.client.mutation(

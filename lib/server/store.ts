@@ -129,6 +129,9 @@ export interface ServerStore {
   aiQuizDrafts: AiQuizDraft[];
   aiStudentAnalyses: Record<string, AiStudentAnalysis>;
   aiUsageQuotas: StoredAiUsageEntry[];
+  // Explicit tombstones so migrations never resurrect admin-deleted seeded entities
+  deletedCourseIds?: string[];
+  deletedQuizIds?: string[];
 }
 
 const STORE_PATH = path.join(os.tmpdir(), 'learnity-v1-store.json');
@@ -152,7 +155,16 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
   if (!Array.isArray(store.contactMessages)) {
     store.contactMessages = [];
   }
-  if (!store.courses.some((c) => c.id === 'course_ecommerce')) {
+  if (!Array.isArray(store.deletedCourseIds)) {
+    store.deletedCourseIds = [];
+  }
+  if (!Array.isArray(store.deletedQuizIds)) {
+    store.deletedQuizIds = [];
+  }
+  const deletedCourseSet = new Set(store.deletedCourseIds);
+  const deletedQuizSet = new Set(store.deletedQuizIds);
+
+  if (!store.courses.some((c) => c.id === 'course_ecommerce') && !deletedCourseSet.has('course_ecommerce')) {
     const ecom = COURSES.find((c) => c.id === 'course_ecommerce');
     if (ecom) store.courses.push(ecom);
   }
@@ -173,8 +185,15 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
     demoRenfo.endsAt = new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString();
   }
 
-  // Backfill dedicated course/chapter quizzes and repair cross-course seed links
+  const validCourseIds = new Set(
+    [...(store.courses ?? []), ...(store.renforcementCourses ?? [])].map((c) => c.id)
+  );
+
+  // Backfill dedicated course/chapter quizzes (only when parent course still exists and quiz was not deleted)
   for (const seedQuiz of QUIZZES) {
+    if (!validCourseIds.has(seedQuiz.courseId) || deletedQuizSet.has(seedQuiz.id)) {
+      continue;
+    }
     const existing = store.quizzes.find((q) => q.id === seedQuiz.id);
     if (!existing) {
       store.quizzes.push(seedQuiz);
@@ -248,7 +267,96 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
     store.aiUsageQuotas = [];
   }
 
+  // Prune any orphaned quizzes, AI quiz drafts, reviews, or lesson questions referencing deleted courses
+  pruneOrphanedCourseArtifacts(store);
+
   return store;
+}
+
+export function purgeDeletedCourseArtifacts(
+  store: ServerStore,
+  courseId: string,
+  removedLessonIds: string[] = []
+): void {
+  if (!Array.isArray(store.deletedCourseIds)) {
+    store.deletedCourseIds = [];
+  }
+  if (!store.deletedCourseIds.includes(courseId)) {
+    store.deletedCourseIds.push(courseId);
+  }
+
+  if (!Array.isArray(store.deletedQuizIds)) {
+    store.deletedQuizIds = [];
+  }
+  for (const q of store.quizzes ?? []) {
+    if (q.courseId === courseId && !store.deletedQuizIds.includes(q.id)) {
+      store.deletedQuizIds.push(q.id);
+    }
+  }
+
+  store.quizzes = (store.quizzes ?? []).filter((q) => q.courseId !== courseId);
+  store.aiQuizDrafts = (store.aiQuizDrafts ?? []).filter((d) => d.courseId !== courseId);
+  store.reviews = (store.reviews ?? []).filter((r) => r.courseId !== courseId);
+
+  if (store.favoriteCourseIds && typeof store.favoriteCourseIds === 'object') {
+    for (const uid of Object.keys(store.favoriteCourseIds)) {
+      store.favoriteCourseIds[uid] = (store.favoriteCourseIds[uid] ?? []).filter(
+        (id) => id !== courseId
+      );
+    }
+  }
+
+  if (removedLessonIds.length > 0) {
+    const lessonSet = new Set(removedLessonIds);
+    store.lessonQuestions = (store.lessonQuestions ?? []).filter(
+      (lq) => !lessonSet.has(lq.lessonId)
+    );
+    for (const map of [store.completedLessonIds, store.completedExerciseIds]) {
+      if (map && typeof map === 'object') {
+        for (const uid of Object.keys(map)) {
+          map[uid] = (map[uid] ?? []).filter((id) => !lessonSet.has(id));
+        }
+      }
+    }
+  }
+}
+
+export function pruneOrphanedCourseArtifacts(store: ServerStore): boolean {
+  const allCourses = [...(store.courses ?? []), ...(store.renforcementCourses ?? [])];
+  const validCourseIds = new Set(allCourses.map((c) => c.id));
+  const validLessonIds = new Set(
+    allCourses.flatMap((c) => c.chapters.flatMap((ch) => ch.lessons.map((l) => l.id)))
+  );
+  let changed = false;
+
+  const prevQuizzesLen = store.quizzes?.length ?? 0;
+  store.quizzes = (store.quizzes ?? []).filter((q) => validCourseIds.has(q.courseId));
+  if (store.quizzes.length !== prevQuizzesLen) changed = true;
+
+  const validQuizIds = new Set(store.quizzes.map((q) => q.id));
+
+  const prevDraftsLen = store.aiQuizDrafts?.length ?? 0;
+  store.aiQuizDrafts = (store.aiQuizDrafts ?? []).filter((d) => validCourseIds.has(d.courseId));
+  if (store.aiQuizDrafts.length !== prevDraftsLen) changed = true;
+
+  for (const draft of store.aiQuizDrafts) {
+    if (draft.targetQuizId && !validQuizIds.has(draft.targetQuizId)) {
+      draft.targetQuizId = undefined;
+      changed = true;
+    }
+  }
+
+  const prevReviewsLen = store.reviews?.length ?? 0;
+  store.reviews = (store.reviews ?? []).filter((r) => validCourseIds.has(r.courseId));
+  if (store.reviews.length !== prevReviewsLen) changed = true;
+
+  const prevQuestionsLen = store.lessonQuestions?.length ?? 0;
+  store.lessonQuestions = (store.lessonQuestions ?? []).filter((lq) =>
+    validLessonIds.has(lq.lessonId)
+  );
+  if (store.lessonQuestions.length !== prevQuestionsLen) changed = true;
+
+  return changed;
 }
 
 function buildInitialStore(): ServerStore {
@@ -330,33 +438,70 @@ function buildInitialStore(): ServerStore {
     aiQuizDrafts: [],
     aiStudentAnalyses: {},
     aiUsageQuotas: [],
+    deletedCourseIds: [],
+    deletedQuizIds: [],
   };
 }
 
-let memoryStore: ServerStore | null = null;
+interface GlobalStoreCache {
+  store: ServerStore | null;
+  mtimeMs: number;
+}
+
+const globalForStore = globalThis as unknown as {
+  __learnityStoreCache?: GlobalStoreCache;
+};
+
+function getCache(): GlobalStoreCache {
+  if (!globalForStore.__learnityStoreCache) {
+    globalForStore.__learnityStoreCache = { store: null, mtimeMs: 0 };
+  }
+  return globalForStore.__learnityStoreCache;
+}
 
 export function getStore(): ServerStore {
-  if (memoryStore) return memoryStore;
+  const cache = getCache();
   try {
     if (fs.existsSync(STORE_PATH)) {
+      const stat = fs.statSync(STORE_PATH);
+      if (cache.store && cache.mtimeMs >= stat.mtimeMs) {
+        if (pruneOrphanedCourseArtifacts(cache.store)) {
+          saveStore(cache.store);
+        }
+        return cache.store;
+      }
       const raw = fs.readFileSync(STORE_PATH, 'utf-8');
-      memoryStore = hydrateStoreMigrations(JSON.parse(raw) as ServerStore);
-      return memoryStore;
+      const parsed = JSON.parse(raw) as ServerStore;
+      const beforeQuizzes = parsed.quizzes?.length ?? 0;
+      const beforeDrafts = parsed.aiQuizDrafts?.length ?? 0;
+      const hydrated = hydrateStoreMigrations(parsed);
+      cache.store = hydrated;
+      cache.mtimeMs = stat.mtimeMs;
+      if (
+        hydrated.quizzes.length !== beforeQuizzes ||
+        hydrated.aiQuizDrafts.length !== beforeDrafts
+      ) {
+        saveStore(hydrated);
+      }
+      return cache.store;
     }
   } catch {
-    // Fallback to fresh seed
+    if (cache.store) return cache.store;
   }
-  memoryStore = buildInitialStore();
-  saveStore(memoryStore);
-  return memoryStore;
+  if (cache.store) return cache.store;
+  const initial = buildInitialStore();
+  saveStore(initial);
+  return initial;
 }
 
 export function saveStore(store: ServerStore): void {
-  memoryStore = store;
+  const cache = getCache();
+  cache.store = store;
   try {
     fs.writeFileSync(STORE_PATH, JSON.stringify(store), 'utf-8');
+    cache.mtimeMs = fs.statSync(STORE_PATH).mtimeMs;
   } catch {
-    // Ignore fs write failure in read-only environments
+    cache.mtimeMs = Date.now();
   }
 }
 
@@ -369,7 +514,7 @@ export async function saveStoreAsync(store: ServerStore): Promise<void> {
 }
 
 export function resetStore(): ServerStore {
-  memoryStore = buildInitialStore();
-  saveStore(memoryStore);
-  return memoryStore;
+  const fresh = buildInitialStore();
+  saveStore(fresh);
+  return fresh;
 }

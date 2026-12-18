@@ -25,7 +25,12 @@ export async function GET() {
     );
   }
 
-  return NextResponse.json({ drafts: store.aiQuizDrafts ?? [] });
+  const validCourseIds = new Set(
+    [...store.courses, ...store.renforcementCourses].map((c) => c.id)
+  );
+  return NextResponse.json({
+    drafts: (store.aiQuizDrafts ?? []).filter((d) => validCourseIds.has(d.courseId)),
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -181,6 +186,41 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Brouillon de quiz IA introuvable.' }, { status: 404 });
   }
 
+  if (action === 'discard_draft') {
+    store.aiQuizDrafts = store.aiQuizDrafts.filter((d) => d.id !== draftId);
+    store.auditLogs.unshift({
+      id: `audit_${Date.now()}`,
+      actor: actor.name,
+      action: 'Suppression brouillon quiz IA',
+      target: `${draft.courseTitle} · ${draft.title}`,
+      date: "Aujourd'hui",
+    });
+    await saveStoreAsync(store);
+    return NextResponse.json({
+      deletedDraftId: draftId,
+      state: serializeClientState(store, actor),
+    });
+  }
+
+  const parentCourse = [...store.courses, ...store.renforcementCourses].find(
+    (c) => c.id === draft.courseId
+  );
+  if (!parentCourse) {
+    store.aiQuizDrafts = store.aiQuizDrafts.filter(
+      (d) => d.courseId !== draft.courseId && d.id !== draftId
+    );
+    await saveStoreAsync(store);
+    return NextResponse.json(
+      {
+        error:
+          'La formation liée à ce brouillon a été supprimée. Le brouillon orphelin a été nettoyé.',
+        orphanCleaned: true,
+        state: serializeClientState(store, actor),
+      },
+      { status: 410 }
+    );
+  }
+
   const nowIso = new Date().toISOString();
 
   if (action === 'verify_question') {
@@ -231,29 +271,26 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const course = [...store.courses, ...store.renforcementCourses].find(
-      (c) => c.id === draft.courseId
-    );
-    if (!course) {
-      return NextResponse.json({ error: 'Formation parente introuvable.' }, { status: 404 });
-    }
+    const course = parentCourse;
 
     const cleanQuestions = verifiedQuestions.map(
       ({ verified: _v, verifiedBy: _vb, verifiedAt: _va, reviewNote: _rn, ...rest }) => rest
     );
 
-    const targetQuizId =
+    const explicitSaveToQuizId =
       typeof body.saveToQuizId === 'string' && body.saveToQuizId.trim()
         ? body.saveToQuizId.trim()
-        : draft.targetQuizId;
+        : '';
+    const candidateQuizId = explicitSaveToQuizId || draft.targetQuizId;
+    const targetQuiz = candidateQuizId
+      ? store.quizzes.find((q) => q.id === candidateQuizId && q.courseId === course.id)
+      : undefined;
 
-    if (targetQuizId) {
-      const targetQuiz = store.quizzes.find(
-        (q) => q.id === targetQuizId && q.courseId === course.id
-      );
-      if (!targetQuiz) {
-        return NextResponse.json({ error: 'Quiz cible introuvable.' }, { status: 404 });
-      }
+    if (explicitSaveToQuizId && !targetQuiz) {
+      return NextResponse.json({ error: 'Quiz cible introuvable.' }, { status: 404 });
+    }
+
+    if (targetQuiz) {
       targetQuiz.questions.push(...cleanQuestions);
       draft.status = 'published';
       draft.approvedBy = actor.id;

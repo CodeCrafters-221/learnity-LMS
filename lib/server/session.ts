@@ -231,7 +231,11 @@ export function serializeClientState(store: ServerStore, user: User | null) {
   const trainingSubStatus = getSubscriptionStatus(primaryTrainingEnt);
   const renfoSubStatus = getSubscriptionStatus(primaryRenfoEnt);
 
-  const sanitizedQuizzes = store.quizzes.map((q) => sanitizeQuizForClient(q));
+  const validCourseIds = new Set(
+    [...(store.courses ?? []), ...(store.renforcementCourses ?? [])].map((c) => c.id)
+  );
+  const validQuizzes = store.quizzes.filter((q) => validCourseIds.has(q.courseId));
+  const sanitizedQuizzes = validQuizzes.map((q) => sanitizeQuizForClient(q));
 
   // Compute per-course XP earned by current user for course-filtered leaderboard & progress
   const courseXpByCourseId: Record<string, number> = {};
@@ -371,7 +375,7 @@ export function serializeClientState(store: ServerStore, user: User | null) {
         user,
         entitlements: store.entitlements,
         courses: [...store.courses, ...store.renforcementCourses],
-        quizzes: store.quizzes,
+        quizzes: validQuizzes,
         quizAttempts: scopedQuizAttempts,
         completedLessonIds: store.completedLessonIds[user.id] ?? [],
         favoriteCourseIds: store.favoriteCourseIds[user.id] ?? [],
@@ -394,7 +398,9 @@ export function serializeClientState(store: ServerStore, user: User | null) {
 
   const aiRecommendations = analyticsInput ? computeRecommendations(analyticsInput) : [];
   const aiLearningPath = uid ? (store.aiLearningPaths?.[uid] ?? null) : null;
-  const aiQuizDrafts = isStaff ? (store.aiQuizDrafts ?? []) : [];
+  const aiQuizDrafts = isStaff
+    ? (store.aiQuizDrafts ?? []).filter((d) => validCourseIds.has(d.courseId))
+    : [];
 
   const adminPasscodeConfigured = Boolean(process.env.ADMIN_ACCESS_PASSCODE?.trim());
   const adminSetupRequired = !adminPasscodeConfigured && !store.adminAccessHash;
