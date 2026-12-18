@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Clock, FileCode2, Sparkles } from 'lucide-react';
+import Link from 'next/link';
+import { Check, Clock, Code2, FileCode2, Sparkles } from 'lucide-react';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import type {
@@ -153,9 +154,14 @@ const ATELIER_STEP_BADGE: Record<AtelierSignalTone, { badge: string; border: str
 interface LessonBlocksRendererProps {
   blocks: LessonContentBlock[];
   lessonId: string;
+  exerciseHref?: string;
 }
 
-export function LessonBlocksRenderer({ blocks, lessonId }: LessonBlocksRendererProps) {
+export function LessonBlocksRenderer({
+  blocks,
+  lessonId,
+  exerciseHref,
+}: LessonBlocksRendererProps) {
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
 
   const toggleCheck = (key: string) => {
@@ -186,12 +192,25 @@ export function LessonBlocksRenderer({ blocks, lessonId }: LessonBlocksRendererP
         if (block.type === 'code') {
           return (
             <div key={blockKey} className="space-y-2">
-              {block.title && (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#141413] text-[#FBBF24] text-[11px] font-extrabold uppercase tracking-wider">
-                  <FileCode2 className="w-3.5 h-3.5" />
-                  <span>{block.title}</span>
-                </div>
-              )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {block.title ? (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#141413] text-[#FBBF24] text-[11px] font-extrabold uppercase tracking-wider">
+                    <FileCode2 className="w-3.5 h-3.5" />
+                    <span>{block.title}</span>
+                  </div>
+                ) : (
+                  <span />
+                )}
+                {exerciseHref && (
+                  <Link
+                    href={exerciseHref}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-white text-[11px] font-bold transition-colors"
+                  >
+                    <Code2 className="w-3.5 h-3.5 text-[#FF5218]" />
+                    <span>Tester dans l&apos;IDE</span>
+                  </Link>
+                )}
+              </div>
               <CodeBlock language={block.language} code={block.code} />
             </div>
           );
@@ -361,6 +380,15 @@ export function LessonBlocksRenderer({ blocks, lessonId }: LessonBlocksRendererP
                       <FileCode2 className="w-3.5 h-3.5" />
                       {block.fileTarget}
                     </span>
+                  )}
+                  {exerciseHref && (
+                    <Link
+                      href={exerciseHref}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-bold transition-colors"
+                    >
+                      <Code2 className="w-3.5 h-3.5" />
+                      <span>Ouvrir dans l&apos;IDE →</span>
+                    </Link>
                   )}
                 </div>
               </div>

@@ -663,6 +663,7 @@ export default function LessonPlayerPage() {
                     <LessonBlocksRenderer
                       blocks={currentLesson.contentBlocks}
                       lessonId={currentLesson.id}
+                      exerciseHref={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
                     />
                   ) : (
                     currentLesson.contentMarkdown && (
