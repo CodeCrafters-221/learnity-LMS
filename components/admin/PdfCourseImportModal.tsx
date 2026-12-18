@@ -50,6 +50,7 @@ interface UploadedResourceMeta {
 interface PdfCourseImportModalProps {
   kind: CourseKind;
   ueOptions?: UeDirectoryItem[];
+  defaultTargetCourseId?: string;
   triggerLabel?: string;
   triggerClassName?: string;
 }
@@ -57,12 +58,18 @@ interface PdfCourseImportModalProps {
 export function PdfCourseImportModal({
   kind,
   ueOptions = [],
+  defaultTargetCourseId,
   triggerLabel = 'Importer un PDF',
   triggerClassName,
 }: PdfCourseImportModalProps) {
   const router = useRouter();
   const { state, setStateDirect } = useAppState();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const existingCourses =
+    kind === 'reinforcement'
+      ? (state?.renforcementCourses ?? [])
+      : (state?.courses ?? []);
 
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<'upload' | 'review' | 'importing'>('upload');
@@ -73,12 +80,19 @@ export function PdfCourseImportModal({
 
   const [plan, setPlan] = useState<PdfCoursePlan | null>(null);
   const [uploadedResource, setUploadedResource] = useState<UploadedResourceMeta | null>(null);
+  const [destinationMode, setDestinationMode] = useState<'new' | 'existing'>(
+    defaultTargetCourseId ? 'existing' : 'new'
+  );
+  const [targetCourseId, setTargetCourseId] = useState<string>(
+    defaultTargetCourseId ?? existingCourses[0]?.id ?? ''
+  );
   const [splitMode, setSplitMode] = useState<'two_lessons' | 'one_lesson'>('two_lessons');
   const [priceFcfa, setPriceFcfa] = useState<number>(kind === 'reinforcement' ? 0 : 15000);
   const [ueCode, setUeCode] = useState<string>(ueOptions[0]?.code ?? 'INF351');
   const [semester, setSemester] = useState<string>(ueOptions[0]?.semester ?? 'S5');
 
   const categories = state?.categories ?? [];
+  const selectedTargetCourse = existingCourses.find((c) => c.id === targetCourseId) ?? existingCourses[0];
 
   const resetModal = () => {
     setStep('upload');
@@ -88,6 +102,8 @@ export function PdfCourseImportModal({
     setErrorMsg(null);
     setPlan(null);
     setUploadedResource(null);
+    setDestinationMode(defaultTargetCourseId ? 'existing' : 'new');
+    setTargetCourseId(defaultTargetCourseId ?? existingCourses[0]?.id ?? '');
     setSplitMode('two_lessons');
     setPriceFcfa(kind === 'reinforcement' ? 0 : 15000);
   };
@@ -146,6 +162,16 @@ export function PdfCourseImportModal({
 
   const handleConfirmImport = async () => {
     if (!plan || !uploadedResource || plan.chapters.length === 0) return;
+    const resolvedTargetCourseId =
+      destinationMode === 'existing'
+        ? (selectedTargetCourse?.id ?? targetCourseId)
+        : undefined;
+
+    if (destinationMode === 'existing' && !resolvedTargetCourseId) {
+      setErrorMsg('Veuillez sélectionner un cours existant dans lequel ajouter ce tome.');
+      return;
+    }
+
     setStep('importing');
     setErrorMsg(null);
 
@@ -161,6 +187,7 @@ export function PdfCourseImportModal({
           plan,
           kind,
           splitMode,
+          targetCourseId: resolvedTargetCourseId,
           lifetimePriceFcfa: priceFcfa,
           ueCode: kind === 'reinforcement' ? ueCode : undefined,
           semester: kind === 'reinforcement' ? semester : undefined,
@@ -178,13 +205,19 @@ export function PdfCourseImportModal({
       const summary = data.summary as
         | { chaptersCount?: number; lessonsCount?: number; quizzesCount?: number }
         | undefined;
-      toast.success(
-        `Cours « ${plan.title} » importé en brouillon (${summary?.chaptersCount ?? plan.chapters.length} chapitres, ${summary?.lessonsCount ?? 0} leçons${summary?.quizzesCount ? `, ${summary.quizzesCount} quiz` : ''}).`
-      );
+      if (data.appendedToExisting) {
+        toast.success(
+          `Tome ajouté à « ${selectedTargetCourse?.title ?? plan.title} » (+${summary?.chaptersCount ?? plan.chapters.length} chapitres, +${summary?.lessonsCount ?? 0} leçons${summary?.quizzesCount ? `, +${summary.quizzesCount} quiz` : ''}).`
+        );
+      } else {
+        toast.success(
+          `Cours « ${plan.title} » importé en brouillon (${summary?.chaptersCount ?? plan.chapters.length} chapitres, ${summary?.lessonsCount ?? 0} leçons${summary?.quizzesCount ? `, ${summary.quizzesCount} quiz` : ''}).`
+        );
+      }
       setOpen(false);
       resetModal();
 
-      if (data.createdCourseId) {
+      if (data.createdCourseId && !defaultTargetCourseId) {
         router.push(`/admin/cours/${data.createdCourseId}`);
       }
     } catch {
@@ -404,83 +437,168 @@ export function PdfCourseImportModal({
             </div>
 
             <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-[#141413]">Titre du cours</Label>
-                <Input
-                  value={plan.title}
-                  onChange={(e) => setPlan({ ...plan, title: e.target.value })}
-                  className="h-9 rounded-xl border-[#D8D4CC] text-sm font-semibold"
-                />
-              </div>
+              {/* Destination selector: New course vs Append Tome to existing course */}
+              {existingCourses.length > 0 && (
+                <div className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-3.5 space-y-2.5">
+                  <Label className="text-xs font-extrabold text-[#141413]">
+                    Destination de l&apos;import
+                  </Label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDestinationMode('new')}
+                      className={`text-left px-3 py-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                        destinationMode === 'new'
+                          ? 'bg-white border-[#141413] text-[#141413] shadow-xs'
+                          : 'bg-transparent border-[#E8E5DE] text-[#6E6B65] hover:text-[#141413]'
+                      }`}
+                    >
+                      Créer un nouveau cours
+                      <span className="block text-[10px] font-normal text-[#6E6B65] mt-0.5">
+                        Idéal pour le Tome 1 ou un cours indépendant
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDestinationMode('existing');
+                        if (!targetCourseId && existingCourses[0]) {
+                          setTargetCourseId(existingCourses[0].id);
+                        }
+                      }}
+                      className={`text-left px-3 py-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                        destinationMode === 'existing'
+                          ? 'bg-white border-[#FF5218] text-[#141413] shadow-xs'
+                          : 'bg-transparent border-[#E8E5DE] text-[#6E6B65] hover:text-[#141413]'
+                      }`}
+                    >
+                      Ajouter à un cours existant
+                      <span className="block text-[10px] font-normal text-[#6E6B65] mt-0.5">
+                        Enchaîne le Tome 2 / Tome 3 à la suite du sommaire
+                      </span>
+                    </button>
+                  </div>
 
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-[#141413]">Sous-titre</Label>
-                <Textarea
-                  value={plan.subtitle}
-                  onChange={(e) => setPlan({ ...plan, subtitle: e.target.value })}
-                  rows={2}
-                  className="rounded-xl border-[#D8D4CC] text-xs"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Domaine</Label>
-                  <Select
-                    value={plan.domain}
-                    onValueChange={(v) => {
-                      if (v) setPlan({ ...plan, domain: v });
-                    }}
-                  >
-                    <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                      <SelectValue>{plan.domain}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                      {Array.from(
-                        new Set([plan.domain, ...categories.map((c) => c.domain)])
-                      ).map((dom) => (
-                        <SelectItem key={dom} value={dom} className="text-xs">
-                          {dom}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  {destinationMode === 'existing' && (
+                    <div className="space-y-1.5 pt-1">
+                      <Label className="text-[11px] font-semibold text-[#141413]">
+                        Cours cible (les nouveaux chapitres seront ajoutés à la suite)
+                      </Label>
+                      <Select
+                        value={selectedTargetCourse?.id ?? ''}
+                        onValueChange={(v) => {
+                          if (v) setTargetCourseId(v);
+                        }}
+                      >
+                        <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs font-semibold">
+                          <SelectValue>
+                            {selectedTargetCourse
+                              ? `${selectedTargetCourse.title} (${selectedTargetCourse.chapters.length} ch.)`
+                              : 'Sélectionner un cours'}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                          {existingCourses.map((c) => (
+                            <SelectItem key={c.id} value={c.id} className="text-xs">
+                              {c.title} ({c.chapters.length} chapitres)
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {selectedTargetCourse && (
+                        <p className="text-[11px] text-[#1D9A56] font-medium">
+                          Les {plan.chapters.length} chapitres de ce PDF seront ajoutés en chapitres{' '}
+                          {selectedTargetCourse.chapters.length + 1} à{' '}
+                          {selectedTargetCourse.chapters.length + plan.chapters.length}, avec le PDF
+                          du tome attaché dans les ressources.
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
+              )}
 
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Technologie</Label>
-                  <Input
-                    value={plan.technology}
-                    onChange={(e) => setPlan({ ...plan, technology: e.target.value })}
-                    className="h-9 rounded-xl border-[#D8D4CC] text-xs"
-                  />
-                </div>
+              {destinationMode === 'new' && (
+                <>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-[#141413]">Titre du cours</Label>
+                    <Input
+                      value={plan.title}
+                      onChange={(e) => setPlan({ ...plan, title: e.target.value })}
+                      className="h-9 rounded-xl border-[#D8D4CC] text-sm font-semibold"
+                    />
+                  </div>
 
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Niveau</Label>
-                  <Select
-                    value={plan.level}
-                    onValueChange={(v) => {
-                      if (v) setPlan({ ...plan, level: v as CourseLevel });
-                    }}
-                  >
-                    <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                      <SelectValue>{plan.level}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                      <SelectItem value="Débutant" className="text-xs">
-                        Débutant
-                      </SelectItem>
-                      <SelectItem value="Intermédiaire" className="text-xs">
-                        Intermédiaire
-                      </SelectItem>
-                      <SelectItem value="Avancé" className="text-xs">
-                        Avancé
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-[#141413]">Sous-titre</Label>
+                    <Textarea
+                      value={plan.subtitle}
+                      onChange={(e) => setPlan({ ...plan, subtitle: e.target.value })}
+                      rows={2}
+                      className="rounded-xl border-[#D8D4CC] text-xs"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-[#141413]">Domaine</Label>
+                      <Select
+                        value={plan.domain}
+                        onValueChange={(v) => {
+                          if (v) setPlan({ ...plan, domain: v });
+                        }}
+                      >
+                        <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                          <SelectValue>{plan.domain}</SelectValue>
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                          {Array.from(
+                            new Set([plan.domain, ...categories.map((c) => c.domain)])
+                          ).map((dom) => (
+                            <SelectItem key={dom} value={dom} className="text-xs">
+                              {dom}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-[#141413]">Technologie</Label>
+                      <Input
+                        value={plan.technology}
+                        onChange={(e) => setPlan({ ...plan, technology: e.target.value })}
+                        className="h-9 rounded-xl border-[#D8D4CC] text-xs"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-[#141413]">Niveau</Label>
+                      <Select
+                        value={plan.level}
+                        onValueChange={(v) => {
+                          if (v) setPlan({ ...plan, level: v as CourseLevel });
+                        }}
+                      >
+                        <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                          <SelectValue>{plan.level}</SelectValue>
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                          <SelectItem value="Débutant" className="text-xs">
+                            Débutant
+                          </SelectItem>
+                          <SelectItem value="Intermédiaire" className="text-xs">
+                            Intermédiaire
+                          </SelectItem>
+                          <SelectItem value="Avancé" className="text-xs">
+                            Avancé
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
@@ -511,63 +629,64 @@ export function PdfCourseImportModal({
                   </Select>
                 </div>
 
-                {kind === 'reinforcement' ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold text-[#141413]">Code UE</Label>
-                      {ueOptions.length > 0 ? (
-                        <Select
-                          value={ueCode}
-                          onValueChange={(v) => {
-                            if (!v) return;
-                            setUeCode(v);
-                            const found = ueOptions.find((u) => u.code === v);
-                            if (found) setSemester(found.semester);
-                          }}
-                        >
-                          <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                            <SelectValue>{ueCode}</SelectValue>
-                          </SelectTrigger>
-                          <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                            {ueOptions.map((u) => (
-                              <SelectItem key={u.code} value={u.code} className="text-xs">
-                                {u.code} · {u.title}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      ) : (
+                {destinationMode === 'new' &&
+                  (kind === 'reinforcement' ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-[#141413]">Code UE</Label>
+                        {ueOptions.length > 0 ? (
+                          <Select
+                            value={ueCode}
+                            onValueChange={(v) => {
+                              if (!v) return;
+                              setUeCode(v);
+                              const found = ueOptions.find((u) => u.code === v);
+                              if (found) setSemester(found.semester);
+                            }}
+                          >
+                            <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                              <SelectValue>{ueCode}</SelectValue>
+                            </SelectTrigger>
+                            <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                              {ueOptions.map((u) => (
+                                <SelectItem key={u.code} value={u.code} className="text-xs">
+                                  {u.code} · {u.title}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <Input
+                            value={ueCode}
+                            onChange={(e) => setUeCode(e.target.value)}
+                            className="h-9 rounded-xl border-[#D8D4CC] text-xs"
+                          />
+                        )}
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-[#141413]">Semestre</Label>
                         <Input
-                          value={ueCode}
-                          onChange={(e) => setUeCode(e.target.value)}
+                          value={semester}
+                          onChange={(e) => setSemester(e.target.value)}
                           className="h-9 rounded-xl border-[#D8D4CC] text-xs"
                         />
-                      )}
+                      </div>
                     </div>
+                  ) : (
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold text-[#141413]">Semestre</Label>
+                      <Label className="text-xs font-semibold text-[#141413]">
+                        Prix accès à vie (FCFA)
+                      </Label>
                       <Input
-                        value={semester}
-                        onChange={(e) => setSemester(e.target.value)}
+                        type="number"
+                        min={0}
+                        step={500}
+                        value={priceFcfa}
+                        onChange={(e) => setPriceFcfa(Math.max(0, Number(e.target.value) || 0))}
                         className="h-9 rounded-xl border-[#D8D4CC] text-xs"
                       />
                     </div>
-                  </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">
-                      Prix accès à vie (FCFA)
-                    </Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      step={500}
-                      value={priceFcfa}
-                      onChange={(e) => setPriceFcfa(Math.max(0, Number(e.target.value) || 0))}
-                      className="h-9 rounded-xl border-[#D8D4CC] text-xs"
-                    />
-                  </div>
-                )}
+                  ))}
               </div>
             </div>
 
@@ -644,7 +763,11 @@ export function PdfCourseImportModal({
                 className="rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold gap-2 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Importer et structurer le cours</span>
+                <span>
+                  {destinationMode === 'existing'
+                    ? 'Ajouter ce tome au cours'
+                    : 'Importer et structurer le cours'}
+                </span>
               </Button>
             </DialogFooter>
           </div>

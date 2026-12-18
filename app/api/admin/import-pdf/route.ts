@@ -161,6 +161,10 @@ export async function POST(req: NextRequest) {
   const plan = body.plan as PdfCoursePlan | undefined;
   const kind: CourseKind = body.kind === 'reinforcement' ? 'reinforcement' : 'training';
   const splitMode: PdfSplitMode = body.splitMode === 'one_lesson' ? 'one_lesson' : 'two_lessons';
+  const targetCourseId =
+    typeof body.targetCourseId === 'string' && body.targetCourseId.trim()
+      ? body.targetCourseId.trim()
+      : undefined;
   const lifetimePriceFcfa = Math.max(
     0,
     Number(body.lifetimePriceFcfa ?? (kind === 'reinforcement' ? 0 : 15000)) || 0
@@ -174,6 +178,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: 'Plan de cours ou fichier PDF manquant pour lancer l’importation.' },
       { status: 400 }
+    );
+  }
+
+  const existingCourse = targetCourseId
+    ? [...store.courses, ...store.renforcementCourses].find((c) => c.id === targetCourseId)
+    : undefined;
+
+  if (targetCourseId && !existingCourse) {
+    return NextResponse.json(
+      { error: 'Le cours cible sélectionné est introuvable.' },
+      { status: 404 }
     );
   }
 
@@ -194,9 +209,14 @@ export async function POST(req: NextRequest) {
     });
 
     const nowTs = Date.now();
-    const courseId =
-      kind === 'reinforcement' ? `renfo_pdf_${nowTs}` : `course_pdf_${nowTs}`;
-    const slug = `${slugifyCourseTitle(plan.title) || 'cours-pdf'}-${nowTs.toString().slice(-4)}`;
+    const courseId = existingCourse
+      ? existingCourse.id
+      : kind === 'reinforcement'
+        ? `renfo_pdf_${nowTs}`
+        : `course_pdf_${nowTs}`;
+    const slug = existingCourse
+      ? existingCourse.slug
+      : `${slugifyCourseTitle(plan.title) || 'cours-pdf'}-${nowTs.toString().slice(-4)}`;
     const level: CourseLevel =
       plan.level === 'Avancé' || plan.level === 'Intermédiaire' ? plan.level : 'Débutant';
 
@@ -210,20 +230,27 @@ export async function POST(req: NextRequest) {
       sourceType: 'upload',
     };
 
+    const chapterOrderOffset = existingCourse ? existingCourse.chapters.length : 0;
+    const existingLessonCount = existingCourse
+      ? existingCourse.chapters.reduce((sum, ch) => sum + ch.lessons.length, 0)
+      : 0;
+    const courseTitleForQuiz = existingCourse ? existingCourse.title : plan.title;
+
     const createdQuizzes: Quiz[] = [];
     const chapters: Chapter[] = [];
-    let globalLessonRank = 0;
+    let globalLessonRank = existingLessonCount;
     let attachedPdf = false;
 
     for (let chIdx = 0; chIdx < extracted.chapters.length; chIdx++) {
       const extCh = extracted.chapters[chIdx];
-      const chapterId = `ch_pdf_${nowTs}_${chIdx + 1}`;
+      const chapterOrder = chapterOrderOffset + chIdx + 1;
+      const chapterId = `ch_pdf_${nowTs}_${chapterOrder}`;
       const lessons: Lesson[] = [];
 
       for (let lIdx = 0; lIdx < extCh.lessons.length; lIdx++) {
         const extLesson = extCh.lessons[lIdx];
         globalLessonRank += 1;
-        const lessonId = `les_pdf_${nowTs}_${chIdx + 1}_${lIdx + 1}`;
+        const lessonId = `les_pdf_${nowTs}_${chapterOrder}_${lIdx + 1}`;
 
         const lesson: Lesson = {
           id: lessonId,
@@ -231,7 +258,7 @@ export async function POST(req: NextRequest) {
           title: extLesson.title,
           type: 'Texte',
           duration: extLesson.duration || '12 min',
-          previewRank: globalLessonRank <= 2 ? globalLessonRank : null,
+          previewRank: !existingCourse && globalLessonRank <= 2 ? globalLessonRank : null,
           xpReward: extLesson.exercise ? 35 : 25,
           summary: extLesson.summary,
           contentMarkdown: extLesson.contentMarkdown,
@@ -248,7 +275,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (extCh.quizQuestions && extCh.quizQuestions.length > 0) {
-        const quizId = `quiz_pdf_${nowTs}_${chIdx + 1}`;
+        const quizId = `quiz_pdf_${nowTs}_${chapterOrder}`;
         const isLastChapter = chIdx === extracted.chapters.length - 1;
         const quiz: Quiz = {
           id: quizId,
@@ -256,13 +283,13 @@ export async function POST(req: NextRequest) {
           chapterId,
           chapterTitle: extCh.title,
           title: extCh.quizTitle || `Quiz — ${extCh.title}`,
-          courseLabel: plan.title,
+          courseLabel: courseTitleForQuiz,
           durationSeconds: Math.max(300, extCh.quizQuestions.length * 90),
           passScorePercent: 70,
           xpReward: isLastChapter ? 100 : 60,
           isFinalTest: isLastChapter,
           questions: extCh.quizQuestions.map((q, qIdx) => ({
-            id: `q_pdf_${nowTs}_${chIdx + 1}_${qIdx + 1}`,
+            id: `q_pdf_${nowTs}_${chapterOrder}_${qIdx + 1}`,
             prompt: q.prompt,
             code: q.code,
             type: q.type,
@@ -277,7 +304,7 @@ export async function POST(req: NextRequest) {
 
         globalLessonRank += 1;
         lessons.push({
-          id: `les_pdf_quiz_${nowTs}_${chIdx + 1}`,
+          id: `les_pdf_quiz_${nowTs}_${chapterOrder}`,
           chapterId,
           title: quiz.title,
           type: 'Quiz',
@@ -293,10 +320,63 @@ export async function POST(req: NextRequest) {
       chapters.push({
         id: chapterId,
         courseId,
-        order: extCh.order || chIdx + 1,
+        order: chapterOrder,
         title: extCh.title,
         description: extCh.description || undefined,
         lessons,
+      });
+    }
+
+    const addedLessonsCount = chapters.reduce((sum, ch) => sum + ch.lessons.length, 0);
+
+    if (existingCourse) {
+      // If the new tome brings a new final quiz, demote older final tests on this course
+      if (createdQuizzes.some((q) => q.isFinalTest)) {
+        for (const existingQuiz of store.quizzes) {
+          if (existingQuiz.courseId === existingCourse.id && existingQuiz.isFinalTest) {
+            existingQuiz.isFinalTest = false;
+          }
+        }
+      }
+
+      existingCourse.chapters.push(...chapters);
+      existingCourse.objectives = Array.from(
+        new Set([...existingCourse.objectives, ...plan.objectives])
+      ).slice(0, 12);
+      existingCourse.tags = Array.from(
+        new Set([...existingCourse.tags, ...plan.tags])
+      ).slice(0, 12);
+
+      const counts = recomputeCourseCounts(existingCourse);
+      existingCourse.lessonCount = counts.lessonCount;
+      existingCourse.quizCount = counts.quizCount;
+      existingCourse.hasFinalTest = counts.hasFinalTest;
+
+      for (const quiz of createdQuizzes) {
+        store.quizzes.push(quiz);
+      }
+
+      store.auditLogs.unshift({
+        id: `audit_${nowTs}`,
+        actor: sessionUser.name,
+        action: 'Ajout tome PDF dans un cours existant (IA)',
+        target: `${existingCourse.title} (+${chapters.length} chapitres, +${addedLessonsCount} leçons, +${createdQuizzes.length} quiz)`,
+        date: "Aujourd'hui",
+      });
+
+      await saveStoreAsync(store);
+
+      return NextResponse.json({
+        createdCourseId: existingCourse.id,
+        courseSlug: existingCourse.slug,
+        appendedToExisting: true,
+        summary: {
+          chaptersCount: chapters.length,
+          lessonsCount: addedLessonsCount,
+          quizzesCount: createdQuizzes.length,
+          modelUsed: extracted.modelUsed,
+        },
+        state: serializeClientState(store, sessionUser),
       });
     }
 
@@ -361,6 +441,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       createdCourseId: newCourse.id,
       courseSlug: newCourse.slug,
+      appendedToExisting: false,
       summary: {
         chaptersCount: chapters.length,
         lessonsCount: newCourse.lessonCount,

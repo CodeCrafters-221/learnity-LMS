@@ -13,6 +13,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { AdminShell } from '@/components/layout/AdminShell';
+import { PdfCourseImportModal } from '@/components/admin/PdfCourseImportModal';
 import {
   CourseStructureSidebar,
 } from '@/components/admin/studio/CourseStructureSidebar';
@@ -440,6 +441,12 @@ function AdminCourseStudio({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
+          <PdfCourseImportModal
+            kind={course.kind}
+            defaultTargetCourseId={course.id}
+            triggerLabel="Importer un tome PDF"
+            triggerClassName="px-3 h-8 rounded-xl bg-[#262522] hover:bg-[#35332F] border-[#3B3934] text-white text-xs font-bold gap-1.5 cursor-pointer"
+          />
           <Button
             nativeButton={false}
             variant="ghost"

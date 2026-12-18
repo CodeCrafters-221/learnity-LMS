@@ -53,9 +53,9 @@ export interface ExtractedPdfCourseResult {
 }
 
 const PDF_GEMINI_MODELS = [
+  'gemini-3.8-flash',
   FREE_GEMINI_MODEL,
   'gemini-2.5-flash',
-  'gemini-2.0-flash',
 ] as const;
 
 function stripJsonCodeFences(raw: string): string {
@@ -97,9 +97,43 @@ async function callGeminiWithPdf(params: {
     httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
   });
 
-  let lastErr: unknown = null;
+  const errors: string[] = [];
 
   for (const model of PDF_GEMINI_MODELS) {
+    // 1. Prefer Interactions API (recommended by @google/genai v2+)
+    try {
+      const interaction = await ai.interactions.create({
+        model,
+        system_instruction: params.systemInstruction,
+        input: [
+          {
+            type: 'document',
+            mime_type: 'application/pdf',
+            data: params.pdfBase64,
+          },
+          {
+            type: 'text',
+            text: params.userPrompt,
+          },
+        ],
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+        },
+        store: false,
+      } as never);
+
+      const text = interaction.output_text?.trim();
+      if (text) {
+        return { text, model };
+      }
+    } catch (err) {
+      errors.push(
+        `[interactions/${model}] ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+
+    // 2. Fallback to standard generateContent with inlineData PDF
     try {
       const res = await ai.models.generateContent({
         model,
@@ -129,12 +163,14 @@ async function callGeminiWithPdf(params: {
         return { text, model };
       }
     } catch (err) {
-      lastErr = err;
+      errors.push(
+        `[generateContent/${model}] ${err instanceof Error ? err.message : String(err)}`
+      );
     }
   }
 
   throw new GeminiConfigError(
-    `L'analyse IA du PDF a échoué : ${lastErr instanceof Error ? lastErr.message : 'Erreur Gemini inconnue'}`,
+    `L'analyse IA du PDF a échoué : ${errors[0] ?? 'Erreur Gemini inconnue'}`,
     502
   );
 }
