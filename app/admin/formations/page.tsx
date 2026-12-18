@@ -7,7 +7,6 @@ import { toast } from 'sonner';
 import { Copy, ExternalLink, Plus, Search, Trash2 } from 'lucide-react';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { useAppState } from '@/components/providers/AppProvider';
-import type { CourseFormat, CourseLevel, CourseStatus } from '@/lib/core/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -37,7 +36,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
 
 export default function AdminFormationsPage() {
   const router = useRouter();
@@ -49,13 +47,9 @@ export default function AdminFormationsPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
-  const [newSubtitle, setNewSubtitle] = useState('');
   const [newDomain, setNewDomain] = useState('Développement web');
   const [newTech, setNewTech] = useState('JavaScript');
-  const [newLevel, setNewLevel] = useState<CourseLevel>('Débutant');
-  const [newFormat, setNewFormat] = useState<CourseFormat>('Vidéo');
-  const [newPrice, setNewPrice] = useState('15000');
-  const [newStatus, setNewStatus] = useState<CourseStatus>('Brouillon');
+  const [creating, setCreating] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
 
@@ -86,34 +80,37 @@ export default function AdminFormationsPage() {
 
   const handleCreateCourse = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim()) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'create_course',
-        title: newTitle,
-        subtitle: newSubtitle,
-        domain: newDomain,
-        technology: newTech,
-        level: newLevel,
-        format: newFormat,
-        lifetimePriceFcfa: Number(newPrice) || 15000,
-        status: newStatus,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      toast.success(`Formation « ${newTitle.trim()} » créée.`);
-      setNewTitle('');
-      setNewSubtitle('');
-      setCreateOpen(false);
-      if (data.createdCourseId) {
-        router.push(`/admin/cours/${data.createdCourseId}`);
+    if (!newTitle.trim() || creating) return;
+    setCreating(true);
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_course',
+          title: newTitle.trim(),
+          domain: newDomain,
+          technology: newTech,
+          level: 'Débutant',
+          format: 'Vidéo',
+          lifetimePriceFcfa: 15000,
+          status: 'Brouillon',
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStateDirect(data.state);
+        toast.success(`Formation « ${newTitle.trim()} » créée.`);
+        setNewTitle('');
+        setCreateOpen(false);
+        if (data.createdCourseId) {
+          router.push(`/admin/cours/${data.createdCourseId}`);
+        }
+      } else {
+        toast.error('Impossible de créer la formation.');
       }
-    } else {
-      toast.error('Impossible de créer la formation.');
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -189,13 +186,13 @@ export default function AdminFormationsPage() {
               <Plus className="w-4 h-4" />
               <span>Nouvelle formation</span>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
+            <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
               <DialogHeader>
                 <DialogTitle className="text-lg font-extrabold text-[#141413]">
-                  Créer une formation
+                  Nouvelle formation
                 </DialogTitle>
                 <DialogDescription className="text-xs text-[#6E6B65]">
-                  La nouvelle formation est initialisée avec un premier chapitre et prête à être éditée.
+                  Indique simplement le titre et le thème. Tu pourras ajuster le prix, le niveau et le programme directement dans le studio.
                 </DialogDescription>
               </DialogHeader>
 
@@ -208,24 +205,11 @@ export default function AdminFormationsPage() {
                     id="adm-new-title"
                     type="text"
                     required
+                    autoFocus
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
                     placeholder="Ex. TypeScript avancé pour React"
                     className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="adm-new-sub" className="text-xs font-semibold text-[#141413]">
-                    Description courte
-                  </Label>
-                  <Textarea
-                    id="adm-new-sub"
-                    rows={2}
-                    value={newSubtitle}
-                    onChange={(e) => setNewSubtitle(e.target.value)}
-                    placeholder="Ce que l'apprenant saura construire à la fin du cours..."
-                    className="p-3 rounded-xl border-[#D8D4CC] text-xs"
                   />
                 </div>
 
@@ -277,86 +261,6 @@ export default function AdminFormationsPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="adm-new-lvl" className="text-xs font-semibold text-[#141413]">
-                      Niveau
-                    </Label>
-                    <Select
-                      value={newLevel}
-                      onValueChange={(v) => {
-                        if (v === 'Débutant' || v === 'Intermédiaire' || v === 'Avancé') {
-                          setNewLevel(v);
-                        }
-                      }}
-                    >
-                      <SelectTrigger id="adm-new-lvl" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                        <SelectValue>{newLevel}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                        <SelectItem value="Débutant" className="text-xs">Débutant</SelectItem>
-                        <SelectItem value="Intermédiaire" className="text-xs">Intermédiaire</SelectItem>
-                        <SelectItem value="Avancé" className="text-xs">Avancé</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="adm-new-fmt" className="text-xs font-semibold text-[#141413]">
-                      Format
-                    </Label>
-                    <Select
-                      value={newFormat}
-                      onValueChange={(v) => {
-                        if (v === 'Vidéo' || v === 'Texte') setNewFormat(v);
-                      }}
-                    >
-                      <SelectTrigger id="adm-new-fmt" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                        <SelectValue>{newFormat}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                        <SelectItem value="Vidéo" className="text-xs">Vidéo</SelectItem>
-                        <SelectItem value="Texte" className="text-xs">Texte</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="adm-new-price" className="text-xs font-semibold text-[#141413]">
-                      Prix à vie (FCFA)
-                    </Label>
-                    <Input
-                      id="adm-new-price"
-                      type="number"
-                      min={0}
-                      value={newPrice}
-                      onChange={(e) => setNewPrice(e.target.value)}
-                      className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="adm-new-status" className="text-xs font-semibold text-[#141413]">
-                    Statut initial
-                  </Label>
-                  <Select
-                    value={newStatus}
-                    onValueChange={(v) => {
-                      if (v === 'Publié' || v === 'Brouillon' || v === 'Bientôt') setNewStatus(v);
-                    }}
-                  >
-                    <SelectTrigger id="adm-new-status" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                      <SelectValue>{newStatus}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                      <SelectItem value="Brouillon" className="text-xs">Brouillon</SelectItem>
-                      <SelectItem value="Publié" className="text-xs">Publié</SelectItem>
-                      <SelectItem value="Bientôt" className="text-xs">Bientôt</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
                 <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
                   <Button
                     type="button"
@@ -368,9 +272,10 @@ export default function AdminFormationsPage() {
                   </Button>
                   <Button
                     type="submit"
+                    disabled={creating}
                     className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
                   >
-                    Créer et ouvrir l&apos;éditeur
+                    {creating ? 'Création…' : 'Créer et ouvrir le studio'}
                   </Button>
                 </DialogFooter>
               </form>

@@ -436,6 +436,57 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
+  if (action === 'reorder_chapters') {
+    const courseId = String(body.courseId ?? '');
+    const chapterId = String(body.chapterId ?? '');
+    const direction = body.direction === 'up' ? 'up' : 'down';
+    const course =
+      store.courses.find((c) => c.id === courseId) ??
+      store.renforcementCourses.find((c) => c.id === courseId);
+    if (!course) {
+      return NextResponse.json({ error: 'Cours introuvable.' }, { status: 404 });
+    }
+    const idx = course.chapters.findIndex((c) => c.id === chapterId);
+    if (idx === -1) {
+      return NextResponse.json({ error: 'Chapitre introuvable.' }, { status: 404 });
+    }
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx >= 0 && targetIdx < course.chapters.length) {
+      const [moved] = course.chapters.splice(idx, 1);
+      course.chapters.splice(targetIdx, 0, moved);
+      course.chapters.forEach((c, i) => {
+        c.order = i + 1;
+      });
+      await saveStoreAsync(store);
+    }
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'reorder_lessons') {
+    const courseId = String(body.courseId ?? '');
+    const chapterId = String(body.chapterId ?? '');
+    const lessonId = String(body.lessonId ?? '');
+    const direction = body.direction === 'up' ? 'up' : 'down';
+    const course =
+      store.courses.find((c) => c.id === courseId) ??
+      store.renforcementCourses.find((c) => c.id === courseId);
+    const chapter = course?.chapters.find((c) => c.id === chapterId);
+    if (!course || !chapter) {
+      return NextResponse.json({ error: 'Chapitre introuvable.' }, { status: 404 });
+    }
+    const idx = chapter.lessons.findIndex((l) => l.id === lessonId);
+    if (idx === -1) {
+      return NextResponse.json({ error: 'Leçon introuvable.' }, { status: 404 });
+    }
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx >= 0 && targetIdx < chapter.lessons.length) {
+      const [moved] = chapter.lessons.splice(idx, 1);
+      chapter.lessons.splice(targetIdx, 0, moved);
+      await saveStoreAsync(store);
+    }
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
   if (action === 'add_lesson') {
     const courseId = String(body.courseId ?? '');
     const chapterId = String(body.chapterId ?? '');
@@ -894,6 +945,25 @@ export async function POST(req: NextRequest) {
     }
     quiz.questions = quiz.questions.filter((q) => q.id !== questionId);
     logAudit('Suppression question quiz', quiz.title);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'delete_quiz') {
+    const quizId = String(body.quizId ?? '');
+    const idx = store.quizzes.findIndex((q) => q.id === quizId);
+    if (idx === -1) {
+      return NextResponse.json({ error: 'Quiz introuvable.' }, { status: 404 });
+    }
+    const [removed] = store.quizzes.splice(idx, 1);
+    for (const c of [...store.courses, ...store.renforcementCourses]) {
+      for (const ch of c.chapters) {
+        for (const l of ch.lessons) {
+          if (l.quizId === quizId) l.quizId = undefined;
+        }
+      }
+    }
+    logAudit('Suppression quiz', removed.title);
     await saveStoreAsync(store);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
