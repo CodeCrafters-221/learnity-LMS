@@ -173,6 +173,13 @@ export const create = mutation({
     codeLanguage: v.optional(v.string()),
     codeSnippet: v.optional(v.string()),
     keyTakeaway: v.optional(v.string()),
+    exercise: v.optional(
+      v.object({
+        prompt: v.string(),
+        hint: v.string(),
+        solutionCode: v.string(),
+      })
+    ),
     quizId: v.optional(v.id('quizzes')),
   },
   handler: async (ctx, args) => {
@@ -216,6 +223,7 @@ export const create = mutation({
       codeLanguage: args.codeLanguage?.trim(),
       codeSnippet: args.codeSnippet,
       keyTakeaway: args.keyTakeaway?.trim(),
+      exercise: args.exercise,
       quizId: args.quizId,
       createdAt: now,
       updatedAt: now,
@@ -252,6 +260,13 @@ export const update = mutation({
     codeLanguage: v.optional(v.string()),
     codeSnippet: v.optional(v.string()),
     keyTakeaway: v.optional(v.string()),
+    exercise: v.optional(
+      v.object({
+        prompt: v.string(),
+        hint: v.string(),
+        solutionCode: v.string(),
+      })
+    ),
     quizId: v.optional(v.id('quizzes')),
   },
   handler: async (ctx, args) => {
@@ -282,6 +297,7 @@ export const update = mutation({
       ...(args.codeLanguage !== undefined ? { codeLanguage: args.codeLanguage.trim() || undefined } : {}),
       ...(args.codeSnippet !== undefined ? { codeSnippet: args.codeSnippet } : {}),
       ...(args.keyTakeaway !== undefined ? { keyTakeaway: args.keyTakeaway.trim() || undefined } : {}),
+      ...(args.exercise !== undefined ? { exercise: args.exercise } : {}),
       ...(args.quizId !== undefined ? { quizId: args.quizId } : {}),
       updatedAt: Date.now(),
     });

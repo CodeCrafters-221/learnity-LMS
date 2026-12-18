@@ -20,6 +20,7 @@ import {
 import { AdminShell } from '@/components/layout/AdminShell';
 import { VideoSourceInput } from '@/components/admin/VideoSourceInput';
 import { ResourceSourceInput } from '@/components/admin/ResourceSourceInput';
+import { LessonContentEditor } from '@/components/admin/LessonContentEditor';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
 import { type AppState, useAppState } from '@/components/providers/AppProvider';
 import { isStaffRole } from '@/lib/core/rbac';
@@ -140,11 +141,23 @@ function AdminCourseEditorInner({
   );
   const [xpReward, setXpReward] = useState<number>(initialLesson?.xpReward ?? 10);
   const [lessonSummary, setLessonSummary] = useState(initialLesson?.summary ?? '');
+  const [lessonContentMarkdown, setLessonContentMarkdown] = useState(
+    initialLesson?.contentMarkdown ?? ''
+  );
   const [lessonCodeLanguage, setLessonCodeLanguage] = useState(
     initialLesson?.codeLanguage ?? 'JSX'
   );
   const [lessonCodeSnippet, setLessonCodeSnippet] = useState(initialLesson?.codeSnippet ?? '');
   const [lessonKeyTakeaway, setLessonKeyTakeaway] = useState(initialLesson?.keyTakeaway ?? '');
+  const [lessonExercisePrompt, setLessonExercisePrompt] = useState(
+    initialLesson?.exercise?.prompt ?? ''
+  );
+  const [lessonExerciseHint, setLessonExerciseHint] = useState(
+    initialLesson?.exercise?.hint ?? ''
+  );
+  const [lessonExerciseSolution, setLessonExerciseSolution] = useState(
+    initialLesson?.exercise?.solutionCode ?? ''
+  );
   const [lessonQuizId, setLessonQuizId] = useState(
     initialLesson?.quizId ?? courseQuizzes[0]?.id ?? ''
   );
@@ -240,9 +253,13 @@ function AdminCourseEditorInner({
     setPreviewRank(l.previewRank === null || l.previewRank === undefined ? 'null' : String(l.previewRank));
     setXpReward(l.xpReward);
     setLessonSummary(l.summary);
+    setLessonContentMarkdown(l.contentMarkdown ?? '');
     setLessonCodeLanguage(l.codeLanguage ?? 'JSX');
     setLessonCodeSnippet(l.codeSnippet ?? '');
     setLessonKeyTakeaway(l.keyTakeaway ?? '');
+    setLessonExercisePrompt(l.exercise?.prompt ?? '');
+    setLessonExerciseHint(l.exercise?.hint ?? '');
+    setLessonExerciseSolution(l.exercise?.solutionCode ?? '');
     setLessonQuizId(l.quizId ?? courseQuizzes[0]?.id ?? '');
   };
 
@@ -297,9 +314,17 @@ function AdminCourseEditorInner({
         lessonVideoUrl: nextVideoUrl,
         lessonVideoSourceType: nextVideoSourceType,
         lessonSummary,
+        lessonContentMarkdown,
         lessonCodeLanguage,
         lessonCodeSnippet,
         lessonKeyTakeaway,
+        lessonExercise: lessonExercisePrompt.trim()
+          ? {
+              prompt: lessonExercisePrompt.trim(),
+              hint: lessonExerciseHint.trim(),
+              solutionCode: lessonExerciseSolution,
+            }
+          : null,
         lessonQuizId: lessonType === 'Quiz' ? lessonQuizId : undefined,
         lessonXp: xpReward,
         lessonPreviewRank: previewRank,
@@ -1105,10 +1130,29 @@ function AdminCourseEditorInner({
                     </div>
                   )}
 
+                  {lessonType === 'Texte' && (
+                    <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] flex items-start gap-3">
+                      <span className="w-8 h-8 rounded-lg bg-[#FFEFE8] text-[#FF5218] flex items-center justify-center shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </span>
+                      <div className="space-y-0.5">
+                        <p className="text-xs font-bold text-[#141413]">
+                          Leçon écrite (sans vidéo)
+                        </p>
+                        <p className="text-[11px] text-[#6E6B65]">
+                          Rédige l&apos;introduction dans le résumé, puis structure le cours complet
+                          ci-dessous avec des sections et autant de blocs de code que nécessaire.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Rich Text & Code */}
                   <div className="space-y-3">
                     <Label htmlFor="ed-sum" className="text-xs font-semibold text-[#6E6B65]">
-                      Résumé de la leçon
+                      {lessonType === 'Texte'
+                        ? 'Introduction / Résumé de la leçon'
+                        : 'Résumé de la leçon'}
                     </Label>
                     <Textarea
                       id="ed-sum"
@@ -1116,6 +1160,13 @@ function AdminCourseEditorInner({
                       value={lessonSummary}
                       onChange={(e) => setLessonSummary(e.target.value)}
                       className="w-full p-3.5 rounded-xl border-[#D8D4CC] text-sm text-[#141413]"
+                    />
+
+                    <LessonContentEditor
+                      value={lessonContentMarkdown}
+                      onChange={setLessonContentMarkdown}
+                      isTextLesson={lessonType === 'Texte'}
+                      defaultLanguage={lessonCodeLanguage}
                     />
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1159,6 +1210,62 @@ function AdminCourseEditorInner({
                         placeholder="Ex. const [count, setCount] = useState(0);"
                         className="w-full p-3.5 rounded-xl bg-[#141413] text-white border-[#262522] font-mono text-xs placeholder:text-[#6E6B65]"
                       />
+                    </div>
+
+                    {/* Exercice pratique (Bac à sable HTML/CSS/Tailwind/JS) */}
+                    <div className="pt-3 border-t border-[#E8E5DE] space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-[#141413]">
+                            Exercice pratique (Bac à sable HTML / CSS / Tailwind / JS)
+                          </p>
+                          <p className="text-[11px] text-[#6E6B65]">
+                            Si une consigne est renseignée, l&apos;élève aura automatiquement un
+                            éditeur interactif + aperçu en direct sous la leçon.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="ed-ex-prompt" className="text-xs font-semibold text-[#6E6B65]">
+                          Consigne de l&apos;exercice
+                        </Label>
+                        <Textarea
+                          id="ed-ex-prompt"
+                          rows={2}
+                          value={lessonExercisePrompt}
+                          onChange={(e) => setLessonExercisePrompt(e.target.value)}
+                          placeholder="Ex. Crée une carte profil centrée avec Tailwind CSS contenant un titre, une description et un bouton..."
+                          className="w-full p-3 rounded-xl border-[#D8D4CC] text-xs text-[#141413]"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <Label htmlFor="ed-ex-hint" className="text-xs font-semibold text-[#6E6B65]">
+                            Indice (optionnel)
+                          </Label>
+                          <Input
+                            id="ed-ex-hint"
+                            type="text"
+                            value={lessonExerciseHint}
+                            onChange={(e) => setLessonExerciseHint(e.target.value)}
+                            placeholder="Ex. Utilise flex, rounded-2xl et p-6..."
+                            className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="ed-ex-sol" className="text-xs font-semibold text-[#6E6B65]">
+                            Code de correction
+                          </Label>
+                          <Textarea
+                            id="ed-ex-sol"
+                            rows={2}
+                            value={lessonExerciseSolution}
+                            onChange={(e) => setLessonExerciseSolution(e.target.value)}
+                            placeholder="Code de la solution affichée quand l'élève clique sur Voir la correction"
+                            className="w-full p-2.5 rounded-xl bg-[#141413] text-white border-[#262522] font-mono text-xs placeholder:text-[#6E6B65]"
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </CardContent>

@@ -207,6 +207,7 @@ export function serializeClientState(store: ServerStore, user: User | null) {
             summary: unlocked
               ? l.summary
               : 'Contenu réservé aux membres disposant d’un accès actif.',
+            contentMarkdown: unlocked ? l.contentMarkdown : undefined,
             codeSnippet: unlocked ? l.codeSnippet : undefined,
             exercise: unlocked ? l.exercise : undefined,
           };

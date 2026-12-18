@@ -318,6 +318,11 @@ export async function POST(req: NextRequest) {
             }
           }
           if (body.lessonSummary !== undefined) l.summary = String(body.lessonSummary);
+          if (body.lessonContentMarkdown !== undefined) {
+            l.contentMarkdown = String(body.lessonContentMarkdown).trim()
+              ? String(body.lessonContentMarkdown)
+              : undefined;
+          }
           if (body.lessonCodeLanguage !== undefined) {
             l.codeLanguage = String(body.lessonCodeLanguage).trim() || undefined;
           }
@@ -326,6 +331,25 @@ export async function POST(req: NextRequest) {
           }
           if (body.lessonKeyTakeaway !== undefined) {
             l.keyTakeaway = String(body.lessonKeyTakeaway).trim() || undefined;
+          }
+          if (body.lessonExercise !== undefined) {
+            if (body.lessonExercise && typeof body.lessonExercise === 'object') {
+              const ex = body.lessonExercise as {
+                prompt?: string;
+                hint?: string;
+                solutionCode?: string;
+              };
+              const prompt = String(ex.prompt ?? '').trim();
+              l.exercise = prompt
+                ? {
+                    prompt,
+                    hint: String(ex.hint ?? '').trim(),
+                    solutionCode: String(ex.solutionCode ?? ''),
+                  }
+                : undefined;
+            } else {
+              l.exercise = undefined;
+            }
           }
           if (body.lessonXp !== undefined) l.xpReward = Math.max(0, Number(body.lessonXp) || 10);
           if (body.lessonPreviewRank !== undefined) {

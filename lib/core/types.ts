@@ -194,6 +194,7 @@ export interface Lesson {
   videoSourceType?: 'upload' | 'url';
   videoHeadline?: string;
   summary: string;
+  contentMarkdown?: string;
   codeLanguage?: string;
   codeSnippet?: string;
   keyTakeaway?: string;

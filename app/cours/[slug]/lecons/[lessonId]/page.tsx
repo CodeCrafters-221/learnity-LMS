@@ -17,6 +17,7 @@ import {
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { CodeBlock } from '@/components/shared/CodeBlock';
+import { LessonCodeSandbox } from '@/components/shared/LessonCodeSandbox';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
 import { useAppState } from '@/components/providers/AppProvider';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -503,7 +504,7 @@ export default function LessonPlayerPage() {
             </Card>
           ) : (
             <>
-              {/* Video Player */}
+              {/* Video Player or Text Lesson Header */}
               {currentLesson.type === 'Vidéo' && (
                 <VideoPlayer
                   videoUrl={currentLesson.videoUrl}
@@ -512,6 +513,34 @@ export default function LessonPlayerPage() {
                   duration={currentLesson.duration}
                   isCompleted={isCompleted}
                 />
+              )}
+
+              {currentLesson.type === 'Texte' && (
+                <div className="rounded-2xl bg-[#141413] text-white p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 border border-[#262522]">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-11 h-11 rounded-xl bg-[#262522] border border-[#35332F] flex items-center justify-center shrink-0">
+                      <FileText className="w-5 h-5 text-[#FF5218]" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge className="bg-[#FF5218] text-white text-[10px] font-bold px-2 py-0.5 rounded-md border-0">
+                          Leçon écrite
+                        </Badge>
+                        <span className="text-xs text-[#A6A199]">
+                          {course.technology} · Lecture ~ {currentLesson.duration}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#D5D1C8] truncate">
+                        {currentLesson.chapterTitle}
+                      </p>
+                    </div>
+                  </div>
+                  {isCompleted && (
+                    <Badge className="bg-[#1D9A56]/20 text-[#4ADE80] border border-[#1D9A56]/40 text-xs font-bold">
+                      ✓ Terminée
+                    </Badge>
+                  )}
+                </div>
               )}
 
               {/* Lesson Title & Action Buttons */}
@@ -596,12 +625,12 @@ export default function LessonPlayerPage() {
                   variant="line"
                   className="w-full justify-start border-b border-[#E8E5DE] rounded-none bg-transparent p-0 gap-6 h-auto"
                 >
-                  <TabsTrigger
-                    value="resume"
-                    className="pb-3 px-0 rounded-none text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none cursor-pointer"
-                  >
-                    Résumé
-                  </TabsTrigger>
+                    <TabsTrigger
+                      value="resume"
+                      className="pb-3 px-0 rounded-none text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none cursor-pointer"
+                    >
+                      {currentLesson.type === 'Texte' ? 'Contenu du cours' : 'Résumé'}
+                    </TabsTrigger>
                   <TabsTrigger
                     value="ressources"
                     className="pb-3 px-0 rounded-none text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none cursor-pointer"
@@ -623,9 +652,17 @@ export default function LessonPlayerPage() {
                 </TabsList>
 
                 <TabsContent value="resume" className="space-y-6 mt-0">
-                  <p className="text-sm sm:text-base text-[#3D3B37] leading-relaxed">
-                    {currentLesson.summary}
-                  </p>
+                  {currentLesson.summary && (
+                    <p className="text-sm sm:text-base text-[#3D3B37] leading-relaxed">
+                      {currentLesson.summary}
+                    </p>
+                  )}
+
+                  {currentLesson.contentMarkdown && (
+                    <div className="rounded-2xl bg-white border border-[#E8E5DE] p-5 sm:p-7">
+                      <AiRichResponse content={currentLesson.contentMarkdown} />
+                    </div>
+                  )}
 
                   {currentLesson.codeSnippet && (
                     <CodeBlock
@@ -666,6 +703,12 @@ export default function LessonPlayerPage() {
                         <p className="text-sm text-[#141413] font-medium">
                           {currentLesson.exercise.prompt}
                         </p>
+
+                        <LessonCodeSandbox
+                          lessonId={currentLesson.id}
+                          technology={course.technology}
+                          codeLanguage={currentLesson.codeLanguage}
+                        />
 
                         <div className="space-y-3 pt-1">
                           <div className="flex flex-wrap items-center gap-4">
