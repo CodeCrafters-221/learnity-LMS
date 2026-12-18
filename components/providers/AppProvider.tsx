@@ -31,6 +31,7 @@ import type {
 import type {
   CodingChallenge,
   CodingExercise,
+  CourseProjectWorkspace,
   ExerciseSubmission,
   GuidedProject,
   LabWorkspaceDraft,
@@ -124,6 +125,7 @@ export interface AppState {
   guidedProjects?: GuidedProject[];
   exerciseSubmissions?: ExerciseSubmission[];
   labDrafts?: LabWorkspaceDraft[];
+  courseWorkspaces?: CourseProjectWorkspace[];
   projectSubmissions?: ProjectSubmission[];
   portfolioProfile?: StudentPortfolioProfile | null;
   portfolioAchievements?: PortfolioAchievement[];

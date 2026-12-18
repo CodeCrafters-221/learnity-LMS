@@ -106,6 +106,19 @@ export const workspaceFilesValidator = v.object({
   ts: v.string(),
 });
 
+export const courseWorkspaceFileValidator = v.object({
+  path: v.string(),
+  language: codeLanguageValidator,
+  content: v.string(),
+  updatedAt: v.string(),
+});
+
+export const courseWorkspaceSnapshotValidator = v.object({
+  label: v.string(),
+  createdAt: v.string(),
+  files: v.array(courseWorkspaceFileValidator),
+});
+
 export const automatedTestValidator = v.object({
   id: v.string(),
   label: v.string(),
@@ -959,4 +972,23 @@ export default defineSchema({
     upvotesCount: v.number(),
     createdAt: v.number(),
   }).index('by_post', ['postId']),
+
+  // 36. courseWorkspaces (Persistent multi-file fil-rouge project workspaces per user × course)
+  courseWorkspaces: defineTable({
+    userId: v.id('users'),
+    courseId: v.string(),
+    courseSlug: v.string(),
+    projectFolder: v.string(),
+    files: v.array(courseWorkspaceFileValidator),
+    activeFilePath: v.string(),
+    previewEntryPath: v.string(),
+    useTailwind: v.boolean(),
+    lastLessonId: v.optional(v.string()),
+    previousSnapshot: v.optional(
+      v.union(courseWorkspaceSnapshotValidator, v.null())
+    ),
+    updatedAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_course', ['userId', 'courseSlug']),
 });

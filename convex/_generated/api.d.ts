@@ -24,6 +24,7 @@ import type * as chapters from "../chapters.js";
 import type * as codingChallenges from "../codingChallenges.js";
 import type * as codingExercises from "../codingExercises.js";
 import type * as community from "../community.js";
+import type * as courseWorkspaces from "../courseWorkspaces.js";
 import type * as courses from "../courses.js";
 import type * as enrollments from "../enrollments.js";
 import type * as exerciseSubmissions from "../exerciseSubmissions.js";
@@ -70,6 +71,7 @@ declare const fullApi: ApiFromModules<{
   codingChallenges: typeof codingChallenges;
   codingExercises: typeof codingExercises;
   community: typeof community;
+  courseWorkspaces: typeof courseWorkspaces;
   courses: typeof courses;
   enrollments: typeof enrollments;
   exerciseSubmissions: typeof exerciseSubmissions;

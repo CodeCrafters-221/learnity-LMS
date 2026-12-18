@@ -32,6 +32,7 @@ import type { StoredAiUsageEntry } from '@/lib/core/ai-quota';
 import type {
   CodingChallenge,
   CodingExercise,
+  CourseProjectWorkspace,
   ExerciseSubmission,
   GuidedProject,
   LabWorkspaceDraft,
@@ -120,6 +121,7 @@ export interface ServerStore {
   guidedProjects: GuidedProject[];
   exerciseSubmissions: ExerciseSubmission[];
   labDrafts: Record<string, LabWorkspaceDraft[]>;
+  courseWorkspaces: Record<string, CourseProjectWorkspace[]>;
   projectSubmissions: ProjectSubmission[];
   portfolioProfiles: Record<string, StudentPortfolioProfile>;
   // Phase 3 AI Pedagogical Ecosystem
@@ -241,6 +243,9 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
   }
   if (!store.labDrafts || typeof store.labDrafts !== 'object') {
     store.labDrafts = {};
+  }
+  if (!store.courseWorkspaces || typeof store.courseWorkspaces !== 'object') {
+    store.courseWorkspaces = {};
   }
   if (!Array.isArray(store.projectSubmissions)) {
     store.projectSubmissions = [];
@@ -428,6 +433,7 @@ function buildInitialStore(): ServerStore {
     guidedProjects: GUIDED_PROJECTS,
     exerciseSubmissions: [],
     labDrafts: {},
+    courseWorkspaces: {},
     projectSubmissions: [],
     portfolioProfiles: {
       user_aminata: DEFAULT_PORTFOLIO_PROFILE,

@@ -7,15 +7,19 @@ import { toast } from 'sonner';
 import {
   Check,
   ChevronLeft,
+  Code2,
+  Columns2,
   Download,
   FileText,
   Loader2,
   Lock,
+  Maximize2,
   Play,
   Sparkles,
 } from 'lucide-react';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { LessonBlocksRenderer } from '@/components/course/LessonBlocksRenderer';
+import { CourseProjectIde } from '@/components/lab/CourseProjectIde';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { ExerciseIllustration } from '@/components/shared/ExerciseIllustration';
@@ -41,6 +45,24 @@ export default function LessonPlayerPage() {
   const [feedbackMsg, setFeedbackMsg] = useState('');
   const [aiExerciseFeedback, setAiExerciseFeedback] = useState<string | null>(null);
   const [aiExerciseLoading, setAiExerciseLoading] = useState(false);
+  const [splitIdeOpen, setSplitIdeOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('ide') === '1';
+  });
+  const [snippetFocusRequest, setSnippetFocusRequest] = useState<{
+    nonce: number;
+    code?: string;
+  } | null>(null);
+
+  const handleOpenSplitIde = (snippetCode?: string) => {
+    if (snippetCode) {
+      setSnippetFocusRequest((prev) => ({
+        nonce: (prev?.nonce ?? 0) + 1,
+        code: snippetCode,
+      }));
+    }
+    setSplitIdeOpen(true);
+  };
 
   if (!state) {
     return <div className="p-8 text-sm text-[#6E6B65]">Chargement de la leçon…</div>;
@@ -298,6 +320,25 @@ export default function LessonPlayerPage() {
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
+          {isUnlocked && currentLesson.type !== 'Quiz' && (
+            <Button
+              type="button"
+              size="sm"
+              variant={splitIdeOpen ? 'default' : 'outline'}
+              onClick={() => setSplitIdeOpen((v) => !v)}
+              className={`h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                splitIdeOpen
+                  ? 'bg-[#141413] hover:bg-[#2A2926] text-white border-[#141413]'
+                  : 'bg-white border-[#D8D4CC] text-[#141413] hover:border-[#FF5218]'
+              }`}
+            >
+              <Columns2 className="w-3.5 h-3.5 text-[#FF5218]" />
+              <span className="hidden sm:inline">
+                {splitIdeOpen ? 'Masquer IDE projet' : 'IDE Fil Rouge'}
+              </span>
+              <span className="sm:hidden">IDE</span>
+            </Button>
+          )}
           {state.user ? (
             <>
               <Badge
@@ -350,9 +391,13 @@ export default function LessonPlayerPage() {
         </div>
       </header>
 
-      <div className="flex-1 flex">
-        {/* Left Sidebar Curriculum */}
-        <aside className="hidden lg:flex w-[275px] shrink-0 flex-col justify-between border-r border-[#E8E5DE] bg-[#FAF8F5] p-5 sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto">
+      <div className="flex-1 flex relative">
+        {/* Left Sidebar Curriculum (auto-collapsed on lg when Split-Screen IDE is open so both Course & IDE breathe) */}
+        <aside
+          className={`${
+            splitIdeOpen ? 'hidden 2xl:flex 2xl:w-[245px]' : 'hidden lg:flex w-[275px]'
+          } shrink-0 flex-col justify-between border-r border-[#E8E5DE] bg-[#FAF8F5] p-5 sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto`}
+        >
           <div className="space-y-6">
             {course.chapters.map((ch) => (
               <div key={ch.id} className="space-y-2">
@@ -371,7 +416,7 @@ export default function LessonPlayerPage() {
                     const href =
                       isQuiz && lesson.quizId
                         ? `/quiz/${lesson.quizId}`
-                        : `/cours/${course.slug}/lecons/${lesson.id}`;
+                        : `/cours/${course.slug}/lecons/${lesson.id}${splitIdeOpen ? '?ide=1' : ''}`;
 
                     return (
                       <Link
@@ -457,7 +502,13 @@ export default function LessonPlayerPage() {
         </aside>
 
         {/* Main Lesson Column */}
-        <main className="flex-1 min-w-0 max-w-[820px] mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-6 pb-24 sm:pb-12">
+        <main
+          className={`flex-1 min-w-0 ${
+            splitIdeOpen
+              ? 'lg:max-w-[46%] xl:max-w-[45%] px-4 sm:px-6'
+              : 'max-w-[820px] mx-auto px-4 sm:px-8'
+          } py-6 sm:py-8 space-y-6 pb-24 sm:pb-12`}
+        >
           {!isUnlocked ? (
             <Card className="rounded-3xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none">
               <CardContent className="p-8 sm:p-12 text-center space-y-4">
@@ -568,7 +619,7 @@ export default function LessonPlayerPage() {
                     <span>{isCompleted ? 'Terminée' : 'Marquer comme terminée'}</span>
                   </Button>
 
-                  {nextLesson && (
+                   {nextLesson && (
                     <Button
                       nativeButton={false}
                       render={
@@ -576,13 +627,31 @@ export default function LessonPlayerPage() {
                           href={
                             nextLesson.type === 'Quiz' && nextLesson.quizId
                               ? `/quiz/${nextLesson.quizId}`
-                              : `/cours/${course.slug}/lecons/${nextLesson.id}`
+                              : `/cours/${course.slug}/lecons/${nextLesson.id}${
+                                  splitIdeOpen ? '?ide=1' : ''
+                                }`
                           }
                           className="px-5 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs sm:text-sm font-bold"
                         />
                       }
                     >
                       Leçon suivante →
+                    </Button>
+                  )}
+
+                  {currentLesson.type !== 'Quiz' && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => handleOpenSplitIde()}
+                      className={`px-4 h-10 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                        splitIdeOpen
+                          ? 'border-[#FF5218] bg-[#FFEFE8] text-[#D94312]'
+                          : 'border-[#D8D4CC] bg-white hover:border-[#FF5218] text-[#141413]'
+                      }`}
+                    >
+                      <Code2 className="w-4 h-4 text-[#FF5218]" />
+                      <span>Coder le projet à côté</span>
                     </Button>
                   )}
 
@@ -646,7 +715,9 @@ export default function LessonPlayerPage() {
                   </TabsTrigger>
                   <TabsTrigger
                     value="programme"
-                    className="lg:hidden pb-3 px-0 rounded-none text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none cursor-pointer"
+                    className={`${
+                      splitIdeOpen ? '2xl:hidden' : 'lg:hidden'
+                    } pb-3 px-0 rounded-none text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none cursor-pointer`}
                   >
                     Programme
                   </TabsTrigger>
@@ -664,6 +735,7 @@ export default function LessonPlayerPage() {
                       blocks={currentLesson.contentBlocks}
                       lessonId={currentLesson.id}
                       exerciseHref={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
+                      onOpenInIde={handleOpenSplitIde}
                     />
                   ) : (
                     currentLesson.contentMarkdown && (
@@ -674,10 +746,22 @@ export default function LessonPlayerPage() {
                   )}
 
                   {currentLesson.codeSnippet && (
-                    <CodeBlock
-                      language={currentLesson.codeLanguage ?? 'Code'}
-                      code={currentLesson.codeSnippet}
-                    />
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenSplitIde(currentLesson.codeSnippet?.trim())}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-white text-[11px] font-bold transition-colors cursor-pointer"
+                        >
+                          <Code2 className="w-3.5 h-3.5 text-[#FF5218]" />
+                          <span>Ouvrir dans l&apos;IDE du projet</span>
+                        </button>
+                      </div>
+                      <CodeBlock
+                        language={currentLesson.codeLanguage ?? 'Code'}
+                        code={currentLesson.codeSnippet}
+                      />
+                    </div>
                   )}
 
                   {currentLesson.keyTakeaway && (
@@ -716,16 +800,25 @@ export default function LessonPlayerPage() {
                             </p>
                             <div className="flex flex-wrap items-center gap-2.5 pt-1">
                               <Button
+                                type="button"
+                                onClick={() => handleOpenSplitIde()}
+                                className="px-4 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                              >
+                                <Columns2 className="w-3.5 h-3.5" />
+                                <span>Coder en Split-Screen</span>
+                              </Button>
+                              <Button
                                 nativeButton={false}
+                                variant="outline"
                                 render={
                                   <Link
                                     href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
-                                    className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2"
+                                    className="px-4 h-10 rounded-xl border-[#D8D4CC] bg-white hover:border-[#141413] text-[#141413] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5"
                                   />
                                 }
                               >
-                                <Play className="w-3.5 h-3.5 fill-current" />
-                                <span>Ouvrir l&apos;atelier de code →</span>
+                                <Maximize2 className="w-3.5 h-3.5" />
+                                <span>IDE plein écran</span>
                               </Button>
                             </div>
                           </div>
@@ -979,6 +1072,22 @@ export default function LessonPlayerPage() {
             </>
           )}
         </main>
+
+        {/* Right Split-Screen Persistent Course Project IDE */}
+        {splitIdeOpen && isUnlocked && currentLesson.type !== 'Quiz' && (
+          <aside
+            aria-label="IDE Projet Fil Rouge"
+            className="fixed inset-x-0 top-16 bottom-0 z-40 lg:static lg:z-auto lg:flex-1 lg:min-w-[440px] lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] border-l border-[#1E212E] bg-[#0B0D12]"
+          >
+            <CourseProjectIde
+              course={course}
+              currentLesson={currentLesson}
+              layout="split"
+              snippetFocusRequest={snippetFocusRequest}
+              onCloseSplit={() => setSplitIdeOpen(false)}
+            />
+          </aside>
+        )}
       </div>
     </div>
   );

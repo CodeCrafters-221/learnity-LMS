@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Check, Clock, Code2, FileCode2, Sparkles } from 'lucide-react';
+import { Check, Clock, Code2, FileCode2, Maximize2, Sparkles } from 'lucide-react';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import type {
@@ -155,12 +155,14 @@ interface LessonBlocksRendererProps {
   blocks: LessonContentBlock[];
   lessonId: string;
   exerciseHref?: string;
+  onOpenInIde?: (snippetCode?: string) => void;
 }
 
 export function LessonBlocksRenderer({
   blocks,
   lessonId,
   exerciseHref,
+  onOpenInIde,
 }: LessonBlocksRendererProps) {
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
 
@@ -201,15 +203,39 @@ export function LessonBlocksRenderer({
                 ) : (
                   <span />
                 )}
-                {exerciseHref && (
-                  <Link
-                    href={exerciseHref}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-white text-[11px] font-bold transition-colors"
-                  >
-                    <Code2 className="w-3.5 h-3.5 text-[#FF5218]" />
-                    <span>Tester dans l&apos;IDE</span>
-                  </Link>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {onOpenInIde ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onOpenInIde(block.code.trim())}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-white text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        <Code2 className="w-3.5 h-3.5 text-[#FF5218]" />
+                        <span>Ouvrir dans l&apos;IDE du projet</span>
+                      </button>
+                      {exerciseHref && (
+                        <Link
+                          href={exerciseHref}
+                          title="Ouvrir l'IDE en plein écran"
+                          className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] border border-[#E8E5DE] hover:border-[#141413] text-[#6E6B65] hover:text-white transition-colors"
+                        >
+                          <Maximize2 className="w-3.5 h-3.5" />
+                        </Link>
+                      )}
+                    </>
+                  ) : (
+                    exerciseHref && (
+                      <Link
+                        href={exerciseHref}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-white text-[11px] font-bold transition-colors"
+                      >
+                        <Code2 className="w-3.5 h-3.5 text-[#FF5218]" />
+                        <span>Tester dans l&apos;IDE</span>
+                      </Link>
+                    )
+                  )}
+                </div>
               </div>
               <CodeBlock language={block.language} code={block.code} />
             </div>
@@ -381,14 +407,25 @@ export function LessonBlocksRenderer({
                       {block.fileTarget}
                     </span>
                   )}
-                  {exerciseHref && (
-                    <Link
-                      href={exerciseHref}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-bold transition-colors"
+                  {onOpenInIde ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenInIde()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-bold transition-colors cursor-pointer"
                     >
                       <Code2 className="w-3.5 h-3.5" />
-                      <span>Ouvrir dans l&apos;IDE →</span>
-                    </Link>
+                      <span>Coder à côté du cours →</span>
+                    </button>
+                  ) : (
+                    exerciseHref && (
+                      <Link
+                        href={exerciseHref}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-bold transition-colors"
+                      >
+                        <Code2 className="w-3.5 h-3.5" />
+                        <span>Ouvrir dans l&apos;IDE →</span>
+                      </Link>
+                    )
                   )}
                 </div>
               </div>

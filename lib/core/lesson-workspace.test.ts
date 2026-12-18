@@ -1,0 +1,323 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { Course, Lesson } from './types';
+import {
+  addWorkspaceFile,
+  applyCourseSectionCheckpoint,
+  applySnippetAsCheckpoint,
+  buildMultiFilePreviewDocument,
+  createInitialCourseWorkspace,
+  deleteWorkspaceFile,
+  extractLessonCodeSnippets,
+  hydrateCourseWorkspaceForLesson,
+  normalizeWorkspaceFilePath,
+  renameWorkspaceFile,
+  restoreWorkspacePreviousSnapshot,
+  updateWorkspaceFileContent,
+} from './lesson-workspace.ts';
+
+function buildCoraMockCourse(): { course: Course; section1: Lesson; section2: Lesson } {
+  const section1: Lesson = {
+    id: 'cora_s1',
+    chapterId: 'ch_1',
+    title: 'Section 1 — Structure HTML & Header de Cora',
+    type: 'Texte',
+    duration: '15 min',
+    previewRank: 1,
+    xpReward: 20,
+    summary: 'Création du header et de la section hero du projet fil rouge Cora.',
+    contentBlocks: [
+      {
+        type: 'code',
+        title: 'index.html — Squelette Cora',
+        language: 'html',
+        code: `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="cora-header"><h1>Cora Boutique</h1></header>
+  <script src="script.js"></script>
+</body>
+</html>`,
+      },
+      {
+        type: 'code',
+        title: 'style.css — Styles de base Cora',
+        language: 'css',
+        code: `.cora-header { background: #141413; color: #fff; padding: 16px; }`,
+      },
+    ],
+  };
+
+  const section2: Lesson = {
+    id: 'cora_s2',
+    chapterId: 'ch_2',
+    title: 'Section 2 — Grille Catalogue & Page Produits Cora',
+    type: 'Texte',
+    duration: '20 min',
+    previewRank: null,
+    xpReward: 25,
+    summary: 'Ajout de la grille produits et création de catalogue.html.',
+    contentBlocks: [
+      {
+        type: 'code',
+        title: 'Extrait HTML — Grille produits à ajouter dans index.html',
+        language: 'html',
+        code: `<section class="cora-grid"><article class="card">Sac Cora</article></section>`,
+      },
+      {
+        type: 'code',
+        title: 'catalogue.html — Nouvelle page catalogue',
+        language: 'html',
+        code: `<!DOCTYPE html><html><head><link rel="stylesheet" href="style.css" /></head><body><h1>Catalogue Cora</h1><a href="index.html">Accueil</a></body></html>`,
+      },
+      {
+        type: 'code',
+        title: 'style.css — Grille CSS',
+        language: 'css',
+        code: `.cora-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }`,
+      },
+    ],
+  };
+
+  const course: Course = {
+    id: 'course_cora',
+    slug: 'projet-cora-web',
+    kind: 'training',
+    title: 'Projet Fil Rouge Cora',
+    subtitle: 'Construire une boutique moderne de A à Z',
+    domain: 'Développement Web',
+    technology: 'HTML/CSS',
+    level: 'Débutant',
+    format: 'Texte',
+    status: 'Publié',
+    lessonCount: 2,
+    quizCount: 0,
+    totalDuration: '35 min',
+    lifetimePriceFcfa: 15000,
+    accentVariant: 'orange',
+    iconText: 'CO',
+    prerequisites: 'Aucun',
+    objectives: ['Créer Cora étape par étape'],
+    tags: ['HTML', 'CSS', 'JS'],
+    ownerId: 'user_admin',
+    chapters: [
+      {
+        id: 'ch_1',
+        courseId: 'course_cora',
+        order: 1,
+        title: 'Chapitre 1 — Fondations Cora',
+        lessons: [section1],
+      },
+      {
+        id: 'ch_2',
+        courseId: 'course_cora',
+        order: 2,
+        title: 'Chapitre 2 — Catalogue Cora',
+        lessons: [section2],
+      },
+    ],
+  };
+
+  return { course, section1, section2 };
+}
+
+test('normalizeWorkspaceFilePath sanitizes paths and blocks directory traversal', () => {
+  assert.equal(normalizeWorkspaceFilePath('  ./pages\\Catalogue.html '), 'pages/Catalogue.html');
+  assert.equal(normalizeWorkspaceFilePath('hero', 'css'), 'hero.css');
+  assert.equal(normalizeWorkspaceFilePath('../secret.js'), null);
+  assert.equal(normalizeWorkspaceFilePath(''), null);
+});
+
+test('Initial workspace seeds starter files from Section 1 and preserves student edits in Section 2', () => {
+  const { course, section1, section2 } = buildCoraMockCourse();
+
+  // 1. Student opens IDE in Section 1 for the first time
+  const firstOpen = hydrateCourseWorkspaceForLesson({
+    existingWorkspace: null,
+    course,
+    currentLesson: section1,
+    defaultTailwind: false,
+    nowIso: '2026-12-18T10:00:00.000Z',
+  });
+
+  assert.equal(firstOpen.isNewlyCreated, true);
+  const indexFileS1 = firstOpen.workspace.files.find((f) => f.path === 'index.html');
+  assert.ok(indexFileS1);
+  assert.ok(indexFileS1.content.includes('Cora Boutique'));
+
+  // 2. Student customizes index.html and style.css in Section 1
+  const editedHtmlResult = updateWorkspaceFileContent(
+    firstOpen.workspace,
+    'index.html',
+    indexFileS1.content.replace(
+      '<h1>Cora Boutique</h1>',
+      '<h1>Cora Boutique par Aminata</h1><nav><a href="catalogue.html">Catalogue</a></nav>'
+    ),
+    '2026-12-18T10:05:00.000Z'
+  );
+  assert.equal(editedHtmlResult.ok, true);
+  if (!editedHtmlResult.ok) return;
+
+  // 3. Student moves to Section 2 — student code from Section 1 MUST NOT be overwritten!
+  const secondOpen = hydrateCourseWorkspaceForLesson({
+    existingWorkspace: editedHtmlResult.workspace,
+    course,
+    currentLesson: section2,
+    defaultTailwind: false,
+    nowIso: '2026-12-18T10:15:00.000Z',
+  });
+
+  assert.equal(secondOpen.isNewlyCreated, false);
+  const indexFileS2 = secondOpen.workspace.files.find((f) => f.path === 'index.html');
+  assert.ok(indexFileS2);
+  assert.ok(
+    indexFileS2.content.includes('Cora Boutique par Aminata'),
+    'Student code from Section 1 must remain intact in Section 2'
+  );
+  assert.ok(
+    !indexFileS2.content.includes('cora-grid') || indexFileS2.content.includes('Cora Boutique par Aminata'),
+    'Section 2 snippet must not wipe Section 1 header'
+  );
+
+  // 4. Section 2 snippets are cleanly extracted with target file suggestions
+  assert.equal(secondOpen.sectionSnippets.length, 3);
+  assert.equal(secondOpen.sectionSnippets[0].suggestedFilePath, 'index.html');
+  assert.equal(secondOpen.sectionSnippets[1].suggestedFilePath, 'catalogue.html');
+  assert.equal(secondOpen.sectionSnippets[2].suggestedFilePath, 'style.css');
+});
+
+test('Multi-file operations: create, rename, protect index.html from deletion', () => {
+  const { course, section1 } = buildCoraMockCourse();
+  const ws = createInitialCourseWorkspace({
+    course,
+    initialLesson: section1,
+    useTailwind: false,
+  });
+
+  const added = addWorkspaceFile(ws, 'catalogue.html', '<h1>Catalogue</h1>');
+  assert.equal(added.ok, true);
+  if (!added.ok) return;
+  assert.ok(added.workspace.files.some((f) => f.path === 'catalogue.html'));
+
+  // Duplicate check
+  const dup = addWorkspaceFile(added.workspace, 'catalogue.html', '<h1>Dup</h1>');
+  assert.equal(dup.ok, false);
+
+  // Rename
+  const renamed = renameWorkspaceFile(added.workspace, 'catalogue.html', 'produits.html');
+  assert.equal(renamed.ok, true);
+  if (!renamed.ok) return;
+  assert.ok(renamed.workspace.files.some((f) => f.path === 'produits.html'));
+  assert.ok(!renamed.workspace.files.some((f) => f.path === 'catalogue.html'));
+
+  // Cannot delete index.html
+  const delIndex = deleteWorkspaceFile(renamed.workspace, 'index.html');
+  assert.equal(delIndex.ok, false);
+
+  // Can delete produits.html
+  const delProd = deleteWorkspaceFile(renamed.workspace, 'produits.html');
+  assert.equal(delProd.ok, true);
+  if (!delProd.ok) return;
+  assert.ok(!delProd.workspace.files.some((f) => f.path === 'produits.html'));
+});
+
+test('Checkpoint creates a non-destructive snapshot and allows 1-click rollback', () => {
+  const { course, section1, section2 } = buildCoraMockCourse();
+  let ws = createInitialCourseWorkspace({
+    course,
+    initialLesson: section1,
+    useTailwind: false,
+  });
+
+  const edited = updateWorkspaceFileContent(ws, 'style.css', '.mon-style-perso { color: orange; }');
+  assert.equal(edited.ok, true);
+  if (!edited.ok) return;
+  ws = edited.workspace;
+
+  // Student applies a snippet checkpoint on style.css
+  const snippets = extractLessonCodeSnippets(section2);
+  const cssSnippet = snippets.find((s) => s.suggestedFilePath === 'style.css')!;
+  const afterCheckpoint = applySnippetAsCheckpoint({
+    workspace: ws,
+    targetPath: 'style.css',
+    code: cssSnippet.code,
+    label: 'Avant checkpoint Section 2',
+  });
+
+  assert.ok(afterCheckpoint.previousSnapshot);
+  assert.equal(
+    afterCheckpoint.files.find((f) => f.path === 'style.css')?.content,
+    cssSnippet.code
+  );
+
+  // Student clicks "Undo / Restore previous code"
+  const restored = restoreWorkspacePreviousSnapshot(afterCheckpoint);
+  assert.equal(
+    restored.files.find((f) => f.path === 'style.css')?.content,
+    '.mon-style-perso { color: orange; }'
+  );
+  assert.equal(restored.previousSnapshot, null);
+
+  // Full section checkpoint also preserves snapshot
+  const fullCheckpointed = applyCourseSectionCheckpoint({
+    workspace: restored,
+    course,
+    currentLesson: section2,
+    useTailwind: false,
+  });
+  assert.ok(fullCheckpointed.previousSnapshot);
+  assert.ok(fullCheckpointed.files.some((f) => f.path === 'catalogue.html'));
+});
+
+test('buildMultiFilePreviewDocument resolves linked CSS/JS once and enables multi-page HTML navigation', () => {
+  const { course, section1 } = buildCoraMockCourse();
+  let ws = createInitialCourseWorkspace({
+    course,
+    initialLesson: section1,
+    useTailwind: false,
+  });
+
+  const withJs = updateWorkspaceFileContent(ws, 'script.js', 'console.log("Cora ready");');
+  assert.equal(withJs.ok, true);
+  if (!withJs.ok) return;
+  ws = withJs.workspace;
+
+  const withPage = addWorkspaceFile(
+    ws,
+    'catalogue.html',
+    '<!DOCTYPE html><html><head><link rel="stylesheet" href="style.css"></head><body><h2>Page Catalogue Cora</h2></body></html>'
+  );
+  assert.equal(withPage.ok, true);
+  if (!withPage.ok) return;
+  ws = withPage.workspace;
+
+  const indexPreview = buildMultiFilePreviewDocument({
+    files: ws.files,
+    entryHtmlPath: 'index.html',
+    useTailwind: false,
+    channelId: 'chan-cora',
+  });
+
+  // Linked style.css and script.js resolved without external 404 <link> or duplicate injection
+  assert.ok(!indexPreview.includes('href="style.css"'));
+  assert.ok(!indexPreview.includes('src="script.js"'));
+  assert.equal(indexPreview.split('.cora-header').length - 1, 1, 'CSS injected once');
+  assert.equal(indexPreview.split('Cora ready').length - 1, 1, 'JS injected once');
+  // Multi-page navigation bridge present
+  assert.ok(indexPreview.includes('catalogue.html'));
+  assert.ok(indexPreview.includes("type: 'navigate'"));
+
+  // Switching entryHtmlPath renders catalogue.html with shared style.css!
+  const cataloguePreview = buildMultiFilePreviewDocument({
+    files: ws.files,
+    entryHtmlPath: 'catalogue.html',
+    useTailwind: false,
+    channelId: 'chan-cora',
+  });
+  assert.ok(cataloguePreview.includes('Page Catalogue Cora'));
+  assert.ok(cataloguePreview.includes('.cora-header'));
+});

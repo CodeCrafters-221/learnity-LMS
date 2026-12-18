@@ -447,6 +447,7 @@ export function serializeClientState(store: ServerStore, user: User | null) {
     guidedProjects: (store.guidedProjects ?? []).filter((p) => p.isPublished || isAdmin),
     exerciseSubmissions: scopedExerciseSubmissions,
     labDrafts: scopedLabDrafts,
+    courseWorkspaces: uid ? (store.courseWorkspaces?.[uid] ?? []) : [],
     projectSubmissions: scopedProjectSubmissions,
     portfolioProfile: defaultPortfolio,
     portfolioAchievements: achievements,

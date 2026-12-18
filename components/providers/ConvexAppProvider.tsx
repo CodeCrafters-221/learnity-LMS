@@ -141,6 +141,10 @@ function ConvexAppSync() {
   const codingExercises = useQuery(api.codingExercises.listPublishedExercises, {});
   const codingChallenges = useQuery(api.codingChallenges.listPublishedChallenges, {});
   const projects = useQuery(api.projects.listPublishedProjects, {});
+  const convexCourseWorkspaces = useQuery(
+    api.courseWorkspaces.listMyWorkspaces,
+    me !== undefined && me !== null ? {} : 'skip'
+  );
 
   // ── Minimum loading gate ───────────────────────────────────────────────────
   const loading =
@@ -319,6 +323,22 @@ function ConvexAppSync() {
     }));
   }, [myBadges]);
 
+  const legacyCourseWorkspaces = useMemo(() => {
+    if (!convexCourseWorkspaces) return null;
+    return convexCourseWorkspaces.map((w) => ({
+      courseId: w.courseId,
+      courseSlug: w.courseSlug,
+      projectFolder: w.projectFolder,
+      files: w.files,
+      activeFilePath: w.activeFilePath,
+      previewEntryPath: w.previewEntryPath,
+      useTailwind: w.useTailwind,
+      lastLessonId: w.lastLessonId,
+      previousSnapshot: w.previousSnapshot ?? null,
+      updatedAt: new Date(w.updatedAt).toISOString(),
+    }));
+  }, [convexCourseWorkspaces]);
+
   // ── Merge live Convex queries onto AppProvider state without wiping catalog ─
   useEffect(() => {
     if (authLoading || baPending) return;
@@ -374,6 +394,24 @@ function ConvexAppSync() {
                 id: String(p._id),
               })) as AppState['guidedProjects'])
             : prev.guidedProjects,
+        courseWorkspaces: legacyCourseWorkspaces
+          ? (() => {
+              const merged = new Map<
+                string,
+                NonNullable<AppState['courseWorkspaces']>[number]
+              >();
+              for (const existing of prev.courseWorkspaces ?? []) {
+                merged.set(existing.courseSlug, existing);
+              }
+              for (const incoming of legacyCourseWorkspaces) {
+                const cur = merged.get(incoming.courseSlug);
+                if (!cur || incoming.updatedAt >= cur.updatedAt) {
+                  merged.set(incoming.courseSlug, incoming);
+                }
+              }
+              return Array.from(merged.values());
+            })()
+          : prev.courseWorkspaces,
         portfolioAchievements:
           portfolioAchievements.length > 0
             ? portfolioAchievements
@@ -437,6 +475,7 @@ function ConvexAppSync() {
     codingExercises,
     codingChallenges,
     projects,
+    legacyCourseWorkspaces,
     portfolioAchievements,
     legacyAiStudentAnalysis,
     legacyAiRecommendations,

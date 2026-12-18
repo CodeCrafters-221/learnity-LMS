@@ -180,3 +180,29 @@ export interface LabWorkspaceDraft {
   files: WorkspaceFiles;
   updatedAt: string;
 }
+
+export interface CourseWorkspaceFile {
+  path: string;
+  language: CodeLanguage;
+  content: string;
+  updatedAt: string;
+}
+
+export interface CourseWorkspaceSnapshot {
+  label: string;
+  createdAt: string;
+  files: CourseWorkspaceFile[];
+}
+
+export interface CourseProjectWorkspace {
+  courseId: string;
+  courseSlug: string;
+  projectFolder: string;
+  files: CourseWorkspaceFile[];
+  activeFilePath: string;
+  previewEntryPath: string;
+  useTailwind: boolean;
+  lastLessonId?: string;
+  previousSnapshot?: CourseWorkspaceSnapshot | null;
+  updatedAt: string;
+}

@@ -1,11 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { api } from '@/convex/_generated/api';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
+import { getConvexAuthNextServer } from '@/lib/convex/server';
 import type {
   CodeLanguage,
+  CourseProjectWorkspace,
+  CourseWorkspaceFile,
+  CourseWorkspaceSnapshot,
   ProjectSubmission,
   StudentPortfolioProfile,
   WorkspaceFiles,
 } from '@/lib/core/lab-types';
+import {
+  MAX_WORKSPACE_FILES,
+  MAX_WORKSPACE_FILE_CHARS,
+  detectLanguageFromPath,
+  normalizeWorkspaceFilePath,
+} from '@/lib/core/lesson-workspace';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
   ensureDemoLearner,
@@ -37,6 +48,76 @@ function sanitizeSafeHttpUrl(raw: unknown): string {
   } catch {
     return '';
   }
+}
+
+function sanitizeCourseWorkspaceFiles(
+  rawList: unknown,
+  nowIso: string
+): CourseWorkspaceFile[] | null {
+  if (!Array.isArray(rawList) || rawList.length === 0 || rawList.length > MAX_WORKSPACE_FILES) {
+    return null;
+  }
+
+  const seen = new Set<string>();
+  const cleaned: CourseWorkspaceFile[] = [];
+
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object') return null;
+    const obj = item as Record<string, unknown>;
+    const rawPath = typeof obj.path === 'string' ? obj.path : '';
+    const rawLang: CodeLanguage =
+      obj.language === 'html' ||
+      obj.language === 'css' ||
+      obj.language === 'javascript' ||
+      obj.language === 'typescript'
+        ? obj.language
+        : 'html';
+
+    const normPath = normalizeWorkspaceFilePath(rawPath, rawLang);
+    if (!normPath) return null;
+    const lower = normPath.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+
+    const content =
+      typeof obj.content === 'string'
+        ? obj.content.slice(0, MAX_WORKSPACE_FILE_CHARS)
+        : '';
+    const updatedAt =
+      typeof obj.updatedAt === 'string' && obj.updatedAt.trim()
+        ? obj.updatedAt.trim().slice(0, 40)
+        : nowIso;
+
+    cleaned.push({
+      path: normPath,
+      language: detectLanguageFromPath(normPath),
+      content,
+      updatedAt,
+    });
+  }
+
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function sanitizeCourseSnapshot(
+  rawSnap: unknown,
+  nowIso: string
+): CourseWorkspaceSnapshot | null {
+  if (!rawSnap || typeof rawSnap !== 'object') return null;
+  const obj = rawSnap as Record<string, unknown>;
+  const files = sanitizeCourseWorkspaceFiles(obj.files, nowIso);
+  if (!files) return null;
+  return {
+    label:
+      typeof obj.label === 'string' && obj.label.trim()
+        ? obj.label.trim().slice(0, 140)
+        : 'Sauvegarde précédente',
+    createdAt:
+      typeof obj.createdAt === 'string' && obj.createdAt.trim()
+        ? obj.createdAt.trim().slice(0, 40)
+        : nowIso,
+    files,
+  };
 }
 
 export async function POST(req: NextRequest) {
@@ -213,6 +294,99 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       message: 'Portfolio mis à jour.',
+      state: serializeClientState(store, user),
+    });
+  }
+
+  if (action === 'save_course_workspace') {
+    const nowIso = new Date().toISOString();
+    const rawWs = (
+      body.workspace && typeof body.workspace === 'object' ? body.workspace : body
+    ) as Record<string, unknown>;
+
+    const courseSlug =
+      typeof rawWs.courseSlug === 'string' ? rawWs.courseSlug.trim().slice(0, 120) : '';
+    const courseId =
+      typeof rawWs.courseId === 'string' && rawWs.courseId.trim()
+        ? rawWs.courseId.trim().slice(0, 120)
+        : courseSlug;
+
+    if (!courseSlug) {
+      return NextResponse.json({ error: 'courseSlug requis.' }, { status: 400 });
+    }
+
+    const files = sanitizeCourseWorkspaceFiles(rawWs.files, nowIso);
+    if (!files) {
+      return NextResponse.json(
+        { error: 'Liste de fichiers du projet invalide ou trop volumineuse.' },
+        { status: 400 }
+      );
+    }
+
+    const projectFolder =
+      typeof rawWs.projectFolder === 'string' && rawWs.projectFolder.trim()
+        ? rawWs.projectFolder.trim().slice(0, 48)
+        : courseSlug.slice(0, 28);
+
+    const activeFilePath =
+      files.find((f) => f.path === rawWs.activeFilePath)?.path ?? files[0].path;
+    const htmlFiles = files.filter((f) => f.language === 'html');
+    const previewEntryPath =
+      htmlFiles.find((f) => f.path === rawWs.previewEntryPath)?.path ??
+      htmlFiles.find((f) => f.path === 'index.html')?.path ??
+      htmlFiles[0]?.path ??
+      'index.html';
+
+    const useTailwind = Boolean(rawWs.useTailwind);
+    const lastLessonId =
+      typeof rawWs.lastLessonId === 'string' && rawWs.lastLessonId.trim()
+        ? rawWs.lastLessonId.trim().slice(0, 120)
+        : undefined;
+    const previousSnapshot = sanitizeCourseSnapshot(rawWs.previousSnapshot, nowIso);
+
+    const entry: CourseProjectWorkspace = {
+      courseId,
+      courseSlug,
+      projectFolder,
+      files,
+      activeFilePath,
+      previewEntryPath,
+      useTailwind,
+      lastLessonId,
+      previousSnapshot,
+      updatedAt: nowIso,
+    };
+
+    if (!store.courseWorkspaces) store.courseWorkspaces = {};
+    const userWorkspaces = store.courseWorkspaces[user.id] ?? [];
+    const existingIdx = userWorkspaces.findIndex((w) => w.courseSlug === courseSlug);
+    if (existingIdx >= 0) userWorkspaces[existingIdx] = entry;
+    else userWorkspaces.push(entry);
+    store.courseWorkspaces[user.id] = userWorkspaces;
+    await saveStoreAsync(store);
+
+    if (isConvexAuthConfigured()) {
+      const convexServer = getConvexAuthNextServer();
+      if (convexServer) {
+        await convexServer
+          .fetchAuthMutation(api.courseWorkspaces.saveMyWorkspace, {
+            courseId,
+            courseSlug,
+            projectFolder,
+            files,
+            activeFilePath,
+            previewEntryPath,
+            useTailwind,
+            lastLessonId,
+            previousSnapshot,
+          })
+          .catch(() => null);
+      }
+    }
+
+    return NextResponse.json({
+      message: 'Dossier projet sauvegardé.',
+      workspace: entry,
       state: serializeClientState(store, user),
     });
   }
