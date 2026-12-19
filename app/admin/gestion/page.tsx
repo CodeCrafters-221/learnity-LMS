@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
+  Code2,
   CreditCard,
   Download,
   FolderTree,
@@ -26,6 +27,7 @@ import { CategoriesPanel } from '@/components/admin/CategoriesPanel';
 import { CommunityPanel } from '@/components/admin/CommunityPanel';
 import { LearnersPanel } from '@/components/admin/LearnersPanel';
 import { ModerationPanel } from '@/components/admin/ModerationPanel';
+import { PracticeLabPanel } from '@/components/admin/PracticeLabPanel';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { downloadPaymentReceiptPdf } from '@/lib/client/receipt-pdf';
 import { type ClientQuiz, useAppState } from '@/components/providers/AppProvider';
@@ -683,6 +685,7 @@ function AdminGestionInner({
         >
           <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1.5 rounded-2xl bg-[#EFECE6]">
             {[
+              { id: 'pratique', label: 'Pratique & Projets', icon: Code2 },
               { id: 'quiz', label: 'Quiz', icon: HelpCircle },
               { id: 'categories', label: 'Catégories', icon: FolderTree },
               { id: 'apprenants', label: 'Apprenants', icon: Users },
@@ -1451,6 +1454,11 @@ function AdminGestionInner({
           {/* TAB: Blog */}
           <TabsContent value="blog" className="mt-0">
             <BlogPanel />
+          </TabsContent>
+
+          {/* TAB: Pratique & Projets */}
+          <TabsContent value="pratique" className="mt-0">
+            <PracticeLabPanel />
           </TabsContent>
         </Tabs>
       </div>

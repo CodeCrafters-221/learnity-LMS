@@ -17,7 +17,7 @@ import { Card, CardContent } from '@/components/ui/card';
 
 export default function ProjetsPage() {
   const { state } = useAppState();
-  const projects = state?.guidedProjects ?? [];
+  const projects = (state?.guidedProjects ?? []).filter((p) => p.isPublished);
   const projectSubs = state?.projectSubmissions ?? [];
 
   const subBySlug = new Map(projectSubs.map((s) => [s.projectSlug, s]));

@@ -26,8 +26,14 @@ export default function PratiquePage() {
   const [langFilter, setLangFilter] = useState<'tous' | CodeLanguage>('tous');
   const [diffFilter, setDiffFilter] = useState<'tous' | LabDifficulty>('tous');
 
-  const exercises = useMemo(() => state?.codingExercises ?? [], [state?.codingExercises]);
-  const challenges = useMemo(() => state?.codingChallenges ?? [], [state?.codingChallenges]);
+  const exercises = useMemo(
+    () => (state?.codingExercises ?? []).filter((e) => e.isPublished),
+    [state?.codingExercises]
+  );
+  const challenges = useMemo(
+    () => (state?.codingChallenges ?? []).filter((c) => c.isPublished),
+    [state?.codingChallenges]
+  );
   const submissions = useMemo(() => state?.exerciseSubmissions ?? [], [state?.exerciseSubmissions]);
   const courseBySlug = useMemo(() => {
     const all = [...(state?.courses ?? []), ...(state?.renforcementCourses ?? [])];

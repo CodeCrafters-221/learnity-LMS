@@ -45,6 +45,36 @@ export const getBySlug = query({
   },
 });
 
+export const listAllForAdmin = query({
+  args: {},
+  handler: async (ctx) => {
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth || !isAdminRole(auth.role)) {
+      return [];
+    }
+    return await ctx.db.query('codingExercises').collect();
+  },
+});
+
+export const deleteExercise = mutation({
+  args: { slug: v.string() },
+  handler: async (ctx, args) => {
+    const auth = await requirePermission(ctx, 'course:create');
+    const existing = await ctx.db
+      .query('codingExercises')
+      .withIndex('by_slug', (q) => q.eq('slug', args.slug))
+      .unique();
+    if (!existing) {
+      throwAppError('NOT_FOUND', 'Exercice introuvable.');
+    }
+    if (!isAdminRole(auth.role) && existing.createdBy !== auth.appUser._id) {
+      throwAppError('FORBIDDEN', 'Suppression réservée au créateur ou à un administrateur.');
+    }
+    await ctx.db.delete(existing._id);
+    return { deleted: true, slug: args.slug };
+  },
+});
+
 export const upsertExercise = mutation({
   args: {
     slug: v.string(),
