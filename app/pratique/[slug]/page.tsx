@@ -2,7 +2,7 @@
 
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { CodeEditorWorkspace } from '@/components/lab/CodeEditorWorkspace';
+import { PracticeStudio } from '@/components/lab/PracticeStudio';
 import { useAppState } from '@/components/providers/AppProvider';
 import { Button } from '@/components/ui/button';
 
@@ -24,7 +24,7 @@ export default function PratiqueWorkspacePage() {
 
   if (exercise) {
     return (
-      <CodeEditorWorkspace
+      <PracticeStudio
         mode="exercise"
         targetId={exercise.id}
         targetSlug={exercise.slug}
@@ -49,7 +49,7 @@ export default function PratiqueWorkspacePage() {
 
   if (challenge) {
     return (
-      <CodeEditorWorkspace
+      <PracticeStudio
         mode="challenge"
         targetId={challenge.id}
         targetSlug={challenge.slug}

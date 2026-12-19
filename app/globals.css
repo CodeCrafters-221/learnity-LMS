@@ -160,3 +160,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Soft Scrimba-style changed-line highlight inside PracticeStudio Monaco editor */
+.studio-line-diff {
+  background-color: rgba(255, 82, 24, 0.14);
+}
+
+.studio-gutter-diff {
+  border-left: 3px solid #FF5218;
+  margin-left: 3px;
+}
+
