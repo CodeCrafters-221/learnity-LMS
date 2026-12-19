@@ -1,13 +1,33 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Ban, CheckCircle2, Copy, ExternalLink, Eye, EyeOff, Plus, Search, Trash2 } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowUpRight,
+  BookOpen,
+  CheckCircle2,
+  Eye,
+  LayoutGrid,
+  List,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { PdfCourseImportModal } from '@/components/admin/PdfCourseImportModal';
+import { CourseCard } from '@/components/admin/formations/CourseCard';
+import { CourseQuickDrawer } from '@/components/admin/formations/CourseQuickDrawer';
+import {
+  getCourseHealth,
+  getStatusBadgeClass,
+  isCourseOnLanding,
+} from '@/components/admin/formations/course-health';
 import { useAppState } from '@/components/providers/AppProvider';
+import type { Course } from '@/lib/core/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -22,6 +42,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Progress } from '@/components/ui/progress';
 import {
   Select,
   SelectContent,
@@ -29,6 +50,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import {
   Table,
   TableBody,
@@ -38,13 +60,23 @@ import {
   TableRow,
 } from '@/components/ui/table';
 
+type QuickFilter = 'all' | 'Publié' | 'Brouillon' | 'Bientôt' | 'landing' | 'incomplete';
+type SortOption = 'title' | 'health_desc' | 'health_asc' | 'price_desc' | 'lessons_desc';
+type ViewMode = 'grid' | 'table';
+
+const VIEW_STORAGE_KEY = 'learnity_admin_formations_view';
+
 export default function AdminFormationsPage() {
   const router = useRouter();
   const { state, setStateDirect } = useAppState();
 
   const [search, setSearch] = useState('');
   const [domainFilter, setDomainFilter] = useState('Tous');
-  const [statusFilter, setStatusFilter] = useState('Tous');
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
+  const [sortBy, setSortBy] = useState<SortOption>('title');
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+
+  const [inspectedCourseId, setInspectedCourseId] = useState<string | null>(null);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -54,24 +86,123 @@ export default function AdminFormationsPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
 
-  const courses = state?.courses ?? [];
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(VIEW_STORAGE_KEY);
+      if (saved === 'grid' || saved === 'table') {
+        setViewMode(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleViewChange = (next: ViewMode) => {
+    setViewMode(next);
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const courses = useMemo(() => state?.courses ?? [], [state?.courses]);
   const categories = state?.categories ?? [];
-  const domainNames = ['Tous', ...categories.map((c) => c.domain)];
+  const domainNames = useMemo(() => ['Tous', ...categories.map((c) => c.domain)], [categories]);
 
   const availableTechs =
     categories.find((c) => c.domain === newDomain)?.technologies ??
     categories.flatMap((c) => c.technologies);
 
-  const filtered = courses.filter((c) => {
-    if (domainFilter !== 'Tous' && c.domain !== domainFilter) return false;
-    if (statusFilter !== 'Tous' && c.status !== statusFilter) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      const hay = `${c.title} ${c.technology} ${c.domain} ${c.slug}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+  const courseHealthMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof getCourseHealth>>();
+    for (const c of courses) {
+      map.set(c.id, getCourseHealth(c));
     }
-    return true;
-  });
+    return map;
+  }, [courses]);
+
+  const stats = useMemo(() => {
+    const published = courses.filter((c) => c.status === 'Publié').length;
+    const draft = courses.filter((c) => c.status === 'Brouillon').length;
+    const soon = courses.filter((c) => c.status === 'Bientôt').length;
+    const available = courses.filter((c) => c.isAvailable !== false).length;
+    const publishedAvailable = courses.filter(
+      (c) => c.status === 'Publié' && c.isAvailable !== false
+    ).length;
+    const landing = courses.filter(
+      (c) => isCourseOnLanding(c) && c.status !== 'Brouillon' && c.status !== 'Archivé'
+    ).length;
+    const incomplete = courses.filter((c) => {
+      const h = courseHealthMap.get(c.id);
+      return h && h.level !== 'ready';
+    }).length;
+    const avgHealth =
+      courses.length > 0
+        ? Math.round(
+            courses.reduce((acc, c) => acc + (courseHealthMap.get(c.id)?.score ?? 0), 0) /
+              courses.length
+          )
+        : 0;
+
+    return {
+      total: courses.length,
+      published,
+      draft,
+      soon,
+      available,
+      publishedAvailable,
+      landing,
+      incomplete,
+      avgHealth,
+    };
+  }, [courses, courseHealthMap]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = courses.filter((c) => {
+      if (domainFilter !== 'Tous' && c.domain !== domainFilter) return false;
+
+      if (quickFilter === 'Publié' && c.status !== 'Publié') return false;
+      if (quickFilter === 'Brouillon' && c.status !== 'Brouillon') return false;
+      if (quickFilter === 'Bientôt' && c.status !== 'Bientôt') return false;
+      if (
+        quickFilter === 'landing' &&
+        !(isCourseOnLanding(c) && c.status !== 'Brouillon' && c.status !== 'Archivé')
+      ) {
+        return false;
+      }
+      if (quickFilter === 'incomplete' && courseHealthMap.get(c.id)?.level === 'ready') {
+        return false;
+      }
+
+      if (q) {
+        const hay = `${c.title} ${c.subtitle} ${c.technology} ${c.domain} ${c.slug}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      switch (sortBy) {
+        case 'health_desc':
+          return (courseHealthMap.get(b.id)?.score ?? 0) - (courseHealthMap.get(a.id)?.score ?? 0);
+        case 'health_asc':
+          return (courseHealthMap.get(a.id)?.score ?? 0) - (courseHealthMap.get(b.id)?.score ?? 0);
+        case 'price_desc':
+          return b.lifetimePriceFcfa - a.lifetimePriceFcfa;
+        case 'lessons_desc':
+          return b.lessonCount - a.lessonCount;
+        case 'title':
+        default:
+          return a.title.localeCompare(b.title, 'fr');
+      }
+    });
+  }, [courses, domainFilter, quickFilter, search, sortBy, courseHealthMap]);
+
+  const inspectedCourse: Course | null = inspectedCourseId
+    ? courses.find((c) => c.id === inspectedCourseId) ?? null
+    : null;
 
   const handleDomainChange = (nextDomain: string) => {
     setNewDomain(nextDomain);
@@ -114,17 +245,6 @@ export default function AdminFormationsPage() {
       setCreating(false);
     }
   };
-
-  const defaultLandingIds = new Set([
-    'course_html_css',
-    'course_react',
-    'course_nextjs',
-    'course_flutter',
-  ]);
-  const isCourseOnLanding = (c: (typeof courses)[number]) =>
-    c.showOnLanding !== undefined ? c.showOnLanding : defaultLandingIds.has(c.id);
-  const availableCount = courses.filter((c) => c.isAvailable !== false).length;
-  const landingCount = courses.filter((c) => isCourseOnLanding(c) && c.status !== 'Brouillon' && c.status !== 'Archivé').length;
 
   const handleToggleVisibility = async (
     courseId: string,
@@ -189,387 +309,610 @@ export default function AdminFormationsPage() {
       const data = await res.json();
       setStateDirect(data.state);
       toast.success(`Formation « ${deleteTarget.title} » supprimée.`);
+      if (inspectedCourseId === deleteTarget.id) {
+        setInspectedCourseId(null);
+      }
       setDeleteTarget(null);
     } else {
       toast.error('Impossible de supprimer cette formation.');
     }
   };
 
+  const quickFilterOptions: { id: QuickFilter; label: string; count: number }[] = [
+    { id: 'all', label: 'Toutes', count: stats.total },
+    { id: 'Publié', label: 'Publiées', count: stats.published },
+    { id: 'Brouillon', label: 'Brouillons', count: stats.draft },
+    { id: 'Bientôt', label: 'Bientôt', count: stats.soon },
+    { id: 'landing', label: 'Accueil', count: stats.landing },
+    { id: 'incomplete', label: 'À compléter', count: stats.incomplete },
+  ];
+
+  const hasActiveFilters =
+    search.trim() !== '' || domainFilter !== 'Tous' || quickFilter !== 'all';
+
   return (
     <AdminShell>
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">
-              Formations ({courses.length})
+      <div className="space-y-8">
+        {/* Hero Header */}
+        <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FFEFE8] border border-[#FFD8C7] text-[11px] font-bold text-[#D94312]">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Studio Catalogue</span>
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#141413]">
+              Formations
             </h1>
-            <p className="text-sm text-[#6E6B65] mt-1">
-              {availableCount} disponible{availableCount > 1 ? 's' : ''} · {landingCount} affiché{landingCount > 1 ? 's' : ''} sur la page d&apos;accueil. Pilote la disponibilité et la mise en avant en un clic.
+            <p className="text-sm sm:text-[15px] text-[#6E6B65] max-w-2xl leading-relaxed">
+              Pilote la disponibilité, la mise en avant sur l’accueil et la qualité éditoriale de
+              tes {stats.total} formation{stats.total > 1 ? 's' : ''} depuis une vue claire et aérée.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-3">
             <PdfCourseImportModal kind="training" triggerLabel="Importer un PDF" />
 
             <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-            <DialogTrigger
-              render={
-                <Button
-                  type="button"
-                  className="px-4 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold gap-1.5 cursor-pointer"
-                />
-              }
-            >
-              <Plus className="w-4 h-4" />
-              <span>Nouvelle formation</span>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
-              <DialogHeader>
-                <DialogTitle className="text-lg font-extrabold text-[#141413]">
-                  Nouvelle formation
-                </DialogTitle>
-                <DialogDescription className="text-xs text-[#6E6B65]">
-                  Indique simplement le titre et le thème. Tu pourras ajuster le prix, le niveau et le programme directement dans le studio.
-                </DialogDescription>
-              </DialogHeader>
-
-              <form onSubmit={handleCreateCourse} className="space-y-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="adm-new-title" className="text-xs font-semibold text-[#141413]">
-                    Titre de la formation
-                  </Label>
-                  <Input
-                    id="adm-new-title"
-                    type="text"
-                    required
-                    autoFocus
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="Ex. TypeScript avancé pour React"
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="adm-new-dom" className="text-xs font-semibold text-[#141413]">
-                      Domaine
-                    </Label>
-                    <Select
-                      value={newDomain}
-                      onValueChange={(v) => {
-                        if (v !== null) handleDomainChange(v);
-                      }}
-                    >
-                      <SelectTrigger id="adm-new-dom" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                        <SelectValue>{newDomain}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                        {categories.map((c) => (
-                          <SelectItem key={c.id} value={c.domain} className="text-xs">
-                            {c.domain}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="adm-new-tech" className="text-xs font-semibold text-[#141413]">
-                      Technologie
-                    </Label>
-                    <Select
-                      value={newTech}
-                      onValueChange={(v) => {
-                        if (v !== null) setNewTech(v);
-                      }}
-                    >
-                      <SelectTrigger id="adm-new-tech" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                        <SelectValue>{newTech}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                        {availableTechs.map((t) => (
-                          <SelectItem key={t} value={t} className="text-xs">
-                            {t}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+              <DialogTrigger
+                render={
                   <Button
                     type="button"
-                    variant="outline"
-                    onClick={() => setCreateOpen(false)}
-                    className="rounded-xl border-[#D8D4CC] text-xs font-bold text-[#141413] cursor-pointer"
-                  >
-                    Annuler
-                  </Button>
-                  <Button
-                    type="submit"
-                    disabled={creating}
-                    className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-                  >
-                    {creating ? 'Création…' : 'Créer et ouvrir le studio'}
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
-          </div>
-        </div>
+                    className="px-5 h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold gap-2 cursor-pointer shadow-xs"
+                  />
+                }
+              >
+                <Plus className="w-4 h-4" />
+                <span>Nouvelle formation</span>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+                <DialogHeader>
+                  <DialogTitle className="text-lg font-extrabold text-[#141413]">
+                    Nouvelle formation
+                  </DialogTitle>
+                  <DialogDescription className="text-xs text-[#6E6B65]">
+                    Indique simplement le titre et le thème. Tu pourras ajuster le prix, le niveau
+                    et le programme directement dans le studio.
+                  </DialogDescription>
+                </DialogHeader>
 
-        {/* Filters Toolbar */}
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-          <CardContent className="p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+                <form onSubmit={handleCreateCourse} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="adm-new-title" className="text-xs font-semibold text-[#141413]">
+                      Titre de la formation
+                    </Label>
+                    <Input
+                      id="adm-new-title"
+                      type="text"
+                      required
+                      autoFocus
+                      value={newTitle}
+                      onChange={(e) => setNewTitle(e.target.value)}
+                      placeholder="Ex. TypeScript avancé pour React"
+                      className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="adm-new-dom" className="text-xs font-semibold text-[#141413]">
+                        Domaine
+                      </Label>
+                      <Select
+                        value={newDomain}
+                        onValueChange={(v) => {
+                          if (v !== null) handleDomainChange(v);
+                        }}
+                      >
+                        <SelectTrigger
+                          id="adm-new-dom"
+                          className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                        >
+                          <SelectValue>{newDomain}</SelectValue>
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                          {categories.map((c) => (
+                            <SelectItem key={c.id} value={c.domain} className="text-xs">
+                              {c.domain}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="adm-new-tech" className="text-xs font-semibold text-[#141413]">
+                        Technologie
+                      </Label>
+                      <Select
+                        value={newTech}
+                        onValueChange={(v) => {
+                          if (v !== null) setNewTech(v);
+                        }}
+                      >
+                        <SelectTrigger
+                          id="adm-new-tech"
+                          className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                        >
+                          <SelectValue>{newTech}</SelectValue>
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                          {availableTechs.map((t) => (
+                            <SelectItem key={t} value={t} className="text-xs">
+                              {t}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setCreateOpen(false)}
+                      className="rounded-xl border-[#D8D4CC] text-xs font-bold text-[#141413] cursor-pointer"
+                    >
+                      Annuler
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={creating}
+                      className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                    >
+                      {creating ? 'Création…' : 'Créer et ouvrir le studio'}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+          </div>
+        </header>
+
+        {/* Interactive KPI Cards */}
+        <section
+          aria-label="Synthèse du catalogue"
+          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+        >
+          <button
+            type="button"
+            onClick={() => setQuickFilter('all')}
+            className={`text-left rounded-2xl p-5 border transition-all cursor-pointer ${
+              quickFilter === 'all'
+                ? 'bg-[#141413] text-white border-[#141413] shadow-sm'
+                : 'bg-white text-[#141413] border-[#E8E5DE] hover:border-[#D3CEC3]'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span
+                className={`text-xs font-semibold ${
+                  quickFilter === 'all' ? 'text-[#C9C4BB]' : 'text-[#6E6B65]'
+                }`}
+              >
+                Catalogue total
+              </span>
+              <BookOpen
+                className={`w-4 h-4 ${
+                  quickFilter === 'all' ? 'text-[#FF7A4D]' : 'text-[#8C877E]'
+                }`}
+              />
+            </div>
+            <p className="mt-3 text-3xl font-extrabold tabular-nums">{stats.total}</p>
+            <p
+              className={`mt-1 text-xs ${
+                quickFilter === 'all' ? 'text-[#A6A199]' : 'text-[#6E6B65]'
+              }`}
+            >
+              Score qualité moyen : {stats.avgHealth}%
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setQuickFilter('Publié')}
+            className={`text-left rounded-2xl p-5 border transition-all cursor-pointer ${
+              quickFilter === 'Publié'
+                ? 'bg-[#EAF7EF] text-[#141413] border-[#1D9A56]'
+                : 'bg-white text-[#141413] border-[#E8E5DE] hover:border-[#C9EBD5]'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#6E6B65]">Publiées & ouvertes</span>
+              <CheckCircle2 className="w-4 h-4 text-[#1D9A56]" />
+            </div>
+            <p className="mt-3 text-3xl font-extrabold tabular-nums">{stats.publishedAvailable}</p>
+            <p className="mt-1 text-xs text-[#6E6B65]">
+              {stats.available} disponible{stats.available > 1 ? 's' : ''} à l’inscription
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setQuickFilter('landing')}
+            className={`text-left rounded-2xl p-5 border transition-all cursor-pointer ${
+              quickFilter === 'landing'
+                ? 'bg-[#FFEFE8] text-[#141413] border-[#FF5218]'
+                : 'bg-white text-[#141413] border-[#E8E5DE] hover:border-[#FFD8C7]'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#6E6B65]">En avant (accueil)</span>
+              <Eye className="w-4 h-4 text-[#FF5218]" />
+            </div>
+            <p className="mt-3 text-3xl font-extrabold tabular-nums">{stats.landing}</p>
+            <p className="mt-1 text-xs text-[#6E6B65]">
+              Visible{stats.landing > 1 ? 's' : ''} dès la page d’accueil
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setQuickFilter('incomplete')}
+            className={`text-left rounded-2xl p-5 border transition-all cursor-pointer ${
+              quickFilter === 'incomplete'
+                ? 'bg-[#FEF3C7] text-[#141413] border-[#D97706]'
+                : 'bg-white text-[#141413] border-[#E8E5DE] hover:border-[#FDE293]'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#6E6B65]">À compléter</span>
+              <AlertCircle className="w-4 h-4 text-[#D97706]" />
+            </div>
+            <p className="mt-3 text-3xl font-extrabold tabular-nums">{stats.incomplete}</p>
+            <p className="mt-1 text-xs text-[#6E6B65]">
+              {stats.incomplete === 0
+                ? 'Toutes les formations sont prêtes'
+                : 'Aperçu, quiz, prix ou objectifs'}
+            </p>
+          </button>
+        </section>
+
+        {/* Smart Toolbar: Search + Quick Pills + Sort + View Switch */}
+        <section className="rounded-2xl bg-white border border-[#E8E5DE] p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row gap-3 lg:items-center">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[#6E6B65] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#6E6B65] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Rechercher une formation, technologie, slug..."
+                placeholder="Rechercher par titre, technologie, domaine ou slug…"
                 aria-label="Rechercher une formation"
-                className="h-10 pl-9 pr-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                className="h-11 pl-10 pr-4 rounded-xl border-[#DDD8CE] bg-[#FAF8F5] focus:bg-white text-sm"
               />
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <Select
                 value={domainFilter}
                 onValueChange={(v) => {
                   if (v !== null) setDomainFilter(v);
                 }}
               >
-                <SelectTrigger className="w-44 !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                  <SelectValue>{domainFilter}</SelectValue>
+                <SelectTrigger className="w-48 !h-11 px-3.5 rounded-xl border-[#DDD8CE] bg-white text-xs font-medium">
+                  <SelectValue>{domainFilter === 'Tous' ? 'Tous domaines' : domainFilter}</SelectValue>
                 </SelectTrigger>
                 <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
                   {domainNames.map((d) => (
                     <SelectItem key={d} value={d} className="text-xs">
-                      {d}
+                      {d === 'Tous' ? 'Tous domaines' : d}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
 
               <Select
-                value={statusFilter}
+                value={sortBy}
                 onValueChange={(v) => {
-                  if (v !== null) setStatusFilter(v);
+                  if (v !== null) setSortBy(v as SortOption);
                 }}
               >
-                <SelectTrigger className="w-36 !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                  <SelectValue>{statusFilter}</SelectValue>
+                <SelectTrigger className="w-44 !h-11 px-3.5 rounded-xl border-[#DDD8CE] bg-white text-xs font-medium">
+                  <SelectValue>
+                    {sortBy === 'title'
+                      ? 'Tri : Nom (A–Z)'
+                      : sortBy === 'health_desc'
+                        ? 'Tri : Plus complètes'
+                        : sortBy === 'health_asc'
+                          ? 'Tri : À compléter'
+                          : sortBy === 'price_desc'
+                            ? 'Tri : Prix décroissant'
+                            : 'Tri : Plus de leçons'}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                  <SelectItem value="Tous" className="text-xs">Tous statuts</SelectItem>
-                  <SelectItem value="Publié" className="text-xs">Publié</SelectItem>
-                  <SelectItem value="Brouillon" className="text-xs">Brouillon</SelectItem>
-                  <SelectItem value="Bientôt" className="text-xs">Bientôt</SelectItem>
+                  <SelectItem value="title" className="text-xs">Nom (A–Z)</SelectItem>
+                  <SelectItem value="health_desc" className="text-xs">Plus complètes</SelectItem>
+                  <SelectItem value="health_asc" className="text-xs">À compléter d’abord</SelectItem>
+                  <SelectItem value="price_desc" className="text-xs">Prix décroissant</SelectItem>
+                  <SelectItem value="lessons_desc" className="text-xs">Plus de leçons</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-          </CardContent>
-        </Card>
 
-        {/* Full Formations Table */}
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none overflow-hidden">
-          {filtered.length === 0 ? (
-            <CardContent className="p-10 text-center space-y-3">
-              <p className="text-sm font-bold text-[#141413]">
-                Aucune formation ne correspond à votre recherche.
-              </p>
+              {/* View Mode Switcher */}
+              <div
+                role="group"
+                aria-label="Mode d'affichage"
+                className="inline-flex items-center p-1 rounded-xl bg-[#F3F1EC] border border-[#E8E5DE]"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleViewChange('grid')}
+                  aria-pressed={viewMode === 'grid'}
+                  className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    viewMode === 'grid'
+                      ? 'bg-white text-[#141413] shadow-xs'
+                      : 'text-[#6E6B65] hover:text-[#141413]'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Grille</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleViewChange('table')}
+                  aria-pressed={viewMode === 'table'}
+                  className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    viewMode === 'table'
+                      ? 'bg-white text-[#141413] shadow-xs'
+                      : 'text-[#6E6B65] hover:text-[#141413]'
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Tableau</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Filter Pills */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {quickFilterOptions.map((pill) => {
+                const active = quickFilter === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setQuickFilter(pill.id)}
+                    className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
+                      active
+                        ? 'bg-[#141413] text-white border-[#141413]'
+                        : 'bg-[#FAF8F5] text-[#57534E] border-[#E8E5DE] hover:border-[#CFCAC0] hover:text-[#141413]'
+                    }`}
+                  >
+                    <span>{pill.label}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${
+                        active ? 'bg-white/20 text-white' : 'bg-[#ECE8E0] text-[#6E6B65]'
+                      }`}
+                    >
+                      {pill.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setDomainFilter('Tous');
+                  setQuickFilter('all');
+                }}
+                className="text-xs font-bold text-[#FF5218] hover:text-[#D94312] cursor-pointer"
+              >
+                Réinitialiser les filtres
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* Results */}
+        {filtered.length === 0 ? (
+          <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+            <CardContent className="p-14 text-center space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] mx-auto flex items-center justify-center">
+                <Search className="w-5 h-5 text-[#8C877E]" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-base font-extrabold text-[#141413]">
+                  Aucune formation ne correspond à tes filtres.
+                </p>
+                <p className="text-sm text-[#6E6B65]">
+                  Modifie ta recherche ou réinitialise les filtres pour revoir tout le catalogue.
+                </p>
+              </div>
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => {
                   setSearch('');
                   setDomainFilter('Tous');
-                  setStatusFilter('Tous');
+                  setQuickFilter('all');
                 }}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer h-10 px-4"
               >
                 Réinitialiser les filtres
               </Button>
             </CardContent>
-          ) : (
+          </Card>
+        ) : viewMode === 'grid' ? (
+          <section
+            aria-label="Grille des formations"
+            className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6"
+          >
+            {filtered.map((course) => (
+              <CourseCard
+                key={course.id}
+                course={course}
+                onInspect={(c) => setInspectedCourseId(c.id)}
+                onToggleVisibility={handleToggleVisibility}
+              />
+            ))}
+          </section>
+        ) : (
+          <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none overflow-hidden">
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                    <TableHead className="py-3 pl-4 pr-2 h-auto text-[#6E6B65]">FORMATION</TableHead>
-                    <TableHead className="py-3 px-2 h-auto text-[#6E6B65]">DOMAINE</TableHead>
-                    <TableHead className="py-3 px-2 h-auto text-[#6E6B65]">CONTENU</TableHead>
-                    <TableHead className="py-3 px-2 h-auto text-[#6E6B65]">PRIX</TableHead>
-                    <TableHead className="py-3 px-2 h-auto text-[#6E6B65]">STATUT</TableHead>
-                    <TableHead className="py-3 px-2 h-auto text-[#6E6B65]">VISIBILITÉ</TableHead>
-                    <TableHead className="py-3 pl-2 pr-4 h-auto text-right text-[#6E6B65]">ACTIONS</TableHead>
+                  <TableRow className="border-b border-[#E8E5DE] bg-[#FAF8F5] hover:bg-[#FAF8F5] text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                    <TableHead className="py-3.5 pl-6 pr-3 h-auto text-[#6E6B65]">
+                      Formation
+                    </TableHead>
+                    <TableHead className="py-3.5 px-3 h-auto text-[#6E6B65]">
+                      Programme & santé
+                    </TableHead>
+                    <TableHead className="py-3.5 px-3 h-auto text-[#6E6B65]">
+                      Statut & prix
+                    </TableHead>
+                    <TableHead className="py-3.5 px-3 h-auto text-[#6E6B65]">
+                      Diffusion
+                    </TableHead>
+                    <TableHead className="py-3.5 pl-3 pr-6 h-auto text-right text-[#6E6B65]">
+                      Actions
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
-                <TableBody className="divide-y divide-[#F1EFEA] text-sm">
-                  {filtered.map((c) => (
-                    <TableRow key={c.id} className="hover:bg-[#FAF8F5]/60">
-                      <TableCell className="py-3 pl-4 pr-2 max-w-[270px]">
-                        <Link
-                          href={`/admin/cours/${c.id}`}
-                          className="font-bold text-[#141413] hover:text-[#FF5218] transition-colors block truncate"
-                          title={c.title}
-                        >
-                          {c.title}
-                        </Link>
-                        <span className="text-[11px] font-mono text-[#6E6B65] block truncate">/{c.slug}</span>
-                      </TableCell>
-                      <TableCell className="py-3 px-2 text-xs text-[#6E6B65] whitespace-nowrap">
-                        <span className="font-semibold text-[#141413]">{c.domain}</span> · {c.technology}
-                      </TableCell>
-                      <TableCell className="py-3 px-2 text-xs text-[#3D3B37] tabular-nums whitespace-nowrap">
-                        {c.chapters.length} ch. · {c.lessonCount} l. · {c.quizCount} q.
-                      </TableCell>
-                      <TableCell className="py-3 px-2 font-mono text-xs tabular-nums whitespace-nowrap">
-                        {c.lifetimePriceFcfa.toLocaleString('fr-FR')} F
-                      </TableCell>
-                      <TableCell className="py-3 px-2 whitespace-nowrap">
-                        <Badge
-                          variant="secondary"
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold h-auto ${
-                            c.status === 'Publié'
-                              ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                              : c.status === 'Bientôt'
-                                ? 'bg-[#FEF3C7] text-[#B45309]'
-                                : 'bg-[#F1EFEA] text-[#6E6B65]'
-                          }`}
-                        >
-                          {c.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="py-3 px-2 whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
+                <TableBody className="divide-y divide-[#F1EFEA]">
+                  {filtered.map((c) => {
+                    const health = courseHealthMap.get(c.id) ?? getCourseHealth(c);
+                    const isAvailable = c.isAvailable !== false;
+                    const onLanding = isCourseOnLanding(c);
+                    const barColor =
+                      health.level === 'ready'
+                        ? 'bg-[#1D9A56]'
+                        : health.level === 'warning'
+                          ? 'bg-[#D97706]'
+                          : 'bg-[#A8A29E]';
+
+                    return (
+                      <TableRow key={c.id} className="hover:bg-[#FAF8F5]/70 transition-colors">
+                        <TableCell className="py-4 pl-6 pr-3 max-w-[340px]">
                           <button
                             type="button"
-                            onClick={() => void handleToggleVisibility(c.id, 'isAvailable')}
-                            title={
-                              c.isAvailable === false
-                                ? 'Cliquer pour rendre disponible'
-                                : 'Cliquer pour marquer indisponible'
-                            }
-                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-semibold transition-colors cursor-pointer ${
-                              c.isAvailable === false
-                                ? 'bg-[#FEECEE] text-[#C82333] hover:bg-[#FAD6DA]'
-                                : 'bg-[#EAF7EF] text-[#15803D] hover:bg-[#D5F0DF]'
-                            }`}
+                            onClick={() => setInspectedCourseId(c.id)}
+                            className="text-left group cursor-pointer space-y-1 block w-full"
                           >
-                            {c.isAvailable === false ? (
-                              <>
-                                <Ban className="w-3 h-3" />
-                                <span>Indispo</span>
-                              </>
-                            ) : (
-                              <>
-                                <CheckCircle2 className="w-3 h-3" />
-                                <span>Dispo</span>
-                              </>
-                            )}
+                            <p className="text-sm font-extrabold text-[#141413] group-hover:text-[#FF5218] transition-colors truncate">
+                              {c.title}
+                            </p>
+                            <p className="text-xs text-[#6E6B65] truncate">
+                              <span className="font-semibold text-[#3D3B37]">{c.domain}</span> ·{' '}
+                              {c.technology} · {c.level}
+                            </p>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleVisibility(c.id, 'showOnLanding')}
-                            title={
-                              isCourseOnLanding(c)
-                                ? "Masquer de la page d'accueil"
-                                : "Afficher sur la page d'accueil"
-                            }
-                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-semibold transition-colors cursor-pointer ${
-                              isCourseOnLanding(c)
-                                ? 'bg-[#FFEFE8] text-[#D94312] hover:bg-[#FFE0D1]'
-                                : 'bg-[#F1EFEA] text-[#6E6B65] hover:bg-[#E6E2DA]'
-                            }`}
-                          >
-                            {isCourseOnLanding(c) ? (
-                              <>
-                                <Eye className="w-3 h-3" />
-                                <span>Accueil</span>
-                              </>
-                            ) : (
-                              <>
-                                <EyeOff className="w-3 h-3" />
-                                <span>Masqué</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-3 pl-2 pr-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          <Button
-                            nativeButton={false}
-                            size="xs"
-                            render={
-                              <Link
-                                href={`/admin/cours/${c.id}`}
-                                className="px-2.5 h-8 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
+                        </TableCell>
+
+                        <TableCell className="py-4 px-3 min-w-[200px]">
+                          <div className="space-y-1.5">
+                            <p className="text-xs font-medium text-[#3D3B37] tabular-nums">
+                              {c.chapters.length} chap. · {c.lessonCount} leçons · {c.quizCount} quiz
+                            </p>
+                            <div className="flex items-center gap-2.5 max-w-[180px]">
+                              <Progress
+                                value={health.score}
+                                trackClassName="h-1.5 bg-[#EFECE6] rounded-full"
+                                indicatorClassName={`${barColor} rounded-full`}
                               />
-                            }
-                          >
-                            Éditer
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="xs"
-                            onClick={() => handleToggleStatus(c.id)}
-                            className="px-2.5 h-8 rounded-lg border-[#D8D4CC] text-xs font-semibold cursor-pointer"
-                          >
-                            {c.status === 'Publié' ? 'Dépublier' : 'Publier'}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => handleDuplicate(c.id)}
-                            aria-label={`Dupliquer ${c.title}`}
-                            title="Dupliquer"
-                            className="h-8 w-8 rounded-lg text-[#6E6B65] hover:text-[#141413] cursor-pointer"
-                          >
-                            <Copy className="w-3.5 h-3.5" />
-                          </Button>
-                          <Button
-                            nativeButton={false}
-                            variant="ghost"
-                            size="icon-xs"
-                            render={
-                              <Link
-                                href={`/cours/${c.slug}`}
-                                aria-label={`Aperçu public de ${c.title}`}
-                                title="Voir la fiche publique"
-                                className="h-8 w-8 rounded-lg text-[#6E6B65] hover:text-[#141413]"
+                              <span className="text-[11px] font-mono font-bold text-[#57534E] tabular-nums">
+                                {health.score}%
+                              </span>
+                            </div>
+                          </div>
+                        </TableCell>
+
+                        <TableCell className="py-4 px-3 whitespace-nowrap">
+                          <div className="space-y-1.5">
+                            <Badge
+                              variant="outline"
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold h-auto border ${getStatusBadgeClass(c.status)}`}
+                            >
+                              {c.status}
+                            </Badge>
+                            <p className="text-xs font-mono font-bold text-[#141413] tabular-nums">
+                              {c.lifetimePriceFcfa > 0
+                                ? `${c.lifetimePriceFcfa.toLocaleString('fr-FR')} F`
+                                : '0 F'}
+                            </p>
+                          </div>
+                        </TableCell>
+
+                        <TableCell className="py-4 px-3 whitespace-nowrap">
+                          <div className="flex flex-col gap-2">
+                            <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-[#3D3B37]">
+                              <Switch
+                                size="sm"
+                                checked={isAvailable}
+                                onCheckedChange={() => void handleToggleVisibility(c.id, 'isAvailable')}
+                                className="data-checked:bg-[#1D9A56] data-unchecked:bg-[#D8D4CC]"
                               />
-                            }
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => setDeleteTarget({ id: c.id, title: c.title })}
-                            aria-label={`Supprimer ${c.title}`}
-                            title="Supprimer"
-                            className="h-8 w-8 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                              <span>Disponible</span>
+                            </label>
+                            <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-[#3D3B37]">
+                              <Switch
+                                size="sm"
+                                checked={onLanding}
+                                onCheckedChange={() =>
+                                  void handleToggleVisibility(c.id, 'showOnLanding')
+                                }
+                                className="data-checked:bg-[#FF5218] data-unchecked:bg-[#D8D4CC]"
+                              />
+                              <span>Accueil</span>
+                            </label>
+                          </div>
+                        </TableCell>
+
+                        <TableCell className="py-4 pl-3 pr-6 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setInspectedCourseId(c.id)}
+                              className="h-9 px-3 rounded-xl border-[#DDD8CE] bg-white hover:bg-[#FAF8F5] text-xs font-semibold text-[#141413] gap-1.5 cursor-pointer"
+                            >
+                              <SlidersHorizontal className="w-3.5 h-3.5 text-[#6E6B65]" />
+                              <span>Aperçu</span>
+                            </Button>
+                            <Button
+                              nativeButton={false}
+                              size="sm"
+                              render={
+                                <Link
+                                  href={`/admin/cours/${c.id}`}
+                                  className="h-9 px-3.5 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold gap-1 inline-flex items-center"
+                                />
+                              }
+                            >
+                              <span>Studio</span>
+                              <ArrowUpRight className="w-3.5 h-3.5" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>
-          )}
-        </Card>
+          </Card>
+        )}
+
+        {/* Quick Inspector Drawer */}
+        <CourseQuickDrawer
+          course={inspectedCourse}
+          open={Boolean(inspectedCourse)}
+          onOpenChange={(open) => {
+            if (!open) setInspectedCourseId(null);
+          }}
+          onToggleStatus={(courseId) => void handleToggleStatus(courseId)}
+          onToggleVisibility={(courseId, field) => void handleToggleVisibility(courseId, field)}
+          onDuplicate={(courseId) => void handleDuplicate(courseId)}
+          onRequestDelete={(target) => setDeleteTarget(target)}
+        />
 
         {/* Delete Confirmation Dialog */}
         <Dialog open={Boolean(deleteTarget)} onOpenChange={(o) => !o && setDeleteTarget(null)}>

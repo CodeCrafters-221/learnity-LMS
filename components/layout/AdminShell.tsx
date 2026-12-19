@@ -433,7 +433,7 @@ export function AdminShell({
       </aside>
 
       <main className="flex-1 min-w-0">
-        <div className="max-w-[1220px] mx-auto px-4 sm:px-8 py-6 sm:py-8">
+        <div className="max-w-[1380px] mx-auto px-4 sm:px-8 lg:px-10 py-6 sm:py-8">
           {loading ? (
             <div className="py-16 text-center text-sm text-[#6E6B65]">
               Vérification de la session administrateur…
