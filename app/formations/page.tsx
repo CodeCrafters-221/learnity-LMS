@@ -227,7 +227,7 @@ function FormationsInner({
             <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
               TECHNOLOGIE
             </h2>
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-56 overflow-y-auto no-scrollbar pr-1">
               {techFilters.map((tech) => {
                 const id = `tech-${tech}`;
                 return (

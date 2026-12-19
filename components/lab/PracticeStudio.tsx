@@ -775,7 +775,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs leading-relaxed">
+            <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4 text-xs leading-relaxed">
               {drawerTab === 'guide' && (
                 <>
                   <p className="text-[#4F4C46]">{props.description}</p>

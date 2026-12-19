@@ -892,7 +892,7 @@ export function CourseProjectIde({
               ))}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 space-y-3.5">
+            <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-3.5">
               {/* 1. SECTION SNIPPETS (Non-destructive integration) */}
               {activityPanel === 'snippets' && (
                 <div className="space-y-3">

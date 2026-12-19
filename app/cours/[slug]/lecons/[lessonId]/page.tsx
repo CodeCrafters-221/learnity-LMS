@@ -471,7 +471,7 @@ export default function LessonPlayerPage() {
 
       <div className="flex-1 flex relative">
         {/* Left Sidebar Curriculum */}
-        <aside className="hidden lg:flex w-[275px] shrink-0 flex-col justify-between border-r border-[#E8E5DE] bg-[#FAF8F5] p-5 sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto">
+        <aside className="hidden lg:flex w-[275px] shrink-0 flex-col justify-between border-r border-[#E8E5DE] bg-[#FAF8F5] p-5 sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto no-scrollbar">
           <div className="space-y-6">
             {course.chapters.map((ch) => (
               <div key={ch.id} className="space-y-2">

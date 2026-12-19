@@ -170,3 +170,13 @@
   margin-left: 3px;
 }
 
+/* Hide native scrollbar while preserving smooth scrolling */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
