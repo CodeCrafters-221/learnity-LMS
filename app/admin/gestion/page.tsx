@@ -9,6 +9,8 @@ import {
   FolderTree,
   HelpCircle,
   Loader2,
+  MessageSquare,
+  Newspaper,
   Pencil,
   Plus,
   Search,
@@ -19,6 +21,8 @@ import {
   Users,
 } from 'lucide-react';
 import { AdminPagination } from '@/components/admin/AdminPagination';
+import { BlogPanel } from '@/components/admin/BlogPanel';
+import { CommunityPanel } from '@/components/admin/CommunityPanel';
 import { LearnersPanel } from '@/components/admin/LearnersPanel';
 import { ModerationPanel } from '@/components/admin/ModerationPanel';
 import { AdminShell } from '@/components/layout/AdminShell';
@@ -684,6 +688,8 @@ function AdminGestionInner({
               { id: 'offres', label: 'Offres', icon: Tag },
               { id: 'paiements', label: 'Paiements', icon: CreditCard },
               { id: 'moderation', label: 'Modération', icon: ShieldAlert, badge: pendingModerationCount },
+              { id: 'communaute', label: 'Communauté', icon: MessageSquare },
+              { id: 'blog', label: 'Blog', icon: Newspaper },
             ].map((t) => {
               const Icon = t.icon;
               return (
@@ -1485,6 +1491,16 @@ function AdminGestionInner({
               onModerateReview={handleModerateReview}
               onContactStatus={handleContactStatus}
             />
+          </TabsContent>
+
+          {/* TAB: Communauté */}
+          <TabsContent value="communaute" className="mt-0">
+            <CommunityPanel />
+          </TabsContent>
+
+          {/* TAB: Blog */}
+          <TabsContent value="blog" className="mt-0">
+            <BlogPanel />
           </TabsContent>
         </Tabs>
       </div>

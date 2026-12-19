@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { CodeBlock } from '@/components/shared/CodeBlock';
@@ -16,20 +18,75 @@ export default function BlogArticlePage() {
   const params = useParams<{ slug: string }>();
   const { state } = useAppState();
 
+  const livePost = useQuery(api.blog.getPostBySlug, { slug: params.slug });
+  const liveAll = useQuery(api.blog.listPublishedPosts, {});
+
+  const fallbackList = state?.blogPosts ?? [];
+  const mappedLivePost = livePost
+    ? {
+        id: String(livePost._id),
+        slug: livePost.slug,
+        title: livePost.title,
+        category: livePost.category,
+        excerpt: livePost.excerpt,
+        readTime: livePost.readTime,
+        publishedAt: livePost.publishedAt,
+        featured: livePost.featured,
+        accentVariant: livePost.accentVariant,
+        iconText: livePost.iconText,
+        associatedCourseSlug: livePost.associatedCourseSlug,
+        tags: livePost.tags,
+        sections: livePost.sections,
+        authorName: livePost.authorName,
+      }
+    : null;
+
+  const fallbackPost = fallbackList.find((p) => p.slug === params.slug);
   const post =
-    state?.blogPosts.find((p) => p.slug === params.slug) ?? state?.blogPosts[0];
+    mappedLivePost ??
+    (fallbackPost ? { ...fallbackPost, authorName: 'Équipe Learnity' } : null);
+
+  const allPosts =
+    liveAll && liveAll.length > 0
+      ? liveAll.map((p) => ({
+          id: String(p._id),
+          slug: p.slug,
+          title: p.title,
+          category: p.category,
+        }))
+      : fallbackList;
+
   const associatedCourse = state?.courses.find(
     (c) => c.slug === post?.associatedCourseSlug
   );
-  const relatedPosts = (state?.blogPosts ?? [])
-    .filter((p) => p.id !== post?.id)
+  const relatedPosts = allPosts
+    .filter((p) => p.slug !== post?.slug)
     .slice(0, 3);
 
   if (!post) {
+    const isLoading = livePost === undefined;
     return (
       <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
         <Navbar />
-        <main className="flex-1 max-w-[1140px] mx-auto px-6 py-12">Chargement…</main>
+        <main className="flex-1 max-w-[1140px] w-full mx-auto px-6 py-16 text-center space-y-4">
+          {isLoading ? (
+            <p className="text-sm text-[#6E6B65]">Chargement de l&apos;article…</p>
+          ) : (
+            <>
+              <h1 className="text-2xl font-extrabold text-[#141413]">Article introuvable</h1>
+              <p className="text-sm text-[#6E6B65]">
+                Cet article n&apos;existe pas ou n&apos;est plus publié.
+              </p>
+              <Button
+                nativeButton={false}
+                render={<Link href="/blog" />}
+                className="h-10 px-5 rounded-xl bg-[#141413] text-white text-xs font-bold"
+              >
+                Retour au blog
+              </Button>
+            </>
+          )}
+        </main>
         <Footer />
       </div>
     );
@@ -61,7 +118,9 @@ export default function BlogArticlePage() {
                   L
                 </AvatarFallback>
               </Avatar>
-              <span className="font-semibold text-[#141413]">Équipe Learnity</span>
+              <span className="font-semibold text-[#141413]">
+                {post.authorName || 'Équipe Learnity'}
+              </span>
               <span>·</span>
               <span>{post.publishedAt}</span>
               <span>·</span>

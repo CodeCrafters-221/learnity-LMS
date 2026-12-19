@@ -19,6 +19,7 @@ import type * as aiStudentAnalysis from "../aiStudentAnalysis.js";
 import type * as aiTutor from "../aiTutor.js";
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
+import type * as blog from "../blog.js";
 import type * as categories from "../categories.js";
 import type * as certificates from "../certificates.js";
 import type * as chapters from "../chapters.js";
@@ -68,6 +69,7 @@ declare const fullApi: ApiFromModules<{
   aiTutor: typeof aiTutor;
   auth: typeof auth;
   billing: typeof billing;
+  blog: typeof blog;
   categories: typeof categories;
   certificates: typeof certificates;
   chapters: typeof chapters;

@@ -162,3 +162,83 @@ export const upvoteDiscussion = mutation({
     return { upvotesCount: Math.max(0, nextCount), hasUpvoted: !hasUpvoted };
   },
 });
+
+export const setDiscussionStatus = mutation({
+  args: {
+    discussionId: v.id('discussions'),
+    status: v.union(v.literal('published'), v.literal('pinned'), v.literal('locked')),
+  },
+  handler: async (ctx, args) => {
+    await requirePermission(
+      ctx,
+      'review:moderate',
+      'Seuls les modérateurs et administrateurs peuvent changer le statut d’une discussion.'
+    );
+    const post = await ctx.db.get(args.discussionId);
+    if (!post) throwAppError('NOT_FOUND', 'Discussion introuvable.');
+
+    await ctx.db.patch(post._id, {
+      status: args.status,
+      updatedAt: Date.now(),
+    });
+    return { ok: true, status: args.status };
+  },
+});
+
+export const deleteDiscussion = mutation({
+  args: { discussionId: v.id('discussions') },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const post = await ctx.db.get(args.discussionId);
+    if (!post) throwAppError('NOT_FOUND', 'Discussion introuvable.');
+
+    const isOwner = post.userId === auth.appUser._id;
+    const isModerator =
+      auth.role === 'Admin' || auth.role === 'SuperAdmin';
+    if (!isOwner && !isModerator) {
+      throwAppError(
+        'FORBIDDEN',
+        'Tu n’as pas la permission de supprimer cette discussion.'
+      );
+    }
+
+    const replies = await ctx.db
+      .query('discussionReplies')
+      .withIndex('by_post', (q) => q.eq('postId', post._id))
+      .collect();
+    for (const reply of replies) {
+      await ctx.db.delete(reply._id);
+    }
+    await ctx.db.delete(post._id);
+    return { ok: true };
+  },
+});
+
+export const deleteReply = mutation({
+  args: { replyId: v.id('discussionReplies') },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const reply = await ctx.db.get(args.replyId);
+    if (!reply) throwAppError('NOT_FOUND', 'Réponse introuvable.');
+
+    const isOwner = reply.userId === auth.appUser._id;
+    const isModerator =
+      auth.role === 'Admin' || auth.role === 'SuperAdmin';
+    if (!isOwner && !isModerator) {
+      throwAppError(
+        'FORBIDDEN',
+        'Tu n’as pas la permission de supprimer cette réponse.'
+      );
+    }
+
+    const post = await ctx.db.get(reply.postId);
+    await ctx.db.delete(reply._id);
+    if (post) {
+      await ctx.db.patch(post._id, {
+        repliesCount: Math.max(0, post.repliesCount - 1),
+        updatedAt: Date.now(),
+      });
+    }
+    return { ok: true };
+  },
+});

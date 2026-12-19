@@ -999,4 +999,43 @@ export default defineSchema({
   })
     .index('by_user', ['userId'])
     .index('by_user_course', ['userId', 'courseSlug']),
+
+  // 37. blogPosts (Editorial blog articles managed by admins)
+  blogPosts: defineTable({
+    slug: v.string(),
+    title: v.string(),
+    category: v.string(),
+    excerpt: v.string(),
+    readTime: v.string(),
+    publishedAt: v.string(),
+    featured: v.optional(v.boolean()),
+    accentVariant: v.union(
+      v.literal('orange'),
+      v.literal('yellow'),
+      v.literal('cream'),
+      v.literal('dark'),
+      v.literal('peach')
+    ),
+    iconText: v.string(),
+    associatedCourseSlug: v.string(),
+    tags: v.array(v.string()),
+    sections: v.array(
+      v.object({
+        heading: v.optional(v.string()),
+        body: v.string(),
+        codeLanguage: v.optional(v.string()),
+        code: v.optional(v.string()),
+        calloutTitle: v.optional(v.string()),
+        calloutBody: v.optional(v.string()),
+      })
+    ),
+    status: v.union(v.literal('published'), v.literal('draft')),
+    authorId: v.optional(v.id('users')),
+    authorName: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_slug', ['slug'])
+    .index('by_status', ['status'])
+    .index('by_category', ['category']),
 });

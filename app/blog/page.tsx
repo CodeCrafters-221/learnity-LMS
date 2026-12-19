@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useQuery } from 'convex/react';
 import { toast } from 'sonner';
+import { api } from '@/convex/_generated/api';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { CourseArtwork } from '@/components/shared/CourseArtwork';
@@ -19,7 +21,25 @@ export default function BlogPage() {
   const [email, setEmail] = useState('');
   const [subMessage, setSubMessage] = useState('');
 
-  const posts = state?.blogPosts ?? [];
+  const livePosts = useQuery(api.blog.listPublishedPosts, {});
+  const posts =
+    livePosts && livePosts.length > 0
+      ? livePosts.map((p) => ({
+          id: String(p._id),
+          slug: p.slug,
+          title: p.title,
+          category: p.category,
+          excerpt: p.excerpt,
+          readTime: p.readTime,
+          publishedAt: p.publishedAt,
+          featured: p.featured,
+          accentVariant: p.accentVariant,
+          iconText: p.iconText,
+          associatedCourseSlug: p.associatedCourseSlug,
+          tags: p.tags,
+          sections: p.sections,
+        }))
+      : (state?.blogPosts ?? []);
   const featured = posts.find((p) => p.featured) ?? posts[0];
   const filtered = posts.filter(
     (p) => activeCategory === 'Tous' || p.category === activeCategory
