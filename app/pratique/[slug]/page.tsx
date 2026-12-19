@@ -23,6 +23,10 @@ export default function PratiqueWorkspacePage() {
   }
 
   if (exercise) {
+    const allCourses = [...(state?.courses ?? []), ...(state?.renforcementCourses ?? [])];
+    const linkedCourse = exercise.courseSlug
+      ? allCourses.find((c) => c.slug === exercise.courseSlug)
+      : undefined;
     return (
       <PracticeStudio
         mode="exercise"
@@ -43,6 +47,8 @@ export default function PratiqueWorkspacePage() {
         solutionExplanation={exercise.solutionExplanation}
         backHref="/pratique"
         backLabel="Exercices & Défis"
+        courseHref={linkedCourse ? `/cours/${linkedCourse.slug}` : undefined}
+        courseTitle={linkedCourse?.title}
       />
     );
   }

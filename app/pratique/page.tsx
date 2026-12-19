@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   Code2,
   Flame,
@@ -28,6 +29,10 @@ export default function PratiquePage() {
   const exercises = useMemo(() => state?.codingExercises ?? [], [state?.codingExercises]);
   const challenges = useMemo(() => state?.codingChallenges ?? [], [state?.codingChallenges]);
   const submissions = useMemo(() => state?.exerciseSubmissions ?? [], [state?.exerciseSubmissions]);
+  const courseBySlug = useMemo(() => {
+    const all = [...(state?.courses ?? []), ...(state?.renforcementCourses ?? [])];
+    return new Map(all.map((c) => [c.slug, c]));
+  }, [state?.courses, state?.renforcementCourses]);
 
   const passedIds = useMemo(
     () => new Set(submissions.filter((s) => s.passed).map((s) => s.targetId)),
@@ -191,6 +196,7 @@ export default function PratiquePage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredExercises.map((ex) => {
               const done = passedIds.has(ex.id);
+              const linkedCourse = ex.courseSlug ? courseBySlug.get(ex.courseSlug) : undefined;
               return (
                 <Card
                   key={ex.id}
@@ -220,6 +226,17 @@ export default function PratiquePage() {
                       <p className="text-xs text-[#6E6B65] leading-relaxed">
                         {ex.description}
                       </p>
+                      {linkedCourse && (
+                        <Link
+                          href={`/cours/${linkedCourse.slug}`}
+                          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#3D3B37] hover:text-[#FF5218] bg-[#FAF8F5] border border-[#E8E5DE] hover:border-[#FF5218]/40 rounded-lg px-2.5 py-1 transition-colors"
+                        >
+                          <BookOpen className="w-3 h-3 text-[#FF5218]" />
+                          <span className="truncate max-w-[260px]">
+                            Cours : {linkedCourse.title}
+                          </span>
+                        </Link>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between pt-3 border-t border-[#F1EFEA]">

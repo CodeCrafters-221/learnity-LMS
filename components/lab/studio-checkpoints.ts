@@ -13,7 +13,7 @@ export interface StudioFileTab {
 
 export const ALL_FILE_TABS: StudioFileTab[] = [
   { key: 'html', fileName: 'index.html', monacoLang: 'html', accent: '#FF7A45' },
-  { key: 'css', fileName: 'styles.css', monacoLang: 'css', accent: '#38BDF8' },
+  { key: 'css', fileName: 'style.css', monacoLang: 'css', accent: '#38BDF8' },
   { key: 'js', fileName: 'script.js', monacoLang: 'javascript', accent: '#FBBF24' },
   { key: 'ts', fileName: 'main.ts', monacoLang: 'typescript', accent: '#60A5FA' },
 ];

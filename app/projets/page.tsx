@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import {
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   FolderGit2,
   Globe,
@@ -20,6 +21,8 @@ export default function ProjetsPage() {
   const projectSubs = state?.projectSubmissions ?? [];
 
   const subBySlug = new Map(projectSubs.map((s) => [s.projectSlug, s]));
+  const allCourses = [...(state?.courses ?? []), ...(state?.renforcementCourses ?? [])];
+  const courseBySlug = new Map(allCourses.map((c) => [c.slug, c]));
 
   return (
     <LearnerShell>
@@ -111,6 +114,20 @@ export default function ProjetsPage() {
                         </span>
                       ))}
                     </div>
+
+                    {proj.courseSlug && courseBySlug.get(proj.courseSlug) && (
+                      <div className="pt-1">
+                        <Link
+                          href={`/cours/${proj.courseSlug}`}
+                          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#3D3B37] hover:text-[#FF5218] bg-[#FAF8F5] border border-[#E8E5DE] hover:border-[#FF5218]/40 rounded-lg px-2.5 py-1 transition-colors"
+                        >
+                          <BookOpen className="w-3 h-3 text-[#FF5218]" />
+                          <span className="truncate max-w-[280px]">
+                            Cours associé : {courseBySlug.get(proj.courseSlug)?.title}
+                          </span>
+                        </Link>
+                      </div>
+                    )}
                   </CardContent>
                 </div>
 

@@ -72,6 +72,8 @@ export interface CodeWorkspaceProps {
   solutionExplanation: string;
   backHref: string;
   backLabel: string;
+  courseHref?: string;
+  courseTitle?: string;
   initialPublishedToPortfolio?: boolean;
   skills?: string[];
 }
@@ -605,6 +607,16 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
             <Badge className="hidden lg:inline-flex bg-[#FF5218]/15 text-[#FF8A65] border border-[#FF5218]/30 text-[10px] font-semibold">
               +{props.xpReward} XP
             </Badge>
+            {props.courseHref && props.courseTitle && (
+              <Link
+                href={props.courseHref}
+                className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1F1E1B] border border-[#2F2D28] text-[10px] font-semibold text-[#C7C2B8] hover:text-white hover:border-[#FF5218]/50 transition-colors max-w-[200px] truncate"
+                title={`Voir le cours : ${props.courseTitle}`}
+              >
+                <BookOpen className="w-3 h-3 text-[#FF5218] shrink-0" />
+                <span className="truncate">{props.courseTitle}</span>
+              </Link>
+            )}
             {isAlreadyPassed && (
               <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
                 <CheckCircle2 className="w-3.5 h-3.5" />

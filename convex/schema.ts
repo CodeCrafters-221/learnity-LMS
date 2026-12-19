@@ -601,6 +601,7 @@ export default defineSchema({
     difficulty: courseLevelValidator,
     estimatedHours: v.string(),
     xpReward: v.number(),
+    courseSlug: v.optional(v.string()),
     skills: v.array(v.string()),
     accentVariant: v.union(
       v.literal('dark'),

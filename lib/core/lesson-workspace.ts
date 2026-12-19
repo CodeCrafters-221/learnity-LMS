@@ -1273,3 +1273,56 @@ export function buildLivePreviewDocument(params: {
     channelId: params.channelId,
   });
 }
+
+const NON_BROWSER_STACK_REGEX =
+  /\b(react|next\.?js|nextjs|node\.?js|nodejs|express|python|django|flask|sql|postgres|mysql|mongodb|flutter|dart|java|php|c\+\+|c#|rust|golang|figma|ui\/ux|design|e-commerce|shopify|réseaux|sécurité|génie logiciel)\b/i;
+
+const BROWSER_EXECUTABLE_STACK_REGEX =
+  /\b(html|css|tailwind|javascript|js|typescript|ts|dom)\b/i;
+
+const BROWSER_CODE_LANG_REGEX = /^(html|htm|css|scss|tailwind|javascript|js|typescript|ts)$/i;
+
+/**
+ * Determines whether a lesson should expose the built-in HTML/CSS/JS/TS browser IDE.
+ * Prevents showing an HTML/CSS/JS sandbox on React, Next.js, Node, Python, SQL, or Flutter lessons
+ * unless the lesson explicitly includes a `live_coding_atelier` block.
+ */
+export function isLessonEligibleForBrowserIde(
+  course: Pick<Course, 'technology'>,
+  lesson: Lesson
+): boolean {
+  if (lesson.type === 'Quiz') return false;
+
+  const hasAtelierBlock = Boolean(
+    lesson.contentBlocks?.some((b) => b.type === 'live_coding_atelier')
+  );
+  if (hasAtelierBlock) return true;
+
+  const tech = (course.technology ?? '').trim();
+  if (tech && NON_BROWSER_STACK_REGEX.test(tech)) {
+    return false;
+  }
+
+  const lessonLang = (lesson.codeLanguage ?? '').trim();
+  const isBrowserCourse = Boolean(tech && BROWSER_EXECUTABLE_STACK_REGEX.test(tech));
+  const hasBrowserCodeLang = Boolean(lessonLang && BROWSER_CODE_LANG_REGEX.test(lessonLang));
+
+  if (!isBrowserCourse && !hasBrowserCodeLang) {
+    return false;
+  }
+
+  const hasCodeBlock = Boolean(
+    lesson.contentBlocks?.some((b) => b.type === 'code' && b.code.trim().length > 0)
+  );
+  const hasMarkdownCode = Boolean(
+    lesson.contentMarkdown && /```/.test(lesson.contentMarkdown)
+  );
+
+  return (
+    Boolean(lesson.codeSnippet?.trim()) ||
+    hasCodeBlock ||
+    hasMarkdownCode ||
+    hasBrowserCodeLang ||
+    Boolean(lesson.exercise)
+  );
+}

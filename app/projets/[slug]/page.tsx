@@ -42,6 +42,11 @@ export default function ProjetWorkspacePage() {
       ? 'javascript'
       : 'html';
 
+  const allCourses = [...(state?.courses ?? []), ...(state?.renforcementCourses ?? [])];
+  const linkedCourse = project.courseSlug
+    ? allCourses.find((c) => c.slug === project.courseSlug)
+    : undefined;
+
   return (
     <PracticeStudio
       mode="project"
@@ -62,6 +67,8 @@ export default function ProjetWorkspacePage() {
       solutionExplanation={project.solutionExplanation}
       backHref="/projets"
       backLabel="Projets guidés"
+      courseHref={linkedCourse ? `/cours/${linkedCourse.slug}` : undefined}
+      courseTitle={linkedCourse?.title}
       initialPublishedToPortfolio={Boolean(sub?.publishedToPortfolio)}
       skills={project.skills}
     />

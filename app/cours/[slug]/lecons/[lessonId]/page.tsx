@@ -5,12 +5,14 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
+  ArrowRight,
   Check,
   ChevronLeft,
   Code2,
   Download,
   ExternalLink,
   FileText,
+  FolderGit2,
   Loader2,
   Lock,
   Play,
@@ -23,6 +25,7 @@ import { CodeBlock } from '@/components/shared/CodeBlock';
 import { ExerciseIllustration } from '@/components/shared/ExerciseIllustration';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
 import { useAppState } from '@/components/providers/AppProvider';
+import { isLessonEligibleForBrowserIde } from '@/lib/core/lesson-workspace';
 import { isStaffRole } from '@/lib/core/rbac';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -182,27 +185,14 @@ export default function LessonPlayerPage() {
     (currentLesson as unknown as { unlocked?: boolean }).unlocked ??
     currentLesson.previewRank === 1;
 
-  const hasCodingBlock = Boolean(
-    currentLesson.contentBlocks?.some(
-      (b) => b.type === 'code' || b.type === 'live_coding_atelier'
-    )
+  const showCodingLab = isLessonEligibleForBrowserIde(course, currentLesson);
+
+  const linkedExercises = (state.codingExercises ?? []).filter(
+    (e) => e.courseSlug === course.slug
   );
-  const hasMarkdownCode = Boolean(
-    currentLesson.contentMarkdown && /```/.test(currentLesson.contentMarkdown)
+  const linkedProjects = (state.guidedProjects ?? []).filter(
+    (p) => p.courseSlug === course.slug
   );
-  const isCodingCourse = Boolean(
-    course.technology &&
-      /\b(html|css|tailwind|javascript|js|typescript|ts|react|next|node|web|frontend|backend|python|sql|dev)\b/i.test(
-        course.technology
-      )
-  );
-  const showCodingLab =
-    currentLesson.type !== 'Quiz' &&
-    (Boolean(currentLesson.codeSnippet?.trim()) ||
-      hasCodingBlock ||
-      hasMarkdownCode ||
-      Boolean(currentLesson.codeLanguage?.trim()) ||
-      (isCodingCourse && Boolean(currentLesson.exercise)));
 
   const lessonQuestions = state.lessonQuestions.filter(
     (q) => q.lessonId === currentLesson.id
@@ -875,13 +865,17 @@ export default function LessonPlayerPage() {
                             )}
                           </div>
                           <div className="md:col-span-5">
-                            <Link
-                              href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
-                              className="block hover:opacity-95 transition-opacity"
-                              aria-label="Ouvrir l'atelier de code de l'exercice"
-                            >
+                            {showCodingLab ? (
+                              <Link
+                                href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
+                                className="block hover:opacity-95 transition-opacity"
+                                aria-label="Ouvrir l'atelier de code de l'exercice"
+                              >
+                                <ExerciseIllustration technology={course.technology} compact />
+                              </Link>
+                            ) : (
                               <ExerciseIllustration technology={course.technology} compact />
-                            </Link>
+                            )}
                           </div>
                         </div>
 
@@ -966,6 +960,69 @@ export default function LessonPlayerPage() {
                               </div>
                             )}
                           </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  {(linkedExercises.length > 0 || linkedProjects.length > 0) && (
+                    <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 py-0 shadow-none">
+                      <CardContent className="p-5 sm:p-6 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
+                              Mise en pratique du cours
+                            </p>
+                            <h3 className="text-base font-extrabold text-[#141413]">
+                              Exercices auto-testés & Projets liés
+                            </h3>
+                          </div>
+                          <Link
+                            href={`/cours/${course.slug}`}
+                            className="text-xs font-semibold text-[#6E6B65] hover:text-[#141413]"
+                          >
+                            Voir la fiche du cours →
+                          </Link>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {linkedExercises.map((ex) => (
+                            <Link
+                              key={ex.id}
+                              href={`/pratique/${ex.slug}`}
+                              className="group rounded-xl border border-[#E8E5DE] hover:border-[#FF5218] bg-[#FAF8F5] px-3.5 py-3 flex items-center justify-between gap-3 transition-colors"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218] inline-flex items-center gap-1">
+                                  <Code2 className="w-3 h-3" />
+                                  Exercice · +{ex.xpReward} XP
+                                </p>
+                                <p className="text-xs font-bold text-[#141413] truncate group-hover:text-[#FF5218]">
+                                  {ex.title}
+                                </p>
+                              </div>
+                              <ArrowRight className="w-3.5 h-3.5 text-[#6E6B65] group-hover:text-[#FF5218] shrink-0" />
+                            </Link>
+                          ))}
+
+                          {linkedProjects.map((proj) => (
+                            <Link
+                              key={proj.id}
+                              href={`/projets/${proj.slug}`}
+                              className="group rounded-xl border border-[#E8E5DE] hover:border-[#141413] bg-white px-3.5 py-3 flex items-center justify-between gap-3 transition-colors"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#141413] inline-flex items-center gap-1">
+                                  <FolderGit2 className="w-3 h-3 text-[#FF5218]" />
+                                  Projet · +{proj.xpReward} XP
+                                </p>
+                                <p className="text-xs font-bold text-[#141413] truncate group-hover:text-[#FF5218]">
+                                  {proj.title}
+                                </p>
+                              </div>
+                              <ArrowRight className="w-3.5 h-3.5 text-[#6E6B65] group-hover:text-[#141413] shrink-0" />
+                            </Link>
+                          ))}
                         </div>
                       </CardContent>
                     </Card>

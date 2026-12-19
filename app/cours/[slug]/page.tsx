@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { Check, Heart, Lock, Play, Star } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, Code2, FolderGit2, Heart, Lock, Play, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
@@ -103,6 +103,18 @@ function CourseDetailInner({
   const firstLessonId = course.chapters.flatMap((ch) => ch.lessons)[0]?.id;
   const isFavorite = state.favoriteCourseIds.includes(course.id);
   const courseReviews = state.reviews.filter((r) => r.courseId === course.id);
+  const linkedExercises = (state.codingExercises ?? []).filter(
+    (e) => e.courseSlug === course.slug
+  );
+  const linkedProjects = (state.guidedProjects ?? []).filter(
+    (p) => p.courseSlug === course.slug
+  );
+  const passedExerciseIds = new Set(
+    (state.exerciseSubmissions ?? []).filter((s) => s.passed).map((s) => s.targetId)
+  );
+  const projectSubBySlug = new Map(
+    (state.projectSubmissions ?? []).map((s) => [s.projectSlug, s])
+  );
   const prereqCourse = course.prerequisiteCourseSlug
     ? state.courses.find((c) => c.slug === course.prerequisiteCourseSlug)
     : null;
@@ -439,6 +451,132 @@ function CourseDetailInner({
                 </Accordion>
               )}
             </div>
+
+            {/* Pratique & Projets liés à ce cours */}
+            {(linkedExercises.length > 0 || linkedProjects.length > 0) && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <h2 className="text-xl font-extrabold text-[#141413]">
+                      Pratique & Projets liés à ce cours
+                    </h2>
+                    <p className="text-xs text-[#6E6B65] mt-0.5">
+                      Valide tes acquis avec des exercices auto-testés et construis des projets publiables sur ton portfolio.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs font-semibold">
+                    {linkedExercises.length > 0 && (
+                      <Link
+                        href="/pratique"
+                        className="text-[#FF5218] hover:underline"
+                      >
+                        Tout le Lab →
+                      </Link>
+                    )}
+                    {linkedProjects.length > 0 && (
+                      <Link
+                        href="/projets"
+                        className="text-[#141413] hover:text-[#FF5218] hover:underline"
+                      >
+                        Tous les projets →
+                      </Link>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {linkedExercises.map((ex) => {
+                    const done = passedExerciseIds.has(ex.id);
+                    return (
+                      <Link
+                        key={ex.id}
+                        href={`/pratique/${ex.slug}`}
+                        className="group rounded-2xl bg-white border border-[#E8E5DE] hover:border-[#FF5218] p-4 flex flex-col justify-between gap-3 transition-colors"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
+                              <Code2 className="w-3.5 h-3.5" />
+                              Exercice · {ex.difficulty}
+                            </span>
+                            {done ? (
+                              <Badge className="bg-[#EAF7EF] text-[#1D9A56] border-0 text-[10px] font-bold h-auto py-0.5 px-2">
+                                <CheckCircle2 className="w-3 h-3 mr-1" />
+                                Réussi
+                              </Badge>
+                            ) : (
+                              <span className="text-[11px] font-mono font-bold text-[#6E6B65]">
+                                +{ex.xpReward} XP
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm font-extrabold text-[#141413] group-hover:text-[#FF5218] transition-colors">
+                            {ex.title}
+                          </p>
+                          <p className="text-xs text-[#6E6B65] line-clamp-2">
+                            {ex.description}
+                          </p>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-[#6E6B65] pt-2 border-t border-[#F1EFEA]">
+                          <span className="font-mono">
+                            {ex.tests.length} tests · ~{ex.durationMinutes} min
+                          </span>
+                          <span className="font-bold text-[#141413] group-hover:text-[#FF5218] inline-flex items-center gap-1">
+                            Pratiquer
+                            <ArrowRight className="w-3 h-3" />
+                          </span>
+                        </div>
+                      </Link>
+                    );
+                  })}
+
+                  {linkedProjects.map((proj) => {
+                    const sub = projectSubBySlug.get(proj.slug);
+                    const published = Boolean(sub?.publishedToPortfolio);
+                    return (
+                      <Link
+                        key={proj.id}
+                        href={`/projets/${proj.slug}`}
+                        className="group rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] hover:border-[#141413] p-4 flex flex-col justify-between gap-3 transition-colors"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#141413]">
+                              <FolderGit2 className="w-3.5 h-3.5 text-[#FF5218]" />
+                              Projet guidé · {proj.difficulty}
+                            </span>
+                            {published ? (
+                              <Badge className="bg-[#EAF7EF] text-[#1D9A56] border-0 text-[10px] font-bold h-auto py-0.5 px-2">
+                                Portfolio
+                              </Badge>
+                            ) : (
+                              <span className="text-[11px] font-mono font-bold text-[#FF5218]">
+                                +{proj.xpReward} XP
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm font-extrabold text-[#141413] group-hover:text-[#FF5218] transition-colors">
+                            {proj.title}
+                          </p>
+                          <p className="text-xs text-[#6E6B65] line-clamp-2">
+                            {proj.tagline}
+                          </p>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-[#6E6B65] pt-2 border-t border-[#E8E5DE]">
+                          <span className="font-mono">
+                            {proj.estimatedHours} · {proj.tests.length} critères
+                          </span>
+                          <span className="font-bold text-[#141413] group-hover:text-[#FF5218] inline-flex items-center gap-1">
+                            {sub ? 'Continuer' : 'Démarrer'}
+                            <ArrowRight className="w-3 h-3" />
+                          </span>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Avis des apprenants */}
             <div className="space-y-4">
