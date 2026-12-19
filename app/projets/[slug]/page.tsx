@@ -2,7 +2,7 @@
 
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { CodeEditorWorkspace } from '@/components/lab/CodeEditorWorkspace';
+import { PracticeStudio } from '@/components/lab/PracticeStudio';
 import { useAppState } from '@/components/providers/AppProvider';
 import { Button } from '@/components/ui/button';
 
@@ -43,7 +43,7 @@ export default function ProjetWorkspacePage() {
       : 'html';
 
   return (
-    <CodeEditorWorkspace
+    <PracticeStudio
       mode="project"
       targetId={project.id}
       targetSlug={project.slug}
