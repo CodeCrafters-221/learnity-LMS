@@ -130,6 +130,7 @@ export interface User {
   name: string;
   initials: string;
   avatarColor?: string;
+  avatarUrl?: string;
   email: string;
   emailVerified: boolean;
   role: UserRole;

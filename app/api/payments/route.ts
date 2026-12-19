@@ -65,9 +65,16 @@ export async function POST(req: NextRequest) {
     // BR-04 & BR-05: Always resolve price server-side
     const resolved = resolveCheckoutPrice({ plan, course });
 
+    const createdAt = new Date();
+    const formattedDate = createdAt.toLocaleDateString('fr-FR', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    });
+
     const payment: PaymentRecord = {
-      id: `pay_${Date.now()}`,
-      reference: `LRN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: `pay_${createdAt.getTime()}`,
+      reference: `LRN-${createdAt.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
       userId: user.id,
       userName: user.name,
       planId: plan?.id,
@@ -76,17 +83,17 @@ export async function POST(req: NextRequest) {
       method: 'whatsapp',
       amountFcfa: resolved.amountFcfa,
       status: 'pending',
-      date: "Aujourd'hui",
+      date: formattedDate,
       phoneOrLast4,
     };
 
     store.payments.unshift(payment);
     store.auditLogs.unshift({
-      id: `log_${Date.now()}`,
+      id: `log_${createdAt.getTime()}`,
       actor: user.name,
       action: 'Demande paiement WhatsApp',
       target: `${payment.label} · ${payment.amountFcfa.toLocaleString('fr-FR')} FCFA (${payment.reference})`,
-      date: "Aujourd'hui",
+      date: formattedDate,
     });
     await saveStoreAsync(store);
 

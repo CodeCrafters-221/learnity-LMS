@@ -22,6 +22,7 @@ import { AdminPagination } from '@/components/admin/AdminPagination';
 import { LearnersPanel } from '@/components/admin/LearnersPanel';
 import { ModerationPanel } from '@/components/admin/ModerationPanel';
 import { AdminShell } from '@/components/layout/AdminShell';
+import { downloadPaymentReceiptPdf } from '@/lib/client/receipt-pdf';
 import { type ClientQuiz, useAppState } from '@/components/providers/AppProvider';
 import type { PlatformRole } from '@/lib/core/rbac';
 import type { Plan, QuizQuestion } from '@/lib/core/types';
@@ -1340,15 +1341,33 @@ function AdminGestionInner({
                           </>
                         )}
                         {p.status === 'paid' && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="xs"
-                            onClick={() => handlePaymentAction('refund_payment', p.id)}
-                            className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
-                          >
-                            Rembourser
-                          </Button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={() => {
+                                const userEmail = state?.allUsers.find((u) => u.id === p.userId)?.email;
+                                void downloadPaymentReceiptPdf(p, { userEmail }).then(
+                                  () => toast.success(`Reçu PDF « ${p.reference} » téléchargé.`),
+                                  () => toast.error('Impossible de générer le reçu PDF.')
+                                );
+                              }}
+                              className="px-2.5 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold gap-1 cursor-pointer"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>Reçu PDF</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={() => handlePaymentAction('refund_payment', p.id)}
+                              className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                            >
+                              Rembourser
+                            </Button>
+                          </div>
                         )}
                       </TableCell>
                     </TableRow>

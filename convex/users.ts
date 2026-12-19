@@ -48,6 +48,10 @@ export const ensureProfile = mutation({
     const authUserId = String(authUser._id);
     const email = String(authUser.email ?? '').trim().toLowerCase();
     const displayName = String(authUser.name ?? email.split('@')[0] ?? 'Apprenant').trim();
+    const avatarUrl =
+      'image' in authUser && typeof authUser.image === 'string' && authUser.image.trim()
+        ? authUser.image.trim()
+        : undefined;
 
     const existing = await ctx.db
       .query('users')
@@ -58,6 +62,7 @@ export const ensureProfile = mutation({
     if (existing) {
       await ctx.db.patch(existing._id, {
         emailVerified: Boolean(authUser.emailVerified),
+        ...(avatarUrl ? { avatarUrl } : {}),
         updatedAt: now,
       });
       return existing._id;
@@ -88,6 +93,7 @@ export const ensureProfile = mutation({
       name: displayName,
       initials: computeInitials(displayName),
       avatarColor: '#141413',
+      ...(avatarUrl ? { avatarUrl } : {}),
       roleName: 'Student',
       roleId: studentRole?._id,
       emailVerified: Boolean(authUser.emailVerified),

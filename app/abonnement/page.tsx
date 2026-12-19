@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { toast } from 'sonner';
 import { LearnerShell } from '@/components/layout/LearnerShell';
 import { useAppState } from '@/components/providers/AppProvider';
+import { downloadPaymentReceiptPdf } from '@/lib/client/receipt-pdf';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -93,25 +95,15 @@ export default function AbonnementPage() {
     }
   };
 
-  const downloadReceipt = (p: (typeof payments)[number]) => {
-    const content = [
-      'LEARNITY — REÇU DE PAIEMENT',
-      `Référence : ${p.reference}`,
-      `Date : ${p.date}`,
-      `Client : ${p.userName}`,
-      `Offre : ${p.label}`,
-      `Moyen : ${formatPaymentMethod(p.method)}`,
-      `Montant : ${p.amountFcfa.toLocaleString('fr-FR')} FCFA`,
-      `Statut : Payé`,
-    ].join('\n');
-
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `recu-${p.reference}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const downloadReceipt = async (p: (typeof payments)[number]) => {
+    try {
+      await downloadPaymentReceiptPdf(p, {
+        userEmail: state?.user?.email,
+      });
+      toast.success(`Reçu PDF « ${p.reference} » téléchargé.`);
+    } catch {
+      toast.error('Impossible de générer le reçu PDF pour le moment.');
+    }
   };
 
   return (

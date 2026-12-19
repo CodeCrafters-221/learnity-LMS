@@ -18,6 +18,7 @@ import { AdminPagination } from '@/components/admin/AdminPagination';
 import { normalizeRole, type PlatformRole } from '@/lib/core/rbac';
 import { getSubscriptionStatus } from '@/lib/core/subscription';
 import type { Entitlement, User } from '@/lib/core/types';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -392,11 +393,18 @@ export function LearnersPanel({
                     <TableRow key={u.id} className="hover:bg-[#FAF8F5]/80 transition-colors">
                       <TableCell className="py-3.5 px-5">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${avatarTone}`}
-                          >
-                            {initials}
-                          </div>
+                          <Avatar className="w-9 h-9 shrink-0 after:border-0">
+                            {u.avatarUrl && (
+                              <AvatarImage
+                                src={u.avatarUrl}
+                                alt={u.name}
+                                referrerPolicy="no-referrer"
+                              />
+                            )}
+                            <AvatarFallback className={`text-xs font-bold ${avatarTone}`}>
+                              {initials}
+                            </AvatarFallback>
+                          </Avatar>
                           <div className="min-w-0">
                             <p className="font-semibold text-[#141413] text-sm truncate">
                               {u.name}
@@ -529,11 +537,19 @@ export function LearnersPanel({
                 <div className="px-6 pt-6 pb-5 bg-[#FAF8F5] border-b border-[#F0EDE6]">
                   <DialogHeader className="space-y-0 text-left">
                     <div className="flex items-start gap-4">
-                      <div
-                        className={`w-12 h-12 rounded-2xl flex items-center justify-center text-base font-bold shrink-0 ${avatarTone}`}
-                      >
-                        {getInitials(detailUser.name)}
-                      </div>
+                      <Avatar className="w-12 h-12 rounded-2xl shrink-0 after:rounded-2xl after:border-0">
+                        {detailUser.avatarUrl && (
+                          <AvatarImage
+                            src={detailUser.avatarUrl}
+                            alt={detailUser.name}
+                            referrerPolicy="no-referrer"
+                            className="rounded-2xl"
+                          />
+                        )}
+                        <AvatarFallback className={`rounded-2xl text-base font-bold ${avatarTone}`}>
+                          {getInitials(detailUser.name)}
+                        </AvatarFallback>
+                      </Avatar>
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <DialogTitle className="text-lg font-extrabold text-[#141413] truncate">

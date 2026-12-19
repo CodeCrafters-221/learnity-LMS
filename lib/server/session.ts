@@ -79,6 +79,7 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
             name: convexUser.name,
             initials: convexUser.initials,
             avatarColor: convexUser.avatarColor || '#141413',
+            ...(convexUser.avatarUrl ? { avatarUrl: convexUser.avatarUrl } : {}),
             email,
             emailVerified: convexUser.emailVerified,
             role: mappedRole,
@@ -97,10 +98,15 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
           store.reviewQuestionIds[existing.id] = store.reviewQuestionIds[existing.id] ?? [];
           store.prepaChecklistIds[existing.id] = store.prepaChecklistIds[existing.id] ?? [];
           dirty = true;
-        } else if (existing.role !== mappedRole || existing.name !== convexUser.name) {
+        } else if (
+          existing.role !== mappedRole ||
+          existing.name !== convexUser.name ||
+          (convexUser.avatarUrl && existing.avatarUrl !== convexUser.avatarUrl)
+        ) {
           existing.role = mappedRole;
           existing.name = convexUser.name;
           existing.emailVerified = convexUser.emailVerified;
+          if (convexUser.avatarUrl) existing.avatarUrl = convexUser.avatarUrl;
           dirty = true;
         }
 
@@ -119,6 +125,10 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
         const upserted = upsertExternalAuthUser(store, {
           email: String(authUser.email),
           name: 'name' in authUser && authUser.name ? String(authUser.name) : undefined,
+          avatarUrl:
+            'image' in authUser && typeof authUser.image === 'string'
+              ? authUser.image
+              : undefined,
         });
         await saveStoreAsync(store);
         return upserted;
@@ -137,12 +147,13 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
             });
             if (res.ok) {
               const data = (await res.json()) as {
-                user?: { email?: string; name?: string } | null;
+                user?: { email?: string; name?: string; image?: string | null } | null;
               } | null;
               if (data?.user?.email) {
                 const upserted = upsertExternalAuthUser(store, {
                   email: data.user.email,
                   name: data.user.name,
+                  avatarUrl: data.user.image ?? undefined,
                 });
                 await saveStoreAsync(store);
                 return upserted;
@@ -469,12 +480,14 @@ export function ensureDemoLearner(store: ServerStore, existingUser: User | null)
 
 export function upsertExternalAuthUser(
   store: ServerStore,
-  profile: { email: string; name?: string | null }
+  profile: { email: string; name?: string | null; avatarUrl?: string | null }
 ): User {
   const email = profile.email.trim().toLowerCase();
+  const avatarUrl = profile.avatarUrl?.trim() || undefined;
   const existing = store.users.find((u) => u.email.toLowerCase() === email);
   if (existing) {
     existing.emailVerified = true;
+    if (avatarUrl) existing.avatarUrl = avatarUrl;
     return existing;
   }
 
@@ -490,6 +503,7 @@ export function upsertExternalAuthUser(
     name: displayName,
     initials,
     avatarColor: '#141413',
+    ...(avatarUrl ? { avatarUrl } : {}),
     email,
     emailVerified: true,
     role: 'learner',

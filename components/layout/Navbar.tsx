@@ -10,7 +10,7 @@ import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { isStaffRole } from '@/lib/core/rbac';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -157,6 +157,13 @@ export function Navbar() {
                 className="h-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#141413] text-white text-xs font-semibold hover:bg-[#2A2926] whitespace-nowrap shrink-0"
               >
                 <Avatar className="size-5">
+                  {user.avatarUrl && (
+                    <AvatarImage
+                      src={user.avatarUrl}
+                      alt={user.name}
+                      referrerPolicy="no-referrer"
+                    />
+                  )}
                   <AvatarFallback className="bg-[#FF5218] text-white text-[10px] font-bold">
                     {user.initials}
                   </AvatarFallback>

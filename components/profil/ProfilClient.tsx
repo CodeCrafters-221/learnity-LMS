@@ -10,7 +10,7 @@ import { type AppState, useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
 import type { CourseLevel, User } from '@/lib/core/types';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -389,6 +389,13 @@ function ProfilInner({
                 <form onSubmit={handleSaveProfile} className="space-y-5">
                   <div className="flex flex-wrap items-center gap-4">
                     <Avatar className="w-14 h-14">
+                      {user.avatarUrl && (
+                        <AvatarImage
+                          src={user.avatarUrl}
+                          alt={user.name}
+                          referrerPolicy="no-referrer"
+                        />
+                      )}
                       <AvatarFallback
                         style={{ backgroundColor: avatarColor }}
                         className="text-white font-extrabold text-lg"

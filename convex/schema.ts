@@ -151,6 +151,7 @@ export default defineSchema({
     name: v.string(),
     initials: v.string(),
     avatarColor: v.string(),
+    avatarUrl: v.optional(v.string()),
     roleName: roleNameValidator,
     roleId: v.optional(v.id('roles')),
     emailVerified: v.boolean(),
