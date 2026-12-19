@@ -181,17 +181,30 @@ function ProfilInner({
 
   const handleSelectAvatarColor = async (hex: string) => {
     setAvatarColor(hex);
+    const convexPromise = convexAuth
+      ? updateConvexProfile({ avatarColor: hex }).then(
+          () => true,
+          () => false
+        )
+      : Promise.resolve(true);
+
     const res = await fetch('/api/profile', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'update_avatar', avatarColor: hex }),
     });
-    if (res.ok) {
+    const convexOk = await convexPromise;
+
+    if (res.ok && convexOk) {
       const data = await res.json();
       setStateDirect(data.state);
-      const msg = 'Couleur d’avatar mise à jour.';
+      const msg = 'Couleur d’avatar enregistrée et synchronisée.';
       setSaveMessage(msg);
       toast.success(msg);
+    } else if (res.ok && !convexOk) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      toast.warning('Couleur mise à jour localement (synchronisation serveur en attente).');
     } else {
       const err = await res.json().catch(() => ({}));
       toast.error(err.error || 'Impossible de modifier l’avatar.');
@@ -203,6 +216,7 @@ function ProfilInner({
     if (convexAuth) {
       await updateConvexProfile({
         name,
+        avatarColor,
         goal,
         level,
         technologies: techs,

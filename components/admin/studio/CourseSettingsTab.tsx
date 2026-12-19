@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, Eye, EyeOff, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { useAppState } from '@/components/providers/AppProvider';
 import type { CategoryNode, Course, CourseFormat, CourseLevel } from '@/lib/core/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -14,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 
 export interface CourseSettingsPayload {
@@ -41,6 +44,7 @@ export function CourseSettingsTab({
   onSaveSettings,
   onToggleStatus,
 }: CourseSettingsTabProps) {
+  const { setStateDirect } = useAppState();
   const [title, setTitle] = useState(course.title);
   const [subtitle, setSubtitle] = useState(course.subtitle);
   const [domain, setDomain] = useState(course.domain);
@@ -56,6 +60,45 @@ export function CourseSettingsTab({
   const hasPublicPreview = allLessons.some((l) => l.previewRank === 1);
   const hasQuiz = allLessons.some((l) => l.type === 'Quiz');
   const hasPrice = Number(lifetimePrice) > 0;
+
+  const defaultLandingIds = new Set([
+    'course_html_css',
+    'course_react',
+    'course_nextjs',
+    'course_flutter',
+  ]);
+  const isAvailable = course.isAvailable !== false;
+  const isShownOnLanding =
+    course.showOnLanding !== undefined
+      ? course.showOnLanding
+      : defaultLandingIds.has(course.id);
+
+  const handleToggleVisibility = async (field: 'isAvailable' | 'showOnLanding') => {
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'toggle_course_visibility',
+        courseId: course.id,
+        field,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      toast.success(
+        field === 'isAvailable'
+          ? isAvailable
+            ? 'Cours marqué indisponible.'
+            : 'Cours à nouveau disponible.'
+          : isShownOnLanding
+            ? "Cours masqué de la page d'accueil."
+            : "Cours affiché sur la page d'accueil."
+      );
+    } else {
+      toast.error('Impossible de mettre à jour la visibilité.');
+    }
+  };
 
   const domainOptions = Array.from(new Set([course.domain, ...categories.map((c) => c.domain)]));
   const techOptions = Array.from(
@@ -305,8 +348,71 @@ export function CourseSettingsTab({
         </Card>
       </form>
 
-      {/* Right Column: Publication Checklist */}
+      {/* Right Column: Visibility & Publication Checklist */}
       <aside className="lg:col-span-4 space-y-4">
+        <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
+          <CardContent className="p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                DISPONIBILITÉ &amp; VISIBILITÉ
+              </p>
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                  isShownOnLanding && course.status !== 'Brouillon'
+                    ? 'bg-[#FFEFE8] text-[#D94312]'
+                    : 'bg-[#F4F2EC] text-[#6E6B65]'
+                }`}
+              >
+                {isShownOnLanding && course.status !== 'Brouillon' ? (
+                  <>
+                    <Eye className="w-3 h-3" />
+                    <span>En vitrine</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-3 h-3" />
+                    <span>Masqué accueil</span>
+                  </>
+                )}
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-[#FAF8F5] border border-[#ECE9E2]">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-[#141413]">Cours disponible</p>
+                  <p className="text-[11px] text-[#6E6B65]">
+                    {isAvailable
+                      ? 'Ouvert aux inscriptions et accessible aux apprenants.'
+                      : 'Affiché avec un badge « Indisponible ».'}
+                  </p>
+                </div>
+                <Switch
+                  checked={isAvailable}
+                  onCheckedChange={() => void handleToggleVisibility('isAvailable')}
+                  aria-label="Basculer la disponibilité du cours"
+                />
+              </div>
+
+              <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-[#FAF8F5] border border-[#ECE9E2]">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-[#141413]">Afficher sur l&apos;accueil</p>
+                  <p className="text-[11px] text-[#6E6B65]">
+                    {isShownOnLanding
+                      ? 'Mis en avant sur la landing page publique (si publié).'
+                      : 'Masqué de la page d’accueil, visible dans le catalogue.'}
+                  </p>
+                </div>
+                <Switch
+                  checked={isShownOnLanding}
+                  onCheckedChange={() => void handleToggleVisibility('showOnLanding')}
+                  aria-label="Afficher ou masquer sur la page d'accueil"
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
         <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
           <CardContent className="p-5 space-y-4">
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">

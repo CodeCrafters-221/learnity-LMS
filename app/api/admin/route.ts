@@ -240,6 +240,45 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
+  if (action === 'toggle_course_visibility') {
+    const courseId = String(body.courseId ?? '');
+    const field = String(body.field ?? '');
+    const course =
+      store.courses.find((c) => c.id === courseId) ??
+      (store.renforcementCourses ?? []).find((c) => c.id === courseId);
+    if (!course) {
+      return NextResponse.json({ error: 'Cours introuvable.' }, { status: 404 });
+    }
+    const defaultLandingIds = new Set([
+      'course_html_css',
+      'course_react',
+      'course_nextjs',
+      'course_flutter',
+    ]);
+    if (field === 'isAvailable') {
+      const current = course.isAvailable !== false;
+      course.isAvailable = !current;
+      logAudit(
+        'Disponibilité cours',
+        `${course.title} → ${course.isAvailable ? 'Disponible' : 'Indisponible'}`
+      );
+    } else if (field === 'showOnLanding') {
+      const current =
+        course.showOnLanding !== undefined
+          ? course.showOnLanding
+          : defaultLandingIds.has(course.id);
+      course.showOnLanding = !current;
+      logAudit(
+        'Visibilité accueil',
+        `${course.title} → ${course.showOnLanding ? 'Affiché sur la landing page' : 'Masqué de la landing page'}`
+      );
+    } else {
+      return NextResponse.json({ error: 'Champ de visibilité invalide.' }, { status: 400 });
+    }
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
   if (action === 'update_course_settings') {
     const courseId = String(body.courseId ?? '');
     const course =
@@ -247,6 +286,12 @@ export async function POST(req: NextRequest) {
       store.renforcementCourses.find((c) => c.id === courseId);
     if (!course) {
       return NextResponse.json({ error: 'Cours introuvable.' }, { status: 404 });
+    }
+    if (typeof body.isAvailable === 'boolean') {
+      course.isAvailable = body.isAvailable;
+    }
+    if (typeof body.showOnLanding === 'boolean') {
+      course.showOnLanding = body.showOnLanding;
     }
     if (body.title !== undefined && String(body.title).trim()) {
       course.title = String(body.title).trim();

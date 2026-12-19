@@ -101,11 +101,13 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
         } else if (
           existing.role !== mappedRole ||
           existing.name !== convexUser.name ||
+          (convexUser.avatarColor && existing.avatarColor !== convexUser.avatarColor) ||
           (convexUser.avatarUrl && existing.avatarUrl !== convexUser.avatarUrl)
         ) {
           existing.role = mappedRole;
           existing.name = convexUser.name;
           existing.emailVerified = convexUser.emailVerified;
+          if (convexUser.avatarColor) existing.avatarColor = convexUser.avatarColor;
           if (convexUser.avatarUrl) existing.avatarUrl = convexUser.avatarUrl;
           dirty = true;
         }

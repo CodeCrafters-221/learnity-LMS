@@ -433,7 +433,8 @@ function ConvexAppSync() {
                 id: String(u._id),
                 name: u.name,
                 initials: u.initials,
-                avatarColor: '#141413',
+                avatarColor: u.avatarColor || '#141413',
+                avatarUrl: u.avatarUrl ?? undefined,
                 email: u.email,
                 emailVerified: u.emailVerified,
                 role: (

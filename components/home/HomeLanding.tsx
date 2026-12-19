@@ -94,9 +94,18 @@ export function HomeLanding() {
     setSemester(SEMESTERS_BY_LEVEL[nextLevel][0]);
   };
 
-  const featuredCourses = (state?.courses ?? []).filter((c) =>
-    ['course_html_css', 'course_react', 'course_nextjs', 'course_flutter'].includes(c.id)
-  );
+  const defaultFeaturedIds = new Set([
+    'course_html_css',
+    'course_react',
+    'course_nextjs',
+    'course_flutter',
+  ]);
+  const featuredCourses = (state?.courses ?? []).filter((c) => {
+    if (c.status === 'Brouillon' || c.status === 'Archivé') return false;
+    if (c.showOnLanding === false) return false;
+    if (c.showOnLanding === true) return true;
+    return defaultFeaturedIds.has(c.id);
+  });
 
   return (
     <div>
@@ -545,33 +554,45 @@ export function HomeLanding() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {featuredCourses.map((course) => (
-            <Link
-              key={course.id}
-              href={`/cours/${course.slug}`}
-              className="group rounded-2xl bg-white border border-[#E8E5DE] hover:border-[#141413] transition-all flex flex-col overflow-hidden"
-            >
-              <CourseArtwork
-                variant={course.accentVariant}
-                iconText={course.iconText}
-                bottomBadge={course.technology.toUpperCase()}
-                heightClass="h-36"
-              />
-              <div className="p-5 flex-1 flex flex-col justify-between space-y-3">
-                <div className="space-y-1.5">
-                  <p className="text-xs text-[#6E6B65]">
-                    {course.domain} · {course.technology}
-                  </p>
-                  <h3 className="text-base font-extrabold text-[#141413] leading-snug group-hover:text-[#FF5218] transition-colors">
-                    {course.title}
-                  </h3>
+          {featuredCourses.map((course) => {
+            const isUnavailable = course.isAvailable === false || course.status === 'Bientôt';
+            return (
+              <Link
+                key={course.id}
+                href={`/cours/${course.slug}`}
+                className={`group rounded-2xl bg-white border border-[#E8E5DE] hover:border-[#141413] transition-all flex flex-col overflow-hidden ${
+                  isUnavailable ? 'opacity-85' : ''
+                }`}
+              >
+                <div className="relative">
+                  <CourseArtwork
+                    variant={course.accentVariant}
+                    iconText={course.iconText}
+                    bottomBadge={course.technology.toUpperCase()}
+                    heightClass="h-36"
+                  />
+                  {isUnavailable && (
+                    <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-[#141413]/85 text-white text-[10px] font-bold">
+                      {course.isAvailable === false ? 'Indisponible' : 'Bientôt'}
+                    </span>
+                  )}
                 </div>
-                <p className="text-xs text-[#6E6B65]">
-                  {course.format} · {course.lessonCount} leçons · {course.quizCount} quiz
-                </p>
-              </div>
-            </Link>
-          ))}
+                <div className="p-5 flex-1 flex flex-col justify-between space-y-3">
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-[#6E6B65]">
+                      {course.domain} · {course.technology}
+                    </p>
+                    <h3 className="text-base font-extrabold text-[#141413] leading-snug group-hover:text-[#FF5218] transition-colors">
+                      {course.title}
+                    </h3>
+                  </div>
+                  <p className="text-xs text-[#6E6B65]">
+                    {course.format} · {course.lessonCount} leçons · {course.quizCount} quiz
+                  </p>
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </section>
 

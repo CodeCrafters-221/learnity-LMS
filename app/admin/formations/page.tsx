@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Copy, ExternalLink, Plus, Search, Trash2 } from 'lucide-react';
+import { Ban, CheckCircle2, Copy, ExternalLink, Eye, EyeOff, Plus, Search, Trash2 } from 'lucide-react';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { PdfCourseImportModal } from '@/components/admin/PdfCourseImportModal';
 import { useAppState } from '@/components/providers/AppProvider';
@@ -115,6 +115,39 @@ export default function AdminFormationsPage() {
     }
   };
 
+  const defaultLandingIds = new Set([
+    'course_html_css',
+    'course_react',
+    'course_nextjs',
+    'course_flutter',
+  ]);
+  const isCourseOnLanding = (c: (typeof courses)[number]) =>
+    c.showOnLanding !== undefined ? c.showOnLanding : defaultLandingIds.has(c.id);
+  const availableCount = courses.filter((c) => c.isAvailable !== false).length;
+  const landingCount = courses.filter((c) => isCourseOnLanding(c) && c.status !== 'Brouillon' && c.status !== 'Archivé').length;
+
+  const handleToggleVisibility = async (
+    courseId: string,
+    field: 'isAvailable' | 'showOnLanding'
+  ) => {
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'toggle_course_visibility', courseId, field }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setStateDirect(data.state);
+      toast.success(
+        field === 'isAvailable'
+          ? 'Disponibilité du cours mise à jour.'
+          : "Visibilité sur la page d'accueil mise à jour."
+      );
+    } else {
+      toast.error('Impossible de mettre à jour la visibilité.');
+    }
+  };
+
   const handleToggleStatus = async (courseId: string) => {
     const res = await fetch('/api/admin', {
       method: 'POST',
@@ -171,7 +204,7 @@ export default function AdminFormationsPage() {
               Formations ({courses.length})
             </h1>
             <p className="text-sm text-[#6E6B65] mt-1">
-              Gère l&apos;ensemble du catalogue, publie tes brouillons et édite chapitres, leçons et PDF.
+              {availableCount} disponible{availableCount > 1 ? 's' : ''} · {landingCount} affiché{landingCount > 1 ? 's' : ''} sur la page d&apos;accueil. Pilote la disponibilité et la mise en avant en un clic.
             </p>
           </div>
 
@@ -372,6 +405,7 @@ export default function AdminFormationsPage() {
                     <TableHead className="py-3 px-2 h-auto text-[#6E6B65]">CONTENU</TableHead>
                     <TableHead className="py-3 px-2 h-auto text-[#6E6B65]">PRIX</TableHead>
                     <TableHead className="py-3 px-2 h-auto text-[#6E6B65]">STATUT</TableHead>
+                    <TableHead className="py-3 px-2 h-auto text-[#6E6B65]">VISIBILITÉ</TableHead>
                     <TableHead className="py-3 pl-2 pr-4 h-auto text-right text-[#6E6B65]">ACTIONS</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -400,7 +434,7 @@ export default function AdminFormationsPage() {
                       <TableCell className="py-3 px-2 whitespace-nowrap">
                         <Badge
                           variant="secondary"
-                          className={`rounded px-2 py-0.5 text-[11px] font-bold h-auto ${
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold h-auto ${
                             c.status === 'Publié'
                               ? 'bg-[#EAF7EF] text-[#1D9A56]'
                               : c.status === 'Bientôt'
@@ -410,6 +444,62 @@ export default function AdminFormationsPage() {
                         >
                           {c.status}
                         </Badge>
+                      </TableCell>
+                      <TableCell className="py-3 px-2 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleVisibility(c.id, 'isAvailable')}
+                            title={
+                              c.isAvailable === false
+                                ? 'Cliquer pour rendre disponible'
+                                : 'Cliquer pour marquer indisponible'
+                            }
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-semibold transition-colors cursor-pointer ${
+                              c.isAvailable === false
+                                ? 'bg-[#FEECEE] text-[#C82333] hover:bg-[#FAD6DA]'
+                                : 'bg-[#EAF7EF] text-[#15803D] hover:bg-[#D5F0DF]'
+                            }`}
+                          >
+                            {c.isAvailable === false ? (
+                              <>
+                                <Ban className="w-3 h-3" />
+                                <span>Indispo</span>
+                              </>
+                            ) : (
+                              <>
+                                <CheckCircle2 className="w-3 h-3" />
+                                <span>Dispo</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleVisibility(c.id, 'showOnLanding')}
+                            title={
+                              isCourseOnLanding(c)
+                                ? "Masquer de la page d'accueil"
+                                : "Afficher sur la page d'accueil"
+                            }
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-semibold transition-colors cursor-pointer ${
+                              isCourseOnLanding(c)
+                                ? 'bg-[#FFEFE8] text-[#D94312] hover:bg-[#FFE0D1]'
+                                : 'bg-[#F1EFEA] text-[#6E6B65] hover:bg-[#E6E2DA]'
+                            }`}
+                          >
+                            {isCourseOnLanding(c) ? (
+                              <>
+                                <Eye className="w-3 h-3" />
+                                <span>Accueil</span>
+                              </>
+                            ) : (
+                              <>
+                                <EyeOff className="w-3 h-3" />
+                                <span>Masqué</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </TableCell>
                       <TableCell className="py-3 pl-2 pr-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">

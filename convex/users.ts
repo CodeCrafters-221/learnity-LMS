@@ -141,8 +141,20 @@ export const me = query({
   handler: async (ctx) => {
     const auth = await getOptionalAuthUser(ctx);
     if (!auth) return null;
+    let avatarUrl = auth.appUser.avatarUrl;
+    if (!avatarUrl && auth.authUserId) {
+      try {
+        const baUser = await authComponent.getAnyUserById(ctx, auth.authUserId);
+        if (baUser && typeof baUser.image === 'string' && baUser.image.trim()) {
+          avatarUrl = baUser.image.trim();
+        }
+      } catch {
+        // ignore missing Better Auth record
+      }
+    }
     return {
       ...auth.appUser,
+      ...(avatarUrl ? { avatarUrl } : {}),
       permissions: ROLE_DEFINITIONS[auth.role].permissions,
     };
   },
@@ -151,6 +163,7 @@ export const me = query({
 export const updateMyProfile = mutation({
   args: {
     name: v.optional(v.string()),
+    avatarColor: v.optional(v.string()),
     goal: v.optional(v.string()),
     level: v.optional(courseLevelValidator),
     technologies: v.optional(v.array(v.string())),
@@ -185,10 +198,18 @@ export const updateMyProfile = mutation({
       throwAppError('VALIDATION_ERROR', 'Le nom doit contenir au moins 2 caractères.');
     }
 
+    const trimmedColor = args.avatarColor?.trim();
+    const isValidHex =
+      trimmedColor !== undefined && /^#[0-9a-fA-F]{6}$/.test(trimmedColor);
+    if (trimmedColor !== undefined && !isValidHex) {
+      throwAppError('VALIDATION_ERROR', "Couleur d'avatar invalide.");
+    }
+
     await ctx.db.patch(auth.appUser._id, {
       ...(trimmedName
         ? { name: trimmedName, initials: computeInitials(trimmedName) }
         : {}),
+      ...(isValidHex ? { avatarColor: trimmedColor } : {}),
       ...(args.goal !== undefined ? { goal: args.goal.trim() } : {}),
       ...(args.level !== undefined ? { level: args.level } : {}),
       ...(args.technologies !== undefined ? { technologies: args.technologies } : {}),
@@ -216,20 +237,37 @@ export const listForAdmin = query({
           .collect()
       : await ctx.db.query('users').collect();
 
-    return users.map((u) => ({
-      _id: u._id,
-      name: u.name,
-      initials: u.initials,
-      email: u.email,
-      emailVerified: u.emailVerified,
-      roleName: u.roleName,
-      goal: u.goal,
-      level: u.level,
-      academic: u.academic,
-      streakDays: u.streakDays,
-      isActive: u.isActive,
-      createdAt: u.createdAt,
-    }));
+    return await Promise.all(
+      users.map(async (u) => {
+        let avatarUrl = u.avatarUrl;
+        if (!avatarUrl && u.authUserId) {
+          try {
+            const baUser = await authComponent.getAnyUserById(ctx, u.authUserId);
+            if (baUser && typeof baUser.image === 'string' && baUser.image.trim()) {
+              avatarUrl = baUser.image.trim();
+            }
+          } catch {
+            // ignore missing Better Auth record
+          }
+        }
+        return {
+          _id: u._id,
+          name: u.name,
+          initials: u.initials,
+          avatarColor: u.avatarColor,
+          avatarUrl,
+          email: u.email,
+          emailVerified: u.emailVerified,
+          roleName: u.roleName,
+          goal: u.goal,
+          level: u.level,
+          academic: u.academic,
+          streakDays: u.streakDays,
+          isActive: u.isActive,
+          createdAt: u.createdAt,
+        };
+      })
+    );
   },
 });
 

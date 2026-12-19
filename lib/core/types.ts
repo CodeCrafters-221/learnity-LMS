@@ -232,6 +232,10 @@ export interface Course {
   level: CourseLevel;
   format: CourseFormat;
   status: CourseStatus;
+  /** Whether learners can currently enroll in / access this course. Defaults to true. */
+  isAvailable?: boolean;
+  /** Whether this course is shown in the featured section of the public landing page. */
+  showOnLanding?: boolean;
   isNew?: boolean;
   lessonCount: number;
   quizCount: number;
