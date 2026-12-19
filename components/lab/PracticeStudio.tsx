@@ -30,7 +30,6 @@ import type { editor as MonacoEditorNS } from 'monaco-editor';
 import { toast } from 'sonner';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { CheckpointTimeline } from '@/components/lab/CheckpointTimeline';
-import type { CodeWorkspaceProps } from '@/components/lab/CodeEditorWorkspace';
 import {
   ALL_FILE_TABS,
   areFilesEqual,
@@ -46,10 +45,36 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { AiCodeAction } from '@/lib/core/ai-types';
 import type {
+  AutomatedTestCase,
+  CodeLanguage,
   ExecutionResult,
+  LabDifficulty,
   WorkspaceFiles,
   WorkspaceTabKey,
 } from '@/lib/core/lab-types';
+
+export interface CodeWorkspaceProps {
+  mode: 'exercise' | 'challenge' | 'project';
+  targetId: string;
+  targetSlug: string;
+  title: string;
+  description: string;
+  difficulty: LabDifficulty;
+  durationLabel: string;
+  xpReward: number;
+  primaryLanguage: CodeLanguage;
+  objectives: string[];
+  instructions: string[];
+  validationCriteria: string[];
+  starterFiles: WorkspaceFiles;
+  tests: AutomatedTestCase[];
+  solutionFiles: WorkspaceFiles;
+  solutionExplanation: string;
+  backHref: string;
+  backLabel: string;
+  initialPublishedToPortfolio?: boolean;
+  skills?: string[];
+}
 import { registerTailwindIntelliSense } from '@/lib/editor/monaco-tailwind';
 
 const MonacoEditor = dynamic(
