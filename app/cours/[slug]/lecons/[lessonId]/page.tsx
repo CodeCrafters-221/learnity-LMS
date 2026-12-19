@@ -180,6 +180,28 @@ export default function LessonPlayerPage() {
     (currentLesson as unknown as { unlocked?: boolean }).unlocked ??
     currentLesson.previewRank === 1;
 
+  const hasCodingBlock = Boolean(
+    currentLesson.contentBlocks?.some(
+      (b) => b.type === 'code' || b.type === 'live_coding_atelier'
+    )
+  );
+  const hasMarkdownCode = Boolean(
+    currentLesson.contentMarkdown && /```/.test(currentLesson.contentMarkdown)
+  );
+  const isCodingCourse = Boolean(
+    course.technology &&
+      /\b(html|css|tailwind|javascript|js|typescript|ts|react|next|node|web|frontend|backend|python|sql|dev)\b/i.test(
+        course.technology
+      )
+  );
+  const showCodingLab =
+    currentLesson.type !== 'Quiz' &&
+    (Boolean(currentLesson.codeSnippet?.trim()) ||
+      hasCodingBlock ||
+      hasMarkdownCode ||
+      Boolean(currentLesson.codeLanguage?.trim()) ||
+      (isCodingCourse && Boolean(currentLesson.exercise)));
+
   const lessonQuestions = state.lessonQuestions.filter(
     (q) => q.lessonId === currentLesson.id
   );
@@ -336,7 +358,7 @@ export default function LessonPlayerPage() {
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
-          {isUnlocked && currentLesson.type !== 'Quiz' && (
+          {isUnlocked && showCodingLab && (
             <Button
               nativeButton={false}
               size="sm"
@@ -642,7 +664,7 @@ export default function LessonPlayerPage() {
                     </Button>
                   )}
 
-                  {currentLesson.type !== 'Quiz' && (
+                  {showCodingLab && (
                     <Button
                       nativeButton={false}
                       variant="outline"
@@ -799,21 +821,23 @@ export default function LessonPlayerPage() {
                             <p className="text-sm text-[#141413] font-medium leading-relaxed">
                               {currentLesson.exercise.prompt}
                             </p>
-                            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                              <Button
-                                nativeButton={false}
-                                render={
-                                  <Link
-                                    href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
-                                    className="px-4 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2"
-                                  />
-                                }
-                              >
-                                <Code2 className="w-3.5 h-3.5" />
-                                <span>Pratiquer dans le Lab</span>
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              </Button>
-                            </div>
+                            {showCodingLab && (
+                              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                                <Button
+                                  nativeButton={false}
+                                  render={
+                                    <Link
+                                      href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
+                                      className="px-4 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2"
+                                    />
+                                  }
+                                >
+                                  <Code2 className="w-3.5 h-3.5" />
+                                  <span>Pratiquer dans le Lab</span>
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </Button>
+                              </div>
+                            )}
                           </div>
                           <div className="md:col-span-5">
                             <Link
