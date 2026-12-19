@@ -62,6 +62,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (
+      course &&
+      (course.isAvailable === false || course.status !== 'Publié')
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            course.status === 'Bientôt'
+              ? 'Ce cours est bientôt disponible et ne peut pas encore être acheté.'
+              : 'Ce cours est temporairement indisponible à l’achat.',
+        },
+        { status: 400 }
+      );
+    }
+
     // BR-04 & BR-05: Always resolve price server-side
     const resolved = resolveCheckoutPrice({ plan, course });
 

@@ -569,13 +569,25 @@ function CourseDetailInner({
                   <Separator className="!w-auto flex-1 bg-[#E8E5DE]" />
                 </div>
 
-                <Button
-                  nativeButton={false}
-                  render={<Link href={`/paiement?course=${course.id}`} />}
-                  className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs sm:text-sm font-bold tabular-nums"
-                >
-                  Acheter ce cours à vie · {course.lifetimePriceFcfa.toLocaleString('fr-FR')} FCFA
-                </Button>
+                {course.status === 'Bientôt' || course.isAvailable === false ? (
+                  <Button
+                    type="button"
+                    disabled
+                    className="w-full h-11 rounded-xl bg-[#E8E5DE] text-[#6E6B65] text-xs sm:text-sm font-bold cursor-not-allowed opacity-90"
+                  >
+                    {course.status === 'Bientôt'
+                      ? 'Bientôt disponible — achat bloqué'
+                      : 'Indisponible — inscriptions suspendues'}
+                  </Button>
+                ) : (
+                  <Button
+                    nativeButton={false}
+                    render={<Link href={`/paiement?course=${course.id}`} />}
+                    className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs sm:text-sm font-bold tabular-nums"
+                  >
+                    Acheter ce cours à vie · {course.lifetimePriceFcfa.toLocaleString('fr-FR')} FCFA
+                  </Button>
+                )}
 
                 <ul className="space-y-2 text-xs text-[#5C5953] pt-2">
                   <li>

@@ -13,7 +13,7 @@ import {
   Layers,
   Trash2,
 } from 'lucide-react';
-import type { Course } from '@/lib/core/types';
+import type { Course, CourseStatus } from '@/lib/core/types';
 import {
   getAccentTheme,
   getCourseHealth,
@@ -38,7 +38,7 @@ interface CourseQuickDrawerProps {
   course: Course | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onToggleStatus: (courseId: string) => void;
+  onSetStatus: (courseId: string, status: CourseStatus) => void;
   onToggleVisibility: (courseId: string, field: 'isAvailable' | 'showOnLanding') => void;
   onDuplicate: (courseId: string) => void;
   onRequestDelete: (target: { id: string; title: string }) => void;
@@ -48,7 +48,7 @@ export function CourseQuickDrawer({
   course,
   open,
   onOpenChange,
-  onToggleStatus,
+  onSetStatus,
   onToggleVisibility,
   onDuplicate,
   onRequestDelete,
@@ -59,7 +59,6 @@ export function CourseQuickDrawer({
   const accent = getAccentTheme(course.accentVariant);
   const isAvailable = course.isAvailable !== false;
   const onLanding = isCourseOnLanding(course);
-  const isPublished = course.status === 'Publié';
 
   const healthBarColor =
     health.level === 'ready'
@@ -156,21 +155,41 @@ export function CourseQuickDrawer({
               Pilotage de la diffusion
             </h3>
 
-            <label className="flex items-center justify-between gap-4 py-1.5 cursor-pointer">
+            <div className="space-y-2 py-1">
               <div>
-                <p className="text-sm font-bold text-[#141413]">Publiée dans le catalogue</p>
+                <p className="text-sm font-bold text-[#141413]">Statut de diffusion</p>
                 <p className="text-xs text-[#6E6B65]">
-                  {isPublished
-                    ? 'Visible par les apprenants.'
-                    : 'Masquée (mode brouillon / bientôt).'}
+                  {course.status === 'Publié'
+                    ? 'Visible et accessible dans le catalogue.'
+                    : course.status === 'Bientôt'
+                      ? 'Affichée comme bientôt disponible (achat bloqué).'
+                      : 'Masquée en brouillon.'}
                 </p>
               </div>
-              <Switch
-                checked={isPublished}
-                onCheckedChange={() => onToggleStatus(course.id)}
-                className="data-checked:bg-[#1D9A56] data-unchecked:bg-[#D8D4CC]"
-              />
-            </label>
+              <div className="grid grid-cols-3 gap-1.5 bg-[#F3F0EA] p-1 rounded-xl">
+                {(['Brouillon', 'Bientôt', 'Publié'] as const).map((statusOption) => {
+                  const active = course.status === statusOption;
+                  return (
+                    <button
+                      key={statusOption}
+                      type="button"
+                      onClick={() => onSetStatus(course.id, statusOption)}
+                      className={`h-8 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        active
+                          ? statusOption === 'Publié'
+                            ? 'bg-[#1D9A56] text-white shadow-xs'
+                            : statusOption === 'Bientôt'
+                              ? 'bg-[#FF5218] text-white shadow-xs'
+                              : 'bg-[#141413] text-white shadow-xs'
+                          : 'text-[#6E6B65] hover:text-[#141413]'
+                      }`}
+                    >
+                      {statusOption}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             <Separator className="bg-[#F1EFEA]" />
 

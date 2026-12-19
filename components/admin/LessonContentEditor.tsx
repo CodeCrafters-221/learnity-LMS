@@ -13,8 +13,10 @@ import {
   List,
   ListOrdered,
   Pencil,
+  Plus,
   Quote,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { Button } from '@/components/ui/button';
@@ -87,6 +89,10 @@ export function LessonContentEditor({
       ? defaultLanguage
       : 'JavaScript'
   );
+  const [stepBuilderOpen, setStepBuilderOpen] = useState(false);
+  const [stepTitle, setStepTitle] = useState('');
+  const [stepNote, setStepNote] = useState('');
+  const [stepCode, setStepCode] = useState('');
 
   const applySnippet = (before: string, after = '', placeholder = '') => {
     const el = textareaRef.current;
@@ -151,6 +157,28 @@ export function LessonContentEditor({
         el.setSelectionRange(cursorStart, cursorStart + selected.length);
       });
     }
+  };
+
+  const insertCodingStep = () => {
+    const title = stepTitle.trim() || 'Étape pratique';
+    const note = stepNote.trim();
+    const code = stepCode.trim() || '// Code de cette étape';
+    const langTag = codeLang.toLowerCase();
+    const block = [
+      `### ${title}`,
+      note ? `${note}\n` : '',
+      `\`\`\`${langTag}`,
+      code,
+      '```',
+    ]
+      .filter((part) => part !== '')
+      .join('\n');
+    const separator = value.trim().length > 0 ? '\n\n' : '';
+    onChange(`${value.trimEnd()}${separator}${block}\n`);
+    setStepTitle('');
+    setStepNote('');
+    setStepCode('');
+    setStepBuilderOpen(false);
   };
 
   return (
@@ -332,11 +360,88 @@ export function LessonContentEditor({
               type="button"
               variant="outline"
               size="sm"
+              onClick={() => setStepBuilderOpen((v) => !v)}
+              className={`h-7 px-2.5 rounded-lg text-[11px] font-bold cursor-pointer gap-1 ${
+                stepBuilderOpen
+                  ? 'border-[#FF5218] bg-[#FFEFE8] text-[#D94312]'
+                  : 'border-[#FF5218]/40 bg-white text-[#D94312] hover:bg-[#FFEFE8]'
+              }`}
+              title="Ajouter une étape interactive qui apparaîtra dans la timeline du Lab"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Étape de coding</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               onClick={insertCodeBlock}
               className="h-7 px-2.5 rounded-lg border-[#141413] bg-[#141413] hover:bg-[#2A2926] text-white hover:text-white text-[11px] font-bold cursor-pointer gap-1.5"
             >
               <FileCode2 className="w-3.5 h-3.5 text-[#FF5218]" />
               <span>+ Bloc de code</span>
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {viewMode !== 'preview' && stepBuilderOpen && (
+        <div className="rounded-xl border border-[#FF5218]/35 bg-[#FFF8F5] p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-extrabold text-[#141413]">
+                Nouvelle étape de coding (Timeline du Lab)
+              </p>
+              <p className="text-[11px] text-[#6E6B65]">
+                Ce bloc apparaît automatiquement comme étape cliquable dans le Lab étudiant.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStepBuilderOpen(false)}
+              className="w-7 h-7 rounded-lg text-[#6E6B65] hover:bg-white inline-flex items-center justify-center cursor-pointer"
+              aria-label="Fermer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input
+              type="text"
+              value={stepTitle}
+              onChange={(e) => setStepTitle(e.target.value)}
+              placeholder="Titre (ex: 1. Structure de la carte)"
+              className="h-9 px-3 rounded-lg border border-[#D8D4CC] bg-white text-xs text-[#141413] focus:outline-none focus:border-[#FF5218]"
+            />
+            <input
+              type="text"
+              value={stepNote}
+              onChange={(e) => setStepNote(e.target.value)}
+              placeholder="Consigne courte (optionnel)"
+              className="h-9 px-3 rounded-lg border border-[#D8D4CC] bg-white text-xs text-[#141413] focus:outline-none focus:border-[#FF5218]"
+            />
+          </div>
+
+          <Textarea
+            rows={4}
+            value={stepCode}
+            onChange={(e) => setStepCode(e.target.value)}
+            placeholder={`Code ${codeLang} de cette étape...`}
+            className="w-full p-2.5 rounded-lg border-[#D8D4CC] bg-white text-xs font-mono text-[#141413]"
+          />
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-mono text-[#6E6B65]">
+              Langage sélectionné : <strong>{codeLang}</strong>
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              onClick={insertCodingStep}
+              className="h-8 px-3 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer"
+            >
+              Insérer l’étape dans la leçon
             </Button>
           </div>
         </div>

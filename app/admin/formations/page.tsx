@@ -27,7 +27,7 @@ import {
   isCourseOnLanding,
 } from '@/components/admin/formations/course-health';
 import { useAppState } from '@/components/providers/AppProvider';
-import type { Course } from '@/lib/core/types';
+import type { Course, CourseStatus } from '@/lib/core/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -285,16 +285,20 @@ export default function AdminFormationsPage() {
     }
   };
 
-  const handleToggleStatus = async (courseId: string) => {
+  const handleSetStatus = async (courseId: string, status: CourseStatus) => {
     const res = await fetch('/api/admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'toggle_course_status', courseId }),
+      body: JSON.stringify({
+        action: 'update_course_settings',
+        courseId,
+        status,
+      }),
     });
     if (res.ok) {
       const data = await res.json();
       setStateDirect(data.state);
-      toast.success('Statut de publication mis à jour.');
+      toast.success(`Statut mis à jour : ${status}.`);
     } else {
       toast.error('Impossible de modifier le statut de publication.');
     }
@@ -925,7 +929,7 @@ export default function AdminFormationsPage() {
           onOpenChange={(open) => {
             if (!open) setInspectedCourseId(null);
           }}
-          onToggleStatus={(courseId) => void handleToggleStatus(courseId)}
+          onSetStatus={(courseId, status) => void handleSetStatus(courseId, status)}
           onToggleVisibility={(courseId, field) => void handleToggleVisibility(courseId, field)}
           onDuplicate={(courseId) => void handleDuplicate(courseId)}
           onRequestDelete={(target) => setDeleteTarget(target)}
