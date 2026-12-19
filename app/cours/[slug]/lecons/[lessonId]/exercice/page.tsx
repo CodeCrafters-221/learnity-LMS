@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Lock } from 'lucide-react';
-import { CourseProjectIde } from '@/components/lab/CourseProjectIde';
+import { CoursePracticeStudio } from '@/components/lab/CoursePracticeStudio';
 import { useAppState } from '@/components/providers/AppProvider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -92,10 +92,9 @@ export default function LessonExerciseStudioPage() {
   }
 
   return (
-    <CourseProjectIde
+    <CoursePracticeStudio
       course={course}
       currentLesson={currentLesson}
-      layout="fullscreen"
     />
   );
 }

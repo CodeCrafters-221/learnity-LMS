@@ -1,0 +1,919 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { toast } from 'sonner';
+import {
+  ArrowLeft,
+  BookOpen,
+  Bot,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Code2,
+  Eye,
+  Lightbulb,
+  Loader2,
+  Monitor,
+  Play,
+  Plus,
+  RotateCcw,
+  Save,
+  Smartphone,
+  Sparkles,
+  Terminal,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { AiRichResponse } from '@/components/ai/AiRichResponse';
+import { useAppState } from '@/components/providers/AppProvider';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { useCourseWorkspace } from '@/hooks/use-course-workspace';
+import type { AiCodeAction } from '@/lib/core/ai-types';
+import type { CodeLanguage } from '@/lib/core/lab-types';
+import {
+  buildMultiFilePreviewDocument,
+  type LessonCodeSnippet,
+} from '@/lib/core/lesson-workspace';
+import type { Course, Lesson } from '@/lib/core/types';
+import { registerTailwindIntelliSense } from '@/lib/editor/monaco-tailwind';
+
+const MonacoEditor = dynamic(
+  () => import('@monaco-editor/react').then((mod) => mod.default),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex-1 flex items-center justify-center bg-[#141413] text-xs font-mono text-[#8C877E]">
+        Chargement de l’éditeur…
+      </div>
+    ),
+  }
+);
+
+interface ConsoleEntry {
+  level: 'log' | 'warn' | 'error';
+  text: string;
+}
+
+const LANG_ACCENT: Record<CodeLanguage, string> = {
+  html: '#FF7A45',
+  css: '#38BDF8',
+  javascript: '#FBBF24',
+  typescript: '#60A5FA',
+};
+
+export interface CoursePracticeStudioProps {
+  course: Course;
+  currentLesson: Lesson;
+}
+
+export function CoursePracticeStudio({
+  course,
+  currentLesson,
+}: CoursePracticeStudioProps) {
+  const { state, setStateDirect } = useAppState();
+  const {
+    workspace,
+    sectionSnippets,
+    atelier,
+    saveStatus,
+    activeFile,
+    selectFile,
+    setPreviewEntryPath,
+    toggleTailwind,
+    updateActiveFileContent,
+    createFile,
+    deleteFile,
+    applySnippetCheckpoint,
+    restorePreviousSnapshot,
+    flushSave,
+  } = useCourseWorkspace({ course, currentLesson });
+
+  const [outputTab, setOutputTab] = useState<'preview' | 'console'>('preview');
+  const [mobilePane, setMobilePane] = useState<'code' | 'output'>('code');
+  const [viewportMode, setViewportMode] = useState<'desktop' | 'mobile'>('desktop');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'guide' | 'ai'>('guide');
+
+  // Inline new file creation
+  const [creatingFile, setCreatingFile] = useState(false);
+  const [newFileName, setNewFileName] = useState('');
+
+  // Preview & console state
+  const [previewFiles, setPreviewFiles] = useState(workspace.files);
+  const [runNonce, setRunNonce] = useState(1);
+  const [logs, setLogs] = useState<ConsoleEntry[]>([]);
+
+  // Timeline checkpoint index (maps to sectionSnippets)
+  const [activeSnippetIdx, setActiveSnippetIdx] = useState<number>(0);
+
+  // Pedagogical AI tutor
+  const [aiFeedback, setAiFeedback] = useState<string | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [completing, setCompleting] = useState(false);
+
+  const [monacoMounted, setMonacoMounted] = useState(false);
+  const [useLightweightEditor, setUseLightweightEditor] = useState(false);
+
+  const channelId = useMemo(
+    () => `learnity-course-studio-${course.slug}`,
+    [course.slug]
+  );
+
+  useEffect(() => {
+    if (monacoMounted || useLightweightEditor) return;
+    const timer = window.setTimeout(() => {
+      if (!monacoMounted) setUseLightweightEditor(true);
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [monacoMounted, useLightweightEditor]);
+
+  // Debounced live preview refresh
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setPreviewFiles(workspace.files);
+    }, 360);
+    return () => window.clearTimeout(timer);
+  }, [workspace.files]);
+
+  // Listen to preview iframe console & multi-page navigation
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as {
+        channel?: string;
+        type?: 'console' | 'navigate';
+        level?: 'log' | 'warn' | 'error';
+        text?: string;
+        path?: string;
+      } | null;
+      if (!data || data.channel !== channelId) return;
+      if (data.type === 'console') {
+        setLogs((prev) => [
+          ...prev.slice(-59),
+          { level: data.level ?? 'log', text: String(data.text ?? '') },
+        ]);
+      } else if (data.type === 'navigate' && data.path) {
+        setPreviewEntryPath(data.path);
+        setLogs([]);
+        setRunNonce((n) => n + 1);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [channelId, setPreviewEntryPath]);
+
+  const srcDoc = useMemo(
+    () =>
+      buildMultiFilePreviewDocument({
+        files: previewFiles,
+        entryHtmlPath: workspace.previewEntryPath,
+        useTailwind: workspace.useTailwind,
+        channelId,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [previewFiles, workspace.previewEntryPath, workspace.useTailwind, channelId, runNonce]
+  );
+
+  const handleRun = useCallback(() => {
+    setLogs([]);
+    setPreviewFiles(workspace.files);
+    setRunNonce((n) => n + 1);
+    setMobilePane('output');
+  }, [workspace.files]);
+
+  const handleManualSave = useCallback(async () => {
+    handleRun();
+    const ok = await flushSave();
+    toast[ok ? 'success' : 'info'](
+      ok ? 'Projet sauvegardé (Ctrl+S).' : 'Sauvegardé localement dans le navigateur.',
+      { duration: 1500 }
+    );
+  }, [handleRun, flushSave]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      if (e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void handleManualSave();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        handleRun();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleManualSave, handleRun]);
+
+  const handleCreateFileSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newFileName.trim()) {
+      setCreatingFile(false);
+      return;
+    }
+    const res = createFile(newFileName);
+    if (!res.ok) {
+      toast.error(res.error ?? 'Impossible de créer ce fichier.');
+      return;
+    }
+    setNewFileName('');
+    setCreatingFile(false);
+    toast.success(`Fichier ${res.createdPath} ajouté.`);
+  };
+
+  const handleApplySnippet = useCallback(
+    (snippet: LessonCodeSnippet, index: number) => {
+      applySnippetCheckpoint(snippet);
+      setActiveSnippetIdx(index);
+      toast.success(`Étape « ${snippet.title} » chargée.`, { duration: 1500 });
+    },
+    [applySnippetCheckpoint]
+  );
+
+  const handleRestore = useCallback(() => {
+    const ok = restorePreviousSnapshot();
+    if (ok) {
+      toast.info('État précédent restauré.');
+    }
+  }, [restorePreviousSnapshot]);
+
+  const handleAskAi = useCallback(
+    async (action: AiCodeAction) => {
+      setAiLoading(true);
+      setDrawerOpen(true);
+      setDrawerTab('ai');
+      try {
+        const res = await fetch('/api/ai/code-assistant', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action,
+            language: activeFile.language,
+            targetSlug: course.slug,
+            targetTitle: `${course.title} — ${currentLesson.title}`,
+            code: activeFile.content,
+            hintLevel: 1,
+          }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          toast.error(data?.error ?? 'Assistant Code IA indisponible.');
+          return;
+        }
+        if (data.state) setStateDirect(data.state);
+        setAiFeedback(data.feedback ?? null);
+      } finally {
+        setAiLoading(false);
+      }
+    },
+    [activeFile, course.slug, course.title, currentLesson.title, setStateDirect]
+  );
+
+  const isExerciseDone = (state?.completedExerciseIds ?? []).includes(
+    currentLesson.id
+  );
+
+  const handleCompleteExercise = async () => {
+    setCompleting(true);
+    try {
+      const res = await fetch('/api/learning', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'complete_exercise',
+          lessonId: currentLesson.id,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.state) {
+        setStateDirect(data.state);
+        toast.success('Atelier validé (+20 XP) !');
+      } else {
+        toast.error(data?.error ?? 'Impossible de valider cet atelier.');
+      }
+    } finally {
+      setCompleting(false);
+    }
+  };
+
+  const openDrawer = (tab: 'guide' | 'ai') => {
+    if (drawerOpen && drawerTab === tab) {
+      setDrawerOpen(false);
+    } else {
+      setDrawerTab(tab);
+      setDrawerOpen(true);
+    }
+  };
+
+  const activeSnippet = sectionSnippets[activeSnippetIdx] ?? null;
+  const saveDotColor =
+    saveStatus === 'saved'
+      ? 'bg-emerald-400'
+      : saveStatus === 'saving'
+        ? 'bg-[#FF8A65]'
+        : 'bg-[#FBBF24]';
+  const saveLabel =
+    saveStatus === 'saved'
+      ? 'Sauvé'
+      : saveStatus === 'saving'
+        ? 'Sauvegarde…'
+        : saveStatus === 'local'
+          ? 'Local'
+          : 'Non sauvé';
+
+  return (
+    <div className="h-screen bg-[#141413] text-[#FAF8F5] flex flex-col overflow-hidden">
+      {/* Minimal Top Bar */}
+      <header className="shrink-0 h-[52px] bg-[#141413] border-b border-[#262522] px-3 sm:px-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Link
+            href={`/cours/${course.slug}/lecons/${currentLesson.id}`}
+            className="w-8 h-8 rounded-lg bg-[#1F1E1B] border border-[#2F2D28] text-[#C7C2B8] hover:text-white hover:border-[#4A4740] inline-flex items-center justify-center shrink-0 transition-colors"
+            title="Retour à la leçon"
+            aria-label="Retour à la leçon"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+
+          <div className="min-w-0 flex items-center gap-2">
+            <h1 className="text-sm font-bold text-[#FAF8F5] truncate">
+              {currentLesson.title}
+            </h1>
+            <Badge className="hidden md:inline-flex bg-[#242320] text-[#C7C2B8] border border-[#35332E] text-[10px] font-mono">
+              {workspace.projectFolder}/
+            </Badge>
+            {isExerciseDone && (
+              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
+                <Check className="w-3.5 h-3.5" />
+                Validé
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => openDrawer('guide')}
+            className={`px-2.5 h-8 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+              drawerOpen && drawerTab === 'guide'
+                ? 'bg-[#2B2925] text-white border-[#FF5218]/60'
+                : 'bg-[#1F1E1B] text-[#C7C2B8] border-[#2F2D28] hover:text-white'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Consigne</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleTailwind}
+            className={`hidden md:inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+              workspace.useTailwind
+                ? 'bg-[#FF5218]/18 border-[#FF5218]/50 text-[#FF9B76]'
+                : 'bg-[#1F1E1B] border-[#2F2D28] text-[#9C968B] hover:text-white'
+            }`}
+            title="Activer ou désactiver Tailwind CSS"
+          >
+            <Sparkles className="w-3 h-3" />
+            Tailwind
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleManualSave()}
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[11px] font-medium text-[#B8B3AA] hover:text-white hover:bg-[#1F1E1B] transition-colors cursor-pointer"
+            title="Sauvegarder le projet (Ctrl+S)"
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${saveDotColor}`} />
+            <Save className="w-3 h-3" />
+            <span>{saveLabel}</span>
+          </button>
+
+          <Button
+            type="button"
+            onClick={handleRun}
+            className="h-8 px-3 rounded-lg bg-[#262522] hover:bg-[#35332E] text-white border border-[#3D3B35] text-xs font-semibold"
+            title="Actualiser l’aperçu (Ctrl+Entrée)"
+          >
+            <Play className="w-3.5 h-3.5 mr-1.5 fill-current" />
+            Lancer
+          </Button>
+
+          {(currentLesson.exercise || atelier) && !isExerciseDone && (
+            <Button
+              type="button"
+              onClick={() => void handleCompleteExercise()}
+              disabled={completing}
+              className="h-8 px-3.5 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
+            >
+              {completing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+              ) : (
+                <Check className="w-3.5 h-3.5 mr-1" />
+              )}
+              Valider
+            </Button>
+          )}
+        </div>
+      </header>
+
+      {/* Mobile Pane Switcher */}
+      <div className="flex lg:hidden shrink-0 bg-[#1B1A17] border-b border-[#262522] p-1 gap-1">
+        <button
+          type="button"
+          onClick={() => setMobilePane('code')}
+          className={`flex-1 h-8 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+            mobilePane === 'code'
+              ? 'bg-[#FF5218] text-white'
+              : 'text-[#A6A199] hover:text-white'
+          }`}
+        >
+          <Code2 className="w-3.5 h-3.5" />
+          Code
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('output')}
+          className={`flex-1 h-8 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+            mobilePane === 'output'
+              ? 'bg-[#FF5218] text-white'
+              : 'text-[#A6A199] hover:text-white'
+          }`}
+        >
+          <Eye className="w-3.5 h-3.5" />
+          Résultat
+        </button>
+      </div>
+
+      {/* Main 2-Pane Workspace */}
+      <div className="relative flex-1 min-h-0 flex overflow-hidden">
+        {/* Slide-over Drawer: Consigne / Tuteur IA */}
+        {drawerOpen && (
+          <aside className="absolute inset-y-0 left-0 z-20 w-full max-w-[360px] bg-[#FAF8F5] text-[#141413] border-r border-[#E8E5DE] shadow-2xl flex flex-col">
+            <div className="px-4 py-2.5 border-b border-[#E8E5DE] flex items-center justify-between gap-2 bg-white">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setDrawerTab('guide')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                    drawerTab === 'guide'
+                      ? 'bg-[#141413] text-white'
+                      : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
+                  }`}
+                >
+                  Consigne
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDrawerTab('ai')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                    drawerTab === 'ai'
+                      ? 'bg-[#FF5218] text-white'
+                      : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
+                  }`}
+                >
+                  <Bot className="w-3.5 h-3.5" />
+                  Tuteur IA
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                className="w-7 h-7 rounded-lg text-[#6E6B65] hover:bg-[#F3F0EA] inline-flex items-center justify-center cursor-pointer"
+                aria-label="Fermer le panneau"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs leading-relaxed">
+              {drawerTab === 'guide' && (
+                <>
+                  <p className="font-semibold text-[#141413]">{course.title}</p>
+                  {atelier?.title ? (
+                    <div className="p-3 rounded-xl bg-white border border-[#E8E5DE] text-[#3D3B37] font-medium">
+                      {atelier.title}
+                    </div>
+                  ) : currentLesson.exercise?.prompt ? (
+                    <div className="p-3 rounded-xl bg-white border border-[#E8E5DE] text-[#3D3B37]">
+                      {currentLesson.exercise.prompt}
+                    </div>
+                  ) : (
+                    <p className="text-[#6E6B65]">
+                      {currentLesson.summary ||
+                        'Explore le code du projet fil rouge et teste tes modifications en direct.'}
+                    </p>
+                  )}
+
+                  {atelier?.steps && atelier.steps.length > 0 && (
+                    <div className="space-y-1.5">
+                      <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#8C877E]">
+                        Étapes
+                      </h2>
+                      <ol className="space-y-2">
+                        {atelier.steps.map((step) => (
+                          <li
+                            key={step.number}
+                            className="bg-white rounded-xl border border-[#E8E5DE] p-2.5 space-y-0.5"
+                          >
+                            <p className="font-bold text-[#141413]">
+                              {step.number}. {step.label}
+                            </p>
+                            <p className="text-[#4F4C46]">{step.content}</p>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {drawerTab === 'ai' && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      disabled={aiLoading}
+                      onClick={() => void handleAskAi('hint')}
+                      className="h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-semibold"
+                    >
+                      <Lightbulb className="w-3.5 h-3.5 mr-1.5" />
+                      Indice
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={aiLoading}
+                      onClick={() => void handleAskAi('explain_error')}
+                      className="h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-semibold"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 mr-1.5" />
+                      Expliquer
+                    </Button>
+                  </div>
+
+                  {aiLoading && (
+                    <div className="p-4 rounded-xl bg-white border border-[#E8E5DE] flex items-center gap-2 text-[#6E6B65]">
+                      <Loader2 className="w-4 h-4 animate-spin text-[#FF5218]" />
+                      Analyse de ton fichier…
+                    </div>
+                  )}
+
+                  {aiFeedback && !aiLoading && (
+                    <div className="p-3.5 rounded-xl bg-white border border-[#E8E5DE]">
+                      <AiRichResponse content={aiFeedback} />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </aside>
+        )}
+
+        {/* Left Pane: Minimal Multi-File Editor */}
+        <section
+          className={`flex-1 min-w-0 flex flex-col bg-[#141413] lg:border-r lg:border-[#262522] ${
+            mobilePane === 'output' ? 'hidden lg:flex' : 'flex'
+          }`}
+        >
+          {/* File Tabs */}
+          <div className="shrink-0 h-10 bg-[#1A1916] border-b border-[#262522] px-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+              {workspace.files.map((file) => {
+                const isActive = file.path === activeFile.path;
+                const canDelete =
+                  workspace.files.length > 1 &&
+                  file.path !== workspace.previewEntryPath;
+                return (
+                  <div
+                    key={file.path}
+                    className={`group h-7 rounded-lg inline-flex items-center shrink-0 transition-colors ${
+                      isActive
+                        ? 'bg-[#2A2824] text-white'
+                        : 'text-[#9C968B] hover:text-white hover:bg-[#22201D]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => selectFile(file.path)}
+                      className="h-full pl-2.5 pr-2 text-xs font-mono inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full"
+                        style={{
+                          backgroundColor: LANG_ACCENT[file.language] ?? '#9C968B',
+                        }}
+                      />
+                      {file.path}
+                    </button>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => deleteFile(file.path)}
+                        className="pr-1.5 opacity-0 group-hover:opacity-80 hover:opacity-100 text-[#9C968B] hover:text-red-400 cursor-pointer"
+                        title={`Supprimer ${file.path}`}
+                        aria-label={`Supprimer ${file.path}`}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+
+              {creatingFile ? (
+                <form
+                  onSubmit={handleCreateFileSubmit}
+                  className="inline-flex items-center gap-1 ml-1"
+                >
+                  <input
+                    autoFocus
+                    type="text"
+                    value={newFileName}
+                    onChange={(e) => setNewFileName(e.target.value)}
+                    onBlur={() => {
+                      if (!newFileName.trim()) setCreatingFile(false);
+                    }}
+                    placeholder="page.html"
+                    className="h-7 w-28 px-2 rounded-lg bg-[#262522] border border-[#FF5218]/60 text-xs font-mono text-white focus:outline-none"
+                  />
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setCreatingFile(true)}
+                  className="w-7 h-7 rounded-lg text-[#9C968B] hover:text-white hover:bg-[#22201D] inline-flex items-center justify-center cursor-pointer"
+                  title="Créer un fichier"
+                  aria-label="Créer un fichier"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleAskAi('hint')}
+                className="h-7 px-2 rounded-lg text-[11px] font-semibold text-[#FF9B76] hover:bg-[#FF5218]/15 inline-flex items-center gap-1 cursor-pointer"
+                title="Demander un indice IA"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span className="hidden sm:inline">Indice IA</span>
+              </button>
+              {workspace.previousSnapshot && (
+                <button
+                  type="button"
+                  onClick={handleRestore}
+                  className="w-7 h-7 rounded-lg text-[#9C968B] hover:text-white hover:bg-[#262522] inline-flex items-center justify-center cursor-pointer"
+                  title="Revenir à l’état précédent"
+                  aria-label="Revenir à l’état précédent"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Editor Surface */}
+          <div className="flex-1 min-h-0">
+            {useLightweightEditor ? (
+              <textarea
+                value={activeFile.content}
+                onChange={(e) => updateActiveFileContent(e.target.value)}
+                spellCheck={false}
+                className="w-full h-full bg-[#141413] text-[#FAF8F5] font-mono text-[13px] leading-6 p-4 resize-none focus:outline-none"
+                aria-label={`Éditeur ${activeFile.path}`}
+              />
+            ) : (
+              <MonacoEditor
+                height="100%"
+                language={activeFile.language}
+                theme="vs-dark"
+                value={activeFile.content}
+                onChange={(val) => updateActiveFileContent(val ?? '')}
+                beforeMount={(monaco) => {
+                  registerTailwindIntelliSense(monaco);
+                }}
+                onMount={() => {
+                  setMonacoMounted(true);
+                }}
+                options={{
+                  fontSize: 13.5,
+                  lineHeight: 22,
+                  padding: { top: 14, bottom: 14 },
+                  minimap: { enabled: false },
+                  scrollBeyondLastLine: false,
+                  wordWrap: 'on',
+                  tabSize: 2,
+                  renderLineHighlight: 'line',
+                  automaticLayout: true,
+                  overviewRulerBorder: false,
+                  scrollbar: {
+                    verticalScrollbarSize: 8,
+                    horizontalScrollbarSize: 8,
+                  },
+                }}
+              />
+            )}
+          </div>
+        </section>
+
+        {/* Right Pane: Unified Preview / Console */}
+        <section
+          className={`flex-1 lg:max-w-[46%] min-w-0 flex flex-col bg-[#FAF8F5] text-[#141413] ${
+            mobilePane === 'code' ? 'hidden lg:flex' : 'flex'
+          }`}
+        >
+          <div className="shrink-0 h-10 bg-white border-b border-[#E8E5DE] px-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setOutputTab('preview')}
+                className={`h-7 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  outputTab === 'preview'
+                    ? 'bg-[#141413] text-white'
+                    : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5" />
+                Aperçu
+              </button>
+              <button
+                type="button"
+                onClick={() => setOutputTab('console')}
+                className={`h-7 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  outputTab === 'console'
+                    ? 'bg-[#141413] text-white'
+                    : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
+                }`}
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                Console
+                {logs.length > 0 && (
+                  <span className="text-[10px] font-mono opacity-80">
+                    {logs.length}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {outputTab === 'preview' && (
+              <div className="flex items-center gap-1 bg-[#F3F0EA] p-0.5 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setViewportMode('desktop')}
+                  className={`w-6 h-6 rounded-md inline-flex items-center justify-center cursor-pointer ${
+                    viewportMode === 'desktop'
+                      ? 'bg-white text-[#141413] shadow-xs'
+                      : 'text-[#6E6B65]'
+                  }`}
+                  title="Vue bureau"
+                  aria-label="Vue bureau"
+                >
+                  <Monitor className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewportMode('mobile')}
+                  className={`w-6 h-6 rounded-md inline-flex items-center justify-center cursor-pointer ${
+                    viewportMode === 'mobile'
+                      ? 'bg-white text-[#141413] shadow-xs'
+                      : 'text-[#6E6B65]'
+                  }`}
+                  title="Vue mobile"
+                  aria-label="Vue mobile"
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-auto">
+            {outputTab === 'preview' ? (
+              <div className="w-full h-full flex items-stretch justify-center p-3 bg-[#F3F0EA]">
+                <iframe
+                  title="Aperçu en direct"
+                  sandbox="allow-scripts"
+                  srcDoc={srcDoc}
+                  className={`h-full bg-white rounded-xl border border-[#E8E5DE] transition-all duration-200 ${
+                    viewportMode === 'mobile' ? 'w-[375px] max-w-full' : 'w-full'
+                  }`}
+                />
+              </div>
+            ) : (
+              <div className="p-4 space-y-2 font-mono text-xs bg-[#181715] text-[#F5F2EC] min-h-full">
+                {logs.length === 0 ? (
+                  <p className="text-[#8C877E]">Aucune sortie console.</p>
+                ) : (
+                  logs.map((entry, idx) => (
+                    <div
+                      key={idx}
+                      className={`px-2.5 py-1.5 rounded-md ${
+                        entry.level === 'error'
+                          ? 'bg-red-500/15 text-red-300'
+                          : entry.level === 'warn'
+                            ? 'bg-amber-500/15 text-amber-200'
+                            : 'bg-[#23221F] text-[#FAF8F5]'
+                      }`}
+                    >
+                      {entry.text}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* Bottom Scrimba-style Snippet Checkpoints Timeline */}
+      {sectionSnippets.length > 0 && (
+        <footer className="shrink-0 bg-[#141413] text-[#FAF8F5] border-t border-[#262522] px-4 py-2.5">
+          <div className="max-w-[1600px] mx-auto flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar">
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    disabled={activeSnippetIdx <= 0}
+                    onClick={() =>
+                      handleApplySnippet(
+                        sectionSnippets[activeSnippetIdx - 1],
+                        activeSnippetIdx - 1
+                      )
+                    }
+                    className="w-7 h-7 rounded-lg bg-[#1F1E1B] border border-[#2F2D28] text-[#D5D1C8] hover:text-white disabled:opacity-35 inline-flex items-center justify-center cursor-pointer"
+                    aria-label="Étape précédente"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeSnippetIdx >= sectionSnippets.length - 1}
+                    onClick={() =>
+                      handleApplySnippet(
+                        sectionSnippets[activeSnippetIdx + 1],
+                        activeSnippetIdx + 1
+                      )
+                    }
+                    className="w-7 h-7 rounded-lg bg-[#1F1E1B] border border-[#2F2D28] text-[#D5D1C8] hover:text-white disabled:opacity-35 inline-flex items-center justify-center cursor-pointer"
+                    aria-label="Étape suivante"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {sectionSnippets.map((snippet, index) => {
+                  const isActive = index === activeSnippetIdx;
+                  return (
+                    <button
+                      key={snippet.id}
+                      type="button"
+                      onClick={() => handleApplySnippet(snippet, index)}
+                      className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-[#FF5218] text-white border-[#FF5218]'
+                          : 'bg-[#1F1E1B] text-[#C7C2B8] border-[#2F2D28] hover:text-white hover:border-[#4A4740]'
+                      }`}
+                    >
+                      {index + 1}. {snippet.title}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {workspace.previousSnapshot && (
+                <button
+                  type="button"
+                  onClick={handleRestore}
+                  className="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 bg-[#262522] border border-[#3E3B34] text-[#F5F2EC] hover:border-[#FF5218] cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span className="hidden sm:inline">Annuler</span>
+                </button>
+              )}
+            </div>
+
+            {activeSnippet && (
+              <p className="text-xs text-[#C7C2B8] truncate">
+                <span className="font-semibold text-[#FF8A65] mr-1.5">
+                  {activeSnippet.title} :
+                </span>
+                Clique sur une étape pour charger son code dans{' '}
+                <span className="font-mono text-[#FAF8F5]">
+                  {activeSnippet.suggestedFilePath}
+                </span>
+                .
+              </p>
+            )}
+          </div>
+        </footer>
+      )}
+    </div>
+  );
+}
