@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -66,6 +66,30 @@ type ViewMode = 'grid' | 'table';
 
 const VIEW_STORAGE_KEY = 'learnity_admin_formations_view';
 
+const viewListeners = new Set<() => void>();
+function subscribeViewMode(callback: () => void) {
+  viewListeners.add(callback);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === VIEW_STORAGE_KEY) callback();
+  };
+  window.addEventListener('storage', onStorage);
+  return () => {
+    viewListeners.delete(callback);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+function getViewModeSnapshot(): ViewMode {
+  try {
+    const saved = window.localStorage.getItem(VIEW_STORAGE_KEY);
+    return saved === 'table' ? 'table' : 'grid';
+  } catch {
+    return 'grid';
+  }
+}
+function getViewModeServerSnapshot(): ViewMode {
+  return 'grid';
+}
+
 export default function AdminFormationsPage() {
   const router = useRouter();
   const { state, setStateDirect } = useAppState();
@@ -74,7 +98,11 @@ export default function AdminFormationsPage() {
   const [domainFilter, setDomainFilter] = useState('Tous');
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
   const [sortBy, setSortBy] = useState<SortOption>('title');
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const viewMode = useSyncExternalStore(
+    subscribeViewMode,
+    getViewModeSnapshot,
+    getViewModeServerSnapshot
+  );
 
   const [inspectedCourseId, setInspectedCourseId] = useState<string | null>(null);
 
@@ -86,28 +114,17 @@ export default function AdminFormationsPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
 
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(VIEW_STORAGE_KEY);
-      if (saved === 'grid' || saved === 'table') {
-        setViewMode(saved);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
   const handleViewChange = (next: ViewMode) => {
-    setViewMode(next);
     try {
       window.localStorage.setItem(VIEW_STORAGE_KEY, next);
     } catch {
       // ignore storage errors
     }
+    viewListeners.forEach((cb) => cb());
   };
 
   const courses = useMemo(() => state?.courses ?? [], [state?.courses]);
-  const categories = state?.categories ?? [];
+  const categories = useMemo(() => state?.categories ?? [], [state?.categories]);
   const domainNames = useMemo(() => ['Tous', ...categories.map((c) => c.domain)], [categories]);
 
   const availableTechs =
