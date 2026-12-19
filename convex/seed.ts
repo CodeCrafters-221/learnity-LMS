@@ -347,6 +347,11 @@ export const seedLearnity = internalMutation({
             updatedAt: now,
           });
           exercisesUpserted += 1;
+        } else if (ex.courseSlug && (!existing.courseSlug || existing.courseSlug === 'javascript-moderne-es2024')) {
+          await ctx.db.patch(existing._id, {
+            courseSlug: ex.courseSlug,
+            updatedAt: now,
+          });
         }
       }
 
@@ -395,6 +400,7 @@ export const seedLearnity = internalMutation({
             difficulty: proj.difficulty,
             estimatedHours: proj.estimatedHours,
             xpReward: proj.xpReward,
+            courseSlug: proj.courseSlug,
             skills: proj.skills,
             accentVariant: proj.accentVariant,
             objectives: proj.objectives,
@@ -410,6 +416,11 @@ export const seedLearnity = internalMutation({
             updatedAt: now,
           });
           projectsUpserted += 1;
+        } else if (proj.courseSlug && !existing.courseSlug) {
+          await ctx.db.patch(existing._id, {
+            courseSlug: proj.courseSlug,
+            updatedAt: now,
+          });
         }
       }
     }

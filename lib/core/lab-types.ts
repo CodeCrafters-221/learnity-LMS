@@ -124,6 +124,7 @@ export interface GuidedProject {
   difficulty: LabDifficulty;
   estimatedHours: string;
   xpReward: number;
+  courseSlug?: string;
   skills: string[];
   accentVariant: 'dark' | 'orange' | 'cream' | 'yellow' | 'peach';
   objectives: string[];

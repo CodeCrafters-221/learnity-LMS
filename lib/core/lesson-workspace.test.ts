@@ -10,6 +10,7 @@ import {
   deleteWorkspaceFile,
   extractLessonCodeSnippets,
   hydrateCourseWorkspaceForLesson,
+  isLessonEligibleForBrowserIde,
   normalizeWorkspaceFilePath,
   renameWorkspaceFile,
   restoreWorkspacePreviousSnapshot,
@@ -320,4 +321,48 @@ test('buildMultiFilePreviewDocument resolves linked CSS/JS once and enables mult
   });
   assert.ok(cataloguePreview.includes('Page Catalogue Cora'));
   assert.ok(cataloguePreview.includes('.cora-header'));
+});
+
+test('isLessonEligibleForBrowserIde gates HTML/CSS/JS/TS lessons and excludes non-browser stacks', () => {
+  const baseLesson: Lesson = {
+    id: 'l_test',
+    chapterId: 'ch_1',
+    title: 'Test lesson',
+    type: 'Texte',
+    duration: '10 min',
+    xpReward: 15,
+    previewRank: 1,
+    summary: '',
+    codeSnippet: 'const x = 1;',
+    codeLanguage: 'javascript',
+    resources: [],
+  };
+
+  assert.equal(isLessonEligibleForBrowserIde({ technology: 'HTML & CSS' }, baseLesson), true);
+  assert.equal(isLessonEligibleForBrowserIde({ technology: 'JavaScript' }, baseLesson), true);
+  assert.equal(isLessonEligibleForBrowserIde({ technology: 'React' }, baseLesson), false);
+  assert.equal(isLessonEligibleForBrowserIde({ technology: 'Next.js' }, baseLesson), false);
+  assert.equal(isLessonEligibleForBrowserIde({ technology: 'Node.js' }, baseLesson), false);
+  assert.equal(isLessonEligibleForBrowserIde({ technology: 'Flutter' }, baseLesson), false);
+  assert.equal(
+    isLessonEligibleForBrowserIde({ technology: 'HTML & CSS' }, { ...baseLesson, type: 'Quiz' }),
+    false
+  );
+  // Explicit live_coding_atelier overrides stack restriction
+  assert.equal(
+    isLessonEligibleForBrowserIde(
+      { technology: 'React' },
+      {
+        ...baseLesson,
+        contentBlocks: [
+          {
+            type: 'live_coding_atelier',
+            title: 'Atelier',
+            steps: [],
+          },
+        ],
+      }
+    ),
+    true
+  );
 });

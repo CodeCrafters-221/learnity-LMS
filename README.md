@@ -22,7 +22,7 @@
     <a href="#2-architecture-système">Architecture</a> •
     <a href="#3-design-system--identité-visuelle">Design System</a> •
     <a href="#4-fonctionnalités-intégrées">Fonctionnalités</a> •
-    <a href="#5-modèle-de-données-convex-37-tables">Base de données</a> •
+    <a href="#5-modèle-de-données-convex-38-tables">Base de données</a> •
     <a href="#6-ce-qui-manque--limites-actuelles">Limites</a> •
     <a href="#7-futures-améliorations--feuille-de-route">Roadmap</a> •
     <a href="#8-installation--lancement">Installation</a>
@@ -57,14 +57,14 @@ flowchart LR
 | **Phase 2 — Pratique** | IDE interactif `@monaco-editor/react`, sandbox Node isolée (`worker_threads` + `vm`) + iframe CSP, défis algorithmiques, 5 projets guidés et portfolio étudiant. |
 | **Phase 3 — IA** | Tuteur IA contextualisé, fils privés & quotas journaliers, parcours adaptatif, assistant code dans Monaco, générateur de quiz IA **avec validation humaine obligatoire**, recommandations et détection du risque de décrochage. |
 | **Phase 4 — Engagement** | Système XP, niveaux, séries (streaks), badges & achievements, classement, certificats vérifiables (`/verifier/[certId]`) + génération PDF (`jspdf`), communauté (discussions/réponses/upvotes), blog éditorial administrable. |
-| **Évolutions récentes** | **IDE Fil Rouge** (`CourseProjectIde` + table `courseWorkspaces` multi-fichiers), import de cours depuis PDF (`PdfCourseImportModal`), refonte **Admin Studio** (`AdminShell`, `CourseQuickDrawer`, `CategoriesPanel`, `BlogPanel`, `CommunityPanel`, `LearnersPanel`, `ModerationPanel`), lien de déploiement Vercel. |
+| **Évolutions récentes** | **IDE Fil Rouge** (`CourseProjectIde` + table `courseWorkspaces` multi-fichiers), import de cours depuis PDF (`PdfCourseImportModal`), refonte **Admin Studio** (`AdminShell`, `CourseQuickDrawer`, `CategoriesPanel`, `BlogPanel`, `CommunityPanel`, `LearnersPanel`, `ModerationPanel`, `SeoPanel`), **SEO Dynamique complet** (`sitemap.ts`, `robots.ts`, `manifest.ts`, `opengraph-image.tsx`, JSON-LD SSR, `seoSettings` + `public/favicon.svg`), lien de déploiement Vercel. |
 
 ---
 
 ## 2. Architecture système
 
 Learnity repose sur une architecture **double mode** permettant à la fois :
-- **Mode Production / Temps réel (Convex configuré)** : `ConvexAppProvider` fournit des données réactives en direct via `convex/` (37 tables) + authentification **Better Auth**.
+- **Mode Production / Temps réel (Convex configuré)** : `ConvexAppProvider` fournit des données réactives en direct via `convex/` (38 tables) + authentification **Better Auth**.
 - **Mode Démo local (Convex non configuré)** : repli automatique vers `AppProvider` et un store JSON côté serveur (`lib/server/store.ts`) avec cookies signés HMAC.
 
 ```mermaid
@@ -83,7 +83,7 @@ flowchart TB
     ImportAPI["/api/admin/import-pdf\n/api/admin/payments/export"]
   end
 
-  subgraph Convex["Backend Convex (37 tables + Crons + Storage)"]
+  subgraph Convex["Backend Convex (38 tables + Crons + Storage)"]
     DB[("Base de données réactive\nvalidation v.* & index multi-critères")]
     Storage[("Convex File Storage\nVidéos & Ressources PDF/ZIP")]
     Cron["crons.daily (07:00 UTC)\nCycle de vie abonnements"]
@@ -118,7 +118,7 @@ flowchart TB
 | **Framework & UI** | Next.js `16` (App Router, Turbopack, `output: 'standalone'`), React `19.2`, TypeScript `5.9` |
 | **Styles & Animation** | Tailwind CSS `v4` (`@tailwindcss/postcss`), `tw-animate-css`, `@tailwindcss/typography`, `motion` (`12.23`), `lucide-react` |
 | **Composants UI** | `@base-ui/react`, `class-variance-authority`, `clsx`, `tailwind-merge`, `sonner` |
-| **Backend & BDD** | Convex `1.52` (37 tables, fonctions réactives, crons, `_storage`) |
+| **Backend & BDD** | Convex `1.52` (38 tables, fonctions réactives, crons, `_storage`) |
 | **Authentification** | `better-auth` `1.7` + `@convex-dev/better-auth` `0.13` + Google OAuth + fallback `scrypt`/HMAC |
 | **Éditeur & Code** | `@monaco-editor/react` `4.7`, `shiki` `4.6` (coloration syntaxique) |
 | **IA Pédagogique** | `@google/genai` `2.4` (`gemini-3.5-flash-lite`) + failover Groq (`lib/server/ai-gateway.ts`) |
@@ -130,8 +130,9 @@ flowchart TB
 ```text
 learnity-LMS/
 ├── app/                          # Routes App Router Next.js 16 (Pages + API)
-│   ├── page.tsx                  # Accueil (HomeLanding)
-│   ├── formations/, cours/       # Catalogue public, fiche cours, lecteur leçon & IDE exercice
+│   ├── page.tsx                  # Accueil (HomeLanding) + generateMetadata dynamique
+│   ├── robots.ts, sitemap.ts, manifest.ts, opengraph-image.tsx  # SEO technique & OG dynamiques
+│   ├── formations/, cours/       # Catalogue public, fiche cours (+ OG & JSON-LD), lecteur leçon & IDE exercice
 │   ├── renforcement/             # Espace universitaire UNCHK (UE, semestres, prépa examen)
 │   ├── pratique/, projets/       # Labo de code, défis algorithmiques & projets guidés
 │   ├── portfolio/, certificats/  # Portfolio étudiant & certificats PDF vérifiables
@@ -143,9 +144,10 @@ learnity-LMS/
 │   ├── admin/                    # Back-office (Indicateurs, Formations, Studio Cours, Renforcement, Gestion)
 │   └── api/                      # Routes serveur (Auth, AI, Sandbox, Payments, Admin, Resources, Videos)
 ├── components/
-│   ├── admin/                    # Panels admin (Categories, Blog, Community, Learners, Moderation, PDF import)
+│   ├── admin/                    # Panels admin (Categories, Blog, Community, Learners, Moderation, SeoPanel, PDF import)
 │   │   ├── formations/           # CourseCard, CourseQuickDrawer, course-health
 │   │   └── studio/               # CourseStructureSidebar, LessonEditorPanel, CourseQuizzesTab, CourseSettingsTab
+│   ├── seo/                      # JsonLd (injection sécurisée Schema.org SSR)
 │   ├── ai/                       # AiTutorWorkspace, AiRichResponse
 │   ├── auth/                     # AuthSplitView (server/client)
 │   ├── course/                   # LessonBlocksRenderer
@@ -155,14 +157,16 @@ learnity-LMS/
 │   ├── providers/                # ConvexClientProvider, ConvexAppProvider, AppProvider
 │   ├── shared/                   # BrandLogo, CodeBlock, CourseArtwork, VideoPlayer, LessonCodeSandbox
 │   └── ui/                       # Primitives UI (@base-ui/react + Tailwind v4)
-├── convex/                       # Backend réactif Convex (37 tables + auth + crons + actions + seed)
+├── convex/                       # Backend réactif Convex (38 tables + auth + seo + crons + actions + seed)
 ├── hooks/                        # use-course-workspace, use-highlighted-code, use-mobile
 ├── lib/
 │   ├── core/                     # Logique métier pure & tests unitaires (RBAC, plans, paiements, IA, XP, workspace)
+│   ├── seo/                      # Config SEO, builder Metadata, Schema.org JSON-LD & requêtes SSR Convex/fallback
 │   ├── server/                   # Sandbox code, AI gateway, PDF importer, session, security, storage, store
 │   ├── client/                   # Génération PDF reçus/certificats côté client
 │   ├── convex/                   # Config & helpers SSR Convex
 │   └── data/                     # Seeds catalogue & laboratoire
+├── public/favicon.svg            # Favicon SVG officiel Learnity
 ├── public/assets/aistudio/       # Logos officiels Learnity (orange, encre, blanc, noir) & maquette V1 PDF
 └── docs/                         # Documentation interne & specs IDE Fil Rouge
 ```
@@ -197,8 +201,9 @@ Aperçu visuel des variantes de cartes de cours (`accentVariant` dans le schéma
 
 ### Identité & Logo adaptatif (`components/shared/BrandLogo.tsx`)
 
-Les 4 déclinaisons officielles du symbole sont stockées dans `public/assets/aistudio/` :
-- **Orange** (`learnity-symbole-orange_bec329c0.png`) : favicon & état scrollé.
+Les 4 déclinaisons officielles du symbole sont stockées dans `public/assets/aistudio/` (et le favicon vectoriel officiel dans `public/favicon.svg`) :
+- **Favicon SVG** (`public/favicon.svg`) : icône principale du navigateur et du manifeste PWA (`app/layout.tsx`, `app/manifest.ts`).
+- **Orange** (`learnity-symbole-orange_bec329c0.png`) : état scrollé & icône PNG 512×512.
 - **Encre** (`learnity-symbole-encre_d6a72ff1.png`) : état initial clair.
 - **Blanc** (`learnity-symbole-blanc_c5deaeab.png`) : thème sombre.
 - **Noir** (`learnity-symbole-noir_e24863af.png`) : variante monochrome.
@@ -327,12 +332,34 @@ Moyens de paiement supportés (`convex/schema.ts` + `lib/core/payment.ts`) :
 - **Tableau de bord** (`/admin`) : indicateurs clés, raccourcis d'actions.
 - **Formations & Studio de cours** (`/admin/formations`, `/admin/cours/[id]`) : `CourseQuickDrawer`, indicateur de santé du cours (`course-health.ts`), éditeur de chapitres/leçons/blocs, onglets Quiz & Paramètres, **import de cours depuis PDF** (`PdfCourseImportModal`).
 - **Renforcement UNCHK** (`/admin/renforcement`) : gestion des filières, semestres, UE, sessions live et prépas examen.
-- **Gestion unifiée** (`/admin/gestion?tab=...`) : quiz (dont file de validation IA), catégories (`CategoriesPanel`), offres & tarifs, blog (`BlogPanel`), apprenants (`LearnersPanel`), paiements (validation WhatsApp & export CSV sécurisé), modération (`ModerationPanel`), communauté (`CommunityPanel`).
+- **Gestion unifiée** (`/admin/gestion?tab=...`) : quiz (dont file de validation IA), catégories (`CategoriesPanel`), offres & tarifs, blog (`BlogPanel`), **SEO dynamique (`SeoPanel`)**, apprenants (`LearnersPanel`), paiements (validation WhatsApp & export CSV sécurisé), modération (`ModerationPanel`), communauté (`CommunityPanel`).
 - **Sécurité admin** : 4 rôles RBAC (`Student`, `Instructor`, `Admin`, `SuperAdmin`), bootstrap premier `SuperAdmin` ou déverrouillage par passcode (`ADMIN_ACCESS_PASSCODE`).
+
+### 4.7. SEO Dynamique, Données Structurées & OpenGraph
+
+Learnity dispose d'une architecture SEO complète côté serveur (Next.js 16 App Router + Convex) combinant **génération automatique** et **personnalisation en direct depuis l'Admin** sans redéploiement :
+
+- **Fondations & routage SEO** :
+  - `lib/seo/config.ts`, `lib/seo/metadata.ts`, `lib/seo/jsonld.ts`, `lib/seo/server.ts` : centralisation de `NEXT_PUBLIC_SITE_URL`, URLs canoniques, `title.template` (`%s | Learnity`), locale `fr_SN`, mots-clés et fallback automatique en mode démo.
+  - `app/robots.ts` : autorise les pages publiques et bloque les espaces privés/admin (`/admin`, `/api`, `/tableau-de-bord`, `/mes-cours`, `/paiement`, `/tuteur-ia`, etc.).
+  - `app/sitemap.ts` : génère dynamiquement `/sitemap.xml` depuis `convex/seo.ts -> getSitemapData` (pages vitrines, cours publiés, UE UNCHK, articles de blog, exercices et projets publiés ; exclut automatiquement les pages marquées `noIndex`).
+  - `app/manifest.ts` + `public/favicon.svg` : manifeste PWA et favicon vectoriel.
+  - `proxy.ts` : autorise les bots sur les routes publiques indexables (`/pratique`, `/projets`, `/verifier`, `/premium`, `/opengraph-image`, `/manifest.webmanifest`, `/favicon.svg`) ; les anciennes routes `/formation` redirigent en **308 (`permanentRedirect`)**.
+- **Pattern Server Wrapper + Client View (`generateMetadata` SSR)** :
+  - Chaque page publique dynamique (`/cours/[slug]`, `/blog/[slug]`, `/cours/[slug]/lecons/[lessonId]`, `/renforcement/ue/[code]`, `/pratique/[slug]`, `/projets/[slug]`, `/verifier/[certId]`) et chaque page vitrine (`/`, `/formations`, `/blog`, `/renforcement`, `/abonnement`, `/premium`, `/pratique`, `/projets`, `/a-propos`, `/contact`, `/cgu`, `/confidentialite`) exporte `generateMetadata()` côté serveur.
+  - **Indexation intelligente** : les leçons ne sont indexées que si `isFreePreview` est actif (les leçons paywallées reçoivent `noindex, follow`) ; `/premium` pointe sa balise canonique vers `/abonnement` ; `/admin/**` et les espaces privés apprenants appliquent `noindex, nofollow` via des `layout.tsx` dédiés.
+- **Données structurées JSON-LD (SSR)** via `components/seo/JsonLd.tsx` :
+  - `EducationalOrganization` + `WebSite` (`SearchAction` vers `/formations?q=...`) dans `app/layout.tsx`.
+  - `Course` (prix en `XOF`, niveau, durée, `AggregateRating` basé sur les avis publiés) sur `/cours/[slug]` et `/renforcement/ue/[code]`.
+  - `BlogPosting` sur `/blog/[slug]`, `FAQPage` sur `/abonnement`, et `BreadcrumbList` sur l'ensemble des pages publiques.
+- **Images OpenGraph dynamiques (`next/og`)** :
+  - Cartes sociales 1200×630 générées à la volée aux couleurs Learnity pour le site (`app/opengraph-image.tsx`), chaque cours (`app/cours/[slug]/opengraph-image.tsx`) et chaque article (`app/blog/[slug]/opengraph-image.tsx`).
+- **Pilotage Admin en temps réel (`/admin/gestion?tab=seo`)** :
+  - `components/admin/SeoPanel.tsx` permet d'éditer les paramètres SEO globaux, chaque page vitrine, chaque cours/UE et chaque article de blog (`metaTitle`, `metaDescription`, `ogImageUrl`, `canonicalUrl`, `keywords`, `noIndex`) avec **aperçu Google SERP en direct**, compteurs de caractères (60 / 155) et accès direct à `/sitemap.xml` et `/robots.txt`.
 
 ---
 
-## 5. Modèle de données Convex (37 tables)
+## 5. Modèle de données Convex (38 tables)
 
 ```mermaid
 erDiagram
@@ -367,8 +394,8 @@ erDiagram
 | **Pratique & Portfolio** | 6 | `codingExercises`, `codingChallenges`, `exerciseSubmissions`, `projects`, `projectSubmissions`, `studentPortfolios` |
 | **Écosystème IA** | 8 | `aiPreferences`, `aiConversations`, `aiMessages`, `aiLearningPaths`, `aiQuizDrafts`, `aiRecommendations`, `aiStudentAnalyses`, `aiUsageQuotas` |
 | **Gamification & Social** | 6 | `xpTransactions`, `badges`, `achievements`, `certificates`, `discussions`, `discussionReplies` |
-| **Workspace & Éditorial** | 2 | `courseWorkspaces` (IDE Fil Rouge), `blogPosts` |
-| **Total** | **37** | Validation stricte `v.*` + index multi-critères |
+| **Workspace, Éditorial & SEO** | 3 | `courseWorkspaces` (IDE Fil Rouge), `blogPosts`, `seoSettings` (+ champ `seo` sur `courses`, `blogPosts`, `categories`, `codingExercises`, `projects`) |
+| **Total** | **38** | Validation stricte `v.*` + index multi-critères |
 
 ---
 
@@ -389,7 +416,7 @@ Analyse objective basée sur l'état réel du code :
 6. **Tests automatisés partiels (absence d'E2E)**
    - 10 fichiers de tests unitaires existent dans `lib/core/*.test.ts`, mais il n'y a pas encore de tests d'intégration Convex systématiques ni de tests E2E (Playwright) couvrant le parcours inscription → paiement → cours → IDE → certificat.
 7. **Cohérence documentaire & de nommage**
-   - L'ancien fichier `docs/CONVEX_ARCHITECTURE.md` mentionne encore 29 tables et `gemini-4-hydrogen`, alors que le code actuel compte **37 tables** et utilise `FREE_GEMINI_MODEL = 'gemini-3.5-flash-lite'`.
+   - L'ancien fichier `docs/CONVEX_ARCHITECTURE.md` mentionne encore 29 tables et `gemini-4-hydrogen`, alors que le code actuel compte **38 tables** et utilise `FREE_GEMINI_MODEL = 'gemini-3.5-flash-lite'`.
 8. **Recherche & observabilité production**
    - Pas encore de recherche plein texte indexée multi-entités (cours, leçons, blog, communauté), ni d'outil d'observabilité erreurs/performance (ex. Sentry / alertes).
 9. **Support d'exécution multi-langages dans la sandbox**
@@ -448,6 +475,7 @@ Copier `.env.example` vers `.env.local` et renseigner les variables nécessaires
 | Variable | Obligatoire ? | Rôle |
 | --- | :---: | --- |
 | `SITE_URL` / `APP_URL` | Oui | URL de l'application (ex. `http://localhost:3000`) |
+| `NEXT_PUBLIC_SITE_URL` | Prod (SEO) | Domaine canonique utilisé pour `metadataBase`, `canonical`, `sitemap.xml`, `robots.txt` et JSON-LD (ex. `https://learnity.sn`) |
 | `CONVEX_DEPLOYMENT` | Prod | Identifiant du déploiement Convex |
 | `NEXT_PUBLIC_CONVEX_URL` | Prod | URL publique de l'API Convex |
 | `NEXT_PUBLIC_CONVEX_SITE_URL` | Prod | URL publique des routes HTTP Convex (Better Auth) |

@@ -1,6 +1,12 @@
+import type { Metadata } from 'next';
 import { InfoPageLayout } from '@/components/shared/InfoPageLayout';
 import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import { buildStaticRouteMetadata } from '@/lib/seo/server';
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildStaticRouteMetadata('/cgu');
+}
 
 export default function CguPage() {
   return (

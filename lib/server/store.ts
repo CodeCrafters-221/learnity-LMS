@@ -231,12 +231,33 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
 
   if (!Array.isArray(store.codingExercises) || store.codingExercises.length === 0) {
     store.codingExercises = CODING_EXERCISES;
+  } else {
+    const seedExBySlug = new Map(CODING_EXERCISES.map((e) => [e.slug, e]));
+    store.codingExercises = store.codingExercises.map((ex) => {
+      const seedEx = seedExBySlug.get(ex.slug);
+      if (
+        seedEx?.courseSlug &&
+        (!ex.courseSlug || ex.courseSlug === 'javascript-moderne-es2024')
+      ) {
+        return { ...ex, courseSlug: seedEx.courseSlug };
+      }
+      return ex;
+    });
   }
   if (!Array.isArray(store.codingChallenges) || store.codingChallenges.length === 0) {
     store.codingChallenges = CODING_CHALLENGES;
   }
   if (!Array.isArray(store.guidedProjects) || store.guidedProjects.length === 0) {
     store.guidedProjects = GUIDED_PROJECTS;
+  } else {
+    const seedProjBySlug = new Map(GUIDED_PROJECTS.map((p) => [p.slug, p]));
+    store.guidedProjects = store.guidedProjects.map((proj) => {
+      const seedProj = seedProjBySlug.get(proj.slug);
+      if (seedProj?.courseSlug && !proj.courseSlug) {
+        return { ...proj, courseSlug: seedProj.courseSlug };
+      }
+      return proj;
+    });
   }
   if (!Array.isArray(store.exerciseSubmissions)) {
     store.exerciseSubmissions = [];

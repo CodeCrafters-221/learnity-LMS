@@ -1,4 +1,4 @@
-import { redirect } from 'next/navigation';
+import { permanentRedirect } from 'next/navigation';
 
 export default async function FormationRedirectPage({
   searchParams,
@@ -17,5 +17,5 @@ export default async function FormationRedirectPage({
     }
   }
   const qs = params.toString();
-  redirect(qs ? `/formations?${qs}` : '/formations');
+  permanentRedirect(qs ? `/formations?${qs}` : '/formations');
 }

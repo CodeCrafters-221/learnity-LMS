@@ -118,6 +118,36 @@ export const saveProjectProgress = mutation({
   },
 });
 
+export const listAllForAdmin = query({
+  args: {},
+  handler: async (ctx) => {
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth || !isAdminRole(auth.role)) {
+      return [];
+    }
+    return await ctx.db.query('projects').collect();
+  },
+});
+
+export const deleteProject = mutation({
+  args: { slug: v.string() },
+  handler: async (ctx, args) => {
+    const auth = await requirePermission(ctx, 'course:create');
+    const existing = await ctx.db
+      .query('projects')
+      .withIndex('by_slug', (q) => q.eq('slug', args.slug))
+      .unique();
+    if (!existing) {
+      throwAppError('NOT_FOUND', 'Projet introuvable.');
+    }
+    if (!isAdminRole(auth.role) && existing.createdBy !== auth.appUser._id) {
+      throwAppError('FORBIDDEN', 'Suppression réservée au créateur ou à un administrateur.');
+    }
+    await ctx.db.delete(existing._id);
+    return { deleted: true, slug: args.slug };
+  },
+});
+
 export const upsertGuidedProject = mutation({
   args: {
     slug: v.string(),
@@ -127,6 +157,7 @@ export const upsertGuidedProject = mutation({
     difficulty: courseLevelValidator,
     estimatedHours: v.string(),
     xpReward: v.number(),
+    courseSlug: v.optional(v.string()),
     skills: v.array(v.string()),
     accentVariant: v.union(
       v.literal('dark'),

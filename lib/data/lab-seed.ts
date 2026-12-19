@@ -286,7 +286,7 @@ export const CODING_EXERCISES: CodingExercise[] = [
     difficulty: 'Débutant',
     durationMinutes: 20,
     xpReward: 40,
-    courseSlug: 'javascript-moderne-es2024',
+    courseSlug: 'javascript-moderne-bases',
     objectives: [
       'Parcourir un tableau d’objets avec Array.prototype.reduce',
       'Valider les paramètres et arrondir les montants entiers en FCFA',
@@ -384,7 +384,7 @@ console.log('Avec remise 20% :', appliquerRemise(12500, 20));`,
     difficulty: 'Intermédiaire',
     durationMinutes: 25,
     xpReward: 45,
-    courseSlug: 'javascript-moderne-es2024',
+    courseSlug: 'javascript-moderne-bases',
     objectives: [
       'Filtrer les étudiants ayant une moyenne >= 10',
       'Trier par ordre décroissant sans muter le tableau d’origine',
@@ -466,6 +466,7 @@ console.log('Admis :', extraireAdmis(sample));`,
     difficulty: 'Intermédiaire',
     durationMinutes: 25,
     xpReward: 50,
+    courseSlug: 'javascript-moderne-bases',
     objectives: [
       'Déclarer une interface LessonItem avec id, title, durationMinutes et completed',
       'Typer les paramètres et le retour de computeCompletionRate',
@@ -579,6 +580,7 @@ console.log('Minutes restantes :', getRemainingMinutes(demoLessons));`,
     difficulty: 'Débutant',
     durationMinutes: 20,
     xpReward: 40,
+    courseSlug: 'javascript-moderne-bases',
     objectives: [
       'Sélectionner des éléments via document.getElementById',
       'Attacher des gestionnaires d’événements click',
@@ -1032,6 +1034,7 @@ export const GUIDED_PROJECTS: GuidedProject[] = [
     difficulty: 'Débutant',
     estimatedHours: '2h',
     xpReward: 150,
+    courseSlug: 'html-css-premier-site',
     skills: ['HTML5', 'CSS Grid', 'Responsive', 'JavaScript'],
     accentVariant: 'dark',
     objectives: [
@@ -1199,6 +1202,7 @@ button { background: #FF5218; color: #fff; border: none; border-radius: 8px; pad
     difficulty: 'Débutant',
     estimatedHours: '2h 30',
     xpReward: 160,
+    courseSlug: 'html-css-premier-site',
     skills: ['HTML5', 'CSS Flexbox', 'UI Design', 'JavaScript'],
     accentVariant: 'orange',
     objectives: [
@@ -1303,6 +1307,7 @@ if (typeof document !== 'undefined') {
     difficulty: 'Intermédiaire',
     estimatedHours: '3h',
     xpReward: 180,
+    courseSlug: 'javascript-moderne-bases',
     skills: ['JavaScript', 'DOM', 'Gestion d’état', 'CSS'],
     accentVariant: 'yellow',
     objectives: [
@@ -1430,6 +1435,7 @@ function compterRestantes(liste) {
     difficulty: 'Intermédiaire',
     estimatedHours: '2h',
     xpReward: 170,
+    courseSlug: 'javascript-moderne-bases',
     skills: ['JavaScript', 'CSS Grid', 'Logique métier', 'DOM'],
     accentVariant: 'cream',
     objectives: [
@@ -1519,6 +1525,7 @@ console.log('12 * 4 =', calculer(12, '*', 4));`,
     difficulty: 'Avancé',
     estimatedHours: '3h',
     xpReward: 200,
+    courseSlug: 'javascript-moderne-bases',
     skills: ['TypeScript', 'JavaScript', 'CSS Grid', 'DOM'],
     accentVariant: 'peach',
     objectives: [

@@ -9,6 +9,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Code2,
   CreditCard,
   ExternalLink,
   Eye,
@@ -67,6 +68,7 @@ const ADMIN_NAV_GROUPS: { title: string; items: AdminNavItem[] }[] = [
   {
     title: 'Catalogue & Contenu',
     items: [
+      { href: '/admin/gestion?tab=pratique', label: 'Pratique & Projets', matchTab: 'pratique', icon: Code2 },
       { href: '/admin/gestion?tab=quiz', label: 'Quiz & questions', matchTab: 'quiz', icon: HelpCircle },
       { href: '/admin/gestion?tab=categories', label: 'Catégories', matchTab: 'categories', icon: FolderTree },
       { href: '/admin/gestion?tab=offres', label: 'Offres & tarifs', matchTab: 'offres', icon: Tag },

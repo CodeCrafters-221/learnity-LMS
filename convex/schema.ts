@@ -143,6 +143,15 @@ export const testCaseResultValidator = v.object({
   hint: v.optional(v.string()),
 });
 
+export const seoFieldsValidator = v.object({
+  metaTitle: v.optional(v.string()),
+  metaDescription: v.optional(v.string()),
+  ogImageUrl: v.optional(v.string()),
+  canonicalUrl: v.optional(v.string()),
+  noIndex: v.optional(v.boolean()),
+  keywords: v.optional(v.array(v.string())),
+});
+
 export default defineSchema({
   // 1. users
   users: defineTable({
@@ -205,6 +214,7 @@ export default defineSchema({
     technologies: v.array(v.string()),
     order: v.number(),
     isActive: v.boolean(),
+    seo: v.optional(seoFieldsValidator),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -248,6 +258,7 @@ export default defineSchema({
     quizCount: v.number(),
     hasFinalTest: v.optional(v.boolean()),
     totalDuration: v.string(),
+    seo: v.optional(seoFieldsValidator),
     publishedAt: v.optional(v.number()),
     archivedAt: v.optional(v.number()),
     createdAt: v.number(),
@@ -537,6 +548,7 @@ export default defineSchema({
     solutionFiles: workspaceFilesValidator,
     solutionExplanation: v.string(),
     isPublished: v.boolean(),
+    seo: v.optional(seoFieldsValidator),
     createdBy: v.id('users'),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -601,6 +613,7 @@ export default defineSchema({
     difficulty: courseLevelValidator,
     estimatedHours: v.string(),
     xpReward: v.number(),
+    courseSlug: v.optional(v.string()),
     skills: v.array(v.string()),
     accentVariant: v.union(
       v.literal('dark'),
@@ -617,6 +630,7 @@ export default defineSchema({
     solutionFiles: workspaceFilesValidator,
     solutionExplanation: v.string(),
     isPublished: v.boolean(),
+    seo: v.optional(seoFieldsValidator),
     createdBy: v.id('users'),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -1030,6 +1044,7 @@ export default defineSchema({
       })
     ),
     status: v.union(v.literal('published'), v.literal('draft')),
+    seo: v.optional(seoFieldsValidator),
     authorId: v.optional(v.id('users')),
     authorName: v.string(),
     createdAt: v.number(),
@@ -1038,4 +1053,21 @@ export default defineSchema({
     .index('by_slug', ['slug'])
     .index('by_status', ['status'])
     .index('by_category', ['category']),
+
+  // 38. seoSettings (Dynamic global & static-page SEO configuration managed by admins)
+  seoSettings: defineTable({
+    routeKey: v.string(), // 'global' | '/' | '/formations' | '/blog' | '/renforcement' | '/abonnement' | '/a-propos' | '/contact' | '/pratique' | '/projets'
+    label: v.optional(v.string()),
+    siteName: v.optional(v.string()),
+    titleTemplate: v.optional(v.string()),
+    metaTitle: v.optional(v.string()),
+    metaDescription: v.optional(v.string()),
+    ogImageUrl: v.optional(v.string()),
+    canonicalUrl: v.optional(v.string()),
+    twitterHandle: v.optional(v.string()),
+    keywords: v.optional(v.array(v.string())),
+    noIndex: v.optional(v.boolean()),
+    updatedBy: v.optional(v.id('users')),
+    updatedAt: v.number(),
+  }).index('by_route_key', ['routeKey']),
 });
