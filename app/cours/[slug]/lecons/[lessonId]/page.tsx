@@ -23,6 +23,7 @@ import { CodeBlock } from '@/components/shared/CodeBlock';
 import { ExerciseIllustration } from '@/components/shared/ExerciseIllustration';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
 import { useAppState } from '@/components/providers/AppProvider';
+import { isStaffRole } from '@/lib/core/rbac';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -70,6 +71,41 @@ export default function LessonPlayerPage() {
               }
             >
               Retour aux formations
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const isCourseUnavailable =
+    course.status === 'Bientôt' || course.isAvailable === false;
+  if (isCourseUnavailable && !isStaffRole(state.user?.role)) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+        <Card className="max-w-md w-full rounded-3xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none">
+          <CardContent className="p-8 sm:p-10 text-center space-y-4">
+            <Lock className="w-10 h-10 text-[#FF5218] mx-auto" />
+            <h1 className="text-xl font-extrabold">
+              {course.status === 'Bientôt'
+                ? 'Cours bientôt disponible'
+                : 'Cours temporairement indisponible'}
+            </h1>
+            <p className="text-sm text-[#A6A199]">
+              {course.status === 'Bientôt'
+                ? 'Cette formation est en préparation. Les leçons ouvriront dès sa mise en ligne.'
+                : 'L’accès à cette formation est actuellement suspendu.'}
+            </p>
+            <Button
+              nativeButton={false}
+              render={
+                <Link
+                  href={`/cours/${course.slug}`}
+                  className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
+                />
+              }
+            >
+              Retour à la fiche du cours
             </Button>
           </CardContent>
         </Card>

@@ -347,13 +347,19 @@ function CourseDetailInner({
                       <AccordionContent className="pb-0 border-t border-[#E8E5DE]">
                         <div className="divide-y divide-[#F1EFEA]">
                           {chapter.lessons.map((lesson) => {
+                            const isCourseBlocked =
+                              course.status === 'Bientôt' || course.isAvailable === false;
                             const unlocked =
-                              (lesson as unknown as { unlocked?: boolean }).unlocked ??
-                              lesson.previewRank === 1;
+                              !isCourseBlocked &&
+                              ((lesson as unknown as { unlocked?: boolean }).unlocked ??
+                                lesson.previewRank === 1);
                             const isQuiz = lesson.type === 'Quiz';
 
-                            const badgeLabel =
-                              lesson.previewRank === 1
+                            const badgeLabel = isCourseBlocked
+                              ? course.status === 'Bientôt'
+                                ? 'Bientôt'
+                                : 'Indisponible'
+                              : lesson.previewRank === 1
                                 ? 'Aperçu public'
                                 : lesson.previewRank === 2 || lesson.previewRank === 3
                                   ? 'Aperçu'
@@ -367,7 +373,9 @@ function CourseDetailInner({
                             return (
                               <div
                                 key={lesson.id}
-                                className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-[#FAF8F5]"
+                                className={`px-5 py-3.5 flex items-center justify-between gap-3 ${
+                                  isCourseBlocked ? 'opacity-75' : 'hover:bg-[#FAF8F5]'
+                                }`}
                               >
                                 <div className="flex items-center gap-3 min-w-0">
                                   <span
@@ -377,7 +385,9 @@ function CourseDetailInner({
                                         : 'bg-[#F1EFEA] text-[#6E6B65]'
                                     }`}
                                   >
-                                    {isQuiz ? (
+                                    {isCourseBlocked ? (
+                                      <Lock className="w-3 h-3" />
+                                    ) : isQuiz ? (
                                       '?'
                                     ) : unlocked ? (
                                       <Play className="w-3 h-3 fill-current" />
@@ -386,16 +396,22 @@ function CourseDetailInner({
                                     )}
                                   </span>
 
-                                  <Link
-                                    href={targetHref}
-                                    className={`text-sm truncate ${
-                                      unlocked
-                                        ? 'font-semibold text-[#141413] underline underline-offset-4 decoration-[#D8D4CC] hover:text-[#FF5218]'
-                                        : 'font-medium text-[#6E6B65] hover:text-[#141413]'
-                                    }`}
-                                  >
-                                    {lesson.title}
-                                  </Link>
+                                  {isCourseBlocked ? (
+                                    <span className="text-sm font-medium text-[#6E6B65] truncate cursor-not-allowed">
+                                      {lesson.title}
+                                    </span>
+                                  ) : (
+                                    <Link
+                                      href={targetHref}
+                                      className={`text-sm truncate ${
+                                        unlocked
+                                          ? 'font-semibold text-[#141413] underline underline-offset-4 decoration-[#D8D4CC] hover:text-[#FF5218]'
+                                          : 'font-medium text-[#6E6B65] hover:text-[#141413]'
+                                      }`}
+                                    >
+                                      {lesson.title}
+                                    </Link>
+                                  )}
                                 </div>
 
                                 <div className="flex items-center gap-3 shrink-0">
@@ -512,99 +528,141 @@ function CourseDetailInner({
 
           {/* Right Sticky Purchase / Start Card */}
           <aside className="lg:col-span-4 lg:sticky lg:top-24">
-            <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 py-0 gap-0 shadow-sm overflow-hidden">
-              <div className="relative h-44 bg-[#EFECE6] flex items-center justify-center">
-                <span className="font-mono text-6xl text-[#141413]">{course.iconText}</span>
-                {firstLessonId && (
-                  <button
-                    type="button"
-                    onClick={() => router.push(`/cours/${course.slug}/lecons/${firstLessonId}`)}
-                    className="absolute bottom-4 left-4 inline-flex items-center gap-2.5 text-xs font-bold text-[#141413] hover:text-[#FF5218] cursor-pointer"
-                  >
-                    <span className="w-9 h-9 rounded-full bg-[#141413] text-white flex items-center justify-center">
-                      <Play className="w-4 h-4 fill-current ml-0.5" />
-                    </span>
-                    <span>Aperçu gratuit</span>
-                  </button>
-                )}
-              </div>
+            {(() => {
+              const isCourseUnavailable =
+                course.status === 'Bientôt' || course.isAvailable === false;
+              return (
+                <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 py-0 gap-0 shadow-sm overflow-hidden">
+                  <div className="relative h-44 bg-[#EFECE6] flex items-center justify-center">
+                    <span className="font-mono text-6xl text-[#141413]">{course.iconText}</span>
+                    {!isCourseUnavailable && firstLessonId && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          router.push(`/cours/${course.slug}/lecons/${firstLessonId}`)
+                        }
+                        className="absolute bottom-4 left-4 inline-flex items-center gap-2.5 text-xs font-bold text-[#141413] hover:text-[#FF5218] cursor-pointer"
+                      >
+                        <span className="w-9 h-9 rounded-full bg-[#141413] text-white flex items-center justify-center">
+                          <Play className="w-4 h-4 fill-current ml-0.5" />
+                        </span>
+                        <span>Aperçu gratuit</span>
+                      </button>
+                    )}
+                    {isCourseUnavailable && (
+                      <Badge
+                        variant="secondary"
+                        className="absolute top-3.5 right-3.5 rounded-full bg-[#141413] text-white text-[11px] font-bold px-3 py-1 h-auto"
+                      >
+                        {course.status === 'Bientôt' ? 'Bientôt disponible' : 'Indisponible'}
+                      </Badge>
+                    )}
+                  </div>
 
-              <div className="p-6 space-y-4">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                    INCLUS DANS PREMIUM
-                  </p>
-                  <p className="text-3xl font-extrabold text-[#141413] mt-1 tabular-nums">
-                    3 500 FCFA <span className="text-xs font-medium text-[#6E6B65]">/ mois</span>
-                  </p>
-                </div>
+                  <div className="p-6 space-y-4">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                        {isCourseUnavailable ? 'STATUT DU COURS' : 'INCLUS DANS PREMIUM'}
+                      </p>
+                      <p className="text-3xl font-extrabold text-[#141413] mt-1 tabular-nums">
+                        {isCourseUnavailable ? (
+                          <span className="text-2xl text-[#6E6B65]">
+                            {course.status === 'Bientôt'
+                              ? 'Bientôt disponible'
+                              : 'Inscriptions fermées'}
+                          </span>
+                        ) : (
+                          <>
+                            3 500 FCFA{' '}
+                            <span className="text-xs font-medium text-[#6E6B65]">/ mois</span>
+                          </>
+                        )}
+                      </p>
+                    </div>
 
-                <div className="space-y-2.5">
-                  <Button
-                    nativeButton={false}
-                    render={<Link href="/paiement?plan=premium_monthly" />}
-                    className="w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold"
-                  >
-                    Passer Premium
-                  </Button>
-                  {firstLessonId ? (
-                    <Button
-                      nativeButton={false}
-                      variant="outline"
-                      render={<Link href={`/cours/${course.slug}/lecons/${firstLessonId}`} />}
-                      className="w-full h-11 rounded-xl border-[#D8D4CC] hover:bg-[#FAF8F5] text-[#141413] text-sm font-bold"
-                    >
-                      Commencer les 3 leçons gratuites
-                    </Button>
-                  ) : (
-                    <p className="text-xs text-center font-semibold text-[#6E6B65] py-1">
-                      Leçons bientôt disponibles
-                    </p>
-                  )}
-                </div>
+                    {isCourseUnavailable ? (
+                      <div className="space-y-3">
+                        <Button
+                          type="button"
+                          disabled
+                          className="w-full h-11 rounded-xl bg-[#E8E5DE] text-[#6E6B65] text-xs sm:text-sm font-bold cursor-not-allowed opacity-90"
+                        >
+                          {course.status === 'Bientôt'
+                            ? 'Bientôt disponible — achat bloqué'
+                            : 'Indisponible — achat bloqué'}
+                        </Button>
+                        <p className="text-xs text-center text-[#6E6B65] leading-relaxed">
+                          {course.status === 'Bientôt'
+                            ? 'Ce cours est en préparation. Les leçons et le paiement ouvriront dès sa publication.'
+                            : 'Ce cours est temporairement indisponible. Les inscriptions et paiements sont suspendus.'}
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="space-y-2.5">
+                          <Button
+                            nativeButton={false}
+                            render={<Link href="/paiement?plan=premium_monthly" />}
+                            className="w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold"
+                          >
+                            Passer Premium
+                          </Button>
+                          {firstLessonId ? (
+                            <Button
+                              nativeButton={false}
+                              variant="outline"
+                              render={
+                                <Link href={`/cours/${course.slug}/lecons/${firstLessonId}`} />
+                              }
+                              className="w-full h-11 rounded-xl border-[#D8D4CC] hover:bg-[#FAF8F5] text-[#141413] text-sm font-bold"
+                            >
+                              Commencer les 3 leçons gratuites
+                            </Button>
+                          ) : (
+                            <p className="text-xs text-center font-semibold text-[#6E6B65] py-1">
+                              Leçons bientôt disponibles
+                            </p>
+                          )}
+                        </div>
 
-                <div className="flex items-center gap-3 text-xs text-[#6E6B65]">
-                  <Separator className="!w-auto flex-1 bg-[#E8E5DE]" />
-                  <span>ou</span>
-                  <Separator className="!w-auto flex-1 bg-[#E8E5DE]" />
-                </div>
+                        <div className="flex items-center gap-3 text-xs text-[#6E6B65]">
+                          <Separator className="!w-auto flex-1 bg-[#E8E5DE]" />
+                          <span>ou</span>
+                          <Separator className="!w-auto flex-1 bg-[#E8E5DE]" />
+                        </div>
 
-                {course.status === 'Bientôt' || course.isAvailable === false ? (
-                  <Button
-                    type="button"
-                    disabled
-                    className="w-full h-11 rounded-xl bg-[#E8E5DE] text-[#6E6B65] text-xs sm:text-sm font-bold cursor-not-allowed opacity-90"
-                  >
-                    {course.status === 'Bientôt'
-                      ? 'Bientôt disponible — achat bloqué'
-                      : 'Indisponible — inscriptions suspendues'}
-                  </Button>
-                ) : (
-                  <Button
-                    nativeButton={false}
-                    render={<Link href={`/paiement?course=${course.id}`} />}
-                    className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs sm:text-sm font-bold tabular-nums"
-                  >
-                    Acheter ce cours à vie · {course.lifetimePriceFcfa.toLocaleString('fr-FR')} FCFA
-                  </Button>
-                )}
+                        <Button
+                          nativeButton={false}
+                          render={<Link href={`/paiement?course=${course.id}`} />}
+                          className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs sm:text-sm font-bold tabular-nums"
+                        >
+                          Acheter ce cours à vie ·{' '}
+                          {course.lifetimePriceFcfa.toLocaleString('fr-FR')} FCFA
+                        </Button>
+                      </>
+                    )}
 
-                <ul className="space-y-2 text-xs text-[#5C5953] pt-2">
-                  <li>
-                    • {course.lessonCount} leçons {course.format.toLowerCase()} et {course.quizCount}{' '}
-                    quiz corrigés
-                  </li>
-                  <li>• PDF et code source du projet</li>
-                  <li>• Exercices corrigés, XP et classement</li>
-                </ul>
+                    <ul className="space-y-2 text-xs text-[#5C5953] pt-2">
+                      <li>
+                        • {course.lessonCount} leçons {course.format.toLowerCase()} et{' '}
+                        {course.quizCount} quiz corrigés
+                      </li>
+                      <li>• PDF et code source du projet</li>
+                      <li>• Exercices corrigés, XP et classement</li>
+                    </ul>
 
-                <Separator className="bg-[#F1EFEA]" />
-
-                <p className="text-[11px] text-[#8D8982]">
-                  Paiement par Wave, Orange Money ou Visa.
-                </p>
-              </div>
-            </Card>
+                    {!isCourseUnavailable && (
+                      <>
+                        <Separator className="bg-[#F1EFEA]" />
+                        <p className="text-[11px] text-[#8D8982]">
+                          Paiement par Wave, Orange Money ou Visa.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </Card>
+              );
+            })()}
           </aside>
         </div>
       </main>

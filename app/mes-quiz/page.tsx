@@ -22,89 +22,113 @@ export default function MesQuizPage() {
 
   return (
     <LearnerShell>
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">Mes quiz</h1>
-          <p className="text-sm text-[#6E6B65] mt-1">
+      <div className="space-y-10 max-w-5xl">
+        <div className="space-y-1.5">
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#141413]">
+            Mes quiz
+          </h1>
+          <p className="text-sm sm:text-base text-[#6E6B65]">
             Historique de tes tentatives, scores et quiz disponibles.
           </p>
         </div>
 
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 overflow-hidden shadow-none">
-          <Table className="min-w-[560px]">
-            <TableHeader>
-              <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                <TableHead className="py-3.5 px-5 h-auto text-[#6E6B65]">QUIZ</TableHead>
-                <TableHead className="py-3.5 px-5 h-auto text-[#6E6B65]">COURS</TableHead>
-                <TableHead className="py-3.5 px-5 h-auto text-[#6E6B65]">SCORE</TableHead>
-                <TableHead className="py-3.5 px-5 h-auto text-[#6E6B65]">STATUT</TableHead>
-                <TableHead className="py-3.5 px-5 h-auto text-[#6E6B65]">XP</TableHead>
-                <TableHead className="py-3.5 px-5 h-auto text-[#6E6B65]">DATE</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-[#F1EFEA] text-sm">
-              {attempts.map((a) => (
-                <TableRow key={a.id} className="hover:bg-[#FAF8F5]/60">
-                  <TableCell className="py-3.5 px-5 font-bold text-[#141413]">
-                    {a.quizTitle}
-                  </TableCell>
-                  <TableCell className="py-3.5 px-5 text-[#6E6B65]">{a.courseTitle}</TableCell>
-                  <TableCell className="py-3.5 px-5 font-mono font-bold tabular-nums">
-                    {a.scorePercent} %
-                  </TableCell>
-                  <TableCell className="py-3.5 px-5">
-                    <Badge
-                      variant="secondary"
-                      className={`px-2 py-0.5 rounded text-xs font-bold h-auto ${
-                        a.passed
-                          ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                          : 'bg-[#FEECEE] text-[#D9383A]'
-                      }`}
-                    >
-                      {a.passed ? 'Réussi' : 'À revoir'}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="py-3.5 px-5 font-mono tabular-nums text-[#FF5218] font-bold">
-                    +{a.xpEarned} XP
-                  </TableCell>
-                  <TableCell className="py-3.5 px-5 text-xs text-[#6E6B65]">{a.date}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
-
-        <div className="space-y-3">
+        <section className="space-y-4">
           <h2 className="text-lg font-extrabold text-[#141413]">Quiz disponibles</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {quizzes.map((q) => (
               <Card
                 key={q.id}
-                className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none"
+                className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none hover:border-[#141413]/30 transition-colors"
               >
-                <CardContent className="p-5 flex items-center justify-between gap-4">
-                  <div>
-                    <h3 className="text-sm font-extrabold text-[#141413]">{q.title}</h3>
-                    <p className="text-xs text-[#6E6B65] mt-0.5">
-                      {q.courseLabel} · {q.questions.length} questions · +{q.xpReward} XP
-                    </p>
+                <CardContent className="p-6 sm:p-7 flex flex-col justify-between gap-5 h-full">
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant="secondary"
+                        className="px-2.5 py-0.5 rounded-full bg-[#FFEFE8] text-[#D94312] text-[11px] font-bold h-auto"
+                      >
+                        +{q.xpReward} XP
+                      </Badge>
+                      <span className="text-xs font-mono text-[#6E6B65]">
+                        {q.questions.length} questions
+                      </span>
+                    </div>
+                    <h3 className="text-base font-extrabold text-[#141413] leading-snug">
+                      {q.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#6E6B65]">{q.courseLabel}</p>
                   </div>
-                  <Button
-                    nativeButton={false}
-                    render={
-                      <Link
-                        href={`/quiz/${q.id}`}
-                        className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold whitespace-nowrap"
-                      />
-                    }
-                  >
-                    Lancer
-                  </Button>
+                  <div className="flex justify-end">
+                    <Button
+                      nativeButton={false}
+                      render={
+                        <Link
+                          href={`/quiz/${q.id}`}
+                          className="px-5 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs sm:text-sm font-bold whitespace-nowrap"
+                        />
+                      }
+                    >
+                      Lancer le quiz →
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             ))}
           </div>
-        </div>
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="text-lg font-extrabold text-[#141413]">Historique</h2>
+          <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 overflow-hidden shadow-none">
+            {attempts.length === 0 ? (
+              <div className="p-10 text-center text-sm text-[#6E6B65]">
+                Tu n&apos;as pas encore passé de quiz. Lance ton premier quiz ci-dessus !
+              </div>
+            ) : (
+              <Table className="min-w-[560px]">
+                <TableHeader>
+                  <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                    <TableHead className="py-4 px-6 h-auto text-[#6E6B65]">QUIZ</TableHead>
+                    <TableHead className="py-4 px-6 h-auto text-[#6E6B65]">COURS</TableHead>
+                    <TableHead className="py-4 px-6 h-auto text-[#6E6B65]">SCORE</TableHead>
+                    <TableHead className="py-4 px-6 h-auto text-[#6E6B65]">STATUT</TableHead>
+                    <TableHead className="py-4 px-6 h-auto text-[#6E6B65]">XP</TableHead>
+                    <TableHead className="py-4 px-6 h-auto text-[#6E6B65]">DATE</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-y divide-[#F1EFEA] text-sm">
+                  {attempts.map((a) => (
+                    <TableRow key={a.id} className="hover:bg-[#FAF8F5]/60">
+                      <TableCell className="py-4 px-6 font-bold text-[#141413]">
+                        {a.quizTitle}
+                      </TableCell>
+                      <TableCell className="py-4 px-6 text-[#6E6B65]">{a.courseTitle}</TableCell>
+                      <TableCell className="py-4 px-6 font-mono font-bold tabular-nums">
+                        {a.scorePercent} %
+                      </TableCell>
+                      <TableCell className="py-4 px-6">
+                        <Badge
+                          variant="secondary"
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-bold h-auto ${
+                            a.passed
+                              ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                              : 'bg-[#FEECEE] text-[#D9383A]'
+                          }`}
+                        >
+                          {a.passed ? 'Réussi' : 'À revoir'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="py-4 px-6 font-mono tabular-nums text-[#FF5218] font-bold">
+                        +{a.xpEarned} XP
+                      </TableCell>
+                      <TableCell className="py-4 px-6 text-xs text-[#6E6B65]">{a.date}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </Card>
+        </section>
       </div>
     </LearnerShell>
   );

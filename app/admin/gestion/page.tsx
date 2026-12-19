@@ -38,6 +38,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -96,6 +104,7 @@ function AdminGestionInner({
     quizzes.find((q) => q.id === selectedQuizId) ?? quizzes[0];
 
   const [createQuizOpen, setCreateQuizOpen] = useState(false);
+  const [addQuestionOpen, setAddQuestionOpen] = useState(false);
   const [newQuizTitle, setNewQuizTitle] = useState('');
   const [newQuizCourseId, setNewQuizCourseId] = useState('course_react');
   const [newQuizChapterId, setNewQuizChapterId] = useState('__all__');
@@ -702,70 +711,73 @@ function AdminGestionInner({
           )}
 
           {/* TAB: Quiz */}
-          <TabsContent value="quiz" className="mt-0 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-[#6E6B65]">
-                Sélectionne un quiz pour éditer ses paramètres, modifier ses questions ou en ajouter de nouvelles.
-              </p>
+          <TabsContent value="quiz" className="mt-0 space-y-8">
+            <div className="flex flex-wrap items-end justify-between gap-4 pb-2 border-b border-[#E8E5DE]">
+              <div className="space-y-1">
+                <h2 className="text-xl font-extrabold text-[#141413]">Quiz &amp; questions</h2>
+                <p className="text-sm text-[#6E6B65]">
+                  Choisis un quiz à gauche pour gérer ses paramètres et ses questions avec plus d’espace.
+                </p>
+              </div>
               <Button
                 type="button"
                 onClick={() => setCreateQuizOpen(true)}
-                className="px-4 h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold gap-1.5 cursor-pointer"
+                className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs sm:text-sm font-bold gap-2 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
                 <span>Nouveau quiz</span>
               </Button>
             </div>
 
             {pendingAiDrafts.length > 0 && (
-              <Card className="rounded-2xl border border-[#F3D7B6] bg-[#FFF9F0] ring-0 py-0 shadow-none">
-                <CardContent className="p-4 space-y-3">
-                  <p className="text-xs font-extrabold text-[#141413] flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
+              <Card className="rounded-3xl border border-[#F3D7B6] bg-[#FFF9F0] ring-0 py-0 shadow-none">
+                <CardContent className="p-6 space-y-4">
+                  <p className="text-sm font-extrabold text-[#141413] flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#FF5218]" />
                     <span>Brouillons IA en attente de validation humaine</span>
                   </p>
                   <div className="space-y-3">
                     {pendingAiDrafts.map((draft) => (
                       <div
                         key={draft.id}
-                        className="rounded-xl bg-white border border-[#E8E5DE] p-3.5 space-y-2.5"
+                        className="rounded-2xl bg-white border border-[#E8E5DE] p-5 space-y-3"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <p className="text-xs font-bold text-[#141413]">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="space-y-0.5">
+                            <p className="text-sm font-bold text-[#141413]">
                               {draft.title} · {draft.courseTitle}
                             </p>
-                            <p className="text-[11px] text-[#6E6B65]">
+                            <p className="text-xs text-[#6E6B65]">
                               {draft.questions.filter((q) => q.verified).length}/{draft.questions.length} question(s) vérifiée(s)
                             </p>
                           </div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-2">
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon-xs"
                               onClick={() => void handleDiscardDraftFromQueue(draft.id)}
                               aria-label="Supprimer le brouillon IA"
-                              className="h-8 w-8 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
+                              className="h-9 w-9 rounded-xl text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
                             </Button>
                             <Button
                               type="button"
                               size="sm"
                               disabled={draft.questions.every((q) => !q.verified)}
                               onClick={() => void handlePublishDraftFromQueue(draft.id)}
-                              className="h-8 px-3 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                              className="h-9 px-4 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
                             >
                               Publier les vérifiées
                             </Button>
                           </div>
                         </div>
-                        <div className="space-y-1.5">
+                        <div className="space-y-2 pt-1">
                           {draft.questions.map((dq, idx) => (
                             <label
                               key={dq.id}
-                              className="flex items-start gap-2 text-xs text-[#3D3B37] cursor-pointer"
+                              className="flex items-start gap-2.5 text-xs sm:text-sm text-[#3D3B37] cursor-pointer"
                             >
                               <input
                                 type="checkbox"
@@ -773,7 +785,7 @@ function AdminGestionInner({
                                 onChange={(e) =>
                                   void handleVerifyDraftQuestion(draft.id, dq.id, e.target.checked)
                                 }
-                                className="mt-0.5 w-3.5 h-3.5 accent-[#1D9A56]"
+                                className="mt-1 w-4 h-4 accent-[#1D9A56]"
                               />
                               <span>
                                 <strong>Q{idx + 1}.</strong> {dq.prompt}
@@ -788,318 +800,387 @@ function AdminGestionInner({
               </Card>
             )}
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-7 space-y-6">
-                <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 overflow-hidden shadow-none">
-                  <Table className="min-w-[480px]">
-                    <TableHeader>
-                      <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                        <TableHead className="py-3.5 px-5 h-auto text-[#6E6B65]">QUIZ</TableHead>
-                        <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">COURS</TableHead>
-                        <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">QUESTIONS</TableHead>
-                        <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">SEUIL</TableHead>
-                        <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">XP</TableHead>
-                        <TableHead className="py-3.5 px-5 h-auto text-[#6E6B65]" />
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody className="divide-y divide-[#F1EFEA] text-sm">
-                      {quizzes.map((q) => {
-                        const isSelected = q.id === activeQuiz?.id;
-                        return (
-                          <TableRow
-                            key={q.id}
-                            className={isSelected ? 'bg-[#FFEFE8]/50' : 'hover:bg-[#FAF8F5]/60'}
-                          >
-                            <TableCell className="py-3.5 px-5 font-bold text-[#141413]">
-                              <div>{q.title}</div>
-                              <div className="text-[11px] font-medium text-[#6E6B65]">
-                                {q.isFinalTest
-                                  ? 'Test final du cours'
-                                  : q.chapterTitle
-                                    ? `Section : ${q.chapterTitle}`
-                                    : 'Quiz du cours'}
-                              </div>
-                            </TableCell>
-                            <TableCell className="py-3.5 px-4 text-xs text-[#6E6B65]">
+            {/* Spacious Master / Detail Layout */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              {/* Left Column: Clean Quiz Selector Cards */}
+              <aside className="lg:col-span-4 space-y-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65] px-1">
+                  {quizzes.length} quiz au catalogue
+                </p>
+                {quizzes.length === 0 ? (
+                  <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+                    <CardContent className="p-6 text-center text-sm text-[#6E6B65]">
+                      Aucun quiz pour le moment. Clique sur « Nouveau quiz ».
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <div className="space-y-3">
+                    {quizzes.map((q) => {
+                      const isSelected = q.id === activeQuiz?.id;
+                      return (
+                        <button
+                          key={q.id}
+                          type="button"
+                          onClick={() => setSelectedQuizId(q.id)}
+                          className={`w-full text-left rounded-2xl border p-4 sm:p-5 transition-all cursor-pointer space-y-2.5 ${
+                            isSelected
+                              ? 'bg-[#FFF5F0] border-[#FF5218] ring-2 ring-[#FF5218]/12'
+                              : 'bg-white border-[#E8E5DE] hover:border-[#141413]/35'
+                          }`}
+                        >
+                          <div className="space-y-1">
+                            <p className="text-sm font-extrabold text-[#141413] leading-snug">
+                              {q.title}
+                            </p>
+                            <p className="text-xs text-[#6E6B65] truncate">
                               {q.courseLabel}
-                            </TableCell>
-                            <TableCell className="py-3.5 px-4 font-mono text-xs tabular-nums">
-                              {q.questions.length}
-                            </TableCell>
-                            <TableCell className="py-3.5 px-4 font-mono text-xs tabular-nums">
-                              {q.passScorePercent} %
-                            </TableCell>
-                            <TableCell className="py-3.5 px-4 font-mono text-xs tabular-nums">
-                              {q.xpReward}
-                            </TableCell>
-                            <TableCell className="py-3.5 px-5 text-right">
-                              <Button
-                                type="button"
-                                variant="link"
-                                onClick={() => setSelectedQuizId(q.id)}
-                                className="h-auto p-0 text-xs font-bold text-[#D94312] cursor-pointer"
-                              >
-                                {isSelected ? 'Sélectionné' : 'Modifier'}
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </Card>
+                              {q.isFinalTest
+                                ? ' · Test final'
+                                : q.chapterTitle
+                                  ? ` · ${q.chapterTitle}`
+                                  : ''}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF8F5] border border-[#E8E5DE] text-[#141413] font-semibold">
+                              {q.questions.length} Q
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF8F5] border border-[#E8E5DE] text-[#6E6B65]">
+                              Seuil {q.passScorePercent}%
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#FFEFE8] text-[#D94312] font-bold">
+                              +{q.xpReward} XP
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </aside>
 
-                {/* Active Quiz Questions List */}
-                {activeQuiz && (
-                  <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-                    <CardContent className="p-6 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                            {activeQuiz.courseLabel} ·{' '}
-                            {activeQuiz.isFinalTest
-                              ? 'TEST FINAL'
-                              : activeQuiz.chapterTitle ?? 'SECTION'}
-                          </p>
-                          <h2 className="text-base font-extrabold text-[#141413]">
-                            {activeQuiz.title} ({activeQuiz.questions.length})
-                          </h2>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => {
-                              setAiGenDraftId(null);
-                              setAiGenDraft([]);
-                              setAiGenFocus('');
-                              setAiGenOpen(true);
-                            }}
-                            className="px-3 h-8 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer gap-1.5"
-                          >
-                            <Sparkles className="w-3 h-3" />
-                            <span>Générer avec l&apos;IA</span>
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              setEditQuizMeta({
-                                id: activeQuiz.id,
-                                courseId: activeQuiz.courseId,
-                                chapterId: activeQuiz.isFinalTest
-                                  ? '__all__'
-                                  : activeQuiz.chapterId ?? '__all__',
-                                title: activeQuiz.title,
-                                passScorePercent: activeQuiz.passScorePercent,
-                                xpReward: activeQuiz.xpReward,
-                                durationSeconds: activeQuiz.durationSeconds,
-                              })
-                            }
-                            className="px-3 h-8 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer gap-1.5"
-                          >
-                            <Pencil className="w-3 h-3" />
-                            <span>Paramètres</span>
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void handleDeleteQuiz(activeQuiz.id, activeQuiz.title)}
-                            className="px-2.5 h-8 rounded-xl border-[#F2C6C7] text-[#D9383A] hover:bg-[#FEECEE] text-xs font-bold cursor-pointer"
-                            aria-label="Supprimer le quiz"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
-                        </div>
-                      </div>
+              {/* Right Column: Spacious Active Quiz Workspace */}
+              <div className="lg:col-span-8 space-y-6">
+                {activeQuiz ? (
+                  <>
+                    {/* Active Quiz Header */}
+                    <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+                      <CardContent className="p-6 sm:p-7 space-y-5">
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                          <div className="space-y-1.5 min-w-0">
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
+                              {activeQuiz.courseLabel} ·{' '}
+                              {activeQuiz.isFinalTest
+                                ? 'TEST FINAL'
+                                : activeQuiz.chapterTitle ?? 'SECTION'}
+                            </p>
+                            <h3 className="text-xl sm:text-2xl font-extrabold text-[#141413] leading-snug">
+                              {activeQuiz.title}
+                            </h3>
+                            <p className="text-xs sm:text-sm text-[#6E6B65]">
+                              {activeQuiz.questions.length} question(s) · Seuil de réussite {activeQuiz.passScorePercent}% · +{activeQuiz.xpReward} XP
+                            </p>
+                          </div>
 
-                      {activeQuiz.questions.length === 0 ? (
-                        <p className="text-xs text-[#6E6B65] py-3">
-                          Ce quiz ne contient aucune question pour le moment. Utilise le générateur IA ou le formulaire à droite.
-                        </p>
-                      ) : (
-                        <div className="space-y-3">
-                          {activeQuiz.questions.map((question, idx) => (
-                            <div
-                              key={question.id}
-                              className="p-4 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] flex items-start justify-between gap-3"
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => {
+                                setAiGenDraftId(null);
+                                setAiGenDraft([]);
+                                setAiGenFocus('');
+                                setAiGenOpen(true);
+                              }}
+                              className="px-3.5 h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer gap-1.5"
                             >
-                              <div className="space-y-1.5 min-w-0">
-                                <p className="text-xs font-extrabold text-[#141413]">
-                                  Q{idx + 1}. {question.prompt}
-                                </p>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {question.choices.map((ch) => (
-                                    <Badge
-                                      key={ch.id}
-                                      variant="secondary"
-                                      className="bg-white border border-[#E8E5DE] text-[11px] text-[#3D3B37] font-mono px-2 py-0.5 h-auto"
-                                    >
-                                      {ch.label}. {ch.text}
-                                    </Badge>
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>Générer IA</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                setEditQuizMeta({
+                                  id: activeQuiz.id,
+                                  courseId: activeQuiz.courseId,
+                                  chapterId: activeQuiz.isFinalTest
+                                    ? '__all__'
+                                    : activeQuiz.chapterId ?? '__all__',
+                                  title: activeQuiz.title,
+                                  passScorePercent: activeQuiz.passScorePercent,
+                                  xpReward: activeQuiz.xpReward,
+                                  durationSeconds: activeQuiz.durationSeconds,
+                                })
+                              }
+                              className="px-3.5 h-9 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer gap-1.5"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>Paramètres</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => void handleDeleteQuiz(activeQuiz.id, activeQuiz.title)}
+                              className="px-3 h-9 rounded-xl border-[#F2C6C7] text-[#D9383A] hover:bg-[#FEECEE] text-xs font-bold cursor-pointer"
+                              aria-label="Supprimer le quiz"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-[#F1EFEA] flex items-center justify-between gap-3">
+                          <span className="text-xs font-semibold text-[#6E6B65]">
+                            Questions du quiz
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => setAddQuestionOpen((v) => !v)}
+                            className={`px-4 h-9 rounded-xl text-xs font-bold cursor-pointer gap-1.5 ${
+                              addQuestionOpen
+                                ? 'bg-[#EFECE6] text-[#141413] hover:bg-[#E5E1D8]'
+                                : 'bg-[#141413] hover:bg-[#2A2926] text-white'
+                            }`}
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>{addQuestionOpen ? 'Fermer le formulaire' : 'Ajouter une question'}</span>
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+
+                    {/* Toggleable New Question Form */}
+                    {addQuestionOpen && (
+                      <Card className="rounded-3xl border border-[#FF5218]/35 bg-[#FFFBF9] ring-0 py-0 shadow-none">
+                        <CardContent className="p-6 sm:p-7">
+                          <form onSubmit={handleAddQuestion} className="space-y-5">
+                            <div>
+                              <h4 className="text-base font-extrabold text-[#141413]">
+                                Nouvelle question
+                              </h4>
+                              <p className="text-xs text-[#6E6B65] mt-0.5">
+                                Ajout dans : <strong className="text-[#141413]">{activeQuiz.title}</strong>
+                              </p>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <Label htmlFor="nq-prompt" className="text-xs font-bold text-[#141413]">
+                                Énoncé de la question
+                              </Label>
+                              <Textarea
+                                id="nq-prompt"
+                                rows={3}
+                                value={prompt}
+                                onChange={(e) => setPrompt(e.target.value)}
+                                placeholder="Ex : Quelle balise HTML définit le titre principal d'une page ?"
+                                className="p-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <Label htmlFor="nq-type" className="text-xs font-bold text-[#141413]">
+                                Type de question
+                              </Label>
+                              <Select
+                                value={qType}
+                                onValueChange={(value) => {
+                                  if (value !== null) setQType(value);
+                                }}
+                              >
+                                <SelectTrigger
+                                  id="nq-type"
+                                  className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs sm:text-sm"
+                                >
+                                  <SelectValue>{qType}</SelectValue>
+                                </SelectTrigger>
+                                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                                  {QUESTION_TYPES.map((qt) => (
+                                    <SelectItem key={qt} value={qt} className="text-xs sm:text-sm">
+                                      {qt}
+                                    </SelectItem>
                                   ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+
+                            <div className="space-y-2.5">
+                              <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                                RÉPONSES · COCHER LA BONNE
+                              </p>
+                              {[
+                                { val: opt1, set: setOpt1, idx: 0, label: 'A' },
+                                { val: opt2, set: setOpt2, idx: 1, label: 'B' },
+                                { val: opt3, set: setOpt3, idx: 2, label: 'C' },
+                              ].map((opt) => (
+                                <div key={opt.idx} className="flex items-center gap-3">
+                                  <input
+                                    type="radio"
+                                    name="correctOpt"
+                                    checked={correctIdx === opt.idx}
+                                    onChange={() => setCorrectIdx(opt.idx)}
+                                    aria-label={`Bonne réponse ${opt.label}`}
+                                    className="w-4 h-4 accent-[#1D9A56] cursor-pointer shrink-0"
+                                  />
+                                  <span className="w-7 h-7 rounded-lg bg-white border border-[#E8E5DE] text-xs font-mono font-bold text-[#141413] inline-flex items-center justify-center shrink-0">
+                                    {opt.label}
+                                  </span>
+                                  <Input
+                                    type="text"
+                                    value={opt.val}
+                                    onChange={(e) => opt.set(e.target.value)}
+                                    placeholder={`Option ${opt.label}`}
+                                    className="flex-1 h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                                  />
                                 </div>
+                              ))}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div className="space-y-1.5">
+                                <Label htmlFor="nq-hint" className="text-xs font-bold text-[#141413]">
+                                  Indice pédagogique (optionnel)
+                                </Label>
+                                <Input
+                                  id="nq-hint"
+                                  type="text"
+                                  value={newHint}
+                                  onChange={(e) => setNewHint(e.target.value)}
+                                  placeholder="Piste sans révéler la réponse..."
+                                  className="h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                                />
                               </div>
-                              <div className="flex items-center gap-1 shrink-0">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  onClick={() =>
-                                    setEditQuestionTarget({
-                                      quizId: activeQuiz.id,
-                                      questionId: question.id,
-                                      prompt: question.prompt,
-                                      opt1: question.choices[0]?.text ?? '',
-                                      opt2: question.choices[1]?.text ?? '',
-                                      opt3: question.choices[2]?.text ?? '',
-                                      correctIdx: 0,
-                                      hint: '',
-                                      explanation: '',
-                                    })
-                                  }
-                                  aria-label="Modifier question"
-                                  className="h-7 w-7 rounded-lg text-[#141413] hover:bg-white cursor-pointer"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  onClick={() => handleDeleteQuestion(activeQuiz.id, question.id)}
-                                  aria-label="Supprimer question"
-                                  className="h-7 w-7 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </Button>
+                              <div className="space-y-1.5">
+                                <Label htmlFor="nq-exp" className="text-xs font-bold text-[#141413]">
+                                  Explication après réponse
+                                </Label>
+                                <Input
+                                  id="nq-exp"
+                                  type="text"
+                                  value={explanation}
+                                  onChange={(e) => setExplanation(e.target.value)}
+                                  placeholder="Pourquoi cette réponse est juste..."
+                                  className="h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                                />
                               </div>
                             </div>
-                          ))}
-                        </div>
-                      )}
+
+                            <div className="flex justify-end gap-2 pt-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setAddQuestionOpen(false)}
+                                className="px-5 h-10 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                              >
+                                Annuler
+                              </Button>
+                              <Button
+                                type="submit"
+                                className="px-6 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs sm:text-sm font-bold cursor-pointer"
+                              >
+                                Enregistrer la question
+                              </Button>
+                            </div>
+                          </form>
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    {/* Spacious Questions List */}
+                    {activeQuiz.questions.length === 0 ? (
+                      <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+                        <CardContent className="p-10 text-center space-y-3">
+                          <p className="text-sm font-bold text-[#141413]">
+                            Aucune question dans ce quiz pour l’instant.
+                          </p>
+                          <p className="text-xs text-[#6E6B65]">
+                            Clique sur « Ajouter une question » ou « Générer IA » ci-dessus.
+                          </p>
+                        </CardContent>
+                      </Card>
+                    ) : (
+                      <div className="space-y-4">
+                        {activeQuiz.questions.map((question, idx) => (
+                          <Card
+                            key={question.id}
+                            className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none"
+                          >
+                            <CardContent className="p-5 sm:p-6 space-y-4">
+                              <div className="flex items-start justify-between gap-4">
+                                <div className="flex items-start gap-3 min-w-0">
+                                  <span className="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#E8E5DE] text-xs font-mono font-extrabold text-[#141413] shrink-0">
+                                    Q{idx + 1}
+                                  </span>
+                                  <p className="text-sm sm:text-base font-bold text-[#141413] leading-snug pt-0.5">
+                                    {question.prompt}
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    onClick={() =>
+                                      setEditQuestionTarget({
+                                        quizId: activeQuiz.id,
+                                        questionId: question.id,
+                                        prompt: question.prompt,
+                                        opt1: question.choices[0]?.text ?? '',
+                                        opt2: question.choices[1]?.text ?? '',
+                                        opt3: question.choices[2]?.text ?? '',
+                                        correctIdx: 0,
+                                        hint: '',
+                                        explanation: '',
+                                      })
+                                    }
+                                    aria-label="Modifier question"
+                                    className="h-8 w-8 rounded-lg text-[#141413] hover:bg-[#FAF8F5] cursor-pointer"
+                                  >
+                                    <Pencil className="w-4 h-4" />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    onClick={() => handleDeleteQuestion(activeQuiz.id, question.id)}
+                                    aria-label="Supprimer question"
+                                    className="h-8 w-8 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </Button>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {question.choices.map((ch) => (
+                                  <div
+                                    key={ch.id}
+                                    className="px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] text-xs sm:text-sm text-[#3D3B37] flex items-center gap-2.5"
+                                  >
+                                    <span className="w-6 h-6 rounded-md bg-white border border-[#E0DCD3] text-[11px] font-mono font-bold text-[#141413] inline-flex items-center justify-center shrink-0">
+                                      {ch.label}
+                                    </span>
+                                    <span className="truncate">{ch.text}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+                    <CardContent className="p-12 text-center text-sm text-[#6E6B65]">
+                      Sélectionne un quiz à gauche pour voir et modifier ses questions.
                     </CardContent>
                   </Card>
                 )}
               </div>
-
-              <Card className="lg:col-span-5 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-                <CardContent className="p-6">
-                  <form onSubmit={handleAddQuestion} className="space-y-4">
-                    <div>
-                      <h2 className="text-base font-extrabold text-[#141413]">Nouvelle question</h2>
-                      {activeQuiz && (
-                        <p className="text-[11px] text-[#6E6B65] mt-0.5">
-                          Ajout dans : <strong className="text-[#141413]">{activeQuiz.title}</strong>
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="space-y-1">
-                      <Label htmlFor="nq-prompt" className="text-xs font-semibold text-[#141413]">
-                        Énoncé
-                      </Label>
-                      <Textarea
-                        id="nq-prompt"
-                        rows={2}
-                        value={prompt}
-                        onChange={(e) => setPrompt(e.target.value)}
-                        className="p-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <Label htmlFor="nq-type" className="text-xs font-semibold text-[#141413]">
-                        Type
-                      </Label>
-                      <Select
-                        value={qType}
-                        onValueChange={(value) => {
-                          if (value !== null) setQType(value);
-                        }}
-                      >
-                        <SelectTrigger
-                          id="nq-type"
-                          className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
-                        >
-                          <SelectValue>{qType}</SelectValue>
-                        </SelectTrigger>
-                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                          {QUESTION_TYPES.map((qt) => (
-                            <SelectItem key={qt} value={qt} className="text-xs">
-                              {qt}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-2">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                        RÉPONSES · COCHER LA BONNE
-                      </p>
-                      {[
-                        { val: opt1, set: setOpt1, idx: 0 },
-                        { val: opt2, set: setOpt2, idx: 1 },
-                        { val: opt3, set: setOpt3, idx: 2 },
-                      ].map((opt) => (
-                        <div key={opt.idx} className="flex items-center gap-2.5">
-                          <input
-                            type="radio"
-                            name="correctOpt"
-                            checked={correctIdx === opt.idx}
-                            onChange={() => setCorrectIdx(opt.idx)}
-                            aria-label={`Bonne réponse ${opt.idx + 1}`}
-                            className="w-4 h-4 accent-[#1D9A56] cursor-pointer"
-                          />
-                          <Input
-                            type="text"
-                            value={opt.val}
-                            onChange={(e) => opt.set(e.target.value)}
-                            className="flex-1 h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
-                          />
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="space-y-1">
-                      <Label htmlFor="nq-hint" className="text-xs font-semibold text-[#141413]">
-                        Indice pédagogique (optionnel)
-                      </Label>
-                      <Input
-                        id="nq-hint"
-                        type="text"
-                        value={newHint}
-                        onChange={(e) => setNewHint(e.target.value)}
-                        placeholder="Piste sans révéler la réponse..."
-                        className="h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <Label htmlFor="nq-exp" className="text-xs font-semibold text-[#141413]">
-                        Explication affichée après la réponse
-                      </Label>
-                      <Textarea
-                        id="nq-exp"
-                        rows={3}
-                        value={explanation}
-                        onChange={(e) => setExplanation(e.target.value)}
-                        className="p-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
-                      />
-                    </div>
-
-                    <Button
-                      type="submit"
-                      className="w-full h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-                    >
-                      Ajouter la question
-                    </Button>
-                  </form>
-                </CardContent>
-              </Card>
             </div>
           </TabsContent>
 
@@ -1539,128 +1620,211 @@ function AdminGestionInner({
         </DialogContent>
       </Dialog>
 
-      {/* Edit Quiz Meta Dialog */}
-      <Dialog open={Boolean(editQuizMeta)} onOpenChange={(o) => !o && setEditQuizMeta(null)}>
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+      {/* Spacious Edit Quiz Settings Drawer (replaces cramped dialog) */}
+      <Sheet open={Boolean(editQuizMeta)} onOpenChange={(o) => !o && setEditQuizMeta(null)}>
+        <SheetContent
+          side="right"
+          className="w-full sm:max-w-lg bg-[#FAF8F5] border-l border-[#E8E5DE] p-0 flex flex-col"
+        >
+          <SheetHeader className="px-6 py-5 bg-white border-b border-[#E8E5DE]">
+            <SheetTitle className="text-lg font-extrabold text-[#141413]">
               Paramètres du quiz
-            </DialogTitle>
-          </DialogHeader>
+            </SheetTitle>
+            <SheetDescription className="text-xs text-[#6E6B65]">
+              Ajuste le rattachement, le seuil de réussite, les XP et le chronomètre.
+            </SheetDescription>
+          </SheetHeader>
+
           {editQuizMeta && (
-            <form onSubmit={handleUpdateQuiz} className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="eq-title" className="text-xs font-semibold text-[#141413]">Titre</Label>
-                <Input
-                  id="eq-title"
-                  type="text"
-                  required
-                  value={editQuizMeta.title}
-                  onChange={(e) => setEditQuizMeta({ ...editQuizMeta, title: e.target.value })}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
-                />
+            <form
+              id="edit-quiz-settings-form"
+              onSubmit={handleUpdateQuiz}
+              className="flex-1 overflow-y-auto px-6 py-6 space-y-6"
+            >
+              {/* Live Preview Card */}
+              <div className="rounded-2xl bg-[#141413] text-white p-5 space-y-3">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#FF8A65]">
+                  Aperçu étudiant
+                </p>
+                <div className="space-y-1">
+                  <p className="text-base font-extrabold leading-snug">
+                    {editQuizMeta.title || 'Titre du quiz'}
+                  </p>
+                  <p className="text-xs text-[#A6A199]">
+                    {allCourses.find((c) => c.id === editQuizMeta.courseId)?.title ?? 'Formation'} ·{' '}
+                    {editQuizMeta.chapterId === '__all__'
+                      ? 'Test final'
+                      : (allCourses
+                          .find((c) => c.id === editQuizMeta.courseId)
+                          ?.chapters.find((ch) => ch.id === editQuizMeta.chapterId)?.title ??
+                        'Chapitre')}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono pt-1">
+                  <span className="px-2.5 py-1 rounded-full bg-[#262522] text-[#FAF8F5]">
+                    Seuil {editQuizMeta.passScorePercent}%
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-[#FF5218]/20 text-[#FF9B76]">
+                    +{editQuizMeta.xpReward} XP
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-[#262522] text-[#D8D4CC]">
+                    {Math.floor(editQuizMeta.durationSeconds / 60)} min{' '}
+                    {editQuizMeta.durationSeconds % 60 > 0
+                      ? `${editQuizMeta.durationSeconds % 60} s`
+                      : ''}
+                  </span>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="eq-course" className="text-xs font-semibold text-[#141413]">
-                  Formation liée
-                </Label>
-                <Select
-                  value={editQuizMeta.courseId}
-                  onValueChange={(v) => {
-                    if (v !== null) {
-                      const chs = allCourses.find((c) => c.id === v)?.chapters ?? [];
-                      setEditQuizMeta({
-                        ...editQuizMeta,
-                        courseId: v,
-                        chapterId: chs[0]?.id ?? '__all__',
-                      });
-                    }
-                  }}
-                >
-                  <SelectTrigger id="eq-course" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                    <SelectValue>
-                      {allCourses.find((c) => c.id === editQuizMeta.courseId)?.title ?? 'Formation'}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                    {allCourses.map((c) => (
-                      <SelectItem key={c.id} value={c.id} className="text-xs">
-                        {c.title}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="eq-ch" className="text-xs font-semibold text-[#141413]">
-                  Chapitre / Scope
-                </Label>
-                <Select
-                  value={editQuizMeta.chapterId}
-                  onValueChange={(v) => {
-                    if (v !== null) setEditQuizMeta({ ...editQuizMeta, chapterId: v });
-                  }}
-                >
-                  <SelectTrigger id="eq-ch" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                    <SelectValue>
-                      {editQuizMeta.chapterId === '__all__'
-                        ? 'Tous les chapitres (Test final)'
-                        : (allCourses
-                            .find((c) => c.id === editQuizMeta.courseId)
-                            ?.chapters.find((ch) => ch.id === editQuizMeta.chapterId)?.title ??
-                          'Chapitre')}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                    {(allCourses.find((c) => c.id === editQuizMeta.courseId)?.chapters ?? []).map(
-                      (ch) => (
-                        <SelectItem key={ch.id} value={ch.id} className="text-xs">
-                          {String(ch.order).padStart(2, '0')} · {ch.title}
+
+              {/* Section 1: Identity & Scope */}
+              <div className="rounded-2xl bg-white border border-[#E8E5DE] p-5 space-y-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                  Identité &amp; rattachement
+                </p>
+                <div className="space-y-1.5">
+                  <Label htmlFor="eq-title" className="text-xs font-bold text-[#141413]">
+                    Titre du quiz
+                  </Label>
+                  <Input
+                    id="eq-title"
+                    type="text"
+                    required
+                    value={editQuizMeta.title}
+                    onChange={(e) => setEditQuizMeta({ ...editQuizMeta, title: e.target.value })}
+                    className="h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="eq-course" className="text-xs font-bold text-[#141413]">
+                    Formation liée
+                  </Label>
+                  <Select
+                    value={editQuizMeta.courseId}
+                    onValueChange={(v) => {
+                      if (v !== null) {
+                        const chs = allCourses.find((c) => c.id === v)?.chapters ?? [];
+                        setEditQuizMeta({
+                          ...editQuizMeta,
+                          courseId: v,
+                          chapterId: chs[0]?.id ?? '__all__',
+                        });
+                      }
+                    }}
+                  >
+                    <SelectTrigger
+                      id="eq-course"
+                      className="w-full !h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                    >
+                      <SelectValue>
+                        {allCourses.find((c) => c.id === editQuizMeta.courseId)?.title ?? 'Formation'}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      {allCourses.map((c) => (
+                        <SelectItem key={c.id} value={c.id} className="text-sm">
+                          {c.title}
                         </SelectItem>
-                      )
-                    )}
-                    <SelectItem value="__all__" className="text-xs font-bold">
-                      Tous les chapitres (Test final)
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="eq-ch" className="text-xs font-bold text-[#141413]">
+                    Chapitre / Scope
+                  </Label>
+                  <Select
+                    value={editQuizMeta.chapterId}
+                    onValueChange={(v) => {
+                      if (v !== null) setEditQuizMeta({ ...editQuizMeta, chapterId: v });
+                    }}
+                  >
+                    <SelectTrigger
+                      id="eq-ch"
+                      className="w-full !h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                    >
+                      <SelectValue>
+                        {editQuizMeta.chapterId === '__all__'
+                          ? 'Tous les chapitres (Test final)'
+                          : (allCourses
+                              .find((c) => c.id === editQuizMeta.courseId)
+                              ?.chapters.find((ch) => ch.id === editQuizMeta.chapterId)?.title ??
+                            'Chapitre')}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      {(allCourses.find((c) => c.id === editQuizMeta.courseId)?.chapters ?? []).map(
+                        (ch) => (
+                          <SelectItem key={ch.id} value={ch.id} className="text-sm">
+                            {String(ch.order).padStart(2, '0')} · {ch.title}
+                          </SelectItem>
+                        )
+                      )}
+                      <SelectItem value="__all__" className="text-sm font-bold">
+                        Tous les chapitres (Test final)
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="eq-pass" className="text-xs font-semibold text-[#141413]">Seuil %</Label>
-                  <Input
-                    id="eq-pass"
-                    type="number"
-                    value={editQuizMeta.passScorePercent}
-                    onChange={(e) =>
-                      setEditQuizMeta({
-                        ...editQuizMeta,
-                        passScorePercent: Number(e.target.value) || 60,
-                      })
-                    }
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
-                  />
+
+              {/* Section 2: Scoring & Timer */}
+              <div className="rounded-2xl bg-white border border-[#E8E5DE] p-5 space-y-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                  Barème &amp; chronomètre
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="eq-pass" className="text-xs font-bold text-[#141413]">
+                      Seuil de réussite (%)
+                    </Label>
+                    <Input
+                      id="eq-pass"
+                      type="number"
+                      min={10}
+                      max={100}
+                      value={editQuizMeta.passScorePercent}
+                      onChange={(e) =>
+                        setEditQuizMeta({
+                          ...editQuizMeta,
+                          passScorePercent: Number(e.target.value) || 60,
+                        })
+                      }
+                      className="h-11 px-3.5 rounded-xl border-[#D8D4CC] text-sm font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="eq-xp" className="text-xs font-bold text-[#141413]">
+                      Récompense XP
+                    </Label>
+                    <Input
+                      id="eq-xp"
+                      type="number"
+                      min={0}
+                      value={editQuizMeta.xpReward}
+                      onChange={(e) =>
+                        setEditQuizMeta({
+                          ...editQuizMeta,
+                          xpReward: Number(e.target.value) || 50,
+                        })
+                      }
+                      className="h-11 px-3.5 rounded-xl border-[#D8D4CC] text-sm font-mono"
+                    />
+                  </div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="eq-xp" className="text-xs font-semibold text-[#141413]">XP</Label>
-                  <Input
-                    id="eq-xp"
-                    type="number"
-                    value={editQuizMeta.xpReward}
-                    onChange={(e) =>
-                      setEditQuizMeta({
-                        ...editQuizMeta,
-                        xpReward: Number(e.target.value) || 50,
-                      })
-                    }
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="eq-dur" className="text-xs font-semibold text-[#141413]">Durée (s)</Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="eq-dur" className="text-xs font-bold text-[#141413]">
+                      Durée (en secondes)
+                    </Label>
+                    <span className="text-[11px] font-mono text-[#6E6B65]">
+                      ≈ {Math.round(editQuizMeta.durationSeconds / 60)} min
+                    </span>
+                  </div>
                   <Input
                     id="eq-dur"
                     type="number"
+                    min={60}
+                    step={30}
                     value={editQuizMeta.durationSeconds}
                     onChange={(e) =>
                       setEditQuizMeta({
@@ -1668,30 +1832,32 @@ function AdminGestionInner({
                         durationSeconds: Number(e.target.value) || 600,
                       })
                     }
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                    className="h-11 px-3.5 rounded-xl border-[#D8D4CC] text-sm font-mono"
                   />
                 </div>
               </div>
-              <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setEditQuizMeta(null)}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
-                >
-                  Annuler
-                </Button>
-                <Button
-                  type="submit"
-                  className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-                >
-                  Enregistrer
-                </Button>
-              </DialogFooter>
             </form>
           )}
-        </DialogContent>
-      </Dialog>
+
+          <SheetFooter className="px-6 py-4 bg-white border-t border-[#E8E5DE] flex-row justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setEditQuizMeta(null)}
+              className="px-5 h-10 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+            >
+              Annuler
+            </Button>
+            <Button
+              type="submit"
+              form="edit-quiz-settings-form"
+              className="px-6 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer"
+            >
+              Enregistrer
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       {/* Edit Question Dialog */}
       <Dialog

@@ -64,6 +64,10 @@ function PaiementInner({
   const lifetimeCourse = courseParam
     ? state?.courses.find((c) => c.id === courseParam) ?? null
     : null;
+  const isCourseBlocked = Boolean(
+    lifetimeCourse &&
+      (lifetimeCourse.isAvailable === false || lifetimeCourse.status !== 'Publié')
+  );
 
   const visiblePlans =
     universe === 'premium'
@@ -278,12 +282,27 @@ function PaiementInner({
 
               {errorMsg && <p className="text-xs font-semibold text-[#D9383A]">{errorMsg}</p>}
 
+              {isCourseBlocked && lifetimeCourse && (
+                <div className="rounded-xl border border-[#E8E5DE] bg-[#F1EFEA] px-4 py-3 text-xs font-semibold text-[#5C5953]">
+                  {lifetimeCourse.status === 'Bientôt'
+                    ? 'Ce cours est actuellement affiché comme « Bientôt disponible ». L’achat est bloqué jusqu’à sa publication.'
+                    : 'Ce cours est temporairement indisponible. L’achat est suspendu.'}
+                </div>
+              )}
+
               <Button
                 type="submit"
-                className="px-7 h-12 rounded-xl bg-[#25D366] hover:bg-[#1EBE5A] text-white text-sm font-bold tabular-nums cursor-pointer"
+                disabled={isCourseBlocked}
+                className={
+                  isCourseBlocked
+                    ? 'px-7 h-12 rounded-xl bg-[#D8D4CC] text-[#6E6B65] text-sm font-bold tabular-nums cursor-not-allowed'
+                    : 'px-7 h-12 rounded-xl bg-[#25D366] hover:bg-[#1EBE5A] text-white text-sm font-bold tabular-nums cursor-pointer'
+                }
               >
                 <MessageCircle className="w-4 h-4 mr-2" />
-                Payer {amountFcfa.toLocaleString('fr-FR')} FCFA via WhatsApp
+                {isCourseBlocked
+                  ? 'Achat indisponible pour ce cours'
+                  : `Payer ${amountFcfa.toLocaleString('fr-FR')} FCFA via WhatsApp`}
               </Button>
             </form>
 

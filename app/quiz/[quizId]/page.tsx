@@ -362,52 +362,44 @@ function QuizRunnerInner({
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] flex flex-col">
-      {/* Top Bar */}
-      <header className="border-b border-[#E8E5DE] bg-[#FAF8F5] px-4 sm:px-8 h-20 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4 min-w-0">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
-            className="px-3.5 h-9 rounded-xl border-[#D8D4CC] bg-white hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413] whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            ← Quitter
-          </Button>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-sm font-extrabold text-[#141413] truncate">{quiz.title}</h1>
-              <Badge
-                variant="secondary"
-                className="px-2 py-0.5 rounded bg-[#FFEFE8] text-[#D94312] text-[10px] font-bold h-auto shrink-0"
-              >
-                {quiz.isFinalTest
-                  ? 'Test final du cours'
-                  : quiz.chapterTitle ?? 'Section du cours'}
-              </Badge>
-            </div>
-            <p className="text-xs text-[#6E6B65] truncate">{quiz.courseLabel}</p>
-          </div>
+      {/* Calm, Spacious Top Bar */}
+      <header className="sticky top-0 z-20 border-b border-[#E8E5DE] bg-[#FAF8F5]/95 backdrop-blur px-5 sm:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-4">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => router.back()}
+          className="px-4 h-10 rounded-xl border-[#D8D4CC] bg-white hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413] whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          ← Quitter
+        </Button>
+
+        <div className="min-w-0 text-center hidden sm:block">
+          <h1 className="text-sm font-extrabold text-[#141413] truncate">{quiz.title}</h1>
+          <p className="text-xs text-[#6E6B65] truncate mt-0.5">
+            {quiz.courseLabel} ·{' '}
+            {quiz.isFinalTest ? 'Test final du cours' : quiz.chapterTitle ?? 'Section du cours'}
+          </p>
         </div>
 
         <Badge
           variant="outline"
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border-[#E8E5DE] text-xs font-mono font-semibold text-[#5C5953] tabular-nums shrink-0 h-auto"
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border-[#E8E5DE] text-xs font-mono font-semibold text-[#5C5953] tabular-nums shrink-0 h-auto"
         >
-          <Clock className="w-3.5 h-3.5" />
+          <Clock className="w-3.5 h-3.5 text-[#FF5218]" />
           <span>
             {mm}:{ss}
           </span>
         </Badge>
       </header>
 
-      <main className="flex-1 max-w-[680px] w-full mx-auto px-4 sm:px-6 py-10">
+      <main className="flex-1 max-w-[820px] w-full mx-auto px-5 sm:px-8 py-8 sm:py-12">
         {quiz.questions.length === 0 ? (
           <Card className="rounded-3xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-            <CardContent className="p-8 text-center space-y-4">
-              <h2 className="text-lg font-extrabold text-[#141413]">
+            <CardContent className="p-10 sm:p-14 text-center space-y-5">
+              <h2 className="text-xl font-extrabold text-[#141413]">
                 Aucune question disponible pour l&apos;instant
               </h2>
-              <p className="text-xs text-[#6E6B65]">
+              <p className="text-sm text-[#6E6B65] max-w-md mx-auto">
                 Ce quiz vient d&apos;être créé dans la formation « {quiz.courseLabel} ».
               </p>
               <Button
@@ -415,7 +407,7 @@ function QuizRunnerInner({
                 render={
                   <Link
                     href={courseBackHref}
-                    className="px-5 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
+                    className="px-6 h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold"
                   />
                 }
               >
@@ -424,11 +416,11 @@ function QuizRunnerInner({
             </CardContent>
           </Card>
         ) : finalResult ? (
-          <Card className="rounded-3xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-            <CardContent className="p-8 sm:p-10 space-y-6 text-center">
+          <Card className="rounded-3xl border border-[#E8E5DE] ring-0 py-0 shadow-none bg-white">
+            <CardContent className="p-10 sm:p-14 space-y-8 text-center">
               <Badge
                 variant="secondary"
-                className={`px-3 py-1 rounded-full text-xs font-bold h-auto ${
+                className={`px-4 py-1.5 rounded-full text-xs font-bold h-auto ${
                   finalResult.result.passed
                     ? 'bg-[#EAF7EF] text-[#1D9A56]'
                     : 'bg-[#FEECEE] text-[#D9383A]'
@@ -436,38 +428,41 @@ function QuizRunnerInner({
               >
                 {finalResult.result.passed ? 'Quiz réussi !' : 'Score insuffisant — essaie encore'}
               </Badge>
-              <h2 className="text-3xl font-extrabold text-[#141413] tabular-nums">
-                {finalResult.result.scorePercent} %
-              </h2>
-              <p className="text-sm text-[#6E6B65]">
-                {finalResult.result.correctCount} bonnes réponses sur{' '}
-                {finalResult.result.totalQuestions} questions (seuil : {quiz.passScorePercent} %).
-              </p>
-              {finalResult.xpEarned > 0 && (
-                <p className="text-sm font-extrabold text-[#FF5218]">
-                  +{finalResult.xpEarned} XP gagnés !
+
+              <div className="space-y-2">
+                <h2 className="text-5xl sm:text-6xl font-extrabold text-[#141413] tabular-nums tracking-tight">
+                  {finalResult.result.scorePercent}%
+                </h2>
+                <p className="text-sm sm:text-base text-[#6E6B65]">
+                  {finalResult.result.correctCount} bonnes réponses sur{' '}
+                  {finalResult.result.totalQuestions} questions (seuil : {quiz.passScorePercent}%).
                 </p>
-              )}
+                {finalResult.xpEarned > 0 && (
+                  <p className="text-base font-extrabold text-[#FF5218] pt-1">
+                    +{finalResult.xpEarned} XP gagnés !
+                  </p>
+                )}
+              </div>
 
               {finalResult.recommendedLessons.length > 0 && (
-                <div className="rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] p-4 text-left space-y-2.5">
+                <div className="rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] p-6 text-left space-y-3.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
                     NOTIONS À REVOIR DANS CE COURS
                   </p>
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {finalResult.recommendedLessons.map((rec) => (
                       <Link
                         key={rec.href + rec.chapterTitle}
                         href={rec.href}
-                        className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-[#E8E5DE] hover:border-[#141413] text-xs transition-colors"
+                        className="flex items-center justify-between gap-3 p-4 rounded-xl bg-white border border-[#E8E5DE] hover:border-[#141413] text-sm transition-colors"
                       >
                         <div className="min-w-0">
                           <p className="font-bold text-[#141413] truncate">{rec.lessonTitle}</p>
-                          <p className="text-[11px] text-[#6E6B65] truncate">
+                          <p className="text-xs text-[#6E6B65] truncate mt-0.5">
                             Chapitre : {rec.chapterTitle}
                           </p>
                         </div>
-                        <span className="font-bold text-[#FF5218] shrink-0">Revoir →</span>
+                        <span className="font-bold text-[#FF5218] shrink-0 text-xs">Revoir →</span>
                       </Link>
                     ))}
                   </div>
@@ -489,7 +484,7 @@ function QuizRunnerInner({
                     setAiExplain(null);
                     setSecondsLeft(quiz.durationSeconds);
                   }}
-                  className="px-5 h-11 rounded-xl border-[#D8D4CC] hover:border-[#141413] text-sm font-bold text-[#141413] cursor-pointer"
+                  className="px-6 h-12 rounded-xl border-[#D8D4CC] hover:border-[#141413] text-sm font-bold text-[#141413] cursor-pointer"
                 >
                   Recommencer le quiz
                 </Button>
@@ -498,7 +493,7 @@ function QuizRunnerInner({
                   render={
                     <Link
                       href={courseBackHref}
-                      className="px-5 h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold"
+                      className="px-6 h-12 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold"
                     />
                   }
                 >
@@ -509,46 +504,71 @@ function QuizRunnerInner({
           </Card>
         ) : (
           currentQuestion && (
-            <div className="space-y-6">
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between text-xs font-mono text-[#6E6B65]">
-                  <span>
-                    Question {currentIdx + 1} / {quiz.questions.length}
-                    {currentQuestion.chapterTitle ? ` · ${currentQuestion.chapterTitle}` : ''}
+            <div className="space-y-8">
+              {/* Progress Bar & Question Counter */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs sm:text-sm font-medium text-[#6E6B65]">
+                  <span className="font-mono">
+                    Question <strong className="text-[#141413]">{currentIdx + 1}</strong> / {quiz.questions.length}
                   </span>
-                  <span className="tabular-nums">Score {scorePoints}</span>
+                  <span className="font-mono tabular-nums px-3 py-1 rounded-full bg-white border border-[#E8E5DE] text-xs font-bold text-[#141413]">
+                    Score : {scorePoints}
+                  </span>
                 </div>
                 <Progress
                   value={Math.max(8, progressPct)}
-                  trackClassName="h-1.5 bg-[#EFECE6]"
+                  trackClassName="h-2 bg-[#ECE8E0]"
                   indicatorClassName="bg-[#FF5218]"
                 />
               </div>
 
-              <h2 className="text-xl sm:text-2xl font-extrabold text-[#141413] tracking-tight pt-2">
-                {currentQuestion.prompt}
-              </h2>
+              {/* Spacious Question Card */}
+              <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+                <CardContent className="p-7 sm:p-10 space-y-6">
+                  {currentQuestion.chapterTitle && (
+                    <Badge
+                      variant="secondary"
+                      className="px-3 py-1 rounded-full bg-[#FFEFE8] text-[#D94312] text-[11px] font-bold h-auto"
+                    >
+                      {currentQuestion.chapterTitle}
+                    </Badge>
+                  )}
 
-              {currentQuestion.code && (
-                <CodeBlock
-                  language={course?.technology ?? 'Code'}
-                  code={currentQuestion.code}
-                />
-              )}
+                  <h2 className="text-xl sm:text-[26px] font-extrabold text-[#141413] leading-snug tracking-tight">
+                    {currentQuestion.prompt}
+                  </h2>
 
-              <div className="space-y-3">
+                  {currentQuestion.code && (
+                    <div className="pt-1">
+                      <CodeBlock
+                        language={course?.technology ?? 'Code'}
+                        code={currentQuestion.code}
+                      />
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Spacious Answer Choices */}
+              <div className="space-y-3.5">
                 {currentQuestion.choices.map((choice) => {
                   const isSelected = selectedChoiceId === choice.id;
                   const isCorrect = evaluation?.correctChoiceIds.includes(choice.id);
                   const isWrongSelected = evaluation && isSelected && !evaluation.isCorrect;
 
-                  let cardClass = 'bg-white border-[#D8D4CC] text-[#141413] hover:border-[#141413]';
+                  let cardClass =
+                    'bg-white border-[#E4E0D8] text-[#141413] hover:border-[#141413]/50 hover:bg-[#FFFCFA]';
+                  let badgeClass = 'bg-[#FAF8F5] border-[#D8D4CC] text-[#141413]';
                   if (!evaluation && isSelected) {
-                    cardClass = 'bg-[#FFEFE8] border-[#FF5218] text-[#141413]';
+                    cardClass =
+                      'bg-[#FFF3EC] border-[#FF5218] text-[#141413] ring-2 ring-[#FF5218]/15';
+                    badgeClass = 'bg-[#FF5218] border-[#FF5218] text-white';
                   } else if (evaluation && isCorrect) {
                     cardClass = 'bg-[#EAF7EF] border-[#28A766] text-[#14532D]';
+                    badgeClass = 'bg-[#28A766] border-[#28A766] text-white';
                   } else if (isWrongSelected) {
                     cardClass = 'bg-[#FEECEE] border-[#D9383A] text-[#7F1D1D]';
+                    badgeClass = 'bg-[#D9383A] border-[#D9383A] text-white';
                   }
 
                   return (
@@ -557,23 +577,27 @@ function QuizRunnerInner({
                       type="button"
                       disabled={Boolean(evaluation)}
                       onClick={() => setSelectedChoiceId(choice.id)}
-                      className={`w-full px-4 py-3.5 rounded-2xl border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer disabled:cursor-default ${cardClass}`}
+                      className={`w-full px-5 sm:px-6 py-4 sm:py-5 rounded-2xl border flex items-center justify-between gap-4 text-left transition-all cursor-pointer disabled:cursor-default ${cardClass}`}
                     >
-                      <span className="flex items-center gap-3.5">
-                        <span className="w-7 h-7 rounded-lg bg-[#FAF8F5] border border-[#D8D4CC] flex items-center justify-center font-mono text-xs font-bold text-[#141413] shrink-0">
+                      <span className="flex items-center gap-4 min-w-0">
+                        <span
+                          className={`w-9 h-9 rounded-xl border flex items-center justify-center font-mono text-xs font-extrabold shrink-0 transition-colors ${badgeClass}`}
+                        >
                           {choice.label}
                         </span>
-                        <span className="text-sm font-medium">{choice.text}</span>
+                        <span className="text-sm sm:text-base font-medium leading-relaxed">
+                          {choice.text}
+                        </span>
                       </span>
 
                       {evaluation && isCorrect && (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D9A56]">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1D9A56] shrink-0">
                           <Check className="w-4 h-4" />
                           Juste
                         </span>
                       )}
                       {isWrongSelected && (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#D9383A]">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#D9383A] shrink-0">
                           <X className="w-4 h-4" />
                           Ta réponse
                         </span>
@@ -585,10 +609,12 @@ function QuizRunnerInner({
 
               {!evaluation && aiHint && (
                 <Card className="rounded-2xl bg-[#FFF9F0] border border-[#F3D7B6] ring-0 py-0 shadow-none">
-                  <CardContent className="p-4 flex items-start gap-2.5">
-                    <Lightbulb className="w-4 h-4 text-[#FF5218] shrink-0 mt-0.5" />
-                    <div className="flex-1 space-y-1.5">
-                      <p className="text-xs font-extrabold text-[#141413]">Indice du tuteur IA</p>
+                  <CardContent className="p-5 sm:p-6 flex items-start gap-3">
+                    <Lightbulb className="w-5 h-5 text-[#FF5218] shrink-0 mt-0.5" />
+                    <div className="flex-1 space-y-2 text-sm">
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-[#D94312]">
+                        Indice du tuteur IA
+                      </p>
                       <AiRichResponse content={aiHint} />
                     </div>
                   </CardContent>
@@ -597,25 +623,25 @@ function QuizRunnerInner({
 
               {evaluation && (
                 <Card className="rounded-2xl bg-[#F1EFEA] border border-[#E8E5DE] ring-0 py-0 shadow-none">
-                  <CardContent className="p-4 space-y-3 text-xs sm:text-sm text-[#3D3B37] leading-relaxed">
+                  <CardContent className="p-6 space-y-4 text-sm text-[#3D3B37] leading-relaxed">
                     <div>
-                      <span className="font-bold text-[#141413]">Explication. </span>
+                      <span className="font-extrabold text-[#141413]">Explication. </span>
                       {evaluation.explanation}
                     </div>
 
                     {aiExplain ? (
-                      <div className="rounded-2xl bg-white border border-[#E8E5DE] p-4 space-y-2.5">
-                        <p className="text-xs font-extrabold text-[#141413] flex items-center gap-1.5 pb-1.5 border-b border-[#E8E5DE]">
-                          <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
+                      <div className="rounded-2xl bg-white border border-[#E8E5DE] p-5 space-y-3">
+                        <p className="text-xs font-extrabold text-[#141413] flex items-center gap-1.5 pb-2 border-b border-[#E8E5DE]">
+                          <Sparkles className="w-4 h-4 text-[#FF5218]" />
                           <span>Correction personnalisée (IA)</span>
                         </p>
                         <AiRichResponse content={aiExplain.message} />
                         {aiExplain.lessonToReview && (
                           <Link
                             href={aiExplain.lessonToReview.href}
-                            className="inline-flex items-center gap-1.5 font-bold text-[#FF5218] hover:underline pt-0.5"
+                            className="inline-flex items-center gap-1.5 font-bold text-[#FF5218] hover:underline pt-1"
                           >
-                            <BookOpen className="w-3.5 h-3.5" />
+                            <BookOpen className="w-4 h-4" />
                             <span>Revoir la leçon : {aiExplain.lessonToReview.title} →</span>
                           </Link>
                         )}
@@ -626,12 +652,12 @@ function QuizRunnerInner({
                         variant="link"
                         disabled={aiExplainLoading}
                         onClick={handleRequestAiExplain}
-                        className="h-auto p-0 text-xs font-bold text-[#D94312] gap-1.5 cursor-pointer"
+                        className="h-auto p-0 text-xs sm:text-sm font-bold text-[#D94312] gap-1.5 cursor-pointer"
                       >
                         {aiExplainLoading ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <Loader2 className="w-4 h-4 animate-spin" />
                         ) : (
-                          <Sparkles className="w-3.5 h-3.5" />
+                          <Sparkles className="w-4 h-4" />
                         )}
                         <span>
                           {aiExplainLoading
@@ -646,40 +672,47 @@ function QuizRunnerInner({
                 </Card>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              {/* Bottom Action Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-[#E8E5DE]">
                 {!evaluation ? (
                   <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={aiHintLoading || Boolean(aiHint)}
-                      onClick={handleRequestHint}
-                      className="px-4 h-11 rounded-xl border-[#D8D4CC] bg-white hover:border-[#141413] text-xs font-bold text-[#141413] gap-1.5 cursor-pointer"
-                    >
-                      {aiHintLoading ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Lightbulb className="w-3.5 h-3.5 text-[#FF5218]" />
-                      )}
-                      <span>
-                        {aiHint
-                          ? 'Indice affiché'
-                          : aiHintLoading
-                            ? 'Réflexion…'
-                            : 'Demander un indice IA'}
+                    <div className="flex items-center gap-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={aiHintLoading || Boolean(aiHint)}
+                        onClick={handleRequestHint}
+                        className="px-4 h-12 rounded-xl border-[#D8D4CC] bg-white hover:border-[#141413] text-xs sm:text-sm font-bold text-[#141413] gap-2 cursor-pointer"
+                      >
+                        {aiHintLoading ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Lightbulb className="w-4 h-4 text-[#FF5218]" />
+                        )}
+                        <span>
+                          {aiHint
+                            ? 'Indice affiché'
+                            : aiHintLoading
+                              ? 'Réflexion…'
+                              : 'Demander un indice IA'}
+                        </span>
+                      </Button>
+                      <span className="hidden md:inline text-xs text-[#8D8982] font-mono">
+                        A–D pour choisir · Entrée
                       </span>
-                    </Button>
+                    </div>
+
                     <Button
                       type="button"
                       disabled={!selectedChoiceId}
                       onClick={handleValidate}
-                      className={`px-7 h-11 rounded-xl text-sm font-bold text-white cursor-pointer ${
+                      className={`px-8 h-12 rounded-xl text-sm font-bold text-white cursor-pointer ${
                         selectedChoiceId
                           ? 'bg-[#FF5218] hover:bg-[#E0430F]'
                           : 'bg-[#F89D7D] opacity-80'
                       }`}
                     >
-                      Valider
+                      Valider la réponse
                     </Button>
                   </>
                 ) : (
@@ -687,7 +720,7 @@ function QuizRunnerInner({
                     <Button
                       type="button"
                       onClick={handleNext}
-                      className="px-7 h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer"
+                      className="px-8 h-12 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer"
                     >
                       {currentIdx + 1 < quiz.questions.length
                         ? 'Question suivante →'
