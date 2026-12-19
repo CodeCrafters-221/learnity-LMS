@@ -93,16 +93,66 @@ export function AdminShell({
   children: React.ReactNode;
   activeTab?: string;
 }) {
+  const convexAuth = isConvexAuthConfigured();
+  if (convexAuth) {
+    return (
+      <AdminShellConvex activeTab={activeTab}>
+        {children}
+      </AdminShellConvex>
+    );
+  }
+  return (
+    <AdminShellInner
+      activeTab={activeTab}
+      convexAuth={false}
+      hasRealSuperAdmin={undefined}
+      bootstrapSuperAdmin={null}
+    >
+      {children}
+    </AdminShellInner>
+  );
+}
+
+function AdminShellConvex({
+  children,
+  activeTab,
+}: {
+  children: React.ReactNode;
+  activeTab?: string;
+}) {
+  const hasRealSuperAdmin = useQuery(api.users.hasRealSuperAdmin, {});
+  const bootstrapSuperAdmin = useMutation(api.users.bootstrapSuperAdmin);
+
+  return (
+    <AdminShellInner
+      activeTab={activeTab}
+      convexAuth={true}
+      hasRealSuperAdmin={hasRealSuperAdmin}
+      bootstrapSuperAdmin={bootstrapSuperAdmin}
+    >
+      {children}
+    </AdminShellInner>
+  );
+}
+
+function AdminShellInner({
+  children,
+  activeTab,
+  convexAuth,
+  hasRealSuperAdmin,
+  bootstrapSuperAdmin,
+}: {
+  children: React.ReactNode;
+  activeTab?: string;
+  convexAuth: boolean;
+  hasRealSuperAdmin: boolean | undefined;
+  bootstrapSuperAdmin:
+    | ((args: { passcode?: string; name?: string }) => Promise<unknown>)
+    | null;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const { state, loading, refreshState, setStateDirect } = useAppState();
-  const convexAuth = isConvexAuthConfigured();
-
-  const hasRealSuperAdmin = useQuery(
-    api.users.hasRealSuperAdmin,
-    convexAuth ? {} : 'skip'
-  );
-  const bootstrapSuperAdmin = useMutation(api.users.bootstrapSuperAdmin);
 
   const [adminMode, setAdminMode] = useState<'login' | 'setup'>('login');
   const [adminName, setAdminName] = useState('Super Administrateur');
@@ -202,21 +252,23 @@ export function AdminShell({
         // Wait briefly for Convex JWT propagation, then promote/verify SuperAdmin in Convex
         let promoted = false;
         let lastErr = '';
-        for (let attempt = 0; attempt < 5; attempt++) {
-          try {
-            await bootstrapSuperAdmin({
-              passcode: passcode.trim() || undefined,
-              name: adminName.trim() || undefined,
-            });
-            promoted = true;
-            break;
-          } catch (err) {
-            lastErr = err instanceof Error ? err.message : String(err);
-            if (lastErr.includes('FORBIDDEN') || lastErr.includes('existe déjà')) {
+        if (bootstrapSuperAdmin) {
+          for (let attempt = 0; attempt < 5; attempt++) {
+            try {
+              await bootstrapSuperAdmin({
+                passcode: passcode.trim() || undefined,
+                name: adminName.trim() || undefined,
+              });
+              promoted = true;
               break;
-            }
-            if (attempt < 4) {
-              await new Promise((r) => setTimeout(r, 350));
+            } catch (err) {
+              lastErr = err instanceof Error ? err.message : String(err);
+              if (lastErr.includes('FORBIDDEN') || lastErr.includes('existe déjà')) {
+                break;
+              }
+              if (attempt < 4) {
+                await new Promise((r) => setTimeout(r, 350));
+              }
             }
           }
         }
