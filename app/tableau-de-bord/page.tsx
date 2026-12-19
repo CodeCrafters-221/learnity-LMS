@@ -21,6 +21,9 @@ export default function TableauDeBordPage() {
   const subStatus = state?.trainingSubStatus;
   const completedIds = state?.completedLessonIds ?? [];
   const favIds = state?.favoriteCourseIds ?? [];
+  const lifetimeIds = (state?.entitlements ?? [])
+    .filter((e) => e.scope === 'course' && e.active && e.courseId)
+    .map((e) => e.courseId!);
 
   const allPublished = (state?.courses ?? []).filter((c) => c.status === 'Publié');
   const progressByCourseId: Record<string, number> = {};
@@ -30,11 +33,13 @@ export default function TableauDeBordPage() {
   }
 
   const myCourses = allPublished.filter(
-    (c) => (progressByCourseId[c.id] ?? 0) > 0 || favIds.includes(c.id)
+    (c) =>
+      (progressByCourseId[c.id] ?? 0) > 0 ||
+      favIds.includes(c.id) ||
+      lifetimeIds.includes(c.id)
   );
-  const displayCourses = myCourses.length > 0 ? myCourses : allPublished.slice(0, 3);
 
-  const filteredMyCourses = displayCourses.filter((c) => {
+  const filteredMyCourses = myCourses.filter((c) => {
     const pct = progressByCourseId[c.id] ?? 0;
     if (courseFilter === 'en_cours') return pct < 100;
     if (courseFilter === 'termines') return pct === 100;
@@ -43,10 +48,10 @@ export default function TableauDeBordPage() {
 
   // Dynamic resume target: first uncompleted lesson of the most advanced active course
   const resumeCourse =
-    displayCourses.find((c) => {
+    myCourses.find((c) => {
       const pct = progressByCourseId[c.id] ?? 0;
       return pct > 0 && pct < 100;
-    }) ?? displayCourses[0];
+    }) ?? myCourses[0];
   const resumeLessons = resumeCourse?.chapters.flatMap((ch) => ch.lessons) ?? [];
   const resumeNextLesson =
     resumeLessons.find((l) => !completedIds.includes(l.id)) ?? resumeLessons[0];
@@ -60,7 +65,7 @@ export default function TableauDeBordPage() {
   const nextLive = state?.liveSessions.find((s) => s.status === 'upcoming');
   const completedLessonsTotal = completedIds.length;
   const passedQuizzesCount = (state?.quizAttempts ?? []).filter((a) => a.passed).length;
-  const activeCoursesCount = displayCourses.filter(
+  const activeCoursesCount = myCourses.filter(
     (c) => (progressByCourseId[c.id] ?? 0) < 100
   ).length;
 
@@ -172,8 +177,8 @@ export default function TableauDeBordPage() {
           </Card>
         </div>
 
-        {/* Dark REPRENDRE Hero Card */}
-        {resumeCourse && (
+        {/* Dark REPRENDRE / Onboarding Hero Card */}
+        {resumeCourse ? (
           <Card className="relative overflow-hidden rounded-2xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none">
             <div
               className="hidden sm:block absolute -top-10 right-16 w-28 h-28 rounded-full bg-[#FF5218] pointer-events-none"
@@ -186,7 +191,7 @@ export default function TableauDeBordPage() {
                 </div>
                 <div className="space-y-1.5 min-w-0">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
-                    REPRENDRE
+                    {resumePct > 0 ? 'REPRENDRE' : 'COMMENCER'}
                   </p>
                   <h2 className="text-lg font-extrabold truncate">{resumeCourse.title}</h2>
                   <p className="text-xs text-[#A6A199] truncate">
@@ -221,7 +226,40 @@ export default function TableauDeBordPage() {
                   />
                 }
               >
-                Continuer →
+                {resumePct > 0 ? 'Continuer →' : 'Démarrer →'}
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className="relative overflow-hidden rounded-2xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none">
+            <div
+              className="hidden sm:block absolute -top-10 right-16 w-28 h-28 rounded-full bg-[#FF5218] pointer-events-none"
+              aria-hidden="true"
+            />
+            <CardContent className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+              <div className="space-y-1.5 relative z-10 min-w-0 max-w-xl">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
+                  BIENVENUE SUR LEARNITY
+                </p>
+                <h2 className="text-lg sm:text-xl font-extrabold">
+                  Choisis ton premier cours
+                </h2>
+                <p className="text-xs text-[#A6A199] leading-relaxed">
+                  Tu n&apos;es inscrit à aucun cours pour le moment. Explore le catalogue et
+                  commence gratuitement avec les premières leçons de chaque formation.
+                </p>
+              </div>
+
+              <Button
+                nativeButton={false}
+                render={
+                  <Link
+                    href="/formations"
+                    className="relative z-10 px-5 h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs sm:text-sm font-bold whitespace-nowrap shrink-0"
+                  />
+                }
+              >
+                Explorer le catalogue →
               </Button>
             </CardContent>
           </Card>
@@ -448,9 +486,30 @@ export default function TableauDeBordPage() {
                 </Tabs>
               </div>
 
-              {filteredMyCourses.length === 0 ? (
+              {myCourses.length === 0 ? (
+                <div className="rounded-xl bg-[#FAF8F5] border border-dashed border-[#DFDBD2] p-6 text-center space-y-3">
+                  <p className="text-sm font-bold text-[#141413]">
+                    Aucun cours commencé pour le moment
+                  </p>
+                  <p className="text-xs text-[#6E6B65] max-w-sm mx-auto">
+                    Parcours le catalogue pour démarrer ta première formation ou ajoute des cours à
+                    tes favoris.
+                  </p>
+                  <Button
+                    nativeButton={false}
+                    render={
+                      <Link
+                        href="/formations"
+                        className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
+                      />
+                    }
+                  >
+                    Découvrir les formations
+                  </Button>
+                </div>
+              ) : filteredMyCourses.length === 0 ? (
                 <p className="text-xs text-[#6E6B65] py-4">
-                  Aucun cours dans cette vue — continue ta progression !
+                  Aucun cours dans cet onglet — continue ta progression !
                 </p>
               ) : (
                 <div className="divide-y divide-[#F1EFEA]">
@@ -493,7 +552,7 @@ export default function TableauDeBordPage() {
                           variant="outline"
                           className="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border-[#E8E5DE] text-[11px] font-semibold text-[#6E6B65] shrink-0 h-auto"
                         >
-                          {pct === 100 ? 'Terminé' : 'En cours'}
+                          {pct === 100 ? 'Terminé' : pct > 0 ? 'En cours' : 'À commencer'}
                         </Badge>
                       </Link>
                     );
@@ -510,7 +569,7 @@ export default function TableauDeBordPage() {
                   Classement de la semaine
                 </h2>
                 <p className="text-xs text-[#6E6B65] mt-0.5">
-                  {resumeCourse?.title ?? 'Commence un cours pour reprendre ici'}
+                  {resumeCourse?.title ?? 'Progresse dans un cours pour grimper'}
                 </p>
               </div>
 
