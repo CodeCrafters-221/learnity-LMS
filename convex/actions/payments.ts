@@ -26,7 +26,7 @@ export const initiateCheckout = action({
   ): Promise<{
     paymentId: string;
     reference: string;
-    provider: 'paydunya' | 'wave' | 'orange_money' | 'visa';
+    provider: 'paydunya' | 'wave' | 'orange_money' | 'visa' | 'whatsapp';
     amountFcfa: number;
     label: string;
     status: 'pending';

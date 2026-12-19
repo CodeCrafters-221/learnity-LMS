@@ -1,8 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import {
+  ArrowRight,
+  Bell,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Mail,
+  Plus,
+  Search,
+  Sparkles,
+  UserPlus,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import { AdminPagination } from '@/components/admin/AdminPagination';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { useAppState } from '@/components/providers/AppProvider';
 import { isStaffRole } from '@/lib/core/rbac';
@@ -80,6 +96,12 @@ export default function AdminDashboardPage() {
   const [newTitle, setNewTitle] = useState('');
   const [newTech, setNewTech] = useState('JavaScript');
 
+  // Courses filter & pagination
+  const [courseSearch, setCourseSearch] = useState('');
+  const [courseStatusFilter, setCourseStatusFilter] = useState<'all' | 'Publié' | 'Brouillon'>('all');
+  const [coursePage, setCoursePage] = useState(1);
+  const [coursePageSize, setCoursePageSize] = useState(6);
+
   const now = new Date();
   const periodDays = period === '7j' ? 7 : period === '30j' ? 30 : 365;
   const cutoffMs = now.getTime() - periodDays * 24 * 60 * 60 * 1000;
@@ -114,12 +136,74 @@ export default function AdminDashboardPage() {
     .reduce((sum, p) => sum + p.amountFcfa, 0);
 
   const metrics = { newUsers, activeSubs, graceSubs, revenue, expiring };
-  const courses = state?.courses ?? [];
+  const courses = useMemo(() => state?.courses ?? [], [state?.courses]);
   const pendingPayments = (state?.payments ?? []).filter((p) => p.status === 'pending');
   const newContactCount = (state?.contactMessages ?? []).filter((m) => m.status === 'Nouveau').length;
   const pendingAiDraftsCount = (state?.aiQuizDrafts ?? []).filter(
     (d) => d.status !== 'published'
   ).length;
+  const pendingReviewsCount = (state?.allReviews ?? []).filter((r) => r.status === 'En attente').length;
+  const pendingQuestionsCount = (state?.lessonQuestions ?? []).filter((q) => q.status === 'En attente').length;
+
+  const filteredCourses = useMemo(() => {
+    const q = courseSearch.trim().toLowerCase();
+    return courses.filter((c) => {
+      if (courseStatusFilter !== 'all' && c.status !== courseStatusFilter) return false;
+      if (q) {
+        return `${c.title} ${c.domain} ${c.technology}`.toLowerCase().includes(q);
+      }
+      return true;
+    });
+  }, [courses, courseSearch, courseStatusFilter]);
+
+  const paginatedCourses = filteredCourses.slice(
+    (coursePage - 1) * coursePageSize,
+    coursePage * coursePageSize
+  );
+
+  const attentionItems = [
+    pendingPayments.length > 0 && {
+      key: 'payments',
+      icon: CreditCard,
+      tone: 'peach' as const,
+      title: `${pendingPayments.length} paiement${pendingPayments.length > 1 ? 's' : ''} en attente`,
+      subtitle: `${pendingPayments[0].userName} · ${pendingPayments[0].label}`,
+      href: '/admin/gestion?tab=paiements',
+    },
+    newContactCount > 0 && {
+      key: 'contact',
+      icon: Mail,
+      tone: 'peach' as const,
+      title: `${newContactCount} message${newContactCount > 1 ? 's' : ''} de contact`,
+      subtitle: 'En attente de réponse',
+      href: '/admin/gestion?tab=moderation',
+    },
+    pendingReviewsCount + pendingQuestionsCount > 0 && {
+      key: 'moderation',
+      icon: BookOpen,
+      tone: 'amber' as const,
+      title: `${pendingReviewsCount + pendingQuestionsCount} élément${pendingReviewsCount + pendingQuestionsCount > 1 ? 's' : ''} à modérer`,
+      subtitle: `${pendingReviewsCount} avis · ${pendingQuestionsCount} question${pendingQuestionsCount > 1 ? 's' : ''}`,
+      href: '/admin/gestion?tab=moderation',
+    },
+    pendingAiDraftsCount > 0 && {
+      key: 'ai',
+      icon: Sparkles,
+      tone: 'amber' as const,
+      title: `${pendingAiDraftsCount} brouillon${pendingAiDraftsCount > 1 ? 's' : ''} de quiz IA`,
+      subtitle: 'Validation humaine requise',
+      href: '/admin/gestion?tab=quiz',
+    },
+  ].filter(Boolean) as {
+    key: string;
+    icon: React.ComponentType<{ className?: string }>;
+    tone: 'peach' | 'amber';
+    title: string;
+    subtitle: string;
+    href: string;
+  }[];
+
+  const recentActivity = (state?.auditLogs ?? []).slice(0, 6);
 
   const handleVerifyPayment = async (paymentId: string) => {
     const res = await fetch('/api/admin', {
@@ -164,8 +248,15 @@ export default function AdminDashboardPage() {
     <AdminShell>
       <div className="space-y-6">
         {/* Top Row */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">Indicateurs</h1>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413]">
+              Tableau de bord
+            </h1>
+            <p className="text-sm text-[#6E6B65]">
+              Vue d&apos;ensemble de l&apos;activité, des cours et des actions en attente.
+            </p>
+          </div>
           <Tabs
             value={period}
             onValueChange={(value) => {
@@ -174,22 +265,22 @@ export default function AdminDashboardPage() {
               }
             }}
           >
-            <TabsList className="inline-flex !h-9 items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+            <TabsList className="inline-flex !h-10 items-center gap-1 p-1 rounded-2xl bg-[#EFECE6]">
               <TabsTrigger
                 value="7j"
-                className="px-3.5 py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 7 jours
               </TabsTrigger>
               <TabsTrigger
                 value="30j"
-                className="px-3.5 py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 30 jours
               </TabsTrigger>
               <TabsTrigger
                 value="12m"
-                className="px-3.5 py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 12 mois
               </TabsTrigger>
@@ -197,74 +288,74 @@ export default function AdminDashboardPage() {
           </Tabs>
         </div>
 
-        {newContactCount > 0 && (
-          <Card className="rounded-2xl bg-[#FFF4EE] border border-[#F6BBA4] ring-0 py-0 shadow-none">
-            <CardContent className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs font-bold text-[#141413]">
-                {newContactCount} nouveau{newContactCount > 1 ? 'x' : ''} message
-                {newContactCount > 1 ? 's' : ''} reçu{newContactCount > 1 ? 's' : ''} depuis le formulaire de contact.
-              </p>
-              <Link
-                href="/admin/gestion?tab=moderation"
-                className="text-xs font-bold text-[#D94312] underline underline-offset-4"
-              >
-                Traiter les messages →
-              </Link>
-            </CardContent>
-          </Card>
+        {/* Soft Action Alerts Strip */}
+        {attentionItems.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            {attentionItems.map((item) => {
+              const Icon = item.icon;
+              const isPeach = item.tone === 'peach';
+              return (
+                <Link
+                  key={item.key}
+                  href={item.href}
+                  className={`group rounded-2xl px-4 py-3.5 border flex items-center justify-between gap-3 transition-all duration-150 ${
+                    isPeach
+                      ? 'bg-[#FFF5F0] border-[#F4C8B4] hover:border-[#E59D7E]'
+                      : 'bg-[#FFFBF2] border-[#F0DEC0] hover:border-[#DFBE88]'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        isPeach
+                          ? 'bg-[#FFE6DA] text-[#D94312]'
+                          : 'bg-[#FBF0D9] text-[#B45309]'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#141413] truncate">{item.title}</p>
+                      <p className="text-[11px] text-[#6E6B65] truncate">{item.subtitle}</p>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-[#8E8A82] group-hover:text-[#141413] group-hover:translate-x-0.5 transition-all shrink-0" />
+                </Link>
+              );
+            })}
+          </div>
         )}
 
-        {pendingAiDraftsCount > 0 && (
-          <Card className="rounded-2xl bg-[#FFF9F0] border border-[#F3D7B6] ring-0 py-0 shadow-none">
-            <CardContent className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs font-bold text-[#141413]">
-                {pendingAiDraftsCount} brouillon{pendingAiDraftsCount > 1 ? 's' : ''} de quiz IA en attente de validation humaine avant publication.
-              </p>
-              <Link
-                href="/admin/gestion?tab=quiz"
-                className="text-xs font-bold text-[#D94312] underline underline-offset-4"
-              >
-                Vérifier et publier →
-              </Link>
-            </CardContent>
-          </Card>
-        )}
-
-        {pendingAiDraftsCount > 0 && (
-          <Card className="rounded-2xl bg-[#FFF9F0] border border-[#F3D7B6] ring-0 py-0 shadow-none">
-            <CardContent className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs font-bold text-[#141413]">
-                {pendingAiDraftsCount} brouillon{pendingAiDraftsCount > 1 ? 's' : ''} de quiz IA en attente de validation humaine avant publication.
-              </p>
-              <Link
-                href="/admin/gestion?tab=quiz"
-                className="text-xs font-bold text-[#D94312] underline underline-offset-4"
-              >
-                Vérifier et publier →
-              </Link>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* 4 KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-            <CardContent className="p-5 space-y-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                NOUVEAUX INSCRITS
-              </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+        {/* 4 Soft KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] hover:shadow-[0_4px_14px_rgba(20,20,19,0.05)] transition-shadow">
+            <CardContent className="p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6B65]">
+                  Nouveaux inscrits
+                </p>
+                <span className="w-8 h-8 rounded-xl bg-[#F4F2EC] text-[#141413] flex items-center justify-center">
+                  <UserPlus className="w-4 h-4" />
+                </span>
+              </div>
+              <p className="text-3xl font-extrabold text-[#141413] tabular-nums tracking-tight">
                 {metrics.newUsers}
               </p>
+              <p className="text-xs text-[#8E8A82]">Sur la période sélectionnée</p>
             </CardContent>
           </Card>
 
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-            <CardContent className="p-5 space-y-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                ABONNÉS ACTIFS
-              </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+          <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] hover:shadow-[0_4px_14px_rgba(20,20,19,0.05)] transition-shadow">
+            <CardContent className="p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6B65]">
+                  Abonnés actifs
+                </p>
+                <span className="w-8 h-8 rounded-xl bg-[#EAF7EF] text-[#1D9A56] flex items-center justify-center">
+                  <Users className="w-4 h-4" />
+                </span>
+              </div>
+              <p className="text-3xl font-extrabold text-[#141413] tabular-nums tracking-tight">
                 {metrics.activeSubs}
               </p>
               <p className="text-xs text-[#6E6B65]">
@@ -273,43 +364,151 @@ export default function AdminDashboardPage() {
             </CardContent>
           </Card>
 
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-            <CardContent className="p-5 space-y-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                REVENUS
-              </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
-                {metrics.revenue.toLocaleString('fr-FR')} FCFA
+          <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] hover:shadow-[0_4px_14px_rgba(20,20,19,0.05)] transition-shadow">
+            <CardContent className="p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6B65]">
+                  Revenus
+                </p>
+                <span className="w-8 h-8 rounded-xl bg-[#F4F2EC] text-[#141413] flex items-center justify-center">
+                  <Wallet className="w-4 h-4" />
+                </span>
+              </div>
+              <p className="text-2xl sm:text-[28px] font-extrabold text-[#141413] tabular-nums tracking-tight">
+                {metrics.revenue.toLocaleString('fr-FR')} <span className="text-sm font-semibold text-[#6E6B65]">FCFA</span>
               </p>
               <p className="text-xs text-[#6E6B65]">Wave · Orange Money · carte</p>
             </CardContent>
           </Card>
 
-          <Card className="rounded-2xl bg-[#FFF4EE] border border-[#F6BBA4] ring-0 py-0 shadow-none">
-            <CardContent className="p-5 space-y-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#D94312]">
-                EXPIRENT DANS 3 JOURS
-              </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+          <Card className="rounded-2xl bg-[#FFF6F1] border border-[#F3D1C0] ring-0 py-0 shadow-[0_1px_2px_rgba(217,67,18,0.04)]">
+            <CardContent className="p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#D94312]">
+                  Expirent sous 3 j
+                </p>
+                <span className="w-8 h-8 rounded-xl bg-[#FFE7DC] text-[#D94312] flex items-center justify-center">
+                  <Clock className="w-4 h-4" />
+                </span>
+              </div>
+              <p className="text-3xl font-extrabold text-[#141413] tabular-nums tracking-tight">
                 {metrics.expiring}
               </p>
-              <p className="text-xs text-[#D94312]">Rappel envoyé automatiquement</p>
+              <p className="text-xs text-[#C4502A]">Rappel envoyé automatiquement</p>
             </CardContent>
           </Card>
         </div>
 
-        {/* Cours Table + Create Course Dialog */}
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none overflow-hidden">
-          <CardHeader className="px-6 py-4 border-b border-[#E8E5DE] flex flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <CardTitle className="text-base font-extrabold text-[#141413]">
-                Cours ({courses.length})
+        {/* Paiements en attente mis en avant dès qu'il y en a */}
+        {pendingPayments.length > 0 && (
+          <Card className="rounded-2xl border border-[#F3D1C0] bg-[#FFFBF8] ring-0 py-0 shadow-[0_1px_2px_rgba(217,67,18,0.05)]">
+            <CardHeader className="px-6 pt-5 pb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-base font-bold text-[#141413] flex items-center gap-2">
+                    <Bell className="w-4 h-4 text-[#D94312]" />
+                    <span>Paiements WhatsApp à valider ({pendingPayments.length})</span>
+                  </CardTitle>
+                  <CardDescription className="text-xs text-[#6E6B65] mt-0.5">
+                    Nouvelles demandes reçues — vérifie le reçu Wave / Orange Money avant d&apos;activer l&apos;accès.
+                  </CardDescription>
+                </div>
+                <Link
+                  href="/admin/gestion?tab=paiements"
+                  className="text-xs font-semibold text-[#D94312] hover:underline inline-flex items-center gap-1"
+                >
+                  <span>Tout voir</span>
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
+              </div>
+            </CardHeader>
+
+            <CardContent className="px-6 pb-5 pt-2">
+              <div className="space-y-2.5">
+                {pendingPayments.map((p) => (
+                  <div
+                    key={p.id}
+                    className="rounded-2xl border border-[#EFE3DC] bg-white px-4 py-3.5 flex flex-wrap items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <Badge
+                          variant="secondary"
+                          className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] font-semibold h-auto"
+                        >
+                          En attente
+                        </Badge>
+                        <span className="font-bold text-[#141413]">{p.userName}</span>
+                        <span className="text-[#8E8A82]">·</span>
+                        <span className="font-mono font-semibold text-[#4A4741]">{p.reference}</span>
+                        <span className="text-[#8E8A82]">· {p.date}</span>
+                      </div>
+                      <p className="text-xs text-[#4A4741]">
+                        {p.label} ·{' '}
+                        <strong className="font-mono text-[#141413]">
+                          {p.amountFcfa.toLocaleString('fr-FR')} FCFA
+                        </strong>{' '}
+                        ·{' '}
+                        {p.method === 'whatsapp'
+                          ? 'WhatsApp'
+                          : p.method === 'orange_money'
+                            ? 'Orange Money'
+                            : p.method === 'paydunya'
+                              ? 'PayDunya'
+                              : p.method === 'visa'
+                                ? 'Carte Visa'
+                                : 'Wave'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => handleVerifyPayment(p.id)}
+                        className="px-3.5 h-8 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Valider (reçu)
+                      </Button>
+                      <Button
+                        nativeButton={false}
+                        variant="outline"
+                        size="sm"
+                        render={
+                          <Link
+                            href="/admin/gestion?tab=paiements"
+                            className="px-3.5 h-8 rounded-xl border-[#E2DFD8] bg-white hover:bg-[#F7F5F0] text-xs font-semibold text-[#141413]"
+                          />
+                        }
+                      >
+                        Détail
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Courses Table + Filters + Pagination */}
+        <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] overflow-hidden">
+          <CardHeader className="px-6 py-4 border-b border-[#F0EDE6] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <CardTitle className="text-base font-bold text-[#141413]">
+                Catalogue des cours
               </CardTitle>
+              <Badge
+                variant="secondary"
+                className="rounded-full bg-[#F4F2EC] text-[#5C5953] text-[11px] font-semibold px-2.5 py-0.5 h-auto tabular-nums"
+              >
+                {courses.length}
+              </Badge>
               <Link
                 href="/admin/formations"
-                className="text-xs font-semibold text-[#D94312] hover:underline"
+                className="text-xs font-semibold text-[#D94312] hover:underline inline-flex items-center gap-1"
               >
-                Tout gérer →
+                <span>Tout gérer</span>
+                <ArrowRight className="w-3 h-3" />
               </Link>
             </div>
             <Dialog open={creatingCourse} onOpenChange={setCreatingCourse}>
@@ -317,11 +516,12 @@ export default function AdminDashboardPage() {
                 render={
                   <Button
                     type="button"
-                    className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                    className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-semibold gap-1.5 cursor-pointer"
                   />
                 }
               >
-                + Nouveau cours
+                <Plus className="w-3.5 h-3.5" />
+                <span>Nouveau cours</span>
               </DialogTrigger>
               <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
                 <DialogHeader>
@@ -399,120 +599,175 @@ export default function AdminDashboardPage() {
             </Dialog>
           </CardHeader>
 
-          <Table className="min-w-[660px]">
-            <TableHeader>
-              <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                <TableHead className="py-3.5 px-6 h-auto text-[#6E6B65]">COURS</TableHead>
-                <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">DOMAINE</TableHead>
-                <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">FORMAT</TableHead>
-                <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">LEÇONS</TableHead>
-                <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">PRIX À VIE</TableHead>
-                <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">STATUT</TableHead>
-                <TableHead className="py-3.5 px-6 h-auto text-right text-[#6E6B65]" />
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-[#F1EFEA] text-sm">
-              {courses.map((c) => (
-                <TableRow key={c.id} className="hover:bg-[#FAF8F5]/60">
-                  <TableCell className="py-3.5 px-6 font-bold text-[#141413]">{c.title}</TableCell>
-                  <TableCell className="py-3.5 px-4 text-xs text-[#6E6B65]">
-                    {c.domain.replace('Développement ', '')} · {c.technology}
-                  </TableCell>
-                  <TableCell className="py-3.5 px-4 text-xs text-[#3D3B37]">{c.format}</TableCell>
-                  <TableCell className="py-3.5 px-4 font-mono text-xs tabular-nums">
-                    {c.lessonCount}
-                  </TableCell>
-                  <TableCell className="py-3.5 px-4 font-mono text-xs tabular-nums">
-                    {c.lifetimePriceFcfa.toLocaleString('fr-FR')} FCFA
-                  </TableCell>
-                  <TableCell className="py-3.5 px-4">
-                    <Badge
-                      variant="secondary"
-                      className={`rounded px-2 py-0.5 text-[11px] font-bold h-auto ${
-                        c.status === 'Publié'
-                          ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                          : 'bg-[#F1EFEA] text-[#6E6B65]'
-                      }`}
-                    >
-                      {c.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="py-3.5 px-6 text-right">
-                    <Link
-                      href={`/admin/cours/${c.id}`}
-                      className="text-xs font-bold text-[#D94312] underline underline-offset-4"
-                    >
-                      Modifier
-                    </Link>
-                  </TableCell>
-                </TableRow>
+          <div className="px-6 py-3 bg-[#FCFBFA] border-b border-[#F0EDE6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative w-full sm:w-72">
+              <Search className="w-3.5 h-3.5 text-[#8E8A82] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                type="search"
+                value={courseSearch}
+                onChange={(e) => {
+                  setCourseSearch(e.target.value);
+                  setCoursePage(1);
+                }}
+                placeholder="Rechercher un cours, domaine, techno…"
+                className="h-9 pl-8 rounded-xl border-[#E2DFD8] bg-white text-xs"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              {(['all', 'Publié', 'Brouillon'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => {
+                    setCourseStatusFilter(st);
+                    setCoursePage(1);
+                  }}
+                  className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                    courseStatusFilter === st
+                      ? 'bg-[#FFEFE8] text-[#D94312]'
+                      : 'bg-[#F0EDE6] text-[#6E6B65] hover:text-[#141413]'
+                  }`}
+                >
+                  {st === 'all' ? 'Tous' : st}
+                </button>
               ))}
-            </TableBody>
-          </Table>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <Table className="min-w-[660px]">
+              <TableHeader>
+                <TableRow className="border-b border-[#F0EDE6] hover:bg-transparent text-[10px] font-semibold uppercase tracking-wider text-[#8E8A82]">
+                  <TableHead className="py-3 px-6 h-auto text-[#8E8A82]">COURS</TableHead>
+                  <TableHead className="py-3 px-4 h-auto text-[#8E8A82]">DOMAINE</TableHead>
+                  <TableHead className="py-3 px-4 h-auto text-[#8E8A82]">FORMAT</TableHead>
+                  <TableHead className="py-3 px-4 h-auto text-[#8E8A82]">LEÇONS</TableHead>
+                  <TableHead className="py-3 px-4 h-auto text-[#8E8A82]">PRIX À VIE</TableHead>
+                  <TableHead className="py-3 px-4 h-auto text-[#8E8A82]">STATUT</TableHead>
+                  <TableHead className="py-3 px-6 h-auto text-right text-[#8E8A82]" />
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-[#F3F0EA] text-sm">
+                {paginatedCourses.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="py-10 text-center text-xs text-[#6E6B65]">
+                      Aucun cours ne correspond à cette recherche.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  paginatedCourses.map((c) => (
+                    <TableRow key={c.id} className="hover:bg-[#FAF8F5]/80 transition-colors">
+                      <TableCell className="py-3.5 px-6 font-semibold text-[#141413]">
+                        {c.title}
+                      </TableCell>
+                      <TableCell className="py-3.5 px-4 text-xs text-[#6E6B65]">
+                        {c.domain.replace('Développement ', '')} · {c.technology}
+                      </TableCell>
+                      <TableCell className="py-3.5 px-4 text-xs text-[#4A4741]">{c.format}</TableCell>
+                      <TableCell className="py-3.5 px-4 font-mono text-xs tabular-nums text-[#4A4741]">
+                        {c.lessonCount}
+                      </TableCell>
+                      <TableCell className="py-3.5 px-4 font-mono text-xs tabular-nums text-[#141413]">
+                        {c.lifetimePriceFcfa.toLocaleString('fr-FR')} FCFA
+                      </TableCell>
+                      <TableCell className="py-3.5 px-4">
+                        <Badge
+                          variant="secondary"
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold h-auto ${
+                            c.status === 'Publié'
+                              ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                              : 'bg-[#F1EFEA] text-[#6E6B65]'
+                          }`}
+                        >
+                          {c.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="py-3.5 px-6 text-right">
+                        <Link
+                          href={`/admin/cours/${c.id}`}
+                          className="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#F7F5F0] hover:bg-[#FFEFE8] text-xs font-semibold text-[#141413] hover:text-[#D94312] transition-colors"
+                        >
+                          Modifier
+                        </Link>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+
+          <div className="px-6 pb-4">
+            <AdminPagination
+              currentPage={coursePage}
+              totalItems={filteredCourses.length}
+              pageSize={coursePageSize}
+              onPageChange={setCoursePage}
+              onPageSizeChange={setCoursePageSize}
+              pageSizeOptions={[6, 12, 24]}
+              itemLabel="cours"
+            />
+          </div>
         </Card>
 
-        {/* Paiements à surveiller */}
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-          <CardHeader className="px-6 pt-6 pb-2">
-            <CardTitle className="text-base font-extrabold text-[#141413]">
-              Paiements à surveiller
-            </CardTitle>
-            <CardDescription className="text-xs text-[#6E6B65] mt-1">
-              Paiements restés « en attente » plus d&apos;une heure : le rapprochement automatique
-              les revérifie toutes les 15 minutes.
-            </CardDescription>
+        {/* Activité & notifications récentes */}
+        <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
+          <CardHeader className="px-6 pt-5 pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-base font-bold text-[#141413] flex items-center gap-2">
+                  <Bell className="w-4 h-4 text-[#FF5218]" />
+                  <span>Activité &amp; notifications récentes</span>
+                </CardTitle>
+                <CardDescription className="text-xs text-[#6E6B65] mt-0.5">
+                  Dernières inscriptions, demandes de paiement WhatsApp et actions de l&apos;équipe.
+                </CardDescription>
+              </div>
+              <Link
+                href="/admin/gestion?tab=moderation"
+                className="text-xs font-semibold text-[#D94312] hover:underline inline-flex items-center gap-1"
+              >
+                <span>Journal complet</span>
+                <ArrowRight className="w-3 h-3" />
+              </Link>
+            </div>
           </CardHeader>
 
-          <CardContent className="px-6 pb-6 pt-2">
-            {pendingPayments.length === 0 ? (
-              <p className="text-xs font-semibold text-[#1D9A56]">
-                Aucun paiement bloqué en attente.
-              </p>
+          <CardContent className="px-6 pb-6 pt-3">
+            {recentActivity.length === 0 ? (
+              <div className="rounded-2xl bg-[#F4FAF6] border border-[#DCECE2] px-4 py-3.5 flex items-center gap-2.5 text-xs font-semibold text-[#1D7A47]">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Aucune activité récente enregistrée pour le moment.</span>
+              </div>
             ) : (
-              <div className="space-y-3">
-                {pendingPayments.map((p) => (
-                  <div
-                    key={p.id}
-                    className="rounded-xl border border-[#E8E5DE] px-4 py-3.5 flex flex-wrap items-center justify-between gap-4"
-                  >
-                    <div className="flex flex-wrap items-center gap-3 text-xs">
-                      <Badge
-                        variant="secondary"
-                        className="px-2.5 py-1 rounded bg-[#FEF3C7] text-[#B45309] font-bold h-auto"
-                      >
-                        En attente
-                      </Badge>
-                      <span className="font-mono font-bold text-[#141413]">{p.reference}</span>
-                      <span className="text-[#6E6B65]">
-                        {p.label} · {p.method === 'orange_money' ? 'Orange Money' : 'Wave'}
-                      </span>
+              <div className="rounded-2xl border border-[#ECE9E2] overflow-hidden divide-y divide-[#F2EFE9]">
+                {recentActivity.map((log) => {
+                  const isPayment = log.action.toLowerCase().includes('paiement');
+                  const isSignup = log.action.toLowerCase().includes('inscription');
+                  return (
+                    <div
+                      key={log.id}
+                      className="px-4 py-3 bg-white hover:bg-[#FAF8F5]/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full font-semibold ${
+                            isPayment
+                              ? 'bg-[#FFF0E8] text-[#D94312]'
+                              : isSignup
+                                ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                                : 'bg-[#F4F2EC] text-[#141413]'
+                          }`}
+                        >
+                          {log.action}
+                        </span>
+                        <span className="font-semibold text-[#141413]">{log.actor}</span>
+                        <span className="text-[#6E6B65] truncate">— {log.target}</span>
+                      </div>
+                      <span className="text-[#8E8A82] shrink-0 tabular-nums">{log.date}</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleVerifyPayment(p.id)}
-                        className="px-3.5 h-8 rounded-xl border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413] cursor-pointer"
-                      >
-                        Revérifier
-                      </Button>
-                      <Button
-                        nativeButton={false}
-                        variant="outline"
-                        size="sm"
-                        render={
-                          <Link
-                            href="/admin/gestion?tab=paiements"
-                            className="px-3.5 h-8 rounded-xl border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413]"
-                          />
-                        }
-                      >
-                        Voir le détail
-                      </Button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </CardContent>

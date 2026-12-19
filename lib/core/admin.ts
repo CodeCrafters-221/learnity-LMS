@@ -78,6 +78,7 @@ export function buildPaymentsCsv(payments: PaymentRecord[]): string {
     wave: 'Wave',
     orange_money: 'Orange Money',
     visa: 'Carte Visa',
+    whatsapp: 'WhatsApp',
   };
 
   const statusLabels: Record<PaymentRecord['status'], string> = {

@@ -78,6 +78,21 @@ export default function AbonnementPage() {
       : 'premium_annual';
   const upsellPlan = (state?.plans ?? []).find((p) => p.id === upsellPlanId);
 
+  const formatPaymentMethod = (method: (typeof payments)[number]['method']) => {
+    switch (method) {
+      case 'whatsapp':
+        return 'WhatsApp';
+      case 'paydunya':
+        return 'PayDunya';
+      case 'wave':
+        return 'Wave';
+      case 'orange_money':
+        return 'Orange Money';
+      case 'visa':
+        return 'Carte Visa';
+    }
+  };
+
   const downloadReceipt = (p: (typeof payments)[number]) => {
     const content = [
       'LEARNITY — REÇU DE PAIEMENT',
@@ -85,7 +100,7 @@ export default function AbonnementPage() {
       `Date : ${p.date}`,
       `Client : ${p.userName}`,
       `Offre : ${p.label}`,
-      `Moyen : ${p.method === 'wave' ? 'Wave' : p.method === 'orange_money' ? 'Orange Money' : 'Visa'}`,
+      `Moyen : ${formatPaymentMethod(p.method)}`,
       `Montant : ${p.amountFcfa.toLocaleString('fr-FR')} FCFA`,
       `Statut : Payé`,
     ].join('\n');
@@ -291,11 +306,7 @@ export default function AbonnementPage() {
                     {p.label}
                   </TableCell>
                   <TableCell className="py-3.5 px-6 text-xs text-[#5C5953]">
-                    {p.method === 'wave'
-                      ? 'Wave'
-                      : p.method === 'orange_money'
-                        ? 'Orange Money'
-                        : 'Carte Visa'}
+                    {formatPaymentMethod(p.method)}
                   </TableCell>
                   <TableCell className="py-3.5 px-6 font-mono font-semibold tabular-nums">
                     {p.amountFcfa.toLocaleString('fr-FR')} FCFA
@@ -315,7 +326,11 @@ export default function AbonnementPage() {
                         ? 'Payé'
                         : p.status === 'pending'
                           ? 'En attente'
-                          : 'Expiré'}
+                          : p.status === 'failed'
+                            ? 'Refusé'
+                            : p.status === 'refunded'
+                              ? 'Remboursé'
+                              : 'Expiré'}
                     </Badge>
                   </TableCell>
                   <TableCell className="py-3.5 px-6 text-right">

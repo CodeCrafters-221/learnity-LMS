@@ -3,7 +3,9 @@ import { httpAction } from './_generated/server';
 import { internal } from './_generated/api';
 import { authComponent, createAuth } from './auth';
 import { verifyProviderWebhookSignature } from '../lib/core/payment';
-import type { PaymentMethod } from '../lib/core/types';
+import type { PaymentMethod as AnyPaymentMethod } from '../lib/core/types';
+
+type PaymentMethod = Exclude<AnyPaymentMethod, 'whatsapp'>;
 
 const http = httpRouter();
 

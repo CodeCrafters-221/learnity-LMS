@@ -4,7 +4,27 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQuery } from 'convex/react';
-import { AlertCircle, Eye, EyeOff, Lock, LogOut, Mail, ShieldCheck, User as UserIcon } from 'lucide-react';
+import {
+  AlertCircle,
+  BookOpen,
+  CreditCard,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FolderTree,
+  GraduationCap,
+  HelpCircle,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  Mail,
+  Menu,
+  ShieldAlert,
+  ShieldCheck,
+  Tag,
+  User as UserIcon,
+  Users,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/convex/_generated/api';
 import { BrandLogo } from '@/components/shared/BrandLogo';
@@ -17,17 +37,53 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
-const ADMIN_LINKS = [
-  { href: '/admin', label: 'Indicateurs' },
-  { href: '/admin/formations', label: 'Formations' },
-  { href: '/admin/renforcement', label: 'Renforcement' },
-  { href: '/admin/gestion?tab=quiz', label: 'Quiz et questions', matchTab: 'quiz' },
-  { href: '/admin/gestion?tab=categories', label: 'Catégories', matchTab: 'categories' },
-  { href: '/admin/gestion?tab=apprenants', label: 'Apprenants', matchTab: 'apprenants' },
-  { href: '/admin/gestion?tab=offres', label: 'Offres', matchTab: 'offres' },
-  { href: '/admin/gestion?tab=paiements', label: 'Paiements', matchTab: 'paiements' },
-  { href: '/admin/gestion?tab=moderation', label: 'Modération', matchTab: 'moderation', badge: true },
+type AdminNavItem = {
+  href: string;
+  label: string;
+  matchTab?: string;
+  badge?: 'moderation' | 'payments';
+  icon: React.ComponentType<{ className?: string }>;
+};
+
+const ADMIN_NAV_GROUPS: { title: string; items: AdminNavItem[] }[] = [
+  {
+    title: 'Vue d’ensemble',
+    items: [
+      { href: '/admin', label: 'Indicateurs', icon: LayoutDashboard },
+      { href: '/admin/formations', label: 'Formations', icon: BookOpen },
+      { href: '/admin/renforcement', label: 'Renforcement', icon: GraduationCap },
+    ],
+  },
+  {
+    title: 'Catalogue & Offres',
+    items: [
+      { href: '/admin/gestion?tab=quiz', label: 'Quiz & questions', matchTab: 'quiz', icon: HelpCircle },
+      { href: '/admin/gestion?tab=categories', label: 'Catégories', matchTab: 'categories', icon: FolderTree },
+      { href: '/admin/gestion?tab=offres', label: 'Offres & tarifs', matchTab: 'offres', icon: Tag },
+    ],
+  },
+  {
+    title: 'Suivi & Modération',
+    items: [
+      { href: '/admin/gestion?tab=apprenants', label: 'Apprenants', matchTab: 'apprenants', icon: Users },
+      {
+        href: '/admin/gestion?tab=paiements',
+        label: 'Paiements',
+        matchTab: 'paiements',
+        badge: 'payments',
+        icon: CreditCard,
+      },
+      {
+        href: '/admin/gestion?tab=moderation',
+        label: 'Modération',
+        matchTab: 'moderation',
+        badge: 'moderation',
+        icon: ShieldAlert,
+      },
+    ],
+  },
 ];
 
 export function AdminShell({
@@ -57,6 +113,7 @@ export function AdminShell({
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const isAdmin = isStaffRole(state?.user?.role);
   const needsSetup = convexAuth
@@ -66,7 +123,10 @@ export function AdminShell({
 
   const pendingModerationCount =
     (state?.lessonQuestions.filter((q) => q.status === 'En attente').length ?? 0) +
-    (state?.allReviews.filter((r) => r.status === 'En attente').length ?? 0);
+    (state?.allReviews.filter((r) => r.status === 'En attente').length ?? 0) +
+    (state?.contactMessages?.filter((m) => m.status === 'Nouveau').length ?? 0);
+  const pendingPaymentsCount = (state?.payments ?? []).filter((p) => p.status === 'pending').length;
+  const totalAlertCount = pendingModerationCount + pendingPaymentsCount;
 
   const handleLogout = async () => {
     if (convexAuth) {
@@ -227,17 +287,16 @@ export function AdminShell({
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[#FAF8F5] flex flex-col md:flex-row">
-      {/* Dark Admin Sidebar */}
-      <aside className="md:w-[228px] md:shrink-0 bg-[#141413] text-white p-5 flex flex-col justify-between md:sticky md:top-0 md:h-screen">
-        <div className="space-y-7">
-          <div className="px-1 pt-1">
-            <BrandLogo theme="dark" badge="ADMIN" href="/admin" />
-          </div>
-
-          <nav className="flex md:flex-col gap-1 overflow-x-auto md:overflow-visible" aria-label="Administration">
-            {ADMIN_LINKS.map((link) => {
+  const renderNavGroups = (onNavigate?: () => void) => (
+    <div className="space-y-6">
+      {ADMIN_NAV_GROUPS.map((group) => (
+        <div key={group.title} className="space-y-1.5">
+          <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D7870]">
+            {group.title}
+          </p>
+          <div className="space-y-0.5">
+            {group.items.map((link) => {
+              const Icon = link.icon;
               const isCurrent = link.matchTab
                 ? pathname.startsWith('/admin/gestion') && activeTab === link.matchTab
                 : link.href === '/admin'
@@ -251,53 +310,130 @@ export function AdminShell({
                 <Link
                   key={link.label}
                   href={link.href}
-                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  onClick={onNavigate}
+                  className={`group flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] transition-all duration-150 ${
                     isCurrent
-                      ? 'bg-[#262522] text-white font-semibold'
-                      : 'text-[#A6A199] hover:text-white hover:bg-[#1E1D1B]'
+                      ? 'bg-[#2A2825] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                      : 'text-[#B5B0A8] font-medium hover:text-white hover:bg-[#1E1D1B]'
                   }`}
                 >
-                  <span>{link.label}</span>
-                  {link.badge && (
-                    <Badge className="ml-2 h-auto rounded bg-[#FF5218] px-1.5 py-0.5 text-[10px] font-bold text-white leading-none tabular-nums">
-                      {pendingModerationCount || 0}
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 transition-colors ${
+                        isCurrent ? 'text-[#FF7A4D]' : 'text-[#8C877E] group-hover:text-[#D5D0C7]'
+                      }`}
+                    />
+                    <span className="truncate">{link.label}</span>
+                  </span>
+                  {link.badge === 'moderation' && pendingModerationCount > 0 && (
+                    <Badge className="ml-2 h-5 min-w-5 px-1.5 rounded-full bg-[#FF5218] text-[10px] font-bold text-white leading-none tabular-nums flex items-center justify-center">
+                      {pendingModerationCount}
+                    </Badge>
+                  )}
+                  {link.badge === 'payments' && pendingPaymentsCount > 0 && (
+                    <Badge className="ml-2 h-5 min-w-5 px-1.5 rounded-full bg-[#F59E0B] text-[10px] font-bold text-[#141413] leading-none tabular-nums flex items-center justify-center">
+                      {pendingPaymentsCount}
                     </Badge>
                   )}
                 </Link>
               );
             })}
-          </nav>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
+  const renderSidebarFooter = (onNavigate?: () => void) => (
+    <div className="space-y-1.5">
+      <Separator className="mb-3 bg-[#262522]" />
+      <Link
+        href="/"
+        onClick={onNavigate}
+        className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-[#A6A199] hover:text-white hover:bg-[#1E1D1B] transition-colors"
+      >
+        <span>Site public</span>
+        <ExternalLink className="w-3.5 h-3.5 opacity-60" />
+      </Link>
+      <Link
+        href="/tableau-de-bord"
+        onClick={onNavigate}
+        className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-[#A6A199] hover:text-white hover:bg-[#1E1D1B] transition-colors"
+      >
+        <span>Vue apprenant</span>
+        <ExternalLink className="w-3.5 h-3.5 opacity-60" />
+      </Link>
+      {isAdmin && (
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate?.();
+            void handleLogout();
+          }}
+          className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#FF8C66] hover:bg-[#2A2825] cursor-pointer transition-colors"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Déconnexion</span>
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#F7F5F0] flex flex-col lg:flex-row">
+      {/* Mobile Header */}
+      <header className="lg:hidden sticky top-0 z-30 bg-[#141413] text-white px-4 py-3 flex items-center justify-between border-b border-[#262522]">
+        <BrandLogo theme="dark" badge="ADMIN" href="/admin" />
+        <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+          <SheetTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Ouvrir le menu d'administration"
+                className="text-white hover:bg-[#262522] rounded-xl cursor-pointer relative"
+              />
+            }
+          >
+            <Menu className="w-5 h-5" />
+            {totalAlertCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#FF5218] ring-2 ring-[#141413]" />
+            )}
+          </SheetTrigger>
+          <SheetContent
+            side="left"
+            className="w-[272px] p-5 bg-[#141413] border-r border-[#262522] text-white flex flex-col justify-between"
+          >
+            <div className="space-y-6 overflow-y-auto pr-1">
+              <SheetTitle className="sr-only">Navigation administration</SheetTitle>
+              <div className="px-1 pt-1">
+                <BrandLogo theme="dark" badge="ADMIN" href="/admin" />
+              </div>
+              <nav aria-label="Administration mobile">
+                {renderNavGroups(() => setMobileNavOpen(false))}
+              </nav>
+            </div>
+            {renderSidebarFooter(() => setMobileNavOpen(false))}
+          </SheetContent>
+        </Sheet>
+      </header>
+
+      {/* Desktop Dark Admin Sidebar */}
+      <aside className="hidden lg:flex lg:w-[252px] lg:shrink-0 bg-[#141413] text-white p-5 flex-col justify-between lg:sticky lg:top-0 lg:h-screen border-r border-[#232220]">
+        <div className="space-y-7 overflow-y-auto pr-1">
+          <div className="px-2 pt-1">
+            <BrandLogo theme="dark" badge="ADMIN" href="/admin" />
+          </div>
+
+          <nav aria-label="Administration">{renderNavGroups()}</nav>
         </div>
 
-        <div className="hidden md:block space-y-2">
-          <Separator className="mb-3 bg-[#262522]" />
-          <Link
-            href="/"
-            className="block px-3 py-2 rounded-xl text-xs font-medium text-[#A6A199] hover:text-white hover:bg-[#1E1D1B]"
-          >
-            ← Retour au site public
-          </Link>
-          <Link
-            href="/tableau-de-bord"
-            className="block px-3 py-2 rounded-xl text-xs font-medium text-[#A6A199] hover:text-white hover:bg-[#1E1D1B]"
-          >
-            Vue apprenant
-          </Link>
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#FF7A4D] hover:bg-[#262522] cursor-pointer transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Déconnexion</span>
-            </button>
-          )}
-        </div>
+        <div className="pt-4">{renderSidebarFooter()}</div>
       </aside>
 
       <main className="flex-1 min-w-0">
-        <div className="max-w-[1100px] mx-auto px-4 sm:px-8 py-7">
+        <div className="max-w-[1220px] mx-auto px-4 sm:px-8 py-6 sm:py-8">
           {loading ? (
             <div className="py-16 text-center text-sm text-[#6E6B65]">
               Vérification de la session administrateur…

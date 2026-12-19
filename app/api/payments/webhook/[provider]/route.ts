@@ -29,6 +29,8 @@ function getWebhookSecret(provider: PaymentMethod): string | undefined {
       return process.env.ORANGE_MONEY_WEBHOOK_SECRET;
     case 'visa':
       return process.env.VISA_WEBHOOK_SECRET;
+    default:
+      return undefined;
   }
 }
 

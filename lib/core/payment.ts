@@ -39,7 +39,39 @@ export const PAYMENT_PROVIDERS: Record<
     webhookHeader: 'x-visa-signature',
     signatureMode: 'hmac_sha256',
   },
+  whatsapp: {
+    id: 'whatsapp',
+    displayName: 'WhatsApp (Wave / Orange Money)',
+    currency: 'XOF',
+    webhookHeader: '',
+    signatureMode: 'hmac_sha256',
+  },
 };
+
+/**
+ * Manual payment flow: the learner pays via Wave / Orange Money and sends the proof on WhatsApp.
+ * An admin then validates the pending payment from the back-office.
+ */
+export function buildWhatsAppPaymentUrl(params: {
+  phoneNumber: string;
+  reference: string;
+  userName: string;
+  userEmail?: string;
+  label: string;
+  amountFcfa: number;
+}): string {
+  const digits = params.phoneNumber.replace(/\D/g, '');
+  const lines = [
+    'Bonjour Learnity, je souhaite régler mon accès.',
+    `Référence : ${params.reference}`,
+    `Offre : ${params.label}`,
+    `Montant : ${params.amountFcfa.toLocaleString('fr-FR')} FCFA`,
+    `Nom : ${params.userName}`,
+    ...(params.userEmail ? [`Email : ${params.userEmail}`] : []),
+    'Je vous envoie la preuve de paiement (Wave / Orange Money) ci-dessous.',
+  ];
+  return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
 
 export interface PaymentProviderStatus {
   provider: PaymentMethod;
@@ -79,6 +111,9 @@ export function getPaymentProviderStatus(
       env.VISA_API_KEY?.trim() && env.VISA_CHECKOUT_API_URL?.trim()
     );
     webhookConfigured = Boolean(env.VISA_WEBHOOK_SECRET?.trim());
+  } else if (provider === 'whatsapp') {
+    apiConfigured = false;
+    webhookConfigured = false;
   }
 
   return {

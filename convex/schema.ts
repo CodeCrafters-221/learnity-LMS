@@ -53,7 +53,8 @@ export const paymentProviderValidator = v.union(
   v.literal('paydunya'),
   v.literal('wave'),
   v.literal('orange_money'),
-  v.literal('visa')
+  v.literal('visa'),
+  v.literal('whatsapp')
 );
 
 export const paymentStatusValidator = v.union(
@@ -464,6 +465,12 @@ export default defineSchema({
     webhookVerified: v.boolean(),
     rawWebhookPayload: v.optional(v.string()),
     verifiedAt: v.optional(v.number()),
+    // Audit fields for manual WhatsApp validation
+    validatedBy: v.optional(v.id('users')),
+    validatedAt: v.optional(v.number()),
+    rejectedReason: v.optional(v.string()),
+    receivedAmountFcfa: v.optional(v.number()),
+    operatorTxId: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

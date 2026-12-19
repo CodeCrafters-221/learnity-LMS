@@ -1037,6 +1037,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Paiement introuvable.' }, { status: 404 });
     }
     const payment = store.payments[idx];
+    if (payment.status === 'refunded' || payment.status === 'failed') {
+      return NextResponse.json(
+        { error: `Paiement ${payment.status} : impossible de le valider.` },
+        { status: 409 }
+      );
+    }
     const plan = payment.planId
       ? store.plans.find((p) => p.id === payment.planId)
       : undefined;
@@ -1045,11 +1051,38 @@ export async function POST(req: NextRequest) {
       existingEntitlements: store.entitlements,
       plan,
     });
-    store.payments[idx] = result.updatedPayment;
+    store.payments[idx] = result.alreadyProcessed
+      ? result.updatedPayment
+      : {
+          ...result.updatedPayment,
+          validatedBy: actor.id,
+          validatedAt: new Date().toISOString(),
+        };
     for (const ent of result.createdOrExtendedEntitlements) {
-      store.entitlements.push(ent);
+      const entIdx = store.entitlements.findIndex((e) => e.id === ent.id);
+      if (entIdx >= 0) store.entitlements[entIdx] = ent;
+      else store.entitlements.push(ent);
     }
     logAudit('Rapprochement paiement', payment.reference);
+    await saveStoreAsync(store);
+    return NextResponse.json({ state: serializeClientState(store, actor) });
+  }
+
+  if (action === 'reject_payment') {
+    if (!hasPermission(actorRole, 'payment:reconcile')) {
+      return NextResponse.json({ error: 'Permission payment:reconcile requise.' }, { status: 403 });
+    }
+    const payment = store.payments.find((p) => p.id === String(body.paymentId ?? ''));
+    if (!payment) {
+      return NextResponse.json({ error: 'Paiement introuvable.' }, { status: 404 });
+    }
+    if (payment.status !== 'pending') {
+      return NextResponse.json({ error: 'Seul un paiement en attente peut être rejeté.' }, { status: 409 });
+    }
+    payment.status = 'failed';
+    payment.validatedBy = actor.id;
+    payment.validatedAt = new Date().toISOString();
+    logAudit('Rejet paiement', payment.reference);
     await saveStoreAsync(store);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }

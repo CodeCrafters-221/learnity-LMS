@@ -1,9 +1,11 @@
 import { v } from 'convex/values';
+import type { Doc, Id } from './_generated/dataModel';
 import {
   internalMutation,
   internalQuery,
   mutation,
   query,
+  type MutationCtx,
 } from './_generated/server';
 import {
   paymentProviderValidator,
@@ -14,6 +16,146 @@ import { throwAppError } from './lib/errors';
 import { findPlanById } from '../lib/core/plans';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+function generatePaymentReference(): string {
+  const ts = Date.now().toString(36).toUpperCase();
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `LRN-${ts}-${rand}`;
+}
+
+async function applyVerifiedPayment(
+  ctx: MutationCtx,
+  payment: Doc<'payments'>,
+  options: {
+    externalTransactionId?: string;
+    rawPayload?: string;
+    validatedBy?: Id<'users'>;
+    receivedAmountFcfa?: number;
+    operatorTxId?: string;
+  } = {}
+) {
+  const now = Date.now();
+  await ctx.db.patch('payments', payment._id, {
+    status: 'paid',
+    webhookVerified: true,
+    externalTransactionId:
+      options.externalTransactionId ?? payment.externalTransactionId,
+    rawWebhookPayload: options.rawPayload,
+    verifiedAt: now,
+    ...(options.validatedBy ? { validatedBy: options.validatedBy, validatedAt: now } : {}),
+    ...(options.receivedAmountFcfa !== undefined
+      ? { receivedAmountFcfa: Math.round(options.receivedAmountFcfa) }
+      : {}),
+    ...(options.operatorTxId ? { operatorTxId: options.operatorTxId.trim() } : {}),
+    updatedAt: now,
+  });
+
+  const createdSubscriptionIds: string[] = [];
+
+  if (payment.courseId) {
+    const existingSubs = await ctx.db
+      .query('subscriptions')
+      .withIndex('by_user_scope', (q) =>
+        q.eq('userId', payment.userId).eq('scope', 'course')
+      )
+      .collect();
+    const alreadyOwned = existingSubs.find(
+      (s) => s.courseId === payment.courseId && s.status !== 'revoked'
+    );
+
+    if (!alreadyOwned) {
+      const subId = await ctx.db.insert('subscriptions', {
+        userId: payment.userId,
+        scope: 'course',
+        courseId: payment.courseId,
+        status: 'active',
+        startsAt: now,
+        endsAt: null,
+        source: 'payment',
+        paymentId: payment._id,
+        createdAt: now,
+        updatedAt: now,
+      });
+      createdSubscriptionIds.push(subId);
+    }
+
+    const existingEnrollment = await ctx.db
+      .query('enrollments')
+      .withIndex('by_user_course', (q) =>
+        q.eq('userId', payment.userId).eq('courseId', payment.courseId!)
+      )
+      .unique();
+    if (!existingEnrollment) {
+      await ctx.db.insert('enrollments', {
+        userId: payment.userId,
+        courseId: payment.courseId,
+        status: 'active',
+        accessSource: 'lifetime_purchase',
+        enrolledAt: now,
+        lastAccessedAt: now,
+      });
+    }
+  } else if (payment.planId) {
+    const plan = findPlanById(payment.planId);
+    if (plan) {
+      for (const scope of plan.scopes) {
+        const existingSubs = await ctx.db
+          .query('subscriptions')
+          .withIndex('by_user_scope', (q) =>
+            q.eq('userId', payment.userId).eq('scope', scope)
+          )
+          .collect();
+        const current = existingSubs.find((s) => s.status !== 'revoked');
+        const nextEndsAt =
+          plan.durationDays > 0
+            ? Math.max(now, current?.endsAt ?? now) +
+              plan.durationDays * DAY_MS
+            : null;
+
+        if (current) {
+          await ctx.db.patch('subscriptions', current._id, {
+            planId: plan.id,
+            status: 'active',
+            endsAt: nextEndsAt,
+            paymentId: payment._id,
+            updatedAt: now,
+          });
+          createdSubscriptionIds.push(current._id);
+        } else {
+          const subId = await ctx.db.insert('subscriptions', {
+            userId: payment.userId,
+            planId: plan.id,
+            scope,
+            status: 'active',
+            startsAt: now,
+            endsAt: nextEndsAt,
+            source: 'payment',
+            paymentId: payment._id,
+            createdAt: now,
+            updatedAt: now,
+          });
+          createdSubscriptionIds.push(subId);
+        }
+      }
+    }
+  }
+
+  await ctx.db.insert('notifications', {
+    userId: payment.userId,
+    type: 'payment',
+    title: 'Paiement confirmé',
+    message: `${payment.label} (${payment.amountFcfa.toLocaleString('fr-FR')} FCFA) validé côté serveur.`,
+    linkUrl: '/tableau-de-bord',
+    read: false,
+    createdAt: now,
+  });
+
+  return {
+    alreadyProcessed: false,
+    paymentId: payment._id,
+    subscriptionIds: createdSubscriptionIds,
+  };
+}
 
 function sanitizePaymentForClient<
   T extends {
@@ -243,123 +385,175 @@ export const confirmVerifiedPaymentInternal = internalMutation({
       );
     }
 
+    return await applyVerifiedPayment(ctx, payment, {
+      externalTransactionId: args.externalTransactionId,
+      rawPayload: args.rawPayload,
+    });
+  },
+});
+
+/**
+ * Manual WhatsApp checkout request: always computes canonical price server-side.
+ * Admin validates once payment proof (Wave / Orange Money) is verified.
+ */
+export const requestWhatsApp = mutation({
+  args: {
+    planId: v.optional(v.string()),
+    courseId: v.optional(v.id('courses')),
+    phoneOrLast4: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+
+    let amountFcfa = 0;
+    let label = '';
+    let planId: string | undefined;
+    let courseId: Id<'courses'> | undefined;
+
+    if (args.planId) {
+      const plan = findPlanById(args.planId);
+      if (!plan || plan.priceFcfa <= 0) {
+        throwAppError(
+          'VALIDATION_ERROR',
+          'Plan payant introuvable dans le catalogue serveur.'
+        );
+      }
+      amountFcfa = Math.round(plan.priceFcfa);
+      label = plan.name;
+      planId = plan.id;
+    } else if (args.courseId) {
+      const course = await ctx.db.get('courses', args.courseId);
+      if (!course || course.status === 'Archivé') {
+        throwAppError('NOT_FOUND', 'Formation introuvable.');
+      }
+      if (course.kind === 'reinforcement') {
+        throwAppError(
+          'VALIDATION_ERROR',
+          'Le renforcement UNCHK est accessible uniquement via le Pass Renforcement.'
+        );
+      }
+      if (course.lifetimePriceFcfa <= 0) {
+        throwAppError(
+          'VALIDATION_ERROR',
+          'Cette formation est gratuite, aucun paiement requis.'
+        );
+      }
+      amountFcfa = Math.round(course.lifetimePriceFcfa);
+      label = `${course.title} (à vie)`;
+      courseId = course._id;
+    } else {
+      throwAppError('VALIDATION_ERROR', 'Précise planId ou courseId pour payer.');
+    }
+
+    const reference = generatePaymentReference();
     const now = Date.now();
-    await ctx.db.patch(payment._id, {
-      status: 'paid',
-      webhookVerified: true,
-      externalTransactionId:
-        args.externalTransactionId ?? payment.externalTransactionId,
-      rawWebhookPayload: args.rawPayload,
-      verifiedAt: now,
+    const paymentId = await ctx.db.insert('payments', {
+      reference,
+      userId: auth.appUser._id,
+      userName: auth.appUser.name,
+      planId,
+      courseId,
+      label,
+      provider: 'whatsapp',
+      amountFcfa,
+      currency: 'XOF',
+      status: 'pending',
+      phoneOrLast4: (args.phoneOrLast4 ?? '').trim().slice(0, 24),
+      webhookVerified: false,
+      createdAt: now,
       updatedAt: now,
     });
 
-    const createdSubscriptionIds: string[] = [];
+    return {
+      paymentId,
+      reference,
+      amountFcfa,
+      label,
+      status: 'pending' as const,
+      userName: auth.appUser.name,
+      userEmail: auth.appUser.email,
+    };
+  },
+});
 
-    if (payment.courseId) {
-      const existingSubs = await ctx.db
-        .query('subscriptions')
-        .withIndex('by_user_scope', (q) =>
-          q.eq('userId', payment.userId).eq('scope', 'course')
-        )
-        .collect();
-      const alreadyOwned = existingSubs.find(
-        (s) => s.courseId === payment.courseId && s.status !== 'revoked'
-      );
-
-      if (!alreadyOwned) {
-        const subId = await ctx.db.insert('subscriptions', {
-          userId: payment.userId,
-          scope: 'course',
-          courseId: payment.courseId,
-          status: 'active',
-          startsAt: now,
-          endsAt: null,
-          source: 'payment',
-          paymentId: payment._id,
-          createdAt: now,
-          updatedAt: now,
-        });
-        createdSubscriptionIds.push(subId);
-      }
-
-      // Ensure enrollment exists for lifetime course purchase
-      const existingEnrollment = await ctx.db
-        .query('enrollments')
-        .withIndex('by_user_course', (q) =>
-          q.eq('userId', payment.userId).eq('courseId', payment.courseId!)
-        )
-        .unique();
-      if (!existingEnrollment) {
-        await ctx.db.insert('enrollments', {
-          userId: payment.userId,
-          courseId: payment.courseId,
-          status: 'active',
-          accessSource: 'lifetime_purchase',
-          enrolledAt: now,
-          lastAccessedAt: now,
-        });
-      }
-    } else if (payment.planId) {
-      const plan = findPlanById(payment.planId);
-      if (plan) {
-        for (const scope of plan.scopes) {
-          const existingSubs = await ctx.db
-            .query('subscriptions')
-            .withIndex('by_user_scope', (q) =>
-              q.eq('userId', payment.userId).eq('scope', scope)
-            )
-            .collect();
-          const current = existingSubs.find((s) => s.status !== 'revoked');
-          const nextEndsAt =
-            plan.durationDays > 0
-              ? Math.max(now, current?.endsAt ?? now) +
-                plan.durationDays * DAY_MS
-              : null;
-
-          if (current) {
-            await ctx.db.patch(current._id, {
-              planId: plan.id,
-              status: 'active',
-              endsAt: nextEndsAt,
-              paymentId: payment._id,
-              updatedAt: now,
-            });
-            createdSubscriptionIds.push(current._id);
-          } else {
-            const subId = await ctx.db.insert('subscriptions', {
-              userId: payment.userId,
-              planId: plan.id,
-              scope,
-              status: 'active',
-              startsAt: now,
-              endsAt: nextEndsAt,
-              source: 'payment',
-              paymentId: payment._id,
-              createdAt: now,
-              updatedAt: now,
-            });
-            createdSubscriptionIds.push(subId);
-          }
-        }
-      }
+/**
+ * Admin confirmation for manual WhatsApp payments (Wave / Orange Money).
+ * Idempotent: confirming an already paid payment is a safe no-op.
+ */
+export const adminConfirm = mutation({
+  args: {
+    paymentId: v.id('payments'),
+    receivedAmountFcfa: v.optional(v.number()),
+    operatorTxId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await requirePermission(ctx, 'payment:reconcile');
+    const payment = await ctx.db.get('payments', args.paymentId);
+    if (!payment) {
+      throwAppError('NOT_FOUND', 'Paiement introuvable.');
     }
+    if (payment.status === 'paid') {
+      return { alreadyProcessed: true, paymentId: payment._id };
+    }
+    if (payment.status === 'refunded' || payment.status === 'failed') {
+      throwAppError(
+        'VALIDATION_ERROR',
+        `Paiement ${payment.status} : impossible de le valider.`
+      );
+    }
+
+    return await applyVerifiedPayment(ctx, payment, {
+      validatedBy: admin.appUser._id,
+      receivedAmountFcfa: args.receivedAmountFcfa ?? payment.amountFcfa,
+      operatorTxId: args.operatorTxId,
+    });
+  },
+});
+
+/**
+ * Admin rejection for a pending manual WhatsApp payment.
+ */
+export const adminReject = mutation({
+  args: {
+    paymentId: v.id('payments'),
+    reason: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await requirePermission(ctx, 'payment:reconcile');
+    const payment = await ctx.db.get('payments', args.paymentId);
+    if (!payment) {
+      throwAppError('NOT_FOUND', 'Paiement introuvable.');
+    }
+    if (payment.status !== 'pending') {
+      throwAppError(
+        'VALIDATION_ERROR',
+        'Seul un paiement en attente peut être rejeté.'
+      );
+    }
+
+    const now = Date.now();
+    const reason = args.reason?.trim() || undefined;
+    await ctx.db.patch('payments', payment._id, {
+      status: 'failed',
+      rejectedReason: reason,
+      validatedBy: admin.appUser._id,
+      validatedAt: now,
+      updatedAt: now,
+    });
 
     await ctx.db.insert('notifications', {
       userId: payment.userId,
       type: 'payment',
-      title: 'Paiement confirmé',
-      message: `${payment.label} (${payment.amountFcfa.toLocaleString('fr-FR')} FCFA) validé côté serveur.`,
-      linkUrl: '/tableau-de-bord',
+      title: 'Paiement non validé',
+      message: reason
+        ? `Ta demande ${payment.reference} n'a pas été validée : ${reason}`
+        : `Ta demande ${payment.reference} n'a pas été validée. Contacte-nous sur WhatsApp.`,
+      linkUrl: '/abonnement',
       read: false,
       createdAt: now,
     });
 
-    return {
-      alreadyProcessed: false,
-      paymentId: payment._id,
-      subscriptionIds: createdSubscriptionIds,
-    };
+    return { paymentId: payment._id, status: 'failed' as const };
   },
 });
 

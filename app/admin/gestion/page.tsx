@@ -3,11 +3,28 @@
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
-import { Download, Loader2, Pencil, Plus, Search, Sparkles, Star, Trash2 } from 'lucide-react';
+import {
+  CreditCard,
+  Download,
+  FolderTree,
+  HelpCircle,
+  Loader2,
+  Pencil,
+  Plus,
+  Search,
+  ShieldAlert,
+  Sparkles,
+  Tag,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { AdminPagination } from '@/components/admin/AdminPagination';
+import { LearnersPanel } from '@/components/admin/LearnersPanel';
+import { ModerationPanel } from '@/components/admin/ModerationPanel';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { type ClientQuiz, useAppState } from '@/components/providers/AppProvider';
-import { normalizeRole, type PlatformRole } from '@/lib/core/rbac';
-import type { Plan, QuizQuestion, User } from '@/lib/core/types';
+import type { PlatformRole } from '@/lib/core/rbac';
+import type { Plan, QuizQuestion } from '@/lib/core/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -131,18 +148,16 @@ function AdminGestionInner({
   const [catDomain, setCatDomain] = useState('Développement web');
   const [catTech, setCatTech] = useState('');
 
-  // Learners search & details modal
-  const [userSearch, setUserSearch] = useState('');
-  const [detailUser, setDetailUser] = useState<User | null>(null);
-
   // Offres edit modal
   const [editPlan, setEditPlan] = useState<Plan | null>(null);
 
-  // Payments filters
+  // Payments filters & pagination
   const [payStatusFilter, setPayStatusFilter] = useState<'all' | 'paid' | 'pending' | 'refunded'>(
     'all'
   );
   const [paySearch, setPaySearch] = useState('');
+  const [payPage, setPayPage] = useState(1);
+  const [payPageSize, setPayPageSize] = useState(10);
 
   // Moderation reply
   const [replyByQ, setReplyByQ] = useState<Record<string, string>>({});
@@ -533,7 +548,7 @@ function AdminGestionInner({
   };
 
   const handlePaymentAction = async (
-    action: 'verify_payment' | 'refund_payment',
+    action: 'verify_payment' | 'reject_payment' | 'refund_payment',
     paymentId: string
   ) => {
     const res = await fetch('/api/admin', {
@@ -544,11 +559,17 @@ function AdminGestionInner({
     if (res.ok) {
       const data = await res.json();
       setStateDirect(data.state);
-      const msg = action === 'verify_payment' ? 'Paiement confirmé.' : 'Paiement remboursé.';
+      const msg =
+        action === 'verify_payment'
+          ? 'Paiement confirmé.'
+          : action === 'reject_payment'
+            ? 'Paiement rejeté.'
+            : 'Paiement remboursé.';
       setNotice(msg);
       toast.success(msg);
     } else {
-      toast.error('Impossible de traiter ce paiement.');
+      const err = await res.json().catch(() => null);
+      toast.error(err?.error ?? 'Impossible de traiter ce paiement.');
     }
   };
 
@@ -605,14 +626,6 @@ function AdminGestionInner({
     }
   };
 
-  const filteredUsers = (state?.allUsers ?? []).filter((u) => {
-    if (!userSearch.trim()) return true;
-    const q = userSearch.toLowerCase();
-    return `${u.name} ${u.email} ${u.academic.filiere} ${u.academic.level}`
-      .toLowerCase()
-      .includes(q);
-  });
-
   const filteredPayments = (state?.payments ?? []).filter((p) => {
     if (payStatusFilter !== 'all' && p.status !== payStatusFilter) return false;
     if (paySearch.trim()) {
@@ -621,11 +634,27 @@ function AdminGestionInner({
     }
     return true;
   });
+  const paginatedPayments = filteredPayments.slice(
+    (payPage - 1) * payPageSize,
+    payPage * payPageSize
+  );
+
+  const pendingModerationCount =
+    (state?.lessonQuestions?.filter((q) => q.status === 'En attente').length ?? 0) +
+    (state?.allReviews?.filter((r) => r.status === 'En attente').length ?? 0) +
+    (state?.contactMessages?.filter((m) => m.status === 'Nouveau').length ?? 0);
 
   return (
     <AdminShell activeTab={tab}>
       <div className="space-y-6">
-        <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">Gestion</h1>
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413]">
+            Gestion &amp; Modération
+          </h1>
+          <p className="text-sm text-[#6E6B65]">
+            Administre tes quiz, catégories, apprenants, paiements et la modération en un seul endroit.
+          </p>
+        </div>
 
         <Tabs
           value={tab}
@@ -637,23 +666,32 @@ function AdminGestionInner({
           }}
           className="flex flex-col w-full gap-6"
         >
-          <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+          <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1.5 rounded-2xl bg-[#EFECE6]">
             {[
-              { id: 'quiz', label: 'Quiz' },
-              { id: 'categories', label: 'Catégories' },
-              { id: 'apprenants', label: 'Apprenants' },
-              { id: 'offres', label: 'Offres' },
-              { id: 'paiements', label: 'Paiements' },
-              { id: 'moderation', label: 'Modération' },
-            ].map((t) => (
-              <TabsTrigger
-                key={t.id}
-                value={t.id}
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
-              >
-                {t.label}
-              </TabsTrigger>
-            ))}
+              { id: 'quiz', label: 'Quiz', icon: HelpCircle },
+              { id: 'categories', label: 'Catégories', icon: FolderTree },
+              { id: 'apprenants', label: 'Apprenants', icon: Users },
+              { id: 'offres', label: 'Offres', icon: Tag },
+              { id: 'paiements', label: 'Paiements', icon: CreditCard },
+              { id: 'moderation', label: 'Modération', icon: ShieldAlert, badge: pendingModerationCount },
+            ].map((t) => {
+              const Icon = t.icon;
+              return (
+                <TabsTrigger
+                  key={t.id}
+                  value={t.id}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{t.label}</span>
+                  {t.badge && t.badge > 0 ? (
+                    <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[#FF5218] text-white text-[10px] font-bold tabular-nums leading-none">
+                      {t.badge}
+                    </span>
+                  ) : null}
+                </TabsTrigger>
+              );
+            })}
           </TabsList>
 
           {notice && (
@@ -1121,106 +1159,14 @@ function AdminGestionInner({
           </TabsContent>
 
           {/* TAB: Apprenants */}
-          <TabsContent value="apprenants" className="mt-0 space-y-4">
-            <div className="relative max-w-sm">
-              <Search className="w-4 h-4 text-[#6E6B65] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <Input
-                type="search"
-                value={userSearch}
-                onChange={(e) => setUserSearch(e.target.value)}
-                placeholder="Rechercher un apprenant, e-mail, filière..."
-                aria-label="Rechercher un apprenant"
-                className="h-10 pl-9 pr-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
-              />
-            </div>
-
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 overflow-hidden shadow-none">
-              <Table className="min-w-[600px]">
-                <TableHeader>
-                  <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                    <TableHead className="py-3.5 px-5 h-auto text-[#6E6B65]">APPRENANT</TableHead>
-                    <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">E-MAIL</TableHead>
-                    <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">RÔLE RBAC</TableHead>
-                    <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">
-                      FILIÈRE UNCHK
-                    </TableHead>
-                    <TableHead className="py-3.5 px-5 h-auto text-right text-[#6E6B65]">
-                      GESTE ADMIN &amp; SUIVI
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="divide-y divide-[#F1EFEA] text-sm">
-                  {filteredUsers.map((u) => {
-                    const currentRole = normalizeRole(u.role);
-                    return (
-                    <TableRow key={u.id} className="hover:bg-[#FAF8F5]/60">
-                      <TableCell className="py-3.5 px-5 font-bold text-[#141413]">
-                        {u.name}
-                      </TableCell>
-                      <TableCell className="py-3.5 px-4 text-xs text-[#6E6B65]">
-                        {u.email}
-                      </TableCell>
-                      <TableCell className="py-3.5 px-4">
-                        <Select
-                          value={currentRole}
-                          onValueChange={(v) => {
-                            if (v === 'Student' || v === 'Instructor' || v === 'Admin' || v === 'SuperAdmin') {
-                              void handleAssignRole(u.id, v);
-                            }
-                          }}
-                        >
-                          <SelectTrigger className="w-32 !h-8 px-2.5 rounded-lg border-[#D8D4CC] bg-white text-xs font-semibold">
-                            <SelectValue>{currentRole}</SelectValue>
-                          </SelectTrigger>
-                          <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                            <SelectItem value="Student" className="text-xs">Student</SelectItem>
-                            <SelectItem value="Instructor" className="text-xs">Instructor</SelectItem>
-                            <SelectItem value="Admin" className="text-xs">Admin</SelectItem>
-                            <SelectItem value="SuperAdmin" className="text-xs">SuperAdmin</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell className="py-3.5 px-4 text-xs text-[#3D3B37]">
-                        {u.academic.isStudent
-                          ? `${u.academic.university} · ${u.academic.level} ${u.academic.semester}`
-                          : '—'}
-                      </TableCell>
-                      <TableCell className="py-3.5 px-5 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="xs"
-                            onClick={() => handleGrant(u.id, 'all_courses')}
-                            className="px-2.5 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold hover:border-[#141413] cursor-pointer"
-                          >
-                            +30j Premium
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="xs"
-                            onClick={() => handleGrant(u.id, 'reinforcement')}
-                            className="px-2.5 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold hover:border-[#141413] cursor-pointer"
-                          >
-                            +30j Renfo
-                          </Button>
-                          <Button
-                            type="button"
-                            size="xs"
-                            onClick={() => setDetailUser(u)}
-                            className="px-3 h-8 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-                          >
-                            Détails
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </Card>
+          <TabsContent value="apprenants" className="mt-0">
+            <LearnersPanel
+              users={state?.allUsers ?? []}
+              entitlements={state?.allEntitlements ?? []}
+              onAssignRole={(userId, role) => void handleAssignRole(userId, role)}
+              onGrant={(userId, scope) => void handleGrant(userId, scope)}
+              onRevokeEntitlement={(entitlementId) => void handleRevokeEntitlement(entitlementId)}
+            />
           </TabsContent>
 
           {/* TAB: Offres */}
@@ -1276,7 +1222,10 @@ function AdminGestionInner({
                   <Input
                     type="search"
                     value={paySearch}
-                    onChange={(e) => setPaySearch(e.target.value)}
+                    onChange={(e) => {
+                      setPaySearch(e.target.value);
+                      setPayPage(1);
+                    }}
                     placeholder="Référence, apprenant, offre..."
                     aria-label="Rechercher un paiement"
                     className="h-10 pl-9 pr-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
@@ -1287,6 +1236,7 @@ function AdminGestionInner({
                   onValueChange={(v) => {
                     if (v === 'all' || v === 'paid' || v === 'pending' || v === 'refunded') {
                       setPayStatusFilter(v);
+                      setPayPage(1);
                     }
                   }}
                 >
@@ -1341,7 +1291,7 @@ function AdminGestionInner({
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-y divide-[#F1EFEA] text-sm">
-                  {filteredPayments.map((p) => (
+                  {paginatedPayments.map((p) => (
                     <TableRow key={p.id} className="hover:bg-[#FAF8F5]/60">
                       <TableCell className="py-3.5 px-5 font-mono text-xs font-bold">
                         {p.reference}
@@ -1369,14 +1319,25 @@ function AdminGestionInner({
                       </TableCell>
                       <TableCell className="py-3.5 px-5 text-right space-x-2">
                         {p.status === 'pending' && (
-                          <Button
-                            type="button"
-                            size="xs"
-                            onClick={() => handlePaymentAction('verify_payment', p.id)}
-                            className="px-3 h-8 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-                          >
-                            Revérifier
-                          </Button>
+                          <>
+                            <Button
+                              type="button"
+                              size="xs"
+                              onClick={() => handlePaymentAction('verify_payment', p.id)}
+                              className="px-3 h-8 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                            >
+                              Valider (argent reçu)
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={() => handlePaymentAction('reject_payment', p.id)}
+                              className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                            >
+                              Rejeter
+                            </Button>
+                          </>
                         )}
                         {p.status === 'paid' && (
                           <Button
@@ -1394,213 +1355,36 @@ function AdminGestionInner({
                   ))}
                 </TableBody>
               </Table>
+              <div className="px-5 pb-4">
+                <AdminPagination
+                  currentPage={payPage}
+                  totalItems={filteredPayments.length}
+                  pageSize={payPageSize}
+                  onPageChange={setPayPage}
+                  onPageSizeChange={setPayPageSize}
+                  pageSizeOptions={[10, 20, 50]}
+                  itemLabel="paiement"
+                />
+              </div>
             </Card>
           </TabsContent>
 
           {/* TAB: Modération & Audit */}
-          <TabsContent value="moderation" className="space-y-6 mt-0">
-            {/* Avis des apprenants */}
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-              <CardContent className="p-6 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-extrabold text-[#141413]">
-                    Modération des avis ({(state?.allReviews ?? []).length})
-                  </h2>
-                </div>
-                <div className="space-y-3">
-                  {(state?.allReviews ?? []).map((rev) => {
-                    const courseTitle =
-                      allCourses.find((c) => c.id === rev.courseId)?.title ?? rev.courseId;
-                    return (
-                      <div
-                        key={rev.id}
-                        className="p-4 rounded-xl border border-[#E8E5DE] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                      >
-                        <div className="space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="font-bold text-[#141413]">{rev.author}</span>
-                            <span className="text-[#6E6B65]">· {courseTitle}</span>
-                            <span className="text-[#6E6B65]">· {rev.date}</span>
-                            <Badge
-                              variant="secondary"
-                              className={`px-2 py-0.5 rounded font-bold text-[10px] h-auto ${
-                                rev.status === 'Publié'
-                                  ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                                  : rev.status === 'En attente'
-                                    ? 'bg-[#FEF3C7] text-[#B45309]'
-                                    : 'bg-[#F1EFEA] text-[#6E6B65]'
-                              }`}
-                            >
-                              {rev.status}
-                            </Badge>
-                          </div>
-                          <div className="flex items-center gap-0.5 text-[#FF5218]">
-                            {Array.from({ length: rev.rating }).map((_, idx) => (
-                              <Star key={idx} className="w-3.5 h-3.5 fill-current" />
-                            ))}
-                          </div>
-                          <p className="text-sm text-[#3D3B37]">{rev.comment}</p>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          {rev.status !== 'Publié' && (
-                            <Button
-                              type="button"
-                              size="xs"
-                              onClick={() => handleModerateReview(rev.id, 'Publié')}
-                              className="px-3 h-8 rounded-lg bg-[#1D9A56] hover:bg-[#177e46] text-white text-xs font-bold cursor-pointer"
-                            >
-                              Publier
-                            </Button>
-                          )}
-                          {rev.status !== 'Masqué' && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="xs"
-                              onClick={() => handleModerateReview(rev.id, 'Masqué')}
-                              className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
-                            >
-                              Masquer
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-              <CardContent className="p-6 space-y-4">
-                <h2 className="text-base font-extrabold text-[#141413]">
-                  Questions des apprenants
-                </h2>
-                <div className="space-y-4">
-                  {(state?.lessonQuestions ?? []).map((q) => (
-                    <div
-                      key={q.id}
-                      className="p-4 rounded-xl border border-[#E8E5DE] space-y-3"
-                    >
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-[#141413]">
-                          {q.author} · {q.date}
-                        </span>
-                        <Badge
-                          variant="secondary"
-                          className={`px-2 py-0.5 rounded font-bold h-auto ${
-                            q.status === 'Répondu'
-                              ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                              : 'bg-[#FEF3C7] text-[#B45309]'
-                          }`}
-                        >
-                          {q.status}
-                        </Badge>
-                      </div>
-                      <p className="text-sm text-[#141413]">{q.content}</p>
-                      <div className="flex gap-2">
-                        <Input
-                          type="text"
-                          value={replyByQ[q.id] ?? ''}
-                          onChange={(e) =>
-                            setReplyByQ((prev) => ({ ...prev, [q.id]: e.target.value }))
-                          }
-                          placeholder="Répondre en tant qu'équipe Learnity..."
-                          className="flex-1 h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
-                        />
-                        <Button
-                          type="button"
-                          onClick={() => handleAnswerQuestion(q.id)}
-                          className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-                        >
-                          Répondre
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-              <CardContent className="p-6 space-y-4">
-                <h2 className="text-base font-extrabold text-[#141413]">
-                  Messages de contact ({(state?.contactMessages ?? []).length})
-                </h2>
-                {(state?.contactMessages ?? []).length === 0 ? (
-                  <p className="text-xs text-[#6E6B65]">Aucun message reçu pour le moment.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {(state?.contactMessages ?? []).map((msg) => (
-                      <div
-                        key={msg.id}
-                        className="p-4 rounded-xl border border-[#E8E5DE] flex flex-col sm:flex-row sm:items-start justify-between gap-4"
-                      >
-                        <div className="space-y-1.5 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="font-bold text-[#141413]">{msg.name}</span>
-                            <span className="text-[#6E6B65]">· {msg.email}</span>
-                            <span className="text-[#6E6B65]">· {msg.date}</span>
-                            <Badge
-                              variant="secondary"
-                              className={`px-2 py-0.5 rounded font-bold text-[10px] h-auto ${
-                                msg.status === 'Traité'
-                                  ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                                  : 'bg-[#FEF3C7] text-[#B45309]'
-                              }`}
-                            >
-                              {msg.status}
-                            </Badge>
-                          </div>
-                          <p className="text-xs font-bold text-[#FF5218]">{msg.subject}</p>
-                          <p className="text-sm text-[#3D3B37] whitespace-pre-wrap">{msg.message}</p>
-                        </div>
-
-                        <Button
-                          type="button"
-                          variant={msg.status === 'Traité' ? 'outline' : 'default'}
-                          size="xs"
-                          onClick={() =>
-                            handleContactStatus(
-                              msg.id,
-                              msg.status === 'Traité' ? 'Nouveau' : 'Traité'
-                            )
-                          }
-                          className={`px-3 h-8 rounded-lg text-xs font-bold shrink-0 cursor-pointer ${
-                            msg.status === 'Traité'
-                              ? 'border-[#D8D4CC]'
-                              : 'bg-[#141413] hover:bg-[#2A2926] text-white'
-                          }`}
-                        >
-                          {msg.status === 'Traité' ? 'Rouvrir' : 'Marquer traité'}
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-              <CardContent className="p-6 space-y-3">
-                <h2 className="text-base font-extrabold text-[#141413]">
-                  Journal d&apos;audit (ADM-12)
-                </h2>
-                <div className="divide-y divide-[#F1EFEA] text-xs">
-                  {(state?.auditLogs ?? []).map((log) => (
-                    <div key={log.id} className="py-2.5 flex items-center justify-between gap-4">
-                      <span>
-                        <strong className="text-[#141413]">{log.action}</strong> — {log.target}
-                      </span>
-                      <span className="text-[#6E6B65]">
-                        {log.actor} · {log.date}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+          <TabsContent value="moderation" className="mt-0">
+            <ModerationPanel
+              reviews={state?.allReviews ?? []}
+              lessonQuestions={state?.lessonQuestions ?? []}
+              contactMessages={state?.contactMessages ?? []}
+              auditLogs={state?.auditLogs ?? []}
+              allCourses={allCourses}
+              replyByQ={replyByQ}
+              onReplyChange={(questionId, value) =>
+                setReplyByQ((prev) => ({ ...prev, [questionId]: value }))
+              }
+              onAnswerQuestion={handleAnswerQuestion}
+              onModerateReview={handleModerateReview}
+              onContactStatus={handleContactStatus}
+            />
           </TabsContent>
         </Tabs>
       </div>
@@ -2152,116 +1936,6 @@ function AdminGestionInner({
               </Button>
             </DialogFooter>
           </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Learner Details Dialog */}
-      <Dialog open={Boolean(detailUser)} onOpenChange={(o) => !o && setDetailUser(null)}>
-        <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
-              Fiche apprenant · {detailUser?.name}
-            </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
-              {detailUser?.email} · Série {detailUser?.streakDays ?? 0} j.
-            </DialogDescription>
-          </DialogHeader>
-          {detailUser && (
-            <div className="space-y-4">
-              <div className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-4 grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <p className="text-[#6E6B65]">Objectif</p>
-                  <p className="font-bold text-[#141413]">{detailUser.goal}</p>
-                </div>
-                <div>
-                  <p className="text-[#6E6B65]">Niveau déclaré</p>
-                  <p className="font-bold text-[#141413]">{detailUser.level}</p>
-                </div>
-                <div className="col-span-2">
-                  <p className="text-[#6E6B65]">Parcours UNCHK</p>
-                  <p className="font-bold text-[#141413]">
-                    {detailUser.academic.isStudent
-                      ? `${detailUser.academic.filiere} · ${detailUser.academic.level} ${detailUser.academic.semester}`
-                      : 'Apprenant indépendant'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                  ACCÈS &amp; ABONNEMENTS
-                </p>
-                {(state?.allEntitlements ?? []).filter((e) => e.userId === detailUser.id).length ===
-                0 ? (
-                  <p className="text-xs text-[#6E6B65]">Aucun abonnement actif (compte gratuit).</p>
-                ) : (
-                  <div className="space-y-2">
-                    {(state?.allEntitlements ?? [])
-                      .filter((e) => e.userId === detailUser.id)
-                      .map((ent) => (
-                        <div
-                          key={ent.id}
-                          className="p-3 rounded-xl border border-[#E8E5DE] flex items-center justify-between gap-2 text-xs"
-                        >
-                          <div>
-                            <p className="font-bold text-[#141413]">
-                              {ent.scope === 'all_courses'
-                                ? 'Premium Formations'
-                                : ent.scope === 'reinforcement'
-                                  ? 'Renforcement UNCHK'
-                                  : `Cours (${ent.courseId})`}
-                            </p>
-                            <p className="text-[11px] text-[#6E6B65]">
-                              {ent.active ? 'Actif' : 'Révoqué / Expiré'} · fin{' '}
-                              {ent.endsAt
-                                ? new Date(ent.endsAt).toLocaleDateString('fr-FR')
-                                : 'Illimité'}
-                            </p>
-                          </div>
-                          {ent.active && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="xs"
-                              onClick={() => handleRevokeEntitlement(ent.id)}
-                              className="px-2.5 h-7 rounded-lg border-[#D8D4CC] text-[#D9383A] text-xs font-bold cursor-pointer"
-                            >
-                              Révoquer
-                            </Button>
-                          )}
-                        </div>
-                      ))}
-                  </div>
-                )}
-              </div>
-
-              <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => handleGrant(detailUser.id, 'all_courses')}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
-                >
-                  +30j Premium
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => handleGrant(detailUser.id, 'reinforcement')}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
-                >
-                  +30j Renfo
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => setDetailUser(null)}
-                  className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-                >
-                  Fermer
-                </Button>
-              </DialogFooter>
-            </div>
-          )}
         </DialogContent>
       </Dialog>
 

@@ -83,7 +83,7 @@ export type CourseStatus = 'Publié' | 'Brouillon' | 'Bientôt' | 'Archivé';
 
 export type EntitlementScope = 'all_courses' | 'reinforcement' | 'course';
 export type SubscriptionStatus = 'active' | 'grace' | 'expired' | 'free';
-export type PaymentMethod = 'paydunya' | 'wave' | 'orange_money' | 'visa';
+export type PaymentMethod = 'paydunya' | 'wave' | 'orange_money' | 'visa' | 'whatsapp';
 export type PaymentStatus = 'paid' | 'pending' | 'expired' | 'failed' | 'refunded';
 
 export type PlanId =
@@ -329,6 +329,9 @@ export interface PaymentRecord {
   date: string;
   phoneOrLast4?: string;
   rawWebhookPayload?: string;
+  /** Manual WhatsApp validation audit trail. */
+  validatedBy?: string;
+  validatedAt?: string;
 }
 
 export interface CourseReview {

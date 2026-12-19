@@ -248,6 +248,13 @@ export async function POST(req: NextRequest) {
     store.knownQuestionIds[newUser.id] = [];
     store.reviewQuestionIds[newUser.id] = [];
     store.prepaChecklistIds[newUser.id] = [];
+    store.auditLogs.unshift({
+      id: `log_${Date.now()}`,
+      actor: newUser.name,
+      action: 'Nouvelle inscription',
+      target: `${newUser.email} (${newUser.academic.isStudent ? `UNCHK ${newUser.academic.level}` : 'Indépendant'})`,
+      date: "Aujourd'hui",
+    });
     await saveStoreAsync(store);
 
     const res = NextResponse.json(serializeClientState(store, newUser));
