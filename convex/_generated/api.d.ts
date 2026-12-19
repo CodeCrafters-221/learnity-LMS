@@ -47,6 +47,7 @@ import type * as quizzes from "../quizzes.js";
 import type * as reviews from "../reviews.js";
 import type * as roles from "../roles.js";
 import type * as seed from "../seed.js";
+import type * as seo from "../seo.js";
 import type * as studentPortfolios from "../studentPortfolios.js";
 import type * as subscriptions from "../subscriptions.js";
 import type * as users from "../users.js";
@@ -97,6 +98,7 @@ declare const fullApi: ApiFromModules<{
   reviews: typeof reviews;
   roles: typeof roles;
   seed: typeof seed;
+  seo: typeof seo;
   studentPortfolios: typeof studentPortfolios;
   subscriptions: typeof subscriptions;
   users: typeof users;

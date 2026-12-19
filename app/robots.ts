@@ -1,0 +1,35 @@
+import type { MetadataRoute } from 'next';
+import { absoluteUrl } from '@/lib/seo/config';
+
+export default function robots(): MetadataRoute.Robots {
+  return {
+    rules: [
+      {
+        userAgent: '*',
+        allow: '/',
+        disallow: [
+          '/admin',
+          '/admin/',
+          '/api/',
+          '/tableau-de-bord',
+          '/mes-cours',
+          '/mes-quiz',
+          '/profil',
+          '/paiement',
+          '/connexion',
+          '/inscription',
+          '/mot-de-passe',
+          '/tuteur-ia',
+          '/parcours-ia',
+          '/quiz/',
+          '/certificats',
+          '/portfolio',
+          '/classement',
+          '/communaute',
+          '/renforcement/mon-semestre',
+        ],
+      },
+    ],
+    sitemap: absoluteUrl('/sitemap.xml'),
+  };
+}

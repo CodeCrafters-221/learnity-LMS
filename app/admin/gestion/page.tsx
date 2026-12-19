@@ -8,6 +8,7 @@ import {
   CreditCard,
   Download,
   FolderTree,
+  Globe,
   HelpCircle,
   Loader2,
   MessageSquare,
@@ -28,6 +29,7 @@ import { CommunityPanel } from '@/components/admin/CommunityPanel';
 import { LearnersPanel } from '@/components/admin/LearnersPanel';
 import { ModerationPanel } from '@/components/admin/ModerationPanel';
 import { PracticeLabPanel } from '@/components/admin/PracticeLabPanel';
+import { SeoPanel } from '@/components/admin/SeoPanel';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { downloadPaymentReceiptPdf } from '@/lib/client/receipt-pdf';
 import { type ClientQuiz, useAppState } from '@/components/providers/AppProvider';
@@ -694,6 +696,7 @@ function AdminGestionInner({
               { id: 'moderation', label: 'Modération', icon: ShieldAlert, badge: pendingModerationCount },
               { id: 'communaute', label: 'Communauté', icon: MessageSquare },
               { id: 'blog', label: 'Blog', icon: Newspaper },
+              { id: 'seo', label: 'SEO', icon: Globe },
             ].map((t) => {
               const Icon = t.icon;
               return (
@@ -1459,6 +1462,11 @@ function AdminGestionInner({
           {/* TAB: Pratique & Projets */}
           <TabsContent value="pratique" className="mt-0">
             <PracticeLabPanel />
+          </TabsContent>
+
+          {/* TAB: SEO */}
+          <TabsContent value="seo" className="mt-0">
+            <SeoPanel />
           </TabsContent>
         </Tabs>
       </div>

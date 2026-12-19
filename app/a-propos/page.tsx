@@ -1,6 +1,12 @@
+import type { Metadata } from 'next';
 import { InfoPageLayout } from '@/components/shared/InfoPageLayout';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card } from '@/components/ui/card';
+import { buildStaticRouteMetadata } from '@/lib/seo/server';
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildStaticRouteMetadata('/a-propos');
+}
 
 const TEAM = [
   { name: 'Moussa Ndiaye', role: 'Co-fondateur · Architecture & Backend' },

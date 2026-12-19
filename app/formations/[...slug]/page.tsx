@@ -1,4 +1,4 @@
-import { redirect } from 'next/navigation';
+import { permanentRedirect } from 'next/navigation';
 import { loadStoreAsync } from '@/lib/server/store';
 
 export const dynamic = 'force-dynamic';
@@ -18,10 +18,10 @@ export default async function FormationsSlugRedirectPage({
 
   if (matched) {
     if (slug[1] === 'lecons' && slug[2]) {
-      redirect(`/cours/${matched.slug}/lecons/${slug[2]}`);
+      permanentRedirect(`/cours/${matched.slug}/lecons/${slug[2]}`);
     }
-    redirect(`/cours/${matched.slug}`);
+    permanentRedirect(`/cours/${matched.slug}`);
   }
 
-  redirect('/formations');
+  permanentRedirect('/formations');
 }

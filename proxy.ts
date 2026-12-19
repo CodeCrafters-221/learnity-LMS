@@ -17,6 +17,10 @@ const PUBLIC_PATHS = [
   '/cours',
   '/renforcement',
   '/abonnement',
+  '/premium',
+  '/pratique',
+  '/projets',
+  '/verifier',
   '/blog',
   '/a-propos',
   '/contact',
@@ -26,8 +30,11 @@ const PUBLIC_PATHS = [
   '/api/state',
   '/_next',
   '/favicon.ico',
+  '/favicon.svg',
   '/robots.txt',
   '/sitemap.xml',
+  '/manifest.webmanifest',
+  '/opengraph-image',
 ];
 
 function isPublicPath(pathname: string): boolean {
@@ -75,6 +82,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!api|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\..*).*)',
+    '/((?!api|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|opengraph-image|.*\\..*).*)',
   ],
 };
