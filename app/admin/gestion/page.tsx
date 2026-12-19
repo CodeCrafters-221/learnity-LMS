@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { AdminPagination } from '@/components/admin/AdminPagination';
 import { BlogPanel } from '@/components/admin/BlogPanel';
+import { CategoriesPanel } from '@/components/admin/CategoriesPanel';
 import { CommunityPanel } from '@/components/admin/CommunityPanel';
 import { LearnersPanel } from '@/components/admin/LearnersPanel';
 import { ModerationPanel } from '@/components/admin/ModerationPanel';
@@ -1192,58 +1193,7 @@ function AdminGestionInner({
 
           {/* TAB: Catégories */}
           <TabsContent value="categories" className="mt-0">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <Card className="lg:col-span-7 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-                <CardContent className="p-6 space-y-4">
-                  <h2 className="text-base font-extrabold text-[#141413]">
-                    Arbre Domaines &amp; Technologies
-                  </h2>
-                  <div className="space-y-4">
-                    {(state?.categories ?? []).map((cat) => (
-                      <div
-                        key={cat.id}
-                        className="p-4 rounded-xl bg-[#FAF8F5] border border-[#E8E5DE]"
-                      >
-                        <p className="text-sm font-extrabold text-[#141413]">{cat.domain}</p>
-                        <p className="text-xs text-[#6E6B65] mt-1">
-                          {cat.technologies.join(' · ')}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="lg:col-span-5 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-                <CardContent className="p-6">
-                  <form onSubmit={handleAddCategory} className="space-y-4">
-                    <h2 className="text-base font-extrabold text-[#141413]">
-                      Ajouter une technologie
-                    </h2>
-                    <Input
-                      type="text"
-                      value={catDomain}
-                      onChange={(e) => setCatDomain(e.target.value)}
-                      placeholder="Domaine"
-                      className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
-                    />
-                    <Input
-                      type="text"
-                      value={catTech}
-                      onChange={(e) => setCatTech(e.target.value)}
-                      placeholder="Ex. TypeScript, Tailwind CSS"
-                      className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
-                    />
-                    <Button
-                      type="submit"
-                      className="px-5 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-                    >
-                      Ajouter
-                    </Button>
-                  </form>
-                </CardContent>
-              </Card>
-            </div>
+            <CategoriesPanel />
           </TabsContent>
 
           {/* TAB: Apprenants */}
