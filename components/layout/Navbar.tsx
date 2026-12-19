@@ -164,7 +164,10 @@ export function Navbar() {
                       referrerPolicy="no-referrer"
                     />
                   )}
-                  <AvatarFallback className="bg-[#FF5218] text-white text-[10px] font-bold">
+                  <AvatarFallback
+                    style={{ backgroundColor: user.avatarColor || '#FF5218' }}
+                    className="text-white text-[10px] font-bold"
+                  >
                     {user.initials}
                   </AvatarFallback>
                 </Avatar>

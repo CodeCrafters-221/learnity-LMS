@@ -18,7 +18,7 @@ import { LearnerShell } from '@/components/layout/LearnerShell';
 import { useAppState } from '@/components/providers/AppProvider';
 import type { ProjectSubmission, WorkspaceFiles } from '@/lib/core/lab-types';
 import { calculateCourseProgress } from '@/lib/core/xp';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -176,7 +176,17 @@ export default function PortfolioPage() {
           <CardContent className="p-6 sm:p-8 flex flex-col md:flex-row md:items-start justify-between gap-6">
             <div className="flex items-start gap-4 sm:gap-5">
               <Avatar className="size-16 sm:size-20 shrink-0">
-                <AvatarFallback className="bg-[#141413] text-white text-xl font-extrabold">
+                {user?.avatarUrl && (
+                  <AvatarImage
+                    src={user.avatarUrl}
+                    alt={user.name}
+                    referrerPolicy="no-referrer"
+                  />
+                )}
+                <AvatarFallback
+                  style={{ backgroundColor: user?.avatarColor || '#141413' }}
+                  className="text-white text-xl font-extrabold"
+                >
                   {user?.initials ?? 'AD'}
                 </AvatarFallback>
               </Avatar>

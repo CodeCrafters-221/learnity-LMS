@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Award, Flame, Medal, Sparkles, Trophy, Zap } from 'lucide-react';
+import { useQuery } from 'convex/react';
+import { Award, Flame, Medal, Trophy } from 'lucide-react';
+import { api } from '@/convex/_generated/api';
 import { LearnerShell } from '@/components/layout/LearnerShell';
 import { useAppState } from '@/components/providers/AppProvider';
 import { Badge } from '@/components/ui/badge';
@@ -11,9 +13,29 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export default function LeaderboardPage() {
   const { state } = useAppState();
-  const [period, setPeriod] = useState<'global' | 'weekly' | 'monthly'>('global');
+  const [period, setPeriod] = useState<'global' | 'weekly' | 'monthly'>('weekly');
 
-  const leaderboard = state?.leaderboard ?? [];
+  const liveLeaderboard = useQuery(api.gamification.getLeaderboard, { period });
+  const currentUserId = state?.user?.id ?? null;
+
+  const leaderboard =
+    liveLeaderboard !== undefined
+      ? liveLeaderboard.map((row) => ({
+          userId: row.userId,
+          userName: row.userName,
+          name: row.userName,
+          initials: row.initials,
+          avatarColor: row.avatarColor,
+          xp: row.xp,
+          rank: row.rank,
+          streakDays: row.streakDays,
+          completedCoursesCount: row.completedCoursesCount,
+          badgeCount: row.badgeCount,
+          isCurrentUser: currentUserId !== null && row.userId === currentUserId,
+        }))
+      : period === 'weekly'
+        ? (state?.leaderboard ?? [])
+        : [];
 
   return (
     <LearnerShell>
@@ -110,7 +132,7 @@ export default function LeaderboardPage() {
                       </span>
                       <span className="flex items-center gap-1 font-semibold">
                         <Award className="w-3.5 h-3.5 text-purple-600" />
-                        {peer.badgeCount ?? 2} badges
+                        {peer.badgeCount ?? 0} badge{(peer.badgeCount ?? 0) > 1 ? 's' : ''}
                       </span>
                     </div>
                   </CardContent>
@@ -122,9 +144,23 @@ export default function LeaderboardPage() {
 
         {/* Full Leaderboard Table */}
         <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none overflow-hidden">
+          {liveLeaderboard === undefined && leaderboard.length === 0 ? (
+            <div className="p-8 text-center text-xs text-[#6E6B65]">
+              Chargement du classement…
+            </div>
+          ) : leaderboard.length === 0 ? (
+            <div className="p-8 text-center space-y-2">
+              <p className="text-sm font-bold text-[#141413]">Aucun classement disponible</p>
+              <p className="text-xs text-[#6E6B65]">
+                Termine une leçon ou un quiz pour apparaître dans le classement.
+              </p>
+            </div>
+          ) : (
           <div className="divide-y divide-[#F1EFEA]">
             {leaderboard.map((peer) => {
-              const isCurrentUser = peer.userId === state?.user?.id;
+              const isCurrentUser =
+                Boolean(peer.isCurrentUser) ||
+                (currentUserId !== null && peer.userId === currentUserId);
               return (
                 <div
                   key={peer.userId}
@@ -162,7 +198,7 @@ export default function LeaderboardPage() {
                         )}
                       </p>
                       <p className="text-[11px] text-[#6E6B65]">
-                        {peer.completedCoursesCount ?? 1} formation(s) complétée(s)
+                        {peer.completedCoursesCount ?? 0} formation(s) complétée(s)
                       </p>
                     </div>
                   </div>
@@ -175,7 +211,7 @@ export default function LeaderboardPage() {
                       </span>
                       <span className="inline-flex items-center gap-1 font-semibold">
                         <Award className="w-3.5 h-3.5 text-purple-600" />
-                        {peer.badgeCount ?? 2}
+                        {peer.badgeCount ?? 0}
                       </span>
                     </div>
                     <div className="font-mono text-xs sm:text-sm font-extrabold text-[#FF5218] tabular-nums">
@@ -186,6 +222,7 @@ export default function LeaderboardPage() {
               );
             })}
           </div>
+          )}
         </Card>
       </div>
     </LearnerShell>

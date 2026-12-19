@@ -239,14 +239,20 @@ function ConvexAppSync() {
 
   // ── Map Convex leaderboard → legacy LeaderboardEntry shape ─────────────────
   const legacyLeaderboard = useMemo(() => {
-    if (!leaderboard) return [];
+    if (!leaderboard) return null;
     const myId = me ? String(me._id) : null;
     return leaderboard.map((row) => ({
+      userId: row.userId,
+      userName: row.userName,
       name: row.userName,
+      initials: row.initials,
+      avatarColor: row.avatarColor,
       xp: row.xp,
       rank: row.rank,
       streakDays: row.streakDays,
-      isCurrentUser: row.userId === myId,
+      completedCoursesCount: row.completedCoursesCount,
+      badgeCount: row.badgeCount,
+      isCurrentUser: myId !== null && row.userId === myId,
     }));
   }, [leaderboard, me]);
 
@@ -372,7 +378,7 @@ function ConvexAppSync() {
             ? (legacyQuizAttempts as AppState['quizAttempts'])
             : prev.quizAttempts,
         leaderboard:
-          legacyLeaderboard.length > 0
+          legacyLeaderboard !== null
             ? (legacyLeaderboard as AppState['leaderboard'])
             : prev.leaderboard,
         codingExercises:

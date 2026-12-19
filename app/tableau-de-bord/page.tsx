@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { LearnerShell } from '@/components/layout/LearnerShell';
 import { useAppState } from '@/components/providers/AppProvider';
 import { calculateCourseProgress } from '@/lib/core/xp';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -17,6 +18,8 @@ export default function TableauDeBordPage() {
 
   const user = state?.user;
   const firstName = user?.name.split(' ')[0] ?? 'Apprenant';
+  const avatarColor = user?.avatarColor || '#141413';
+  const initials = user?.initials ?? firstName.slice(0, 2).toUpperCase();
   const totalXp = state?.totalXp ?? 0;
   const subStatus = state?.trainingSubStatus;
   const completedIds = state?.completedLessonIds ?? [];
@@ -84,21 +87,38 @@ export default function TableauDeBordPage() {
     <LearnerShell>
       <div className="space-y-6">
         {/* Top Greeting Row */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413]">
-              Bonjour {firstName}
-            </h1>
-            <p className="text-xs sm:text-sm text-[#6E6B65] mt-0.5">
-              Objectif : {user?.goal?.toLowerCase() ?? 'explorer la tech'}
-            </p>
+        <div
+          className="rounded-2xl px-5 py-5 sm:px-6 sm:py-6 flex flex-wrap items-center justify-between gap-4 text-white transition-colors duration-300"
+          style={{ backgroundColor: avatarColor }}
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <Avatar className="w-11 h-11 sm:w-12 sm:h-12 border border-white/25 shrink-0">
+              {user?.avatarUrl && (
+                <AvatarImage
+                  src={user.avatarUrl}
+                  alt={user.name}
+                  referrerPolicy="no-referrer"
+                />
+              )}
+              <AvatarFallback className="bg-white/20 text-white font-extrabold text-sm sm:text-base">
+                {initials}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white truncate">
+                Bonjour {firstName}
+              </h1>
+              <p className="text-xs sm:text-sm text-white/80 mt-0.5 truncate">
+                Objectif : {user?.goal?.toLowerCase() ?? 'explorer la tech'}
+              </p>
+            </div>
           </div>
 
           <Badge
             variant="secondary"
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FFEFE8] text-[#D94312] text-xs font-extrabold tabular-nums h-auto"
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 border border-white/25 text-white text-xs font-extrabold tabular-nums h-auto shrink-0"
           >
-            <span className="w-2 h-2 rounded-full bg-[#FF5218]" aria-hidden="true" />
+            <span className="w-2 h-2 rounded-full bg-white" aria-hidden="true" />
             {totalXp.toLocaleString('fr-FR')} XP
           </Badge>
         </div>
@@ -564,36 +584,61 @@ export default function TableauDeBordPage() {
 
           <Card className="lg:col-span-5 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
             <CardContent className="p-5 space-y-4">
-              <div>
-                <h2 className="text-base font-extrabold text-[#141413]">
-                  Classement de la semaine
-                </h2>
-                <p className="text-xs text-[#6E6B65] mt-0.5">
-                  {resumeCourse?.title ?? 'Progresse dans un cours pour grimper'}
-                </p>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold text-[#141413]">
+                    Classement de la semaine
+                  </h2>
+                  <p className="text-xs text-[#6E6B65] mt-0.5">
+                    {resumeCourse?.title ?? 'Progresse dans un cours pour grimper'}
+                  </p>
+                </div>
+                <Link
+                  href="/classement"
+                  className="text-[11px] font-bold text-[#FF5218] hover:underline whitespace-nowrap shrink-0 mt-0.5"
+                >
+                  Voir tout →
+                </Link>
               </div>
 
-              <div className="space-y-1.5">
-                {leaderboard.slice(0, 5).map((row) => (
-                  <div
-                    key={row.name}
-                    className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold ${
-                      row.isCurrentUser ? 'bg-[#FCE068] text-[#141413]' : 'text-[#3D3B37]'
-                    }`}
-                  >
-                    <span className="flex items-center gap-3">
-                      <span className="font-mono text-[#6E6B65] w-4 tabular-nums">{row.rank}</span>
-                      <span className={row.isCurrentUser ? 'font-extrabold' : ''}>{row.name}</span>
-                    </span>
-                    <span className="font-mono font-bold tabular-nums">{row.xp} XP</span>
-                  </div>
-                ))}
-              </div>
+              {leaderboard.length === 0 ? (
+                <p className="text-xs text-[#6E6B65] py-4">
+                  Aucun score cette semaine pour le moment. Termine une leçon ou un quiz pour
+                  ouvrir le classement !
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {leaderboard.slice(0, 5).map((row) => (
+                    <div
+                      key={row.userId || row.name}
+                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold ${
+                        row.isCurrentUser ? 'bg-[#FCE068] text-[#141413]' : 'text-[#3D3B37]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <span className="font-mono text-[#6E6B65] w-4 tabular-nums shrink-0">
+                          {row.rank}
+                        </span>
+                        <span className={`truncate ${row.isCurrentUser ? 'font-extrabold' : ''}`}>
+                          {row.name}
+                        </span>
+                      </span>
+                      <span className="font-mono font-bold tabular-nums shrink-0">
+                        {row.xp.toLocaleString('fr-FR')} XP
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <p className="text-[11px] text-[#6E6B65] leading-relaxed">
-                {nextHigherEntry
-                  ? `Encore ${xpGapToNext} XP pour passer ${nextHigherEntry.rank}e : termine des leçons ou un quiz.`
-                  : 'Tu es en tête du classement cette semaine !'}
+                {leaderboard.length === 0
+                  ? 'Le classement se met à jour automatiquement à chaque XP gagné.'
+                  : nextHigherEntry
+                    ? `Encore ${xpGapToNext} XP pour passer ${nextHigherEntry.rank}e : termine des leçons ou un quiz.`
+                    : currentUserEntry
+                      ? 'Tu es en tête du classement cette semaine !'
+                      : 'Termine des leçons ou un quiz pour grimper dans le classement.'}
               </p>
             </CardContent>
           </Card>
