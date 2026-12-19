@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   Check,
@@ -35,6 +35,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 export default function LessonPlayerPage() {
   const params = useParams<{ slug: string; lessonId: string }>();
+  const router = useRouter();
   const { state, setStateDirect } = useAppState();
 
   const [tab, setTab] = useState<'resume' | 'ressources' | 'questions' | 'programme'>('resume');
@@ -42,6 +43,7 @@ export default function LessonPlayerPage() {
   const [showSolution, setShowSolution] = useState(false);
   const [questionText, setQuestionText] = useState('');
   const [feedbackMsg, setFeedbackMsg] = useState('');
+  const [advancingNext, setAdvancingNext] = useState(false);
   const [aiExerciseFeedback, setAiExerciseFeedback] = useState<string | null>(null);
   const [aiExerciseLoading, setAiExerciseLoading] = useState(false);
 
@@ -233,6 +235,45 @@ export default function LessonPlayerPage() {
     } else {
       toast.error('Impossible de valider cette leçon.');
     }
+  };
+
+  const nextLessonHref = nextLesson
+    ? nextLesson.type === 'Quiz' && nextLesson.quizId
+      ? `/quiz/${nextLesson.quizId}`
+      : `/cours/${course.slug}/lecons/${nextLesson.id}`
+    : null;
+
+  const handleGoNextLesson = async () => {
+    if (!nextLessonHref || advancingNext) return;
+    if (isUnlocked && !isCompleted) {
+      setAdvancingNext(true);
+      try {
+        const res = await fetch('/api/learning', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'complete_lesson',
+            courseId: course.id,
+            lessonId: currentLesson.id,
+            autoSession: true,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setStateDirect(data.state);
+          toast.success(
+            data.xpAdded > 0
+              ? `Leçon terminée (+${data.xpAdded} XP) !`
+              : 'Leçon marquée comme lue.'
+          );
+        }
+      } catch {
+        // Proceed to next lesson even if auto-completion fails transiently
+      } finally {
+        setAdvancingNext(false);
+      }
+    }
+    router.push(nextLessonHref);
   };
 
   const handleCompleteExercise = async () => {
@@ -646,21 +687,15 @@ export default function LessonPlayerPage() {
                     <span>{isCompleted ? 'Terminée' : 'Marquer comme terminée'}</span>
                   </Button>
 
-                   {nextLesson && (
+                  {nextLesson && (
                     <Button
-                      nativeButton={false}
-                      render={
-                        <Link
-                          href={
-                            nextLesson.type === 'Quiz' && nextLesson.quizId
-                              ? `/quiz/${nextLesson.quizId}`
-                              : `/cours/${course.slug}/lecons/${nextLesson.id}`
-                          }
-                          className="px-5 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs sm:text-sm font-bold"
-                        />
-                      }
+                      type="button"
+                      onClick={handleGoNextLesson}
+                      disabled={advancingNext}
+                      className="px-5 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-70"
                     >
-                      Leçon suivante →
+                      {advancingNext && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>Leçon suivante →</span>
                     </Button>
                   )}
 
