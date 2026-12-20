@@ -7,10 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 
-const PROVIDER_LABELS: Record<'youtube' | 'vimeo' | 'loom', string> = {
+const PROVIDER_LABELS: Record<'youtube' | 'vimeo' | 'loom' | 'google_drive', string> = {
   youtube: 'YouTube',
   vimeo: 'Vimeo',
   loom: 'Loom',
+  google_drive: 'Google Drive',
 };
 
 export function VideoPlayer({

@@ -4,6 +4,10 @@ import {
   slugifyCourseTitle,
   validateHttpUrl,
 } from '@/lib/core/admin';
+import {
+  formatSessionDateLabel,
+  formatSessionTimeLabel,
+} from '@/lib/core/live-sessions';
 import { validateVideoUrl } from '@/lib/core/video';
 import { validateResourceUrl } from '@/lib/core/resource';
 import { processPaymentWebhook } from '@/lib/core/payment';
@@ -49,6 +53,12 @@ import {
   syncPaymentRejectToConvex,
   syncReviewModerationToConvex,
 } from '@/lib/server/convex-sync';
+import {
+  createMeetEvent,
+  deleteMeetEvent,
+  isGoogleCalendarConfigured,
+  updateMeetEvent,
+} from '@/lib/server/google-calendar';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 
@@ -1437,6 +1447,9 @@ export async function POST(req: NextRequest) {
     const level = (levelMatch?.[0] ?? 'L3') as 'L1' | 'L2' | 'L3';
     const semester = (semMatch?.[0] ?? 'S5') as 'S1' | 'S2' | 'S3' | 'S4' | 'S5';
 
+    const existingCourse = (store.renforcementCourses ?? []).find(
+      (c) => c.ueCode?.toUpperCase() === code
+    );
     const newUe: UeDirectoryItem = {
       code,
       title,
@@ -1448,7 +1461,7 @@ export async function POST(req: NextRequest) {
       academicYear,
       status: body.status === 'Publiée' ? 'Publiée' : 'Brouillon',
       examPrepReady: Boolean(body.examPrepReady),
-      courseSlug: 'inf351-programmation-web-avancee',
+      courseSlug: existingCourse?.slug ?? '',
     };
     store.ueDirectory.push(newUe);
     logAudit('Création UE', `${code} · ${title}`);
@@ -1483,15 +1496,72 @@ export async function POST(req: NextRequest) {
 
   if (action === 'delete_ue') {
     const code = String(body.code ?? '').trim().toUpperCase();
-    const idx = (store.ueDirectory ?? []).findIndex((u) => u.code === code);
+    const idx = (store.ueDirectory ?? []).findIndex((u) => u.code.toUpperCase() === code);
     if (idx === -1) {
       return NextResponse.json({ error: 'UE introuvable.' }, { status: 404 });
     }
     const [removed] = store.ueDirectory.splice(idx, 1);
-    logAudit('Suppression UE', `${removed.code} · ${removed.title}`);
+
+    const removedPqs = (store.probableQuestions ?? []).filter(
+      (p) => p.ueCode.toUpperCase() === code
+    );
+    store.probableQuestions = (store.probableQuestions ?? []).filter(
+      (p) => p.ueCode.toUpperCase() !== code
+    );
+
+    const removedFcs = (store.flashcards ?? []).filter(
+      (f) => f.ueCode.toUpperCase() === code
+    );
+    store.flashcards = (store.flashcards ?? []).filter(
+      (f) => f.ueCode.toUpperCase() !== code
+    );
+
+    const removedLives = (store.liveSessions ?? []).filter(
+      (s) => s.ueCode.toUpperCase() === code
+    );
+    if (isGoogleCalendarConfigured()) {
+      for (const live of removedLives) {
+        if (live.googleEventId) {
+          try {
+            await deleteMeetEvent(live.googleEventId);
+          } catch {
+            // Best-effort remote cleanup.
+          }
+        }
+      }
+    }
+    store.liveSessions = (store.liveSessions ?? []).filter(
+      (s) => s.ueCode.toUpperCase() !== code
+    );
+
+    const remainingCoursesCount = (store.renforcementCourses ?? []).filter(
+      (c) => c.ueCode?.toUpperCase() === code
+    ).length;
+
+    logAudit(
+      'Suppression UE',
+      `${removed.code} · ${removed.title} (${removedPqs.length} questions, ${removedFcs.length} flashcards, ${removedLives.length} lives supprimés)`
+    );
     await saveStoreAsync(store);
-    await deleteCatalogEntityFromConvex('ue', code);
-    return NextResponse.json({ state: serializeClientState(store, actor) });
+    await Promise.all([
+      deleteCatalogEntityFromConvex('ue', removed.code),
+      ...removedPqs.map((p) =>
+        deleteCatalogEntityFromConvex('probable_question', p.id)
+      ),
+      ...removedFcs.map((f) => deleteCatalogEntityFromConvex('flashcard', f.id)),
+      ...removedLives.map((s) =>
+        deleteCatalogEntityFromConvex('live_session', s.id)
+      ),
+    ]);
+    return NextResponse.json({
+      deletedCounts: {
+        probableQuestions: removedPqs.length,
+        flashcards: removedFcs.length,
+        liveSessions: removedLives.length,
+      },
+      remainingCoursesCount,
+      state: serializeClientState(store, actor),
+    });
   }
 
   if (action === 'create_renforcement_course') {
@@ -1687,14 +1757,81 @@ export async function POST(req: NextRequest) {
   if (action === 'add_live_session') {
     const ueCode = String(body.ueCode ?? 'INF351').trim().toUpperCase();
     const title = String(body.title ?? '').trim();
-    const dateLabel = String(body.dateLabel ?? '').trim();
-    const timeLabel = String(body.timeLabel ?? '').trim();
-    const safeMeet = validateHttpUrl(String(body.meetUrl ?? ''));
-    const ue = store.ueDirectory.find((u) => u.code === ueCode);
+    const rawStartsAt = typeof body.startsAt === 'string' ? body.startsAt.trim() : '';
+    const parsedStartMs = rawStartsAt ? Date.parse(rawStartsAt) : NaN;
+    const hasValidStart = !Number.isNaN(parsedStartMs);
+    const rawDuration = Number(body.durationMinutes);
+    const durationMinutes =
+      Number.isFinite(rawDuration) && rawDuration >= 15 && rawDuration <= 360
+        ? Math.round(rawDuration)
+        : 60;
+    const startsAt = hasValidStart ? new Date(parsedStartMs).toISOString() : undefined;
+    const endsAt = hasValidStart
+      ? new Date(parsedStartMs + durationMinutes * 60_000).toISOString()
+      : undefined;
 
-    if (!title || !dateLabel || !timeLabel || !safeMeet) {
+    const dateLabel =
+      String(body.dateLabel ?? '').trim() || (startsAt ? formatSessionDateLabel(startsAt) : '');
+    const timeLabel =
+      String(body.timeLabel ?? '').trim() || (startsAt ? formatSessionTimeLabel(startsAt) : '');
+    const ue = store.ueDirectory.find((u) => u.code === ueCode);
+    const ueTitle = ue?.title ?? 'Renforcement UNCHK';
+
+    if (!title || !dateLabel || !timeLabel) {
       return NextResponse.json(
-        { error: 'Titre, date, heure et lien Google Meet HTTPS valide requis.' },
+        { error: 'Titre, date et heure requis.' },
+        { status: 400 }
+      );
+    }
+
+    const autoCreateMeet = Boolean(body.autoCreateMeet);
+    let meetUrl = validateHttpUrl(String(body.meetUrl ?? ''));
+    let googleEventId: string | undefined;
+    let googleCalendarLink: string | undefined;
+    let syncSource: 'google_calendar' | 'manual' = 'manual';
+    let warning: string | undefined;
+
+    if (autoCreateMeet && isGoogleCalendarConfigured()) {
+      if (!startsAt || !endsAt) {
+        return NextResponse.json(
+          { error: 'Une date et une heure valides sont requises pour générer un Google Meet.' },
+          { status: 400 }
+        );
+      }
+      try {
+        const created = await createMeetEvent({
+          ueCode,
+          ueTitle,
+          title,
+          startsAt,
+          endsAt,
+        });
+        meetUrl = created.meetUrl;
+        googleEventId = created.eventId;
+        googleCalendarLink = created.htmlLink;
+        syncSource = 'google_calendar';
+      } catch (err) {
+        if (!meetUrl) {
+          return NextResponse.json(
+            {
+              error:
+                err instanceof Error
+                  ? `Google Calendar : ${err.message}`
+                  : 'Impossible de créer le Google Meet automatiquement.',
+            },
+            { status: 502 }
+          );
+        }
+        warning =
+          err instanceof Error
+            ? `Sync Google Calendar échouée (${err.message}), lien manuel utilisé.`
+            : 'Sync Google Calendar échouée, lien manuel utilisé.';
+      }
+    }
+
+    if (!meetUrl) {
+      return NextResponse.json(
+        { error: 'Lien Google Meet HTTPS valide requis (ou active la génération automatique).' },
         { status: 400 }
       );
     }
@@ -1702,19 +1839,32 @@ export async function POST(req: NextRequest) {
     const newSession = {
       id: `live_${Date.now()}`,
       ueCode,
-      ueTitle: ue?.title ?? 'Renforcement UNCHK',
+      ueTitle,
       title,
       dateLabel,
       timeLabel,
+      startsAt,
+      endsAt,
+      durationMinutes: hasValidStart ? durationMinutes : undefined,
       platform: 'Google Meet' as const,
-      meetUrl: safeMeet,
+      meetUrl,
+      googleEventId,
+      googleCalendarLink,
+      syncSource,
       status: 'upcoming' as const,
     };
     store.liveSessions.unshift(newSession);
-    logAudit('Planification live', `${ueCode} · ${title}`);
+    logAudit(
+      'Planification live',
+      `${ueCode} · ${title}${syncSource === 'google_calendar' ? ' (Google Calendar)' : ''}`
+    );
     await saveStoreAsync(store);
     await persistCatalogEntityToConvex('live_session', newSession.id, newSession);
-    return NextResponse.json({ state: serializeClientState(store, actor) });
+    return NextResponse.json({
+      state: serializeClientState(store, actor),
+      session: newSession,
+      warning,
+    });
   }
 
   if (action === 'update_live_session') {
@@ -1723,8 +1873,44 @@ export async function POST(req: NextRequest) {
     if (!session) {
       return NextResponse.json({ error: 'Séance introuvable.' }, { status: 404 });
     }
+    let calendarDirty = false;
+
     if (body.title !== undefined && String(body.title).trim()) {
-      session.title = String(body.title).trim();
+      const nextTitle = String(body.title).trim();
+      if (nextTitle !== session.title) calendarDirty = true;
+      session.title = nextTitle;
+    }
+    if (body.startsAt !== undefined) {
+      const rawStartsAt = String(body.startsAt).trim();
+      if (rawStartsAt) {
+        const parsedMs = Date.parse(rawStartsAt);
+        if (Number.isNaN(parsedMs)) {
+          return NextResponse.json({ error: 'Date/heure de début invalide.' }, { status: 400 });
+        }
+        const rawDur = Number(body.durationMinutes ?? session.durationMinutes ?? 60);
+        const durationMinutes =
+          Number.isFinite(rawDur) && rawDur >= 15 && rawDur <= 360 ? Math.round(rawDur) : 60;
+        const nextStartIso = new Date(parsedMs).toISOString();
+        const nextEndIso = new Date(parsedMs + durationMinutes * 60_000).toISOString();
+        if (nextStartIso !== session.startsAt || nextEndIso !== session.endsAt) {
+          calendarDirty = true;
+        }
+        session.startsAt = nextStartIso;
+        session.endsAt = nextEndIso;
+        session.durationMinutes = durationMinutes;
+        session.dateLabel = formatSessionDateLabel(nextStartIso);
+        session.timeLabel = formatSessionTimeLabel(nextStartIso);
+      }
+    } else if (body.durationMinutes !== undefined && session.startsAt) {
+      const rawDur = Number(body.durationMinutes);
+      if (Number.isFinite(rawDur) && rawDur >= 15 && rawDur <= 360) {
+        const durationMinutes = Math.round(rawDur);
+        session.durationMinutes = durationMinutes;
+        session.endsAt = new Date(
+          Date.parse(session.startsAt) + durationMinutes * 60_000
+        ).toISOString();
+        calendarDirty = true;
+      }
     }
     if (body.dateLabel !== undefined && String(body.dateLabel).trim()) {
       session.dateLabel = String(body.dateLabel).trim();
@@ -1751,17 +1937,49 @@ export async function POST(req: NextRequest) {
         session.replayUrl = safeReplay;
       }
     }
+    if (body.replayDuration !== undefined) {
+      const rawReplayDuration = String(body.replayDuration).trim();
+      session.replayDuration = rawReplayDuration || undefined;
+    }
     if (body.status === 'upcoming' || body.status === 'replay') {
       session.status = body.status;
     }
+
+    let warning: string | undefined;
+    if (calendarDirty && session.googleEventId && isGoogleCalendarConfigured()) {
+      try {
+        const updated = await updateMeetEvent(session.googleEventId, {
+          ueCode: session.ueCode,
+          ueTitle: session.ueTitle,
+          title: session.title,
+          startsAt: session.startsAt,
+          endsAt: session.endsAt,
+        });
+        if (updated.htmlLink) session.googleCalendarLink = updated.htmlLink;
+      } catch (err) {
+        warning =
+          err instanceof Error
+            ? `Sauvegardé dans Learnity, mais synchro Google Calendar échouée : ${err.message}`
+            : 'Sauvegardé dans Learnity, mais synchro Google Calendar échouée.';
+      }
+    }
+
     logAudit('Mise à jour séance live', `${session.ueCode} · ${session.status}`);
     await saveStoreAsync(store);
     await persistCatalogEntityToConvex('live_session', session.id, session);
-    return NextResponse.json({ state: serializeClientState(store, actor) });
+    return NextResponse.json({ state: serializeClientState(store, actor), warning });
   }
 
   if (action === 'delete_live_session') {
     const id = String(body.id ?? '');
+    const existing = store.liveSessions.find((s) => s.id === id);
+    if (existing?.googleEventId && isGoogleCalendarConfigured()) {
+      try {
+        await deleteMeetEvent(existing.googleEventId);
+      } catch {
+        // Best-effort remote cleanup so admins can always remove stale sessions.
+      }
+    }
     store.liveSessions = store.liveSessions.filter((s) => s.id !== id);
     logAudit('Suppression séance live', id);
     await saveStoreAsync(store);

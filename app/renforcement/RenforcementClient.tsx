@@ -59,14 +59,51 @@ export default function RenforcementPage() {
   const router = useRouter();
   const { state } = useAppState();
 
+  const filieres = state?.filieres ?? [];
+  const defaultFiliereName =
+    filieres.find((f) => f.status === 'Ouverte')?.name ??
+    filieres[0]?.name ??
+    "Informatique, Développement d'Applications (IDA)";
+
   const [university, setUniversity] = useState('UNCHK');
-  const [filiere, setFiliere] = useState("Informatique, Développement d'Applications (IDA)");
+  const [selectedFiliere, setSelectedFiliere] = useState<string>('');
+  const filiere =
+    selectedFiliere && filieres.some((f) => f.name === selectedFiliere)
+      ? selectedFiliere
+      : defaultFiliereName;
   const [level, setLevel] = useState<'L1' | 'L2' | 'L3'>('L3');
   const [semester, setSemester] = useState<'S1' | 'S2' | 'S3' | 'S4' | 'S5'>('S5');
 
+  const semestersByLevel: Record<'L1' | 'L2' | 'L3', ('S1' | 'S2' | 'S3' | 'S4' | 'S5')[]> = {
+    L1: Array.from(
+      new Set([
+        ...SEMESTERS_BY_LEVEL.L1,
+        ...(state?.ueDirectory ?? [])
+          .filter((u) => u.level === 'L1')
+          .map((u) => u.semester),
+      ])
+    ).sort() as ('S1' | 'S2' | 'S3' | 'S4' | 'S5')[],
+    L2: Array.from(
+      new Set([
+        ...SEMESTERS_BY_LEVEL.L2,
+        ...(state?.ueDirectory ?? [])
+          .filter((u) => u.level === 'L2')
+          .map((u) => u.semester),
+      ])
+    ).sort() as ('S1' | 'S2' | 'S3' | 'S4' | 'S5')[],
+    L3: Array.from(
+      new Set([
+        ...SEMESTERS_BY_LEVEL.L3,
+        ...(state?.ueDirectory ?? [])
+          .filter((u) => u.level === 'L3')
+          .map((u) => u.semester),
+      ])
+    ).sort() as ('S1' | 'S2' | 'S3' | 'S4' | 'S5')[],
+  };
+
   const handleLevelClick = (lvl: 'L1' | 'L2' | 'L3') => {
     setLevel(lvl);
-    setSemester(SEMESTERS_BY_LEVEL[lvl][0]);
+    setSemester(semestersByLevel[lvl][0] ?? SEMESTERS_BY_LEVEL[lvl][0]);
   };
 
   const ues = (state?.ueDirectory ?? []).filter(
@@ -172,7 +209,7 @@ export default function RenforcementPage() {
                       <Select
                         value={filiere}
                         onValueChange={(value) => {
-                          if (value !== null) setFiliere(value);
+                          if (value !== null) setSelectedFiliere(value);
                         }}
                       >
                         <SelectTrigger
@@ -182,12 +219,26 @@ export default function RenforcementPage() {
                           <SelectValue>{filiere}</SelectValue>
                         </SelectTrigger>
                         <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                          <SelectItem
-                            value="Informatique, Développement d'Applications (IDA)"
-                            className="text-sm"
-                          >
-                            Informatique, Développement d&apos;Applications (IDA)
-                          </SelectItem>
+                          {filieres.length > 0 ? (
+                            filieres.map((f) => (
+                              <SelectItem
+                                key={f.id}
+                                value={f.name}
+                                disabled={f.status !== 'Ouverte'}
+                                className="text-sm"
+                              >
+                                {f.name}
+                                {f.status !== 'Ouverte' ? ' (Bientôt)' : ''}
+                              </SelectItem>
+                            ))
+                          ) : (
+                            <SelectItem
+                              value="Informatique, Développement d'Applications (IDA)"
+                              className="text-sm"
+                            >
+                              Informatique, Développement d&apos;Applications (IDA)
+                            </SelectItem>
+                          )}
                         </SelectContent>
                       </Select>
                     </div>
@@ -218,7 +269,7 @@ export default function RenforcementPage() {
                   <div className="space-y-2">
                     <span className="block text-xs font-semibold text-[#6E6B65]">Semestre</span>
                     <div className="flex items-center gap-2">
-                      {SEMESTERS_BY_LEVEL[level].map((sem) => (
+                      {semestersByLevel[level].map((sem) => (
                         <Button
                           key={sem}
                           type="button"
@@ -243,20 +294,26 @@ export default function RenforcementPage() {
                       LES UE DU {semester} · {level}
                     </p>
                     <div className="space-y-2">
-                      {ues.map((ue) => (
-                        <Link
-                          key={ue.code}
-                          href={`/renforcement/ue/${ue.code}`}
-                          className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-white border border-[#E8E5DE] hover:border-[#141413] text-xs font-bold text-[#141413] transition-colors"
-                        >
-                          <span>{ue.title}</span>
-                          <ChevronRight className="w-4 h-4 text-[#6E6B65]" />
-                        </Link>
-                      ))}
+                      {ues.length === 0 ? (
+                        <p className="text-xs text-[#6E6B65] py-2">
+                          Aucune UE publiée pour ce semestre pour le moment.
+                        </p>
+                      ) : (
+                        ues.map((ue) => (
+                          <Link
+                            key={ue.code}
+                            href={`/renforcement/ue/${ue.code}`}
+                            className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-white border border-[#E8E5DE] hover:border-[#141413] text-xs font-bold text-[#141413] transition-colors"
+                          >
+                            <span>{ue.title}</span>
+                            <ChevronRight className="w-4 h-4 text-[#6E6B65]" />
+                          </Link>
+                        ))
+                      )}
                     </div>
                     <p className="text-[11px] text-[#6E6B65] pt-0.5">
-                      UE d&apos;exemple : la liste réelle est saisie par l&apos;équipe dans
-                      l&apos;admin.
+                      {ues.length} UE configurée{ues.length > 1 ? 's' : ''} pour {level} ·{' '}
+                      {semester}.
                     </p>
                   </div>
 

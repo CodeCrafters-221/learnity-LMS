@@ -61,6 +61,8 @@ export const getCourseSeoBySlug = query({
 
 /**
  * Public read: lightweight SEO payload for a reinforcement UE page.
+ * Reads relational `courses` first, then falls back to `courseCatalog` mirror
+ * so UEs created via the admin panel always expose accurate metadata.
  */
 export const getUeSeoByCode = query({
   args: {
@@ -80,24 +82,76 @@ export const getUeSeoByCode = query({
         (c.ueCode && c.ueCode.toLowerCase() === normalized) ||
         c.slug.toLowerCase() === normalized
     );
-    if (!course) return null;
+    if (course) {
+      return {
+        id: String(course._id),
+        slug: course.slug,
+        title: course.title,
+        subtitle: course.subtitle,
+        ueCode: course.ueCode ?? args.code.toUpperCase(),
+        semester: course.semester,
+        credits: course.credits,
+        level: course.level,
+        lessonCount: course.lessonCount,
+        totalDuration: course.totalDuration,
+        tags: course.tags,
+        status: course.status,
+        seo: course.seo,
+        updatedAt: course.updatedAt,
+      };
+    }
 
-    return {
-      id: String(course._id),
-      slug: course.slug,
-      title: course.title,
-      subtitle: course.subtitle,
-      ueCode: course.ueCode ?? args.code.toUpperCase(),
-      semester: course.semester,
-      credits: course.credits,
-      level: course.level,
-      lessonCount: course.lessonCount,
-      totalDuration: course.totalDuration,
-      tags: course.tags,
-      status: course.status,
-      seo: course.seo,
-      updatedAt: course.updatedAt,
-    };
+    const catalogRows = await ctx.db
+      .query('courseCatalog')
+      .withIndex('by_kind', (q) => q.eq('kind', 'reinforcement'))
+      .take(200);
+
+    for (const row of catalogRows) {
+      if (row.isDeleted || row.status !== 'Publié' || !row.payloadJson) continue;
+      let parsed: {
+        id?: string;
+        slug?: string;
+        title?: string;
+        subtitle?: string;
+        ueCode?: string;
+        semester?: string;
+        credits?: number;
+        level?: string;
+        lessonCount?: number;
+        totalDuration?: string;
+        tags?: string[];
+        status?: string;
+      };
+      try {
+        parsed = JSON.parse(row.payloadJson) as typeof parsed;
+      } catch {
+        continue;
+      }
+      const matches =
+        (parsed.ueCode && parsed.ueCode.toLowerCase() === normalized) ||
+        (parsed.slug && parsed.slug.toLowerCase() === normalized) ||
+        row.slug.toLowerCase() === normalized;
+      if (!matches) continue;
+
+      return {
+        id: parsed.id ?? row.courseId,
+        slug: parsed.slug ?? row.slug,
+        title: parsed.title ?? args.code.toUpperCase(),
+        subtitle: parsed.subtitle ?? '',
+        ueCode: parsed.ueCode ?? args.code.toUpperCase(),
+        semester: parsed.semester,
+        credits: parsed.credits,
+        level: parsed.level ?? 'Intermédiaire',
+        lessonCount: parsed.lessonCount ?? 0,
+        totalDuration: parsed.totalDuration ?? '',
+        tags: Array.isArray(parsed.tags) ? parsed.tags : [],
+        status: parsed.status ?? row.status,
+        seo: undefined,
+        updatedAt: row.updatedAt,
+      };
+    }
+
+    return null;
   },
 });
 
@@ -255,6 +309,8 @@ export const getSitemapData = query({
     const [
       publishedTraining,
       publishedReinforcement,
+      catalogTraining,
+      catalogReinforcement,
       publishedPosts,
       publishedExercises,
       publishedProjects,
@@ -272,6 +328,14 @@ export const getSitemapData = query({
         )
         .take(200),
       ctx.db
+        .query('courseCatalog')
+        .withIndex('by_kind', (q) => q.eq('kind', 'training'))
+        .take(500),
+      ctx.db
+        .query('courseCatalog')
+        .withIndex('by_kind', (q) => q.eq('kind', 'reinforcement'))
+        .take(200),
+      ctx.db
         .query('blogPosts')
         .withIndex('by_status', (q) => q.eq('status', 'published'))
         .take(500),
@@ -285,16 +349,69 @@ export const getSitemapData = query({
         .take(200),
     ]);
 
-    return {
-      courses: publishedTraining.map((c) => ({
-        slug: c.slug,
-        updatedAt: c.updatedAt,
-      })),
-      reinforcementUes: publishedReinforcement.map((c) => ({
+    const coursesBySlug = new Map<string, { slug: string; updatedAt: number }>();
+    for (const c of publishedTraining) {
+      coursesBySlug.set(c.slug, { slug: c.slug, updatedAt: c.updatedAt });
+    }
+    for (const row of catalogTraining) {
+      if (row.isDeleted) {
+        coursesBySlug.delete(row.slug);
+        continue;
+      }
+      if (row.status !== 'Publié') continue;
+      const existing = coursesBySlug.get(row.slug);
+      if (!existing || row.updatedAt > existing.updatedAt) {
+        coursesBySlug.set(row.slug, { slug: row.slug, updatedAt: row.updatedAt });
+      }
+    }
+
+    const uesByCode = new Map<
+      string,
+      { slug: string; ueCode: string; updatedAt: number }
+    >();
+    for (const c of publishedReinforcement) {
+      const code = (c.ueCode ?? c.slug).toUpperCase();
+      uesByCode.set(code, {
         slug: c.slug,
         ueCode: c.ueCode ?? c.slug,
         updatedAt: c.updatedAt,
-      })),
+      });
+    }
+    for (const row of catalogReinforcement) {
+      if (row.isDeleted) {
+        if (row.payloadJson) {
+          try {
+            const p = JSON.parse(row.payloadJson) as { ueCode?: string };
+            if (p.ueCode) uesByCode.delete(p.ueCode.toUpperCase());
+          } catch {
+            // ignore
+          }
+        }
+        uesByCode.delete(row.slug.toUpperCase());
+        continue;
+      }
+      if (row.status !== 'Publié' || !row.payloadJson) continue;
+      let ueCode = row.slug;
+      try {
+        const parsed = JSON.parse(row.payloadJson) as { ueCode?: string };
+        if (parsed.ueCode) ueCode = parsed.ueCode;
+      } catch {
+        continue;
+      }
+      const key = ueCode.toUpperCase();
+      const existing = uesByCode.get(key);
+      if (!existing || row.updatedAt > existing.updatedAt) {
+        uesByCode.set(key, {
+          slug: row.slug,
+          ueCode,
+          updatedAt: row.updatedAt,
+        });
+      }
+    }
+
+    return {
+      courses: Array.from(coursesBySlug.values()),
+      reinforcementUes: Array.from(uesByCode.values()),
       blogPosts: publishedPosts.map((p) => ({
         slug: p.slug,
         updatedAt: p.updatedAt,

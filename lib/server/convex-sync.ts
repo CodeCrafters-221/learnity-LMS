@@ -110,6 +110,27 @@ export async function syncReviewModerationToConvex(params: {
   }
 }
 
+export async function syncPrepaChecklistToConvex(params: {
+  ueCode: string;
+  itemId: string;
+}): Promise<boolean> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(
+      api.learning.markPrepaChecklistChecked,
+      params
+    );
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncPrepaChecklistToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
 export async function syncQuizAttemptToConvex(params: {
   courseSlug: string;
   legacyQuizId: string;

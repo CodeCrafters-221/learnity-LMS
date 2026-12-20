@@ -379,9 +379,16 @@ export interface LiveSession {
   title: string;
   dateLabel: string;
   timeLabel: string;
+  startsAt?: string;
+  endsAt?: string;
+  durationMinutes?: number;
   platform: 'Google Meet';
   meetUrl: string;
+  googleEventId?: string;
+  googleCalendarLink?: string;
+  syncSource?: 'google_calendar' | 'manual';
   replayUrl?: string;
+  replayDuration?: string;
   status: 'upcoming' | 'replay';
 }
 
