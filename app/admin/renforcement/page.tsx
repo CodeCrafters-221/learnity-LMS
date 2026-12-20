@@ -188,6 +188,25 @@ export default function AdminRenforcementPage() {
   const ues = state?.ueDirectory ?? [];
   const filieres = state?.filieres ?? [];
   const ueCodes = Array.from(new Set(ues.map((u) => u.code)));
+  const ueByCode = new Map(ues.map((u) => [u.code, u]));
+  const formatUeLabel = (ueCode: string) => {
+    const ue = ueByCode.get(ueCode);
+    if (!ue) return ueCode;
+    return `${ue.code} · ${ue.title}`;
+  };
+  const renderUeOption = (ueCode: string) => {
+    const ue = ueByCode.get(ueCode);
+    if (!ue) return ueCode;
+    return (
+      <span className="flex items-center gap-2 min-w-0">
+        <span className="font-mono font-bold text-[#141413] shrink-0">{ue.code}</span>
+        <span className="text-[#4A4843] truncate">{ue.title}</span>
+        {ue.semester ? (
+          <span className="text-[10px] text-[#6E6B65] shrink-0">({ue.semester})</span>
+        ) : null}
+      </span>
+    );
+  };
   const renforcementCourses = state?.renforcementCourses ?? [];
   const filteredPqs = (state?.probableQuestions ?? []).filter((pq) =>
     pqFilterUe === 'Tous' ? true : pq.ueCode === pqFilterUe
@@ -1224,13 +1243,21 @@ export default function AdminRenforcementPage() {
                         if (v !== null) setPqFilterUe(v);
                       }}
                     >
-                      <SelectTrigger className="w-32 !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                        <SelectValue>{pqFilterUe}</SelectValue>
+                      <SelectTrigger className="w-52 max-w-[260px] !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                        <SelectValue className="truncate">
+                          {pqFilterUe === 'Tous' ? 'Toutes UE' : formatUeLabel(pqFilterUe)}
+                        </SelectValue>
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectContent
+                        align="start"
+                        alignItemWithTrigger={false}
+                        className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                      >
                         <SelectItem value="Tous" className="text-xs">Toutes UE</SelectItem>
                         {ueCodes.map((c) => (
-                          <SelectItem key={c} value={c} className="text-xs">{c}</SelectItem>
+                          <SelectItem key={c} value={c} className="text-xs">
+                            {renderUeOption(c)}
+                          </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -1253,7 +1280,12 @@ export default function AdminRenforcementPage() {
                       className="p-4 rounded-xl border border-[#E8E5DE] flex items-start justify-between gap-4"
                     >
                       <div className="space-y-1">
-                        <p className="text-[11px] font-mono font-bold text-[#FF5218]">{pq.ueCode}</p>
+                        <p className="text-[11px] font-medium text-[#6E6B65]">
+                          <span className="font-mono font-bold text-[#FF5218]">{pq.ueCode}</span>
+                          {ueByCode.get(pq.ueCode)?.title ? (
+                            <span> · {ueByCode.get(pq.ueCode)?.title}</span>
+                          ) : null}
+                        </p>
                         <p className="text-sm font-bold text-[#141413]">{pq.question}</p>
                         <p className="text-xs text-[#6E6B65] leading-relaxed">{pq.modelAnswer}</p>
                       </div>
@@ -1303,13 +1335,21 @@ export default function AdminRenforcementPage() {
                         if (v !== null) setFcFilterUe(v);
                       }}
                     >
-                      <SelectTrigger className="w-32 !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                        <SelectValue>{fcFilterUe}</SelectValue>
+                      <SelectTrigger className="w-52 max-w-[260px] !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                        <SelectValue className="truncate">
+                          {fcFilterUe === 'Tous' ? 'Toutes UE' : formatUeLabel(fcFilterUe)}
+                        </SelectValue>
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectContent
+                        align="start"
+                        alignItemWithTrigger={false}
+                        className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                      >
                         <SelectItem value="Tous" className="text-xs">Toutes UE</SelectItem>
                         {ueCodes.map((c) => (
-                          <SelectItem key={c} value={c} className="text-xs">{c}</SelectItem>
+                          <SelectItem key={c} value={c} className="text-xs">
+                            {renderUeOption(c)}
+                          </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -1354,12 +1394,19 @@ export default function AdminRenforcementPage() {
                       className="p-4 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] flex items-start justify-between gap-3"
                     >
                       <div className="space-y-1">
-                        <Badge
-                          variant="secondary"
-                          className="bg-white text-[#141413] font-mono text-[10px] font-bold px-2 py-0.5 rounded h-auto"
-                        >
-                          {fc.ueCode}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge
+                            variant="secondary"
+                            className="bg-white text-[#141413] font-mono text-[10px] font-bold px-2 py-0.5 rounded h-auto"
+                          >
+                            {fc.ueCode}
+                          </Badge>
+                          {ueByCode.get(fc.ueCode)?.title ? (
+                            <span className="text-[11px] text-[#6E6B65] truncate max-w-[220px]">
+                              {ueByCode.get(fc.ueCode)?.title}
+                            </span>
+                          ) : null}
+                        </div>
                         <p className="text-xs font-bold text-[#141413] pt-1">{fc.front}</p>
                         <p className="text-xs text-[#6E6B65]">{fc.back}</p>
                         {fc.hint && (
@@ -1796,11 +1843,17 @@ export default function AdminRenforcementPage() {
                 }}
               >
                 <SelectTrigger id="pq-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                  <SelectValue>{pqUe}</SelectValue>
+                  <SelectValue className="truncate">{formatUeLabel(pqUe)}</SelectValue>
                 </SelectTrigger>
-                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                <SelectContent
+                  align="start"
+                  alignItemWithTrigger={false}
+                  className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                >
                   {ueCodes.map((c) => (
-                    <SelectItem key={c} value={c} className="text-xs">{c}</SelectItem>
+                    <SelectItem key={c} value={c} className="text-xs">
+                      {renderUeOption(c)}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -1873,11 +1926,17 @@ export default function AdminRenforcementPage() {
                 }}
               >
                 <SelectTrigger id="fc-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                  <SelectValue>{fcUe}</SelectValue>
+                  <SelectValue className="truncate">{formatUeLabel(fcUe)}</SelectValue>
                 </SelectTrigger>
-                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                <SelectContent
+                  align="start"
+                  alignItemWithTrigger={false}
+                  className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                >
                   {ueCodes.map((c) => (
-                    <SelectItem key={c} value={c} className="text-xs">{c}</SelectItem>
+                    <SelectItem key={c} value={c} className="text-xs">
+                      {renderUeOption(c)}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -1955,8 +2014,8 @@ export default function AdminRenforcementPage() {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleAddLive} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_132px] gap-3">
+              <div className="space-y-1.5 min-w-0">
                 <Label htmlFor="live-ue" className="text-xs font-semibold text-[#141413]">UE</Label>
                 <Select
                   value={liveUe}
@@ -1965,11 +2024,17 @@ export default function AdminRenforcementPage() {
                   }}
                 >
                   <SelectTrigger id="live-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                    <SelectValue>{liveUe}</SelectValue>
+                    <SelectValue className="truncate">{formatUeLabel(liveUe)}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent
+                    align="start"
+                    alignItemWithTrigger={false}
+                    className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                  >
                     {ueCodes.map((c) => (
-                      <SelectItem key={c} value={c} className="text-xs">{c}</SelectItem>
+                      <SelectItem key={c} value={c} className="text-xs">
+                        {renderUeOption(c)}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -2085,7 +2150,7 @@ export default function AdminRenforcementPage() {
         <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E8E5DE] bg-white p-6">
           <DialogHeader>
             <DialogTitle className="text-lg font-extrabold text-[#141413]">
-              Modifier séance &amp; vidéo Replay ({editLive?.ueCode})
+              Modifier séance &amp; vidéo Replay ({editLive ? formatUeLabel(editLive.ueCode) : ''})
             </DialogTitle>
           </DialogHeader>
           {editLive && (
@@ -2262,13 +2327,17 @@ export default function AdminRenforcementPage() {
                       }
                     }}
                   >
-                    <SelectTrigger id="rc-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs font-mono font-bold">
-                      <SelectValue>{newCourseUe}</SelectValue>
+                    <SelectTrigger id="rc-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectValue className="truncate">{formatUeLabel(newCourseUe)}</SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectContent
+                      align="start"
+                      alignItemWithTrigger={false}
+                      className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                    >
                       {ues.map((u) => (
                         <SelectItem key={u.code} value={u.code} className="text-xs">
-                          {u.code} · {u.title} ({u.semester})
+                          {renderUeOption(u.code)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -2597,19 +2666,43 @@ export default function AdminRenforcementPage() {
         <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
           <DialogHeader>
             <DialogTitle className="text-lg font-extrabold text-[#141413]">
-              Modifier la question probable ({editPq?.ueCode})
+              Modifier la question probable ({editPq ? formatUeLabel(editPq.ueCode) : ''})
             </DialogTitle>
           </DialogHeader>
           {editPq && (
             <form onSubmit={handleUpdateProbableQuestion} className="space-y-4 pt-2">
               <div className="space-y-1.5">
                 <Label htmlFor="epq-ue" className="text-xs font-semibold text-[#141413]">UE</Label>
-                <Input
-                  id="epq-ue"
-                  value={editPq.ueCode}
-                  onChange={(e) => setEditPq({ ...editPq, ueCode: e.target.value.toUpperCase() })}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono uppercase"
-                />
+                {ueCodes.length > 0 ? (
+                  <Select
+                    value={editPq.ueCode}
+                    onValueChange={(v) => {
+                      if (v !== null) setEditPq({ ...editPq, ueCode: v });
+                    }}
+                  >
+                    <SelectTrigger id="epq-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectValue className="truncate">{formatUeLabel(editPq.ueCode)}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent
+                      align="start"
+                      alignItemWithTrigger={false}
+                      className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                    >
+                      {ueCodes.map((c) => (
+                        <SelectItem key={c} value={c} className="text-xs">
+                          {renderUeOption(c)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    id="epq-ue"
+                    value={editPq.ueCode}
+                    onChange={(e) => setEditPq({ ...editPq, ueCode: e.target.value.toUpperCase() })}
+                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono uppercase"
+                  />
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="epq-q" className="text-xs font-semibold text-[#141413]">Énoncé de la question</Label>
@@ -2659,19 +2752,43 @@ export default function AdminRenforcementPage() {
         <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
           <DialogHeader>
             <DialogTitle className="text-lg font-extrabold text-[#141413]">
-              Modifier la flashcard ({editFc?.ueCode})
+              Modifier la flashcard ({editFc ? formatUeLabel(editFc.ueCode) : ''})
             </DialogTitle>
           </DialogHeader>
           {editFc && (
             <form onSubmit={handleUpdateFlashcard} className="space-y-4 pt-2">
               <div className="space-y-1.5">
                 <Label htmlFor="efc-ue" className="text-xs font-semibold text-[#141413]">UE</Label>
-                <Input
-                  id="efc-ue"
-                  value={editFc.ueCode}
-                  onChange={(e) => setEditFc({ ...editFc, ueCode: e.target.value.toUpperCase() })}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono uppercase"
-                />
+                {ueCodes.length > 0 ? (
+                  <Select
+                    value={editFc.ueCode}
+                    onValueChange={(v) => {
+                      if (v !== null) setEditFc({ ...editFc, ueCode: v });
+                    }}
+                  >
+                    <SelectTrigger id="efc-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectValue className="truncate">{formatUeLabel(editFc.ueCode)}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent
+                      align="start"
+                      alignItemWithTrigger={false}
+                      className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                    >
+                      {ueCodes.map((c) => (
+                        <SelectItem key={c} value={c} className="text-xs">
+                          {renderUeOption(c)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    id="efc-ue"
+                    value={editFc.ueCode}
+                    onChange={(e) => setEditFc({ ...editFc, ueCode: e.target.value.toUpperCase() })}
+                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono uppercase"
+                  />
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="efc-front" className="text-xs font-semibold text-[#141413]">Recto (Question / Notion)</Label>
