@@ -4,11 +4,14 @@ import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { CalendarPlus, FileText, Lock, Play, Video } from 'lucide-react';
+import { useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
 import { useAppState } from '@/components/providers/AppProvider';
+import { isStaffRole } from '@/lib/core/rbac';
 import {
   buildGoogleCalendarAddUrl,
   computeSessionPhase,
@@ -36,6 +39,7 @@ function UeDetailContent({
   const params = useParams<{ code: string }>();
   const searchParams = useSearchParams();
   const { state } = useAppState();
+  const learningState = useQuery(api.learning.getMyLearningState, {});
 
   const initialTab =
     (searchParams.get('tab') as 'cours' | 'ressources' | 'quiz' | 'prepa' | 'live') || 'cours';
@@ -44,36 +48,68 @@ function UeDetailContent({
   const [previewPassMode, setPreviewPassMode] = useState<'with_pass' | 'no_pass'>('with_pass');
   const [activeReplay, setActiveReplay] = useState<LiveSession | null>(null);
 
+  const codeParam = decodeURIComponent(params.code ?? '').trim().toUpperCase();
   const ueItem =
-    state?.ueDirectory.find((u) => u.code === params.code) ??
-    initialData?.ueItem ??
-    state?.ueDirectory[0];
+    state?.ueDirectory.find((u) => u.code.toUpperCase() === codeParam) ??
+    (initialData?.ueItem.code.toUpperCase() === codeParam ? initialData.ueItem : undefined);
   const course =
-    state?.renforcementCourses.find((c) => c.ueCode === params.code) ??
-    initialData?.course ??
-    state?.renforcementCourses[0];
+    state?.renforcementCourses.find((c) => c.ueCode?.toUpperCase() === codeParam) ??
+    (initialData?.course.ueCode?.toUpperCase() === codeParam ? initialData.course : undefined);
 
   if (!course || !ueItem) {
     return (
-      <div className="max-w-[1140px] mx-auto px-6 py-12 text-sm text-[#6E6B65]">
-        UE introuvable.
+      <div className="max-w-[1140px] mx-auto px-6 py-16 space-y-4">
+        <h1 className="text-2xl font-extrabold text-[#141413]">UE introuvable</h1>
+        <p className="text-sm text-[#6E6B65]">
+          Cette unité d&apos;enseignement n&apos;existe pas ou n&apos;a pas encore de cours
+          associé.
+        </p>
+        <Button
+          nativeButton={false}
+          render={
+            <Link
+              href="/renforcement"
+              className="px-5 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
+            />
+          }
+        >
+          Retour au renforcement
+        </Button>
       </div>
     );
   }
 
+  const canSimulatePass = isStaffRole(state?.user?.role);
   const hasAccess =
-    previewPassMode === 'with_pass' && course.accessInfo.hasPaidEntitlement;
+    (!canSimulatePass || previewPassMode === 'with_pass') &&
+    course.accessInfo.hasPaidEntitlement;
 
   const ueLessonIds = course.chapters.flatMap((ch) => ch.lessons.map((l) => l.id));
-  const ueProgress = state
-    ? calculateCourseProgress(state.completedLessonIds, ueLessonIds)
-    : (initialData?.ueProgress ?? 0);
+  const mergedCompletedIds = Array.from(
+    new Set([
+      ...(state?.completedLessonIds ?? []),
+      ...(learningState?.completedLessonKeys ?? []),
+    ])
+  );
+  const ueProgress =
+    state || learningState
+      ? calculateCourseProgress(mergedCompletedIds, ueLessonIds)
+      : (initialData?.ueProgress ?? 0);
   const ueQuiz =
     state?.quizzes.find((q) => q.courseId === course.id) ??
     state?.quizzes.find((q) => q.id.toLowerCase().includes(ueItem.code.toLowerCase())) ??
-    state?.quizzes.find((q) => q.id === 'mock_inf351') ??
     initialData?.ueQuiz ??
     null;
+
+  const ueResources = course.chapters.flatMap((ch) =>
+    ch.lessons.flatMap((l) =>
+      (l.resources ?? []).map((r) => ({
+        ...r,
+        lessonId: l.id,
+        lessonTitle: l.title,
+      }))
+    )
+  );
 
   const liveForUe = state
     ? state.liveSessions.filter((s) => s.ueCode === ueItem.code)
@@ -98,29 +134,31 @@ function UeDetailContent({
           <span className="text-[#141413] font-medium">{ueItem.title}</span>
         </div>
 
-        <Tabs
-          value={previewPassMode}
-          onValueChange={(value) => {
-            if (value === 'with_pass' || value === 'no_pass') {
-              setPreviewPassMode(value);
-            }
-          }}
-        >
-          <TabsList className="inline-flex !h-9 items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
-            <TabsTrigger
-              value="with_pass"
-              className="px-3 py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
-            >
-              Avec un Pass
-            </TabsTrigger>
-            <TabsTrigger
-              value="no_pass"
-              className="px-3 py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
-            >
-              Sans droit
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        {canSimulatePass && (
+          <Tabs
+            value={previewPassMode}
+            onValueChange={(value) => {
+              if (value === 'with_pass' || value === 'no_pass') {
+                setPreviewPassMode(value);
+              }
+            }}
+          >
+            <TabsList className="inline-flex !h-9 items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+              <TabsTrigger
+                value="with_pass"
+                className="px-3 py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+              >
+                Avec un Pass
+              </TabsTrigger>
+              <TabsTrigger
+                value="no_pass"
+                className="px-3 py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+              >
+                Sans droit
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
       </div>
 
       {/* Dark UE Hero Banner */}
@@ -238,7 +276,8 @@ function UeDetailContent({
         <TabsContent value="cours" className="space-y-4 mt-0">
           {course.chapters.map((ch) => {
             const firstLesson = ch.lessons[0];
-            const showCode = ch.order === 2 && firstLesson?.codeSnippet;
+            const showCode = Boolean(firstLesson?.codeSnippet);
+            const chapterQuizCount = ch.lessons.filter((l) => l.type === 'Quiz').length;
             return (
               <Card
                 key={ch.id}
@@ -252,7 +291,10 @@ function UeDetailContent({
                       </span>
                       <h2 className="text-base font-extrabold text-[#141413]">{ch.title}</h2>
                     </div>
-                    <span className="text-xs text-[#6E6B65]">3 leçons · 1 quiz</span>
+                    <span className="text-xs text-[#6E6B65]">
+                      {ch.lessons.length} leçon{ch.lessons.length > 1 ? 's' : ''}
+                      {chapterQuizCount > 0 ? ` · ${chapterQuizCount} quiz` : ''}
+                    </span>
                   </div>
 
                   {ch.description && <p className="text-sm text-[#5C5953]">{ch.description}</p>}
@@ -295,15 +337,44 @@ function UeDetailContent({
               </h2>
               {hasAccess ? (
                 <div className="space-y-3">
+                  {ueResources.length > 0 ? (
+                    ueResources.map((res) => (
+                      <div
+                        key={`${res.lessonId}-${res.id}`}
+                        className="p-4 rounded-xl border border-[#E8E5DE] flex items-center justify-between gap-4"
+                      >
+                        <div className="flex items-center gap-3">
+                          <FileText className="w-5 h-5 text-[#FF5218]" />
+                          <div>
+                            <p className="text-sm font-bold text-[#141413]">{res.title}</p>
+                            <p className="text-xs text-[#6E6B65]">
+                              {res.fileName} · {res.size} · {res.lessonTitle}
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          nativeButton={false}
+                          render={
+                            <a
+                              href={`/api/resources?courseId=${encodeURIComponent(course.id)}&lessonId=${encodeURIComponent(res.lessonId)}&resourceId=${encodeURIComponent(res.id)}`}
+                              className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
+                            />
+                          }
+                        >
+                          Télécharger
+                        </Button>
+                      </div>
+                    ))
+                  ) : null}
                   <div className="p-4 rounded-xl border border-[#E8E5DE] flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <FileText className="w-5 h-5 text-[#FF5218]" />
                       <div>
                         <p className="text-sm font-bold text-[#141413]">
-                          Guide complet {ueItem.code} · {ueItem.title}
+                          Guide de révision {ueItem.code} · {ueItem.title}
                         </p>
                         <p className="text-xs text-[#6E6B65]">
-                          guide-{ueItem.code.toLowerCase()}-learnity.pdf · 1.8 Mo
+                          Synthèse générée dynamiquement (PDF / fiche)
                         </p>
                       </div>
                     </div>
@@ -334,23 +405,40 @@ function UeDetailContent({
             <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 className="text-base font-extrabold text-[#141413]">
-                  Quiz de révision · {ueItem.title}
+                  {ueQuiz ? ueQuiz.title : `Quiz de révision · ${ueItem.title}`}
                 </h2>
                 <p className="text-xs text-[#6E6B65] mt-1">
-                  Questions corrigées avec explications chapitre par chapitre.
+                  {ueQuiz
+                    ? 'Questions corrigées avec explications chapitre par chapitre.'
+                    : 'Aucun quiz n’est encore associé à cette UE.'}
                 </p>
               </div>
-              <Button
-                nativeButton={false}
-                render={
-                  <Link
-                    href={hasAccess ? `/quiz/${ueQuiz?.id ?? 'mock_inf351'}` : '/renforcement#tarifs'}
-                    className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
-                  />
-                }
-              >
-                Lancer le quiz
-              </Button>
+              {ueQuiz ? (
+                <Button
+                  nativeButton={false}
+                  render={
+                    <Link
+                      href={hasAccess ? `/quiz/${ueQuiz.id}` : '/renforcement#tarifs'}
+                      className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
+                    />
+                  }
+                >
+                  Lancer le quiz
+                </Button>
+              ) : (
+                <Button
+                  nativeButton={false}
+                  variant="outline"
+                  render={
+                    <Link
+                      href={hasAccess ? `/renforcement/ue/${ueItem.code}/prepa` : '/renforcement#tarifs'}
+                      className="px-5 h-10 rounded-xl border-[#D8D4CC] text-xs font-bold text-[#141413]"
+                    />
+                  }
+                >
+                  Ouvrir la prépa examen
+                </Button>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

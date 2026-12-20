@@ -501,6 +501,32 @@ export const togglePrepaChecklist = mutation({
   },
 });
 
+export const markPrepaChecklistChecked = mutation({
+  args: {
+    ueCode: v.string(),
+    itemId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const ueCode = args.ueCode.trim().toUpperCase();
+    const itemId = args.itemId.trim();
+    if (!ueCode || !itemId) {
+      throwAppError('VALIDATION_ERROR', 'Paramètres de check-list invalides.');
+    }
+
+    const key = `${ueCode}:${itemId}`;
+    const state = await getOrCreateLearningState(ctx, auth.appUser._id);
+    if (!state.prepaChecklistKeys.includes(key)) {
+      await ctx.db.patch(state._id, {
+        prepaChecklistKeys: [...state.prepaChecklistKeys, key],
+        updatedAt: Date.now(),
+      });
+    }
+
+    return { key, checked: true };
+  },
+});
+
 export const askLessonQuestion = mutation({
   args: {
     lessonKey: v.string(),

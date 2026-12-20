@@ -3,7 +3,10 @@ import { getAccess } from '@/lib/core/access';
 import { canAccessQuizForCourse, evaluateQuestion, gradeQuiz } from '@/lib/core/quiz';
 import { awardXpEvent } from '@/lib/core/xp';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
-import { syncQuizAttemptToConvex } from '@/lib/server/convex-sync';
+import {
+  syncPrepaChecklistToConvex,
+  syncQuizAttemptToConvex,
+} from '@/lib/server/convex-sync';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
   getSessionUser,
@@ -140,6 +143,16 @@ export async function POST(req: NextRequest) {
         weakChapters: result.weakChapters,
         answersJson: JSON.stringify(answers),
       });
+      if (
+        result.passed &&
+        course.ueCode &&
+        (quiz.isFinalTest || course.kind === 'reinforcement')
+      ) {
+        await syncPrepaChecklistToConvex({
+          ueCode: course.ueCode.toUpperCase(),
+          itemId: 'c4',
+        });
+      }
     }
   }
 

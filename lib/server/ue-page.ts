@@ -74,12 +74,13 @@ export async function getUeDetailPageData(
     isStaff: isStaffRole(user?.role),
   });
 
-  const ueItem =
-    (store.ueDirectory ?? []).find((u) => u.code === code) ??
-    (store.ueDirectory ?? [])[0];
-  const rawCourse =
-    (store.renforcementCourses ?? []).find((c) => c.ueCode === code) ??
-    (store.renforcementCourses ?? [])[0];
+  const normalizedCode = code.toUpperCase();
+  const ueItem = (store.ueDirectory ?? []).find(
+    (u) => u.code.toUpperCase() === normalizedCode
+  );
+  const rawCourse = (store.renforcementCourses ?? []).find(
+    (c) => c.ueCode?.toUpperCase() === normalizedCode
+  );
 
   if (!ueItem || !rawCourse) return null;
 
@@ -90,8 +91,7 @@ export async function getUeDetailPageData(
 
   const matchedQuiz =
     store.quizzes.find((q) => q.courseId === course.id) ??
-    store.quizzes.find((q) => q.id.toLowerCase().includes(ueItem.code.toLowerCase())) ??
-    store.quizzes.find((q) => q.id === 'mock_inf351');
+    store.quizzes.find((q) => q.id.toLowerCase().includes(ueItem.code.toLowerCase()));
 
   const ueQuiz: UeQuizSummary | null = matchedQuiz
     ? {

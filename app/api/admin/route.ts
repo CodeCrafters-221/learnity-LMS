@@ -1447,6 +1447,9 @@ export async function POST(req: NextRequest) {
     const level = (levelMatch?.[0] ?? 'L3') as 'L1' | 'L2' | 'L3';
     const semester = (semMatch?.[0] ?? 'S5') as 'S1' | 'S2' | 'S3' | 'S4' | 'S5';
 
+    const existingCourse = (store.renforcementCourses ?? []).find(
+      (c) => c.ueCode?.toUpperCase() === code
+    );
     const newUe: UeDirectoryItem = {
       code,
       title,
@@ -1458,7 +1461,7 @@ export async function POST(req: NextRequest) {
       academicYear,
       status: body.status === 'Publiée' ? 'Publiée' : 'Brouillon',
       examPrepReady: Boolean(body.examPrepReady),
-      courseSlug: 'inf351-programmation-web-avancee',
+      courseSlug: existingCourse?.slug ?? '',
     };
     store.ueDirectory.push(newUe);
     logAudit('Création UE', `${code} · ${title}`);
@@ -1493,15 +1496,72 @@ export async function POST(req: NextRequest) {
 
   if (action === 'delete_ue') {
     const code = String(body.code ?? '').trim().toUpperCase();
-    const idx = (store.ueDirectory ?? []).findIndex((u) => u.code === code);
+    const idx = (store.ueDirectory ?? []).findIndex((u) => u.code.toUpperCase() === code);
     if (idx === -1) {
       return NextResponse.json({ error: 'UE introuvable.' }, { status: 404 });
     }
     const [removed] = store.ueDirectory.splice(idx, 1);
-    logAudit('Suppression UE', `${removed.code} · ${removed.title}`);
+
+    const removedPqs = (store.probableQuestions ?? []).filter(
+      (p) => p.ueCode.toUpperCase() === code
+    );
+    store.probableQuestions = (store.probableQuestions ?? []).filter(
+      (p) => p.ueCode.toUpperCase() !== code
+    );
+
+    const removedFcs = (store.flashcards ?? []).filter(
+      (f) => f.ueCode.toUpperCase() === code
+    );
+    store.flashcards = (store.flashcards ?? []).filter(
+      (f) => f.ueCode.toUpperCase() !== code
+    );
+
+    const removedLives = (store.liveSessions ?? []).filter(
+      (s) => s.ueCode.toUpperCase() === code
+    );
+    if (isGoogleCalendarConfigured()) {
+      for (const live of removedLives) {
+        if (live.googleEventId) {
+          try {
+            await deleteMeetEvent(live.googleEventId);
+          } catch {
+            // Best-effort remote cleanup.
+          }
+        }
+      }
+    }
+    store.liveSessions = (store.liveSessions ?? []).filter(
+      (s) => s.ueCode.toUpperCase() !== code
+    );
+
+    const remainingCoursesCount = (store.renforcementCourses ?? []).filter(
+      (c) => c.ueCode?.toUpperCase() === code
+    ).length;
+
+    logAudit(
+      'Suppression UE',
+      `${removed.code} · ${removed.title} (${removedPqs.length} questions, ${removedFcs.length} flashcards, ${removedLives.length} lives supprimés)`
+    );
     await saveStoreAsync(store);
-    await deleteCatalogEntityFromConvex('ue', code);
-    return NextResponse.json({ state: serializeClientState(store, actor) });
+    await Promise.all([
+      deleteCatalogEntityFromConvex('ue', removed.code),
+      ...removedPqs.map((p) =>
+        deleteCatalogEntityFromConvex('probable_question', p.id)
+      ),
+      ...removedFcs.map((f) => deleteCatalogEntityFromConvex('flashcard', f.id)),
+      ...removedLives.map((s) =>
+        deleteCatalogEntityFromConvex('live_session', s.id)
+      ),
+    ]);
+    return NextResponse.json({
+      deletedCounts: {
+        probableQuestions: removedPqs.length,
+        flashcards: removedFcs.length,
+        liveSessions: removedLives.length,
+      },
+      remainingCoursesCount,
+      state: serializeClientState(store, actor),
+    });
   }
 
   if (action === 'create_renforcement_course') {

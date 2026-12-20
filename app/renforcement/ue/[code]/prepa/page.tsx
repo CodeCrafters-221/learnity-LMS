@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
-import { Clock } from 'lucide-react';
+import { Clock, Lock } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { FlashcardDeck } from '@/components/renforcement/FlashcardDeck';
@@ -39,36 +39,47 @@ export default function PrepaExamenPage() {
   const [tab, setTab] = useState<'examen' | 'questions' | 'flashcards' | 'checklist'>(initialTab);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [examResult, setExamResult] = useState<QuizSubmissionResult | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState(2652);
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [revealedIds, setRevealedIds] = useState<string[]>([]);
 
+  const ueCodeParam = decodeURIComponent(params.code ?? '').trim().toUpperCase();
+  const ueItem = state?.ueDirectory.find((u) => u.code.toUpperCase() === ueCodeParam);
+  const renfoCourse = state?.renforcementCourses.find(
+    (c) => c.ueCode?.toUpperCase() === ueItem?.code.toUpperCase()
+  );
+  const mockExam = ueItem
+    ? (state?.quizzes.find((q) => q.courseId === renfoCourse?.id && q.isFinalTest) ??
+      state?.quizzes.find((q) => q.courseId === renfoCourse?.id) ??
+      state?.quizzes.find((q) => q.id.toLowerCase().includes(ueItem.code.toLowerCase())))
+    : undefined;
+  const effectiveDuration = mockExam?.durationSeconds ?? 2700;
+  const activeSecondsLeft = secondsLeft ?? effectiveDuration;
+
   useEffect(() => {
-    if (examResult || tab !== 'examen') return;
+    if (examResult || tab !== 'examen' || !mockExam) return;
     const id = setInterval(() => {
-      setSecondsLeft((s) => (s > 0 ? s - 1 : 0));
+      setSecondsLeft((s) => {
+        const base = s ?? effectiveDuration;
+        return base > 0 ? base - 1 : 0;
+      });
     }, 1000);
     return () => clearInterval(id);
-  }, [examResult, tab]);
+  }, [examResult, tab, mockExam, effectiveDuration]);
 
-  const ueItem = state?.ueDirectory.find((u) => u.code === params.code) ?? state?.ueDirectory[0];
-  const renfoCourse = state?.renforcementCourses.find((c) => c.ueCode === ueItem?.code);
-  const mockExam =
-    state?.quizzes.find((q) => q.courseId === renfoCourse?.id && q.isFinalTest) ??
-    state?.quizzes.find((q) => q.courseId === renfoCourse?.id) ??
-    state?.quizzes.find((q) => q.id === 'mock_inf351') ??
-    state?.quizzes[0];
   const allPqs = state?.probableQuestions ?? [];
-  const ueFilteredPqs = ueItem ? allPqs.filter((pq) => pq.ueCode === ueItem.code) : allPqs;
-  const probableQuestions = ueFilteredPqs.length > 0 ? ueFilteredPqs : allPqs;
+  const probableQuestions = ueItem
+    ? allPqs.filter((pq) => pq.ueCode.toUpperCase() === ueItem.code.toUpperCase())
+    : [];
 
   const allFlashcards = state?.flashcards;
-  const ueCodeForFc = ueItem?.code;
   const flashcards = useMemo(() => {
     const list = allFlashcards ?? [];
-    return ueCodeForFc ? list.filter((fc) => fc.ueCode === ueCodeForFc) : list;
-  }, [allFlashcards, ueCodeForFc]);
+    return ueCodeParam
+      ? list.filter((fc) => fc.ueCode.toUpperCase() === ueCodeParam)
+      : [];
+  }, [allFlashcards, ueCodeParam]);
 
-  if (!ueItem || !mockExam || !state) {
+  if (!state) {
     return (
       <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
         <Navbar />
@@ -80,8 +91,63 @@ export default function PrepaExamenPage() {
     );
   }
 
+  if (!ueItem) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+        <Navbar />
+        <main className="flex-1 max-w-[1140px] mx-auto px-6 py-16 space-y-4">
+          <h1 className="text-2xl font-extrabold text-[#141413]">UE introuvable</h1>
+          <p className="text-sm text-[#6E6B65]">
+            Le code UE <span className="font-mono font-bold">{ueCodeParam}</span> ne correspond à
+            aucune unité d&apos;enseignement du référentiel.
+          </p>
+          <Button
+            nativeButton={false}
+            render={
+              <Link
+                href="/renforcement"
+                className="px-5 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
+              />
+            }
+          >
+            Retour au renforcement
+          </Button>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  const hasAccess = renfoCourse ? renfoCourse.accessInfo.hasPaidEntitlement : false;
+  const completedLessonsSet = new Set([
+    ...(state.completedLessonIds ?? []),
+    ...(learningState?.completedLessonKeys ?? []),
+  ]);
+  const ch1Lessons = renfoCourse?.chapters[0]?.lessons ?? [];
+  const ch2Lessons = renfoCourse?.chapters[1]?.lessons ?? [];
+  const ch1Done = ch1Lessons.length > 0 && ch1Lessons.every((l) => completedLessonsSet.has(l.id));
+  const ch2Done = ch2Lessons.length > 0 && ch2Lessons.every((l) => completedLessonsSet.has(l.id));
+  const ueQuizzes = renfoCourse
+    ? state.quizzes.filter((q) => q.courseId === renfoCourse.id && !q.isFinalTest)
+    : [];
+  const chapterQuizzesPassed =
+    ueQuizzes.length > 0 &&
+    ueQuizzes.every((q) =>
+      state.quizAttempts.some((a) => a.quizId === q.id && a.passed)
+    );
+  const mockExamPassed = Boolean(
+    mockExam && state.quizAttempts.some((a) => a.quizId === mockExam.id && a.passed)
+  );
+
+  const knownQuestionKeys = new Set(
+    learningState ? learningState.knownQuestionKeys : (state.knownQuestionIds ?? [])
+  );
+  const reviewQuestionKeys = new Set(
+    learningState ? learningState.reviewQuestionKeys : (state.reviewQuestionIds ?? [])
+  );
+
   const persistedChecks = new Set(
-    learningState?.prepaChecklistKeys ?? state.prepaChecklistIds ?? []
+    learningState ? learningState.prepaChecklistKeys : (state.prepaChecklistIds ?? [])
   );
   const checklist = [
     {
@@ -89,22 +155,32 @@ export default function PrepaExamenPage() {
       label: renfoCourse?.chapters[0]
         ? `Chapitre 01 · ${renfoCourse.chapters[0].title} terminé`
         : "Chapitre 01 · Fondamentaux de l'UE terminé",
+      autoDone: ch1Done,
     },
     {
       id: 'c2',
       label: renfoCourse?.chapters[1]
         ? `Chapitre 02 · ${renfoCourse.chapters[1].title} terminé`
         : 'Chapitre 02 · Exercices pratiques terminés',
+      autoDone: ch2Done,
     },
-    { id: 'c3', label: 'Quiz des chapitres validés (≥ 60 %)' },
-    { id: 'c4', label: 'Examen blanc sujet 1 réussi (≥ 60 %)' },
+    {
+      id: 'c3',
+      label: 'Quiz des chapitres validés (≥ 60 %)',
+      autoDone: chapterQuizzesPassed,
+    },
+    {
+      id: 'c4',
+      label: 'Examen blanc sujet 1 réussi (≥ 60 %)',
+      autoDone: mockExamPassed,
+    },
   ].map((item) => ({
     ...item,
-    done: persistedChecks.has(`${ueItem.code}:${item.id}`),
+    done: persistedChecks.has(`${ueItem.code}:${item.id}`) || item.autoDone,
   }));
 
-  const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
-  const ss = String(secondsLeft % 60).padStart(2, '0');
+  const mm = String(Math.floor(activeSecondsLeft / 60)).padStart(2, '0');
+  const ss = String(activeSecondsLeft % 60).padStart(2, '0');
 
   const handleSelectChoice = (questionId: string, choiceId: string) => {
     if (examResult) return;
@@ -113,6 +189,7 @@ export default function PrepaExamenPage() {
 
   const handleSubmitCopy = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!mockExam) return;
     const res = await fetch('/api/quiz/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -183,6 +260,36 @@ export default function PrepaExamenPage() {
           </h1>
         </div>
 
+        {!hasAccess && (
+          <Card className="rounded-2xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none">
+            <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <Lock className="w-5 h-5 text-[#FF5218] shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="text-sm font-extrabold">
+                    Active un Pass Renforcement pour accéder à la prépa examen de {ueItem.code}
+                  </p>
+                  <p className="text-xs text-[#A6A199]">
+                    L&apos;examen blanc, les questions probables et les flashcards sont réservés
+                    aux détenteurs d&apos;un Pass actif.
+                  </p>
+                </div>
+              </div>
+              <Button
+                nativeButton={false}
+                render={
+                  <Link
+                    href="/renforcement#tarifs"
+                    className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold whitespace-nowrap shrink-0"
+                  />
+                }
+              >
+                Voir les offres Renforcement
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
         <Tabs
           value={tab}
           onValueChange={(value) => {
@@ -226,6 +333,19 @@ export default function PrepaExamenPage() {
 
           {/* TAB 1: Examen blanc */}
           <TabsContent value="examen" className="mt-0">
+            {!mockExam ? (
+              <Card className="rounded-3xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+                <CardContent className="p-8 text-center space-y-2">
+                  <h2 className="text-base font-extrabold text-[#141413]">
+                    Aucun examen blanc disponible pour {ueItem.code}
+                  </h2>
+                  <p className="text-xs text-[#6E6B65]">
+                    L&apos;équipe Learnity prépare le sujet blanc pour cette UE. En attendant,
+                    tu peux réviser avec les flashcards et les questions à préparer.
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
             <Card className="rounded-3xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
               <CardContent className="p-6 sm:p-8">
                 <form onSubmit={handleSubmitCopy} className="space-y-6">
@@ -328,7 +448,7 @@ export default function PrepaExamenPage() {
                       onClick={() => {
                         setExamResult(null);
                         setAnswers({});
-                        setSecondsLeft(2652);
+                        setSecondsLeft(effectiveDuration);
                       }}
                       className="px-6 h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer"
                     >
@@ -338,14 +458,27 @@ export default function PrepaExamenPage() {
                 </form>
               </CardContent>
             </Card>
+            )}
           </TabsContent>
 
           {/* TAB 2: Questions à préparer */}
           <TabsContent value="questions" className="space-y-4 mt-0">
-            {probableQuestions.map((pq) => {
+            {probableQuestions.length === 0 ? (
+              <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+                <CardContent className="p-8 text-center space-y-2">
+                  <h2 className="text-base font-extrabold text-[#141413]">
+                    Aucune question probable pour {ueItem.code}
+                  </h2>
+                  <p className="text-xs text-[#6E6B65]">
+                    L&apos;équipe pédagogique n&apos;a pas encore ajouté de questions pour cette
+                    UE.
+                  </p>
+                </CardContent>
+              </Card>
+            ) : probableQuestions.map((pq) => {
               const revealed = revealedIds.includes(pq.id);
-              const isKnown = state.knownQuestionIds.includes(pq.id);
-              const isReview = state.reviewQuestionIds.includes(pq.id);
+              const isKnown = knownQuestionKeys.has(pq.id);
+              const isReview = reviewQuestionKeys.has(pq.id);
 
               return (
                 <Card

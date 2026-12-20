@@ -2,10 +2,13 @@
 
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { useAppState } from '@/components/providers/AppProvider';
+import { calculateCourseProgress } from '@/lib/core/xp';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -18,26 +21,90 @@ const SEMESTERS_BY_LEVEL: Record<'L1' | 'L2' | 'L3', ('S1' | 'S2' | 'S3' | 'S4' 
 };
 
 function MonSemestreContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { state } = useAppState();
+  const learningState = useQuery(api.learning.getMyLearningState, {});
 
-  const initialLevel = (searchParams.get('level') as 'L1' | 'L2' | 'L3') || 'L3';
-  const initialSemester =
-    (searchParams.get('semester') as 'S1' | 'S2' | 'S3' | 'S4' | 'S5') || 'S5';
+  const rawLevel = searchParams.get('level');
+  const initialLevel: 'L1' | 'L2' | 'L3' =
+    rawLevel === 'L1' || rawLevel === 'L2' || rawLevel === 'L3' ? rawLevel : 'L3';
+  const rawSemester = searchParams.get('semester');
+  const initialSemester: 'S1' | 'S2' | 'S3' | 'S4' | 'S5' =
+    rawSemester === 'S1' ||
+    rawSemester === 'S2' ||
+    rawSemester === 'S3' ||
+    rawSemester === 'S4' ||
+    rawSemester === 'S5'
+      ? rawSemester
+      : SEMESTERS_BY_LEVEL[initialLevel][0];
 
   const [level, setLevel] = useState<'L1' | 'L2' | 'L3'>(initialLevel);
   const [semester, setSemester] = useState<'S1' | 'S2' | 'S3' | 'S4' | 'S5'>(initialSemester);
   const [changing, setChanging] = useState(false);
 
+  const semestersByLevel: Record<'L1' | 'L2' | 'L3', ('S1' | 'S2' | 'S3' | 'S4' | 'S5')[]> = {
+    L1: Array.from(
+      new Set([
+        ...SEMESTERS_BY_LEVEL.L1,
+        ...(state?.ueDirectory ?? [])
+          .filter((u) => u.level === 'L1')
+          .map((u) => u.semester),
+      ])
+    ).sort() as ('S1' | 'S2' | 'S3' | 'S4' | 'S5')[],
+    L2: Array.from(
+      new Set([
+        ...SEMESTERS_BY_LEVEL.L2,
+        ...(state?.ueDirectory ?? [])
+          .filter((u) => u.level === 'L2')
+          .map((u) => u.semester),
+      ])
+    ).sort() as ('S1' | 'S2' | 'S3' | 'S4' | 'S5')[],
+    L3: Array.from(
+      new Set([
+        ...SEMESTERS_BY_LEVEL.L3,
+        ...(state?.ueDirectory ?? [])
+          .filter((u) => u.level === 'L3')
+          .map((u) => u.semester),
+      ])
+    ).sort() as ('S1' | 'S2' | 'S3' | 'S4' | 'S5')[],
+  };
+
   const ues = (state?.ueDirectory ?? []).filter(
     (u) => u.level === level && u.semester === semester
   );
-  const liveSessions = (state?.liveSessions ?? []).filter((s) => s.status === 'upcoming');
-  const progressByCode: Record<string, number> = {
-    INF351: 68,
-    INF352: 40,
-    INF353: 22,
-    INF354: 0,
+  const ueCodesSet = new Set(ues.map((u) => u.code.toUpperCase()));
+  const completedIds = Array.from(
+    new Set([
+      ...(state?.completedLessonIds ?? []),
+      ...(learningState?.completedLessonKeys ?? []),
+    ])
+  );
+  const liveSessions = (state?.liveSessions ?? []).filter(
+    (s) => s.status === 'upcoming' && (ueCodesSet.size === 0 || ueCodesSet.has(s.ueCode.toUpperCase()))
+  );
+  const activeFiliere =
+    (state?.filieres ?? []).find((f) => f.status === 'Ouverte') ??
+    state?.filieres?.[0];
+  const filiereLabel = activeFiliere
+    ? `UNCHK · ${activeFiliere.name.toUpperCase()} (${activeFiliere.code.toUpperCase()})`
+    : "UNCHK · INFORMATIQUE, DÉVELOPPEMENT D'APPLICATIONS (IDA)";
+
+  const getUeProgress = (ueCode: string) => {
+    const course = (state?.renforcementCourses ?? []).find(
+      (c) => c.ueCode?.toUpperCase() === ueCode.toUpperCase()
+    );
+    if (!course) return 0;
+    const lessonIds = course.chapters.flatMap((ch) => ch.lessons.map((l) => l.id));
+    return calculateCourseProgress(completedIds, lessonIds);
+  };
+
+  const updateSemesterUrl = (nextLevel: 'L1' | 'L2' | 'L3', nextSem: 'S1' | 'S2' | 'S3' | 'S4' | 'S5') => {
+    setLevel(nextLevel);
+    setSemester(nextSem);
+    router.replace(`/renforcement/mon-semestre?level=${nextLevel}&semester=${nextSem}`, {
+      scroll: false,
+    });
   };
 
   return (
@@ -54,7 +121,7 @@ function MonSemestreContent() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
           <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
-            UNCHK · INFORMATIQUE, DÉVELOPPEMENT D&apos;APPLICATIONS (IDA)
+            {filiereLabel}
           </p>
           <h1 className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-[#141413]">
             {level} · Semestre {semester.replace('S', '')}
@@ -66,7 +133,7 @@ function MonSemestreContent() {
             variant="outline"
             className="px-4 py-2 rounded-xl bg-[#FCE068] border-[#EBD055] text-xs font-extrabold text-[#141413] h-auto"
           >
-            Examens dans 14 jours
+            {ues.length} UE · {ues.reduce((sum, u) => sum + (u.credits ?? 0), 0)} crédits
           </Badge>
           <Button
             type="button"
@@ -89,10 +156,7 @@ function MonSemestreContent() {
                   key={lvl}
                   type="button"
                   size="sm"
-                  onClick={() => {
-                    setLevel(lvl);
-                    setSemester(SEMESTERS_BY_LEVEL[lvl][0]);
-                  }}
+                  onClick={() => updateSemesterUrl(lvl, semestersByLevel[lvl][0] ?? SEMESTERS_BY_LEVEL[lvl][0])}
                   className={`px-3.5 h-8 rounded-full text-xs font-bold cursor-pointer ${
                     level === lvl
                       ? 'bg-[#141413] text-white hover:bg-[#2A2926]'
@@ -104,12 +168,12 @@ function MonSemestreContent() {
               ))}
             </div>
             <div className="flex items-center gap-2">
-              {SEMESTERS_BY_LEVEL[level].map((sem) => (
+              {semestersByLevel[level].map((sem) => (
                 <Button
                   key={sem}
                   type="button"
                   size="sm"
-                  onClick={() => setSemester(sem)}
+                  onClick={() => updateSemesterUrl(level, sem)}
                   className={`px-3.5 h-8 rounded-full text-xs font-bold cursor-pointer ${
                     semester === sem
                       ? 'bg-[#FF5218] text-white hover:bg-[#E0430F]'
@@ -136,7 +200,7 @@ function MonSemestreContent() {
       {/* UE Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {ues.map((ue) => {
-          const pct = progressByCode[ue.code] ?? 0;
+          const pct = getUeProgress(ue.code);
           return (
             <Card
               key={ue.code}
