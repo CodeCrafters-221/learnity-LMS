@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
   BookOpen,
+  Calendar,
   CheckCircle2,
   Clock,
   Edit,
@@ -20,6 +21,12 @@ import { AdminShell } from '@/components/layout/AdminShell';
 import { PdfCourseImportModal } from '@/components/admin/PdfCourseImportModal';
 import { VideoSourceInput } from '@/components/admin/VideoSourceInput';
 import { useAppState } from '@/components/providers/AppProvider';
+import {
+  computeSessionPhase,
+  formatSessionDateLabel,
+  formatSessionTimeLabel,
+  splitIsoToFormInputs,
+} from '@/lib/core/live-sessions';
 import type {
   Course,
   CourseStatus,
@@ -130,11 +137,53 @@ export default function AdminRenforcementPage() {
   const [addLiveOpen, setAddLiveOpen] = useState(false);
   const [liveUe, setLiveUe] = useState('INF351');
   const [liveTitle, setLiveTitle] = useState('');
-  const [liveDate, setLiveDate] = useState('Sam 28 nov.');
-  const [liveTime, setLiveTime] = useState('16:00 GMT');
-  const [liveMeetUrl, setLiveMeetUrl] = useState('https://meet.google.com/learnity-inf351');
+  const [liveDateInput, setLiveDateInput] = useState(() => {
+    const d = new Date(Date.now() + 86_400_000);
+    return d.toISOString().slice(0, 10);
+  });
+  const [liveTimeInput, setLiveTimeInput] = useState('20:00');
+  const [liveDuration, setLiveDuration] = useState('60');
+  const [liveAutoMeet, setLiveAutoMeet] = useState(true);
+  const [liveMeetUrl, setLiveMeetUrl] = useState('');
+  const [liveSubmitting, setLiveSubmitting] = useState(false);
+  const [gcalStatus, setGcalStatus] = useState<{
+    configured: boolean;
+    hasClientCredentials: boolean;
+    missingEnvVars: string[];
+  } | null>(null);
 
   const [editLive, setEditLive] = useState<LiveSession | null>(null);
+  const [editLiveDate, setEditLiveDate] = useState('');
+  const [editLiveTime, setEditLiveTime] = useState('20:00');
+  const [editLiveDuration, setEditLiveDuration] = useState('60');
+  const [editLiveSubmitting, setEditLiveSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/google-calendar')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setGcalStatus({
+          configured: Boolean(data.configured),
+          hasClientCredentials: Boolean(data.hasClientCredentials),
+          missingEnvVars: Array.isArray(data.missingEnvVars) ? data.missingEnvVars : [],
+        });
+        if (!data.configured) setLiveAutoMeet(false);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const openEditLive = (session: LiveSession) => {
+    const parts = splitIsoToFormInputs(session.startsAt);
+    setEditLiveDate(parts.date);
+    setEditLiveTime(parts.time);
+    setEditLiveDuration(String(session.durationMinutes ?? 60));
+    setEditLive({ ...session });
+  };
 
   const ues = state?.ueDirectory ?? [];
   const filieres = state?.filieres ?? [];
@@ -561,55 +610,86 @@ export default function AdminRenforcementPage() {
 
   const handleAddLive = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'add_live_session',
-        ueCode: liveUe,
-        title: liveTitle.trim(),
-        dateLabel: liveDate.trim(),
-        timeLabel: liveTime.trim(),
-        meetUrl: liveMeetUrl.trim(),
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      setLiveTitle('');
-      setAddLiveOpen(false);
-      toast.success('Séance Google Meet planifiée.');
-    } else {
-      const err = await res.json().catch(() => null);
-      toast.error(err?.error ?? 'Vérifie le titre et le lien HTTPS Google Meet.');
+    const startsAtIso =
+      liveDateInput && liveTimeInput ? `${liveDateInput}T${liveTimeInput}:00Z` : undefined;
+    setLiveSubmitting(true);
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'add_live_session',
+          ueCode: liveUe,
+          title: liveTitle.trim(),
+          startsAt: startsAtIso,
+          durationMinutes: Number(liveDuration) || 60,
+          dateLabel: startsAtIso ? formatSessionDateLabel(startsAtIso) : '',
+          timeLabel: startsAtIso ? formatSessionTimeLabel(startsAtIso) : '',
+          autoCreateMeet: liveAutoMeet && Boolean(gcalStatus?.configured),
+          meetUrl: liveMeetUrl.trim(),
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStateDirect(data.state);
+        setLiveTitle('');
+        setLiveMeetUrl('');
+        setAddLiveOpen(false);
+        if (data.warning) {
+          toast.warning(data.warning);
+        } else if (data.session?.syncSource === 'google_calendar') {
+          toast.success('Séance créée et lien Google Meet généré automatiquement.');
+        } else {
+          toast.success('Séance Google Meet planifiée.');
+        }
+      } else {
+        const err = await res.json().catch(() => null);
+        toast.error(err?.error ?? 'Vérifie le titre, la date et le lien HTTPS Google Meet.');
+      }
+    } finally {
+      setLiveSubmitting(false);
     }
   };
 
   const handleUpdateLive = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editLive) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'update_live_session',
-        id: editLive.id,
-        title: editLive.title,
-        dateLabel: editLive.dateLabel,
-        timeLabel: editLive.timeLabel,
-        meetUrl: editLive.meetUrl,
-        replayUrl: editLive.replayUrl ?? '',
-        status: editLive.status,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      setEditLive(null);
-      toast.success('Séance live mise à jour.');
-    } else {
-      const err = await res.json().catch(() => null);
-      toast.error(err?.error ?? 'Lien URL invalide.');
+    const startsAtIso =
+      editLiveDate && editLiveTime ? `${editLiveDate}T${editLiveTime}:00Z` : undefined;
+    setEditLiveSubmitting(true);
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_live_session',
+          id: editLive.id,
+          title: editLive.title,
+          startsAt: startsAtIso,
+          durationMinutes: Number(editLiveDuration) || 60,
+          dateLabel: editLive.dateLabel,
+          timeLabel: editLive.timeLabel,
+          meetUrl: editLive.meetUrl,
+          replayUrl: editLive.replayUrl ?? '',
+          replayDuration: editLive.replayDuration ?? '',
+          status: editLive.status,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStateDirect(data.state);
+        setEditLive(null);
+        if (data.warning) {
+          toast.warning(data.warning);
+        } else {
+          toast.success('Séance live mise à jour.');
+        }
+      } else {
+        const err = await res.json().catch(() => null);
+        toast.error(err?.error ?? 'Lien URL invalide.');
+      }
+    } finally {
+      setEditLiveSubmitting(false);
     }
   };
 
@@ -1341,8 +1421,47 @@ export default function AdminRenforcementPage() {
                   </Button>
                 </div>
 
+                {gcalStatus && (
+                  <div
+                    className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs ${
+                      gcalStatus.configured
+                        ? 'border-[#CBE9D6] bg-[#F3FBF6] text-[#17693B]'
+                        : 'border-[#F3DFD3] bg-[#FFF8F4] text-[#8B4327]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <Calendar className="w-4 h-4 shrink-0" />
+                      {gcalStatus.configured ? (
+                        <span>
+                          <strong>Google Calendar connecté</strong> · les nouveaux lives génèrent automatiquement un lien Google Meet.
+                        </span>
+                      ) : (
+                        <span>
+                          <strong>Sync Google Calendar inactive</strong> · variables manquantes :{' '}
+                          <span className="font-mono">{gcalStatus.missingEnvVars.join(', ')}</span>. Mode lien manuel actif.
+                        </span>
+                      )}
+                    </div>
+                    {!gcalStatus.configured && gcalStatus.hasClientCredentials && (
+                      <Button
+                        nativeButton={false}
+                        render={
+                          <a
+                            href="/api/admin/google-calendar?action=connect"
+                            className="px-3 h-8 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold inline-flex items-center"
+                          />
+                        }
+                      >
+                        Connecter Google Calendar
+                      </Button>
+                    )}
+                  </div>
+                )}
+
                 <div className="space-y-3">
-                  {(state?.liveSessions ?? []).map((s) => (
+                  {(state?.liveSessions ?? []).map((s) => {
+                    const phase = computeSessionPhase(s);
+                    return (
                     <div
                       key={s.id}
                       className="p-4 rounded-xl border border-[#E8E5DE] flex flex-wrap items-center justify-between gap-4"
@@ -1352,30 +1471,50 @@ export default function AdminRenforcementPage() {
                           <span className="font-mono text-[#FF5218]">{s.ueCode}</span> · {s.title}
                         </p>
                         <p className="text-xs text-[#6E6B65] truncate">
-                          {s.dateLabel} · {s.timeLabel} · {s.meetUrl}
+                          {s.dateLabel} · {s.timeLabel}
+                          {s.durationMinutes ? ` (${s.durationMinutes} min)` : ''} · {s.meetUrl}
                         </p>
                         {s.replayUrl && (
                           <p className="text-[11px] font-mono text-[#1D9A56] truncate">
                             Replay : {s.replayUrl}
+                            {s.replayDuration ? ` (${s.replayDuration})` : ''}
                           </p>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                        {s.syncSource === 'google_calendar' && (
+                          <Badge
+                            variant="secondary"
+                            className="px-2 py-1 rounded text-[11px] font-bold h-auto bg-[#EEF4FF] text-[#1D4ED8]"
+                          >
+                            Calendar sync
+                          </Badge>
+                        )}
                         <Badge
                           variant="secondary"
                           className={`px-2.5 py-1 rounded text-[11px] font-bold h-auto ${
-                            s.status === 'replay'
+                            phase === 'replay'
                               ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                              : phase === 'live'
+                              ? 'bg-[#FEECEE] text-[#D9383A]'
+                              : phase === 'awaiting_replay'
+                              ? 'bg-[#F3F1EC] text-[#6E6B65]'
                               : 'bg-[#FFEFE8] text-[#D94312]'
                           }`}
                         >
-                          {s.status === 'replay' ? 'Replay ajouté' : 'Planifiée'}
+                          {phase === 'replay'
+                            ? 'Replay ajouté'
+                            : phase === 'live'
+                            ? 'En direct'
+                            : phase === 'awaiting_replay'
+                            ? 'Replay en attente'
+                            : 'Planifiée'}
                         </Badge>
                         <Button
                           type="button"
                           variant="outline"
                           size="xs"
-                          onClick={() => setEditLive({ ...s })}
+                          onClick={() => openEditLive(s)}
                           className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
                         >
                           Modifier / Replay
@@ -1392,7 +1531,8 @@ export default function AdminRenforcementPage() {
                         </Button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </CardContent>
             </Card>
@@ -1809,11 +1949,13 @@ export default function AdminRenforcementPage() {
               Planifier une séance Google Meet
             </DialogTitle>
             <DialogDescription className="text-xs text-[#6E6B65]">
-              Un lien HTTPS Google Meet valide est requis pour protéger les apprenants.
+              {gcalStatus?.configured
+                ? 'Le lien Google Meet peut être généré automatiquement dans ton Google Calendar.'
+                : 'Renseigne la date, l’heure (GMT) et un lien HTTPS Google Meet valide.'}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleAddLive} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="live-ue" className="text-xs font-semibold text-[#141413]">UE</Label>
                 <Select
@@ -1833,24 +1975,44 @@ export default function AdminRenforcementPage() {
                 </Select>
               </div>
               <div className="space-y-1.5">
+                <Label htmlFor="live-duration" className="text-xs font-semibold text-[#141413]">Durée (minutes)</Label>
+                <Select
+                  value={liveDuration}
+                  onValueChange={(v) => {
+                    if (v !== null) setLiveDuration(v);
+                  }}
+                >
+                  <SelectTrigger id="live-duration" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectValue>{liveDuration} min</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    {['45', '60', '75', '90', '120'].map((m) => (
+                      <SelectItem key={m} value={m} className="text-xs">{m} min</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
                 <Label htmlFor="live-date" className="text-xs font-semibold text-[#141413]">Date</Label>
                 <Input
                   id="live-date"
-                  type="text"
+                  type="date"
                   required
-                  value={liveDate}
-                  onChange={(e) => setLiveDate(e.target.value)}
+                  value={liveDateInput}
+                  onChange={(e) => setLiveDateInput(e.target.value)}
                   className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="live-time" className="text-xs font-semibold text-[#141413]">Heure</Label>
+                <Label htmlFor="live-time" className="text-xs font-semibold text-[#141413]">Heure (GMT)</Label>
                 <Input
                   id="live-time"
-                  type="text"
+                  type="time"
                   required
-                  value={liveTime}
-                  onChange={(e) => setLiveTime(e.target.value)}
+                  value={liveTimeInput}
+                  onChange={(e) => setLiveTimeInput(e.target.value)}
                   className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
                 />
               </div>
@@ -1869,20 +2031,33 @@ export default function AdminRenforcementPage() {
                 className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
               />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="live-url" className="text-xs font-semibold text-[#141413]">
-                Lien Google Meet
-              </Label>
-              <Input
-                id="live-url"
-                type="url"
-                required
-                value={liveMeetUrl}
-                onChange={(e) => setLiveMeetUrl(e.target.value)}
-                placeholder="https://meet.google.com/..."
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
-              />
-            </div>
+            {gcalStatus?.configured && (
+              <label className="flex items-center gap-2.5 p-3 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] cursor-pointer">
+                <Checkbox
+                  checked={liveAutoMeet}
+                  onCheckedChange={(checked) => setLiveAutoMeet(Boolean(checked))}
+                />
+                <span className="text-xs font-semibold text-[#141413]">
+                  Générer automatiquement le lien Google Meet via Google Calendar
+                </span>
+              </label>
+            )}
+            {(!liveAutoMeet || !gcalStatus?.configured) && (
+              <div className="space-y-1.5">
+                <Label htmlFor="live-url" className="text-xs font-semibold text-[#141413]">
+                  Lien Google Meet (manuel)
+                </Label>
+                <Input
+                  id="live-url"
+                  type="url"
+                  required
+                  value={liveMeetUrl}
+                  onChange={(e) => setLiveMeetUrl(e.target.value)}
+                  placeholder="https://meet.google.com/xxx-xxxx-xxx"
+                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                />
+              </div>
+            )}
             <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
               <Button
                 type="button"
@@ -1894,8 +2069,10 @@ export default function AdminRenforcementPage() {
               </Button>
               <Button
                 type="submit"
+                disabled={liveSubmitting}
                 className="rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer"
               >
+                {liveSubmitting && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
                 Planifier la séance
               </Button>
             </DialogFooter>
@@ -1924,17 +2101,47 @@ export default function AdminRenforcementPage() {
                   className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="el-date" className="text-xs font-semibold text-[#141413]">Date</Label>
+                  <Label htmlFor="el-date-iso" className="text-xs font-semibold text-[#141413]">Date</Label>
                   <Input
-                    id="el-date"
-                    type="text"
-                    value={editLive.dateLabel}
-                    onChange={(e) => setEditLive({ ...editLive, dateLabel: e.target.value })}
+                    id="el-date-iso"
+                    type="date"
+                    value={editLiveDate}
+                    onChange={(e) => setEditLiveDate(e.target.value)}
                     className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
                   />
                 </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="el-time-iso" className="text-xs font-semibold text-[#141413]">Heure (GMT)</Label>
+                  <Input
+                    id="el-time-iso"
+                    type="time"
+                    value={editLiveTime}
+                    onChange={(e) => setEditLiveTime(e.target.value)}
+                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="el-dur" className="text-xs font-semibold text-[#141413]">Durée</Label>
+                  <Select
+                    value={editLiveDuration}
+                    onValueChange={(v) => {
+                      if (v !== null) setEditLiveDuration(v);
+                    }}
+                  >
+                    <SelectTrigger id="el-dur" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectValue>{editLiveDuration} min</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      {['45', '60', '75', '90', '120'].map((m) => (
+                        <SelectItem key={m} value={m} className="text-xs">{m} min</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="el-status" className="text-xs font-semibold text-[#141413]">Statut</Label>
                   <Select
@@ -1954,6 +2161,17 @@ export default function AdminRenforcementPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="el-rpdur" className="text-xs font-semibold text-[#141413]">Durée du replay</Label>
+                  <Input
+                    id="el-rpdur"
+                    type="text"
+                    value={editLive.replayDuration ?? ''}
+                    onChange={(e) => setEditLive({ ...editLive, replayDuration: e.target.value })}
+                    placeholder="Ex. 1h 15"
+                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  />
+                </div>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="el-meet" className="text-xs font-semibold text-[#141413]">
@@ -1969,8 +2187,11 @@ export default function AdminRenforcementPage() {
               </div>
               <div className="space-y-2 rounded-xl border border-[#E8E5DE] p-3.5 bg-white">
                 <Label className="text-xs font-semibold text-[#141413]">
-                  Vidéo Replay (upload ou lien URL, optionnel)
+                  Vidéo Replay (YouTube non répertorié, Google Drive, ou upload MP4/WebM)
                 </Label>
+                <p className="text-[11px] text-[#6E6B65]">
+                  Pour Google Drive, pense à partager le fichier en « Tous les utilisateurs disposant du lien ».
+                </p>
                 <VideoSourceInput
                   videoUrl={editLive.replayUrl ?? ''}
                   fileName={editLive.replayUrl ? `${editLive.ueCode}-replay` : ''}
@@ -1998,8 +2219,10 @@ export default function AdminRenforcementPage() {
                 </Button>
                 <Button
                   type="submit"
+                  disabled={editLiveSubmitting}
                   className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
                 >
+                  {editLiveSubmitting && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
                   Enregistrer
                 </Button>
               </DialogFooter>

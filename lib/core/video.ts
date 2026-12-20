@@ -1,7 +1,7 @@
 export type ParsedVideoSource =
   | {
       kind: 'embed';
-      provider: 'youtube' | 'vimeo' | 'loom';
+      provider: 'youtube' | 'vimeo' | 'loom' | 'google_drive';
       embedUrl: string;
       originalUrl: string;
     }
@@ -112,6 +112,25 @@ export function parseVideoSource(rawUrl: string | undefined | null): ParsedVideo
       }
     }
 
+    // Google Drive (file/d/<id>/view, file/d/<id>/preview, open?id=<id>, uc?id=<id>)
+    if (host === 'drive.google.com') {
+      const parts = url.pathname.split('/').filter(Boolean);
+      let fileId: string | null = null;
+      if (parts[0] === 'file' && parts[1] === 'd' && parts[2]) {
+        fileId = parts[2];
+      } else if (parts[0] === 'open' || parts[0] === 'uc') {
+        fileId = url.searchParams.get('id');
+      }
+      if (fileId && /^[a-zA-Z0-9_-]{10,80}$/.test(fileId)) {
+        return {
+          kind: 'embed',
+          provider: 'google_drive',
+          embedUrl: `https://drive.google.com/file/d/${fileId}/preview`,
+          originalUrl: safeUrl,
+        };
+      }
+    }
+
     return {
       kind: 'video',
       src: safeUrl,
@@ -151,6 +170,9 @@ export function inferLabelFromVideoUrl(rawUrl: string): string {
     }
     if (host.includes('loom')) {
       return 'Vidéo Loom';
+    }
+    if (host === 'drive.google.com') {
+      return 'Vidéo Google Drive';
     }
     const lastSegment = url.pathname.split('/').filter(Boolean).pop();
     return lastSegment || url.hostname;

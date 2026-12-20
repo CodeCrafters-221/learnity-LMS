@@ -32,6 +32,14 @@ test('parseVideoSource converts YouTube, Vimeo, and Loom links to safe embed URL
     assert.equal(vimeo.embedUrl, 'https://player.vimeo.com/video/76979871');
   }
 
+  const drive = parseVideoSource('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrSt/view?usp=sharing');
+  assert.deepEqual(drive, {
+    kind: 'embed',
+    provider: 'google_drive',
+    embedUrl: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrSt/preview',
+    originalUrl: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrSt/view?usp=sharing',
+  });
+
   const uploaded = parseVideoSource('/api/videos/vid_demo_1234.mp4');
   assert.deepEqual(uploaded, {
     kind: 'video',
@@ -44,5 +52,6 @@ test('formatVideoDuration and inferLabelFromVideoUrl format metadata consistentl
   assert.equal(formatVideoDuration(125), '02:05');
   assert.equal(formatVideoDuration(3665), '1:01:05');
   assert.equal(inferLabelFromVideoUrl('https://youtu.be/dQw4w9WgXcQ'), 'Vidéo YouTube');
+  assert.equal(inferLabelFromVideoUrl('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrSt/view'), 'Vidéo Google Drive');
   assert.equal(inferLabelFromVideoUrl('/api/videos/cours-react.mp4'), 'cours-react.mp4');
 });

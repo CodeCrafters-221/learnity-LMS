@@ -3,12 +3,16 @@
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
-import { FileText, Lock, Play, Video } from 'lucide-react';
+import { CalendarPlus, FileText, Lock, Play, Video } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
 import { useAppState } from '@/components/providers/AppProvider';
+import {
+  buildGoogleCalendarAddUrl,
+  computeSessionPhase,
+} from '@/lib/core/live-sessions';
 import type { UeDetailPageData } from '@/lib/server/ue-page';
 import { calculateCourseProgress } from '@/lib/core/xp';
 import type { LiveSession } from '@/lib/core/types';
@@ -416,22 +420,38 @@ function UeDetailContent({
                 <p className="text-sm text-[#6E6B65]">Aucune séance planifiée pour cette UE.</p>
               ) : (
                 <div className="space-y-3">
-                  {liveForUe.map((s) => (
+                  {liveForUe.map((s) => {
+                    const phase = computeSessionPhase(s);
+                    const calendarAddUrl = buildGoogleCalendarAddUrl(s);
+                    return (
                     <div
                       key={s.id}
                       className="p-4 rounded-xl border border-[#E8E5DE] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="flex items-start gap-3">
                         <Video className="w-5 h-5 text-[#FF5218] shrink-0 mt-0.5" />
-                        <div>
-                          <p className="text-sm font-bold text-[#141413]">{s.title}</p>
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-sm font-bold text-[#141413]">{s.title}</p>
+                            {phase === 'live' && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEECEE] text-[#D9383A] text-[10px] font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#D9383A] animate-pulse" />
+                                En direct
+                              </span>
+                            )}
+                            {phase === 'awaiting_replay' && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#F3F1EC] text-[#6E6B65] text-[10px] font-bold">
+                                Replay en attente
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs text-[#6E6B65]">
-                            {s.dateLabel} · {s.timeLabel} · {s.platform}
+                            {s.dateLabel} · {s.replayDuration ?? s.timeLabel} · {s.platform}
                           </p>
                         </div>
                       </div>
                       {hasAccess ? (
-                        s.status === 'replay' && s.replayUrl ? (
+                        phase === 'replay' && s.replayUrl ? (
                           <Button
                             type="button"
                             onClick={() => setActiveReplay(s)}
@@ -440,23 +460,46 @@ function UeDetailContent({
                             <Play className="w-3 h-3 fill-current" />
                             <span>Voir le replay</span>
                           </Button>
+                        ) : phase === 'awaiting_replay' ? (
+                          <span className="inline-flex items-center px-3.5 h-9 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] text-xs font-semibold text-[#6E6B65]">
+                            Replay bientôt disponible
+                          </span>
                         ) : (
-                          <Button
-                            nativeButton={false}
-                            render={
-                              <a
-                                href={s.replayUrl ?? s.meetUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
-                              />
-                            }
-                          >
-                            <Play className="w-3 h-3 fill-current" />
-                            <span>
-                              {s.status === 'replay' ? 'Voir le replay' : 'Rejoindre Google Meet'}
-                            </span>
-                          </Button>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {calendarAddUrl && phase === 'upcoming' && (
+                              <Button
+                                nativeButton={false}
+                                variant="outline"
+                                render={
+                                  <a
+                                    href={calendarAddUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border-[#D8D4CC] text-xs font-bold text-[#141413]"
+                                  />
+                                }
+                              >
+                                <CalendarPlus className="w-3.5 h-3.5" />
+                                <span>Agenda</span>
+                              </Button>
+                            )}
+                            <Button
+                              nativeButton={false}
+                              render={
+                                <a
+                                  href={s.replayUrl ?? s.meetUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
+                                />
+                              }
+                            >
+                              <Play className="w-3 h-3 fill-current" />
+                              <span>
+                                {phase === 'replay' ? 'Voir le replay' : 'Rejoindre Google Meet'}
+                              </span>
+                            </Button>
+                          </div>
                         )
                       ) : (
                         <Button
@@ -472,7 +515,8 @@ function UeDetailContent({
                         </Button>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </CardContent>
@@ -499,7 +543,7 @@ function UeDetailContent({
             <VideoPlayer
               videoUrl={activeReplay.replayUrl}
               title={activeReplay.title}
-              duration={activeReplay.timeLabel}
+              duration={activeReplay.replayDuration ?? activeReplay.timeLabel}
             />
           )}
         </DialogContent>
