@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import { useMutation, useQuery } from 'convex/react';
 import { Heart } from 'lucide-react';
 import { toast } from 'sonner';
+import { api } from '@/convex/_generated/api';
 import { Button } from '@/components/ui/button';
-import { useAppState } from '@/components/providers/AppProvider';
 
 export function CourseFavoriteButton({
   courseId,
@@ -13,35 +14,30 @@ export function CourseFavoriteButton({
   courseId: string;
   initialIsFavorite: boolean;
 }) {
-  const { state, setStateDirect } = useAppState();
-  const [localFavorite, setLocalFavorite] = useState(initialIsFavorite);
+  const convexFavorite = useQuery(api.learning.getCourseFavorite, {
+    courseKey: courseId,
+  });
+  const toggleFavoriteMutation = useMutation(api.learning.toggleFavorite);
+
+  const [optimisticFavorite, setOptimisticFavorite] = useState<boolean | null>(null);
   const [pending, setPending] = useState(false);
 
-  const isFavorite = state
-    ? state.favoriteCourseIds.includes(courseId)
-    : localFavorite;
+  const isFavorite =
+    optimisticFavorite ??
+    (typeof convexFavorite === 'boolean' ? convexFavorite : initialIsFavorite);
 
   const handleToggleFavorite = async () => {
     if (pending) return;
+    const nextValue = !isFavorite;
+    setOptimisticFavorite(nextValue);
     setPending(true);
     try {
-      const res = await fetch('/api/learning', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'toggle_favorite',
-          courseId,
-          autoSession: true,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setStateDirect(data.state);
-        setLocalFavorite(data.state.favoriteCourseIds.includes(courseId));
-        toast.success(isFavorite ? 'Retiré de tes favoris.' : 'Ajouté à tes favoris.');
-      } else {
-        toast.error('Impossible de mettre à jour les favoris.');
-      }
+      const result = await toggleFavoriteMutation({ courseKey: courseId });
+      setOptimisticFavorite(result.isFavorite);
+      toast.success(result.isFavorite ? 'Ajouté à tes favoris.' : 'Retiré de tes favoris.');
+    } catch {
+      setOptimisticFavorite(null);
+      toast.error('Connecte-toi pour enregistrer tes favoris.');
     } finally {
       setPending(false);
     }

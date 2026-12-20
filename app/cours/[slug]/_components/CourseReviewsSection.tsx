@@ -1,56 +1,75 @@
 'use client';
 
 import { useState } from 'react';
+import { useMutation, useQuery } from 'convex/react';
 import { Star } from 'lucide-react';
 import { toast } from 'sonner';
+import { api } from '@/convex/_generated/api';
 import type { CourseReview } from '@/lib/core/types';
-import { useAppState } from '@/components/providers/AppProvider';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 
 export function CourseReviewsSection({
   courseId,
+  courseSlug,
   initialReviews,
   initialProgressPct,
 }: {
   courseId: string;
+  courseSlug: string;
   initialReviews: CourseReview[];
   initialProgressPct: number;
 }) {
-  const { state, setStateDirect } = useAppState();
+  const liveReviews = useQuery(api.learning.listPublishedReviewsBySlug, {
+    courseSlug,
+  });
+  const submitReviewMutation = useMutation(api.learning.submitCourseReviewBySlug);
+
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [reviewMsg, setReviewMsg] = useState('');
+  const [pending, setPending] = useState(false);
 
-  const reviews = state
-    ? state.reviews.filter((r) => r.courseId === courseId)
-    : initialReviews;
+  const reviews: CourseReview[] =
+    liveReviews && liveReviews.length > 0
+      ? liveReviews.map((r) => ({
+          ...r,
+          courseId,
+          status: r.status as CourseReview['status'],
+        }))
+      : initialReviews;
 
   const progressPct = initialProgressPct;
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/learning', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'submit_review',
-        courseId,
+    if (pending) return;
+
+    const trimmed = comment.trim();
+    if (trimmed.length < 10) {
+      toast.error('Le commentaire doit contenir au moins 10 caractères.');
+      return;
+    }
+
+    setPending(true);
+    try {
+      const result = await submitReviewMutation({
+        courseSlug,
         rating,
-        comment,
-        autoSession: true,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
+        comment: trimmed,
+      });
       setComment('');
-      setReviewMsg('Merci pour ton avis !');
-      toast.success('Merci pour ton avis !');
-    } else {
-      const err = await res.json().catch(() => null);
-      toast.error(err?.error ?? 'Impossible de publier ton avis.');
+      const msg =
+        result.status === 'Publié'
+          ? 'Merci pour ton avis !'
+          : 'Merci ! Ton avis sera publié après validation.';
+      setReviewMsg(msg);
+      toast.success(msg);
+    } catch {
+      toast.error('Impossible de publier ton avis. Vérifie que tu es connecté.');
+    } finally {
+      setPending(false);
     }
   };
 
@@ -125,9 +144,10 @@ export function CourseReviewsSection({
             <div className="flex items-center justify-between">
               <Button
                 type="submit"
+                disabled={pending}
                 className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
               >
-                Publier mon avis
+                {pending ? 'Publication…' : 'Publier mon avis'}
               </Button>
               {reviewMsg && (
                 <span className="text-xs font-semibold text-[#1D9A56]">{reviewMsg}</span>

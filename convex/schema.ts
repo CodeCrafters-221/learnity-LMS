@@ -1104,4 +1104,13 @@ export default defineSchema({
     .index('by_course_id', ['courseId'])
     .index('by_slug', ['slug'])
     .index('by_kind', ['kind']),
+
+  // 40. courseFavorites (Per-user favorited courses, keyed by canonical courseId/slug)
+  courseFavorites: defineTable({
+    userId: v.id('users'),
+    courseKey: v.string(),
+    createdAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_course', ['userId', 'courseKey']),
 });

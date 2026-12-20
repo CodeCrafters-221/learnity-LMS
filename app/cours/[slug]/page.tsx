@@ -356,6 +356,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
               {/* Avis des apprenants (îlot interactif) */}
               <CourseReviewsSection
                 courseId={course.id}
+                courseSlug={course.slug}
                 initialReviews={course.reviews}
                 initialProgressPct={course.initialProgressPct}
               />
