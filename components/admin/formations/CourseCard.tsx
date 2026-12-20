@@ -11,6 +11,7 @@ import {
   Layers,
   SlidersHorizontal,
 } from 'lucide-react';
+import { computeCourseRealStats } from '@/lib/core/course-stats';
 import type { Course } from '@/lib/core/types';
 import {
   getAccentTheme,
@@ -35,6 +36,7 @@ export function CourseCard({
   onToggleVisibility,
 }: CourseCardProps) {
   const health = getCourseHealth(course);
+  const realStats = computeCourseRealStats(course);
   const accent = getAccentTheme(course.accentVariant);
   const isAvailable = course.isAvailable !== false;
   const onLanding = isCourseOnLanding(course);
@@ -98,12 +100,12 @@ export function CourseCard({
               {course.level}
             </span>
             <span className="px-2.5 py-1 rounded-lg bg-[#F7F5F0] border border-[#ECE8E0]">
-              {course.format}
+              {realStats.formatLabel}
             </span>
-            {course.totalDuration && (
+            {realStats.totalDuration && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F7F5F0] border border-[#ECE8E0]">
                 <Clock className="w-3 h-3 text-[#8C877E]" />
-                {course.totalDuration}
+                {realStats.totalDuration}
               </span>
             )}
           </div>
@@ -126,7 +128,7 @@ export function CourseCard({
               Leçons
             </span>
             <p className="text-sm font-extrabold text-[#141413] tabular-nums">
-              {course.lessonCount}
+              {realStats.lessonCount}
             </p>
           </div>
           <div className="space-y-0.5 border-l border-[#E8E5DE] pl-2.5">
@@ -135,7 +137,7 @@ export function CourseCard({
               Quiz
             </span>
             <p className="text-sm font-extrabold text-[#141413] tabular-nums">
-              {course.quizCount}
+              {realStats.quizCount}
             </p>
           </div>
         </div>

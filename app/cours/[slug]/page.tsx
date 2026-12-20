@@ -184,12 +184,15 @@ export default async function CourseDetailPage({ params }: PageProps) {
 
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#A6A199] pt-2">
               <span>
-                {course.format} · {course.lessonCount} leçons
+                {course.formatLabel} · {course.lessonCount}{' '}
+                {course.lessonCount <= 1 ? 'leçon' : 'leçons'}
               </span>
-              <span>
-                {course.quizCount} quiz {course.hasFinalTest ? '· 1 test final' : ''}
-              </span>
-              <span>{course.totalDuration}</span>
+              {course.quizCount > 0 && (
+                <span>
+                  {course.quizCount} quiz {course.hasFinalTest ? '· 1 test final' : ''}
+                </span>
+              )}
+              {course.totalDuration && <span>{course.totalDuration}</span>}
               <span>Par l&apos;équipe Learnity</span>
             </div>
           </div>

@@ -1,4 +1,5 @@
 import { getAccess } from '@/lib/core/access';
+import { computeCourseRealStats } from '@/lib/core/course-stats';
 import { isStaffRole } from '@/lib/core/rbac';
 import type { CourseReview, Lesson } from '@/lib/core/types';
 import { calculateCourseProgress } from '@/lib/core/xp';
@@ -54,6 +55,7 @@ export interface CourseDetailPageData {
   technology: string;
   level: string;
   format: string;
+  formatLabel: string;
   status: string;
   isAvailable: boolean;
   isNew?: boolean;
@@ -145,6 +147,7 @@ export async function getCourseDetailPageData(
     : null;
 
   const reviews = (store.reviews ?? []).filter((r) => r.courseId === course.id);
+  const realStats = computeCourseRealStats(course);
 
   return {
     id: course.id,
@@ -154,15 +157,16 @@ export async function getCourseDetailPageData(
     domain: course.domain,
     technology: course.technology,
     level: course.level,
-    format: course.format,
+    format: realStats.primaryFormat,
+    formatLabel: realStats.formatLabel,
     status: course.status,
     isAvailable: course.isAvailable !== false,
     isNew: course.isNew,
     iconText: course.iconText,
-    lessonCount: course.lessonCount,
-    quizCount: course.quizCount,
-    hasFinalTest: Boolean(course.hasFinalTest),
-    totalDuration: course.totalDuration,
+    lessonCount: realStats.lessonCount,
+    quizCount: realStats.quizCount,
+    hasFinalTest: realStats.hasFinalTest,
+    totalDuration: realStats.totalDuration,
     lifetimePriceFcfa: course.lifetimePriceFcfa,
     prerequisites: course.prerequisites,
     prerequisiteCourseSlug: course.prerequisiteCourseSlug,
