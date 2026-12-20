@@ -127,15 +127,18 @@ export function useCourseWorkspace(params: {
   >({});
   const [saveStatus, setSaveStatus] = useState<WorkspaceSaveStatus>('saved');
 
-  const baseHydration = useMemo(() => {
+  const initialLocalWorkspace = useMemo(() => {
     const localUserWs = readWorkspaceFromLocalStorage(storageKey);
     const localGuestWs = userId
       ? readWorkspaceFromLocalStorage(getLocalStorageKey(undefined, course.slug))
       : null;
-    const bestLocal = pickNewestWorkspace(localUserWs, localGuestWs);
+    return pickNewestWorkspace(localUserWs, localGuestWs);
+  }, [storageKey, userId, course.slug]);
+
+  const baseHydration = useMemo(() => {
     const bestCandidate = pickNewestWorkspace(
       editsByCourse[course.slug],
-      pickNewestWorkspace(serverWorkspace, bestLocal)
+      pickNewestWorkspace(serverWorkspace, initialLocalWorkspace)
     );
 
     return hydrateCourseWorkspaceForLesson({
@@ -145,13 +148,12 @@ export function useCourseWorkspace(params: {
       defaultTailwind,
     });
   }, [
-    storageKey,
-    userId,
     course,
     currentLesson,
     defaultTailwind,
     editsByCourse,
     serverWorkspace,
+    initialLocalWorkspace,
   ]);
 
   const workspace = baseHydration.workspace;
@@ -217,12 +219,8 @@ export function useCourseWorkspace(params: {
     }
   }, [workspace, serverWorkspace, postWorkspaceToApi]);
 
-  const commitWorkspaceChange = useCallback(
-    (next: CourseProjectWorkspace, immediate = false) => {
-      workspaceRef.current = next;
-      setEditsByCourse((prev) => ({ ...prev, [next.courseSlug]: next }));
-      writeWorkspaceToLocalStorage(storageKey, next);
-
+  const syncGlobalState = useCallback(
+    (next: CourseProjectWorkspace) => {
       updateState((prev) => {
         if (!prev) return prev;
         const list = prev.courseWorkspaces ?? [];
@@ -233,6 +231,14 @@ export function useCourseWorkspace(params: {
             : [...list, next];
         return { ...prev, courseWorkspaces: updatedList };
       });
+    },
+    [updateState]
+  );
+
+  const commitWorkspaceChange = useCallback(
+    (next: CourseProjectWorkspace, immediate = false) => {
+      workspaceRef.current = next;
+      setEditsByCourse((prev) => ({ ...prev, [next.courseSlug]: next }));
 
       pendingSyncRef.current = true;
       if (debounceTimerRef.current) {
@@ -241,16 +247,21 @@ export function useCourseWorkspace(params: {
       }
 
       if (immediate) {
+        writeWorkspaceToLocalStorage(storageKey, next);
+        syncGlobalState(next);
         void persistToServer(next);
       } else {
         setSaveStatus('dirty');
         debounceTimerRef.current = setTimeout(() => {
           debounceTimerRef.current = null;
-          void persistToServer(workspaceRef.current);
+          const latest = workspaceRef.current;
+          writeWorkspaceToLocalStorage(storageKey, latest);
+          syncGlobalState(latest);
+          void persistToServer(latest);
         }, 750);
       }
     },
-    [storageKey, updateState, persistToServer]
+    [storageKey, syncGlobalState, persistToServer]
   );
 
   // Cross-tab synchronization via browser storage event
@@ -283,10 +294,11 @@ export function useCourseWorkspace(params: {
         debounceTimerRef.current = null;
       }
       if (pendingSyncRef.current) {
+        writeWorkspaceToLocalStorage(storageKey, workspaceRef.current);
         void postWorkspaceToApi(workspaceRef.current);
       }
     };
-  }, [postWorkspaceToApi]);
+  }, [storageKey, postWorkspaceToApi]);
 
   const flushSave = useCallback(async (): Promise<boolean> => {
     if (debounceTimerRef.current) {
