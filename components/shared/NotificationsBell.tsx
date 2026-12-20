@@ -60,14 +60,11 @@ function NotificationsBellInner({
   }, [open]);
 
   const handleMarkOne = async (notif: AppNotification) => {
-    if (notif.read) return;
     updateState((prev) => {
       if (!prev?.notifications) return prev;
       return {
         ...prev,
-        notifications: prev.notifications.map((n) =>
-          n.id === notif.id ? { ...n, read: true, readAt: new Date().toISOString() } : n
-        ),
+        notifications: prev.notifications.filter((n) => n.id !== notif.id),
       };
     });
     await markAsRead({
@@ -76,15 +73,12 @@ function NotificationsBellInner({
   };
 
   const handleMarkAll = async () => {
-    if (unreadCount === 0) return;
-    const now = new Date().toISOString();
+    if (notifications.length === 0) return;
     updateState((prev) => {
       if (!prev?.notifications) return prev;
       return {
         ...prev,
-        notifications: prev.notifications.map((n) =>
-          n.read ? n : { ...n, read: true, readAt: now }
-        ),
+        notifications: [],
       };
     });
     await markAllAsRead({}).catch(() => null);

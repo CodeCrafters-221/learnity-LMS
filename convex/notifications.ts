@@ -12,11 +12,12 @@ export const myNotifications = query({
     const auth = await requireAuthUser(ctx);
     const limit = args.limit ? Math.max(1, Math.min(100, args.limit)) : 30;
 
-    // Use the composite index to get pre-sorted results without a JS sort on a full collect.
+    // Use the composite index to get pre-sorted unread notifications.
     const items = await ctx.db
       .query('notifications')
       .withIndex('by_user_created', (q) => q.eq('userId', auth.appUser._id))
       .order('desc')
+      .filter((q) => q.eq(q.field('read'), false))
       .take(limit);
 
     return items;
@@ -47,13 +48,8 @@ export const markAsRead = mutation({
     if (!notif || notif.userId !== auth.appUser._id) {
       throwAppError('NOT_FOUND', 'Notification introuvable.');
     }
-    if (!notif.read) {
-      await ctx.db.patch(notif._id, {
-        read: true,
-        readAt: Date.now(),
-      });
-    }
-    return { notificationId: notif._id, read: true };
+    await ctx.db.delete(notif._id);
+    return { notificationId: notif._id, read: true, deleted: true };
   },
 });
 
@@ -61,23 +57,13 @@ export const markAllAsRead = mutation({
   args: {},
   handler: async (ctx) => {
     const auth = await requireAuthUser(ctx);
-    const unread = await ctx.db
+    const items = await ctx.db
       .query('notifications')
-      .withIndex('by_user_read', (q) =>
-        q.eq('userId', auth.appUser._id).eq('read', false)
-      )
+      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
       .collect();
 
-    const now = Date.now();
-    await Promise.all(
-      unread.map((n) =>
-        ctx.db.patch(n._id, {
-          read: true,
-          readAt: now,
-        })
-      )
-    );
-    return { updatedCount: unread.length };
+    await Promise.all(items.map((n) => ctx.db.delete(n._id)));
+    return { updatedCount: items.length, deletedCount: items.length };
   },
 });
 

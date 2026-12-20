@@ -1,5 +1,6 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
+import { internal } from './_generated/api';
 import { authComponent } from './auth';
 import { courseLevelValidator, roleNameValidator } from './schema';
 import {
@@ -164,6 +165,11 @@ export const ensureProfile = mutation({
       linkUrl: '/formations',
       read: false,
       createdAt: now,
+    });
+
+    await ctx.scheduler.runAfter(0, internal.actions.emails.sendWelcome, {
+      toEmail: email,
+      toName: displayName,
     });
 
     return userId;
