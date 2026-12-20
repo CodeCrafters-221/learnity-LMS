@@ -6,6 +6,7 @@ import {
   automatedTestValidator,
   codeLanguageValidator,
   courseLevelValidator,
+  scrimCheckpointValidator,
   workspaceFilesValidator,
 } from './schema';
 
@@ -98,6 +99,7 @@ export const upsertExercise = mutation({
     tests: v.array(automatedTestValidator),
     solutionFiles: workspaceFilesValidator,
     solutionExplanation: v.string(),
+    scrimSteps: v.optional(v.array(scrimCheckpointValidator)),
     isPublished: v.boolean(),
   },
   handler: async (ctx, args) => {

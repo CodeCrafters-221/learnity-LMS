@@ -1,5 +1,6 @@
 import type {
   CodeLanguage,
+  ScrimCheckpoint,
   WorkspaceFiles,
   WorkspaceTabKey,
 } from '@/lib/core/lab-types';
@@ -52,6 +53,9 @@ export interface StudioCheckpoint {
   note: string;
   kind: 'start' | 'step' | 'solution';
   files: WorkspaceFiles;
+  audioUrl?: string;
+  audioDurationSec?: number;
+  focusFile?: WorkspaceTabKey;
 }
 
 export function areFilesEqual(a: WorkspaceFiles, b: WorkspaceFiles): boolean {
@@ -64,17 +68,39 @@ export function areFilesEqual(a: WorkspaceFiles, b: WorkspaceFiles): boolean {
 }
 
 /**
- * Generates a calm, Scrimba-style sequence of checkpoints (3 to 5 steps)
- * so the learner can step through the task, inspect changes, and edit freely
- * at any point without losing the ability to jump back.
+ * Generates a calm, Scrimba-style sequence of checkpoints.
+ * Uses real instructor-captured `scrimSteps` when provided, otherwise falls
+ * back to deriving steps from starterFiles, instructions, and solutionFiles.
  */
 export function buildStudioCheckpoints(params: {
   starterFiles: WorkspaceFiles;
   solutionFiles: WorkspaceFiles;
   instructions: string[];
   solutionExplanation: string;
+  scrimSteps?: ScrimCheckpoint[];
 }): StudioCheckpoint[] {
-  const { starterFiles, solutionFiles, instructions, solutionExplanation } = params;
+  const {
+    starterFiles,
+    solutionFiles,
+    instructions,
+    solutionExplanation,
+    scrimSteps,
+  } = params;
+
+  if (scrimSteps && scrimSteps.length > 0) {
+    return [...scrimSteps]
+      .sort((a, b) => a.order - b.order)
+      .map((step) => ({
+        id: step.id,
+        label: step.label,
+        note: step.note,
+        kind: step.kind,
+        files: { ...step.files },
+        audioUrl: step.audioUrl,
+        audioDurationSec: step.audioDurationSec,
+        focusFile: step.focusFile,
+      }));
+  }
 
   const checkpoints: StudioCheckpoint[] = [
     {

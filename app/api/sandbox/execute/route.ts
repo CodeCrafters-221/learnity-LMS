@@ -7,6 +7,7 @@ import type {
   WorkspaceFiles,
 } from '@/lib/core/lab-types';
 import { awardXpEvent } from '@/lib/core/xp';
+import { isStaffRole } from '@/lib/core/rbac';
 import { executeInIsolatedSandbox } from '@/lib/server/code-sandbox';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
@@ -37,6 +38,7 @@ export async function POST(req: NextRequest) {
     targetType?: 'exercise' | 'challenge' | 'project';
     targetSlug?: string;
     submit?: boolean;
+    tests?: AutomatedTestCase[];
   };
 
   try {
@@ -55,6 +57,46 @@ export async function POST(req: NextRequest) {
 
   const files = sanitizeFiles(body.files);
   const store = await loadStoreAsync();
+  const sessionUser = await getSessionUser(store);
+
+  // Staff draft preview mode: allow executing caller-provided tests without persisting submissions or XP
+  if (
+    Array.isArray(body.tests) &&
+    !body.targetSlug &&
+    !body.submit &&
+    sessionUser &&
+    isStaffRole(sessionUser.role)
+  ) {
+    const allowedKinds = new Set(['js_eval', 'html_contains', 'css_contains', 'console_includes']);
+    const draftTests: AutomatedTestCase[] = body.tests
+      .filter((t): t is AutomatedTestCase => Boolean(t && typeof t === 'object'))
+      .map((t, idx) => ({
+        id: String(t.id ?? `t_${idx + 1}`).trim() || `t_${idx + 1}`,
+        label: String(t.label ?? `Test ${idx + 1}`).trim() || `Test ${idx + 1}`,
+        kind: (allowedKinds.has(String(t.kind)) ? t.kind : 'js_eval') as AutomatedTestCase['kind'],
+        assertionCode:
+          typeof t.assertionCode === 'string' && t.assertionCode.trim()
+            ? t.assertionCode.trim()
+            : undefined,
+        expectedPattern:
+          typeof t.expectedPattern === 'string' && t.expectedPattern.trim()
+            ? t.expectedPattern.trim()
+            : undefined,
+        regexPattern:
+          typeof t.regexPattern === 'string' && t.regexPattern.trim()
+            ? t.regexPattern.trim()
+            : undefined,
+        hint: typeof t.hint === 'string' && t.hint.trim() ? t.hint.trim() : undefined,
+      }))
+      .slice(0, 25);
+
+    const execution = await executeInIsolatedSandbox({
+      language,
+      files,
+      tests: draftTests,
+    });
+    return NextResponse.json({ execution, xpGained: 0 });
+  }
 
   let targetId = 'playground';
   let targetSlug = 'playground';
@@ -98,7 +140,6 @@ export async function POST(req: NextRequest) {
     tests: serverTests,
   });
 
-  const sessionUser = await getSessionUser(store);
   const user = ensureDemoLearner(store, sessionUser);
 
   // Sauvegarde automatique du brouillon
