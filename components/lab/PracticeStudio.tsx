@@ -1,7 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -26,10 +25,10 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import type { editor as MonacoEditorNS } from 'monaco-editor';
 import { toast } from 'sonner';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { CheckpointTimeline } from '@/components/lab/CheckpointTimeline';
+import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
 import {
   ALL_FILE_TABS,
   areFilesEqual,
@@ -79,20 +78,6 @@ export interface CodeWorkspaceProps {
   initialPublishedToPortfolio?: boolean;
   skills?: string[];
 }
-import { registerTailwindIntelliSense } from '@/lib/editor/monaco-tailwind';
-
-const MonacoEditor = dynamic(
-  () => import('@monaco-editor/react').then((mod) => mod.default),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex-1 flex items-center justify-center bg-[#141413] text-xs font-mono text-[#8C877E]">
-        Chargement de l’éditeur…
-      </div>
-    ),
-  }
-);
-
 function buildSandboxedSrcDoc(files: WorkspaceFiles, transpiledJs?: string): string {
   const safeJs = (transpiledJs ?? files.js ?? '').replace(/<\/script>/gi, '<\\/script>');
   const safeCss = (files.css ?? '').replace(/<\/style>/gi, '<\\/style>');
@@ -217,20 +202,6 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
   const [aiFeedback, setAiFeedback] = useState<string | null>(null);
   const [aiHintLevel, setAiHintLevel] = useState<1 | 2 | 3>(1);
 
-  // Monaco mount / automatic lightweight fallback
-  const [monacoMounted, setMonacoMounted] = useState(false);
-  const [useLightweightEditor, setUseLightweightEditor] = useState(false);
-  const editorRef = useRef<MonacoEditorNS.IStandaloneCodeEditor | null>(null);
-  const decorationsRef = useRef<string[]>([]);
-
-  useEffect(() => {
-    if (monacoMounted || useLightweightEditor) return;
-    const timer = window.setTimeout(() => {
-      if (!monacoMounted) setUseLightweightEditor(true);
-    }, 6000);
-    return () => window.clearTimeout(timer);
-  }, [monacoMounted, useLightweightEditor]);
-
   // Live debounced preview for HTML/CSS
   const isWebPreview =
     props.primaryLanguage === 'html' || props.primaryLanguage === 'css';
@@ -266,31 +237,6 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
     const currentText = files[activeTab] ?? '';
     return computeChangedLines(baseText, currentText);
   }, [compareEnabled, activeCheckpointIndex, checkpoints, props.starterFiles, files, activeTab]);
-
-  // Apply gentle changed-line decorations inside Monaco
-  useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor || !monacoMounted) return;
-    const nextDecorations: MonacoEditorNS.IModelDeltaDecoration[] = changedLines.map(
-      (line) => ({
-        range: {
-          startLineNumber: line,
-          startColumn: 1,
-          endLineNumber: line,
-          endColumn: 1,
-        },
-        options: {
-          isWholeLine: true,
-          className: 'studio-line-diff',
-          linesDecorationsClassName: 'studio-gutter-diff',
-        },
-      })
-    );
-    decorationsRef.current = editor.deltaDecorations(
-      decorationsRef.current,
-      nextDecorations
-    );
-  }, [changedLines, monacoMounted, activeTab]);
 
   const hasUnsavedChanges = editedFiles !== null;
   const isAlreadyPassed = useMemo(
@@ -1045,46 +991,13 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
 
           {/* Editor Surface */}
           <div className="flex-1 min-h-0 relative">
-            {useLightweightEditor ? (
-              <textarea
-                value={files[activeTab] ?? ''}
-                onChange={(e) => handleFileChange(e.target.value)}
-                spellCheck={false}
-                className="w-full h-full bg-[#141413] text-[#FAF8F5] font-mono text-[13px] leading-6 p-4 resize-none focus:outline-none"
-                aria-label={`Éditeur ${activeFileMeta.fileName}`}
-              />
-            ) : (
-              <MonacoEditor
-                height="100%"
-                language={activeFileMeta.monacoLang}
-                theme="vs-dark"
-                value={files[activeTab] ?? ''}
-                onChange={(val) => handleFileChange(val ?? '')}
-                beforeMount={(monaco) => {
-                  registerTailwindIntelliSense(monaco);
-                }}
-                onMount={(editor) => {
-                  editorRef.current = editor;
-                  setMonacoMounted(true);
-                }}
-                options={{
-                  fontSize: 13.5,
-                  lineHeight: 22,
-                  padding: { top: 14, bottom: 14 },
-                  minimap: { enabled: false },
-                  scrollBeyondLastLine: false,
-                  wordWrap: 'on',
-                  tabSize: 2,
-                  renderLineHighlight: 'line',
-                  automaticLayout: true,
-                  overviewRulerBorder: false,
-                  scrollbar: {
-                    verticalScrollbarSize: 8,
-                    horizontalScrollbarSize: 8,
-                  },
-                }}
-              />
-            )}
+            <LabCodeEditor
+              path={`practice/${props.targetId}/${activeFileMeta.fileName}`}
+              language={activeFileMeta.monacoLang}
+              value={files[activeTab] ?? ''}
+              changedLines={changedLines}
+              onChange={handleFileChange}
+            />
           </div>
         </section>
 

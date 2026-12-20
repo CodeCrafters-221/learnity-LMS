@@ -1,7 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
@@ -27,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
+import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
 import { useAppState } from '@/components/providers/AppProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -38,19 +38,6 @@ import {
   type LessonCodeSnippet,
 } from '@/lib/core/lesson-workspace';
 import type { Course, Lesson } from '@/lib/core/types';
-import { registerTailwindIntelliSense } from '@/lib/editor/monaco-tailwind';
-
-const MonacoEditor = dynamic(
-  () => import('@monaco-editor/react').then((mod) => mod.default),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex-1 flex items-center justify-center bg-[#141413] text-xs font-mono text-[#8C877E]">
-        Chargement de l’éditeur…
-      </div>
-    ),
-  }
-);
 
 interface ConsoleEntry {
   level: 'log' | 'warn' | 'error';
@@ -114,21 +101,10 @@ export function CoursePracticeStudio({
   const [aiLoading, setAiLoading] = useState(false);
   const [completing, setCompleting] = useState(false);
 
-  const [monacoMounted, setMonacoMounted] = useState(false);
-  const [useLightweightEditor, setUseLightweightEditor] = useState(false);
-
   const channelId = useMemo(
     () => `learnity-course-studio-${course.slug}`,
     [course.slug]
   );
-
-  useEffect(() => {
-    if (monacoMounted || useLightweightEditor) return;
-    const timer = window.setTimeout(() => {
-      if (!monacoMounted) setUseLightweightEditor(true);
-    }, 6000);
-    return () => window.clearTimeout(timer);
-  }, [monacoMounted, useLightweightEditor]);
 
   // Debounced live preview refresh
   useEffect(() => {
@@ -680,45 +656,12 @@ export function CoursePracticeStudio({
 
           {/* Editor Surface */}
           <div className="flex-1 min-h-0">
-            {useLightweightEditor ? (
-              <textarea
-                value={activeFile.content}
-                onChange={(e) => updateActiveFileContent(e.target.value)}
-                spellCheck={false}
-                className="w-full h-full bg-[#141413] text-[#FAF8F5] font-mono text-[13px] leading-6 p-4 resize-none focus:outline-none"
-                aria-label={`Éditeur ${activeFile.path}`}
-              />
-            ) : (
-              <MonacoEditor
-                height="100%"
-                language={activeFile.language}
-                theme="vs-dark"
-                value={activeFile.content}
-                onChange={(val) => updateActiveFileContent(val ?? '')}
-                beforeMount={(monaco) => {
-                  registerTailwindIntelliSense(monaco);
-                }}
-                onMount={() => {
-                  setMonacoMounted(true);
-                }}
-                options={{
-                  fontSize: 13.5,
-                  lineHeight: 22,
-                  padding: { top: 14, bottom: 14 },
-                  minimap: { enabled: false },
-                  scrollBeyondLastLine: false,
-                  wordWrap: 'on',
-                  tabSize: 2,
-                  renderLineHighlight: 'line',
-                  automaticLayout: true,
-                  overviewRulerBorder: false,
-                  scrollbar: {
-                    verticalScrollbarSize: 8,
-                    horizontalScrollbarSize: 8,
-                  },
-                }}
-              />
-            )}
+            <LabCodeEditor
+              path={`course/${course.slug}/${activeFile.path}`}
+              language={activeFile.language}
+              value={activeFile.content}
+              onChange={updateActiveFileContent}
+            />
           </div>
         </section>
 
