@@ -33,9 +33,7 @@ export default function LeaderboardPage() {
           badgeCount: row.badgeCount,
           isCurrentUser: currentUserId !== null && row.userId === currentUserId,
         }))
-      : period === 'weekly'
-        ? (state?.leaderboard ?? [])
-        : [];
+      : [];
 
   return (
     <LearnerShell>

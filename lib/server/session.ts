@@ -17,7 +17,7 @@ import type {
 } from '@/lib/core/lab-types';
 import { signValue, verifySignedValue } from './security';
 import { saveStoreAsync, type ServerStore } from './store';
-import { isConvexAuthConfigured, getConvexSiteUrl } from '@/lib/convex/config';
+import { isConvexAuthConfigured, isConvexConfigured, getConvexSiteUrl } from '@/lib/convex/config';
 import { getConvexAuthNextServer } from '@/lib/convex/server';
 import { api } from '@/convex/_generated/api';
 
@@ -268,18 +268,21 @@ export function serializeClientState(store: ServerStore, user: User | null) {
     }
   }
 
-  // Add current user's XP into leaderboard peers dynamically (matching totalXp / display name)
-  const leaderboard = computeLeaderboard(
-    store.leaderboardPeers.map((p) =>
-      p.isCurrentUser
-        ? {
-            ...p,
-            name: user ? user.name : p.name,
-            xp: user ? Math.max(360, totalXp > 1250 ? 360 + (totalXp - 1250) : 360) : p.xp,
-          }
-        : p
-    )
-  );
+  // When Convex is configured, the leaderboard is fetched live from Convex on the client
+  // (never leak static demo peers into the live app state).
+  const leaderboard = isConvexConfigured()
+    ? []
+    : computeLeaderboard(
+        store.leaderboardPeers.map((p) =>
+          p.isCurrentUser
+            ? {
+                ...p,
+                name: user ? user.name : p.name,
+                xp: user ? totalXp : p.xp,
+              }
+            : p
+        )
+      );
 
   // Scope sensitive/global records by role so non-admins never receive peer PII or hidden records
   const scopedPayments = isAdmin
