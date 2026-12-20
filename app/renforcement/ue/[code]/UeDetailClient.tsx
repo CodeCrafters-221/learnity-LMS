@@ -9,6 +9,7 @@ import { Footer } from '@/components/layout/Footer';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
 import { useAppState } from '@/components/providers/AppProvider';
+import type { UeDetailPageData } from '@/lib/server/ue-page';
 import { calculateCourseProgress } from '@/lib/core/xp';
 import type { LiveSession } from '@/lib/core/types';
 import { Button } from '@/components/ui/button';
@@ -23,7 +24,11 @@ import {
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-function UeDetailContent() {
+function UeDetailContent({
+  initialData,
+}: {
+  initialData: UeDetailPageData | null;
+}) {
   const params = useParams<{ code: string }>();
   const searchParams = useSearchParams();
   const { state } = useAppState();
@@ -35,15 +40,19 @@ function UeDetailContent() {
   const [previewPassMode, setPreviewPassMode] = useState<'with_pass' | 'no_pass'>('with_pass');
   const [activeReplay, setActiveReplay] = useState<LiveSession | null>(null);
 
-  const ueItem = state?.ueDirectory.find((u) => u.code === params.code) ?? state?.ueDirectory[0];
+  const ueItem =
+    state?.ueDirectory.find((u) => u.code === params.code) ??
+    initialData?.ueItem ??
+    state?.ueDirectory[0];
   const course =
     state?.renforcementCourses.find((c) => c.ueCode === params.code) ??
+    initialData?.course ??
     state?.renforcementCourses[0];
 
-  if (!course || !ueItem || !state) {
+  if (!course || !ueItem) {
     return (
       <div className="max-w-[1140px] mx-auto px-6 py-12 text-sm text-[#6E6B65]">
-        Chargement de l&apos;UE…
+        UE introuvable.
       </div>
     );
   }
@@ -52,13 +61,19 @@ function UeDetailContent() {
     previewPassMode === 'with_pass' && course.accessInfo.hasPaidEntitlement;
 
   const ueLessonIds = course.chapters.flatMap((ch) => ch.lessons.map((l) => l.id));
-  const ueProgress = calculateCourseProgress(state.completedLessonIds, ueLessonIds);
+  const ueProgress = state
+    ? calculateCourseProgress(state.completedLessonIds, ueLessonIds)
+    : (initialData?.ueProgress ?? 0);
   const ueQuiz =
-    state.quizzes.find((q) => q.courseId === course.id) ??
-    state.quizzes.find((q) => q.id.toLowerCase().includes(ueItem.code.toLowerCase())) ??
-    state.quizzes.find((q) => q.id === 'mock_inf351');
+    state?.quizzes.find((q) => q.courseId === course.id) ??
+    state?.quizzes.find((q) => q.id.toLowerCase().includes(ueItem.code.toLowerCase())) ??
+    state?.quizzes.find((q) => q.id === 'mock_inf351') ??
+    initialData?.ueQuiz ??
+    null;
 
-  const liveForUe = state.liveSessions.filter((s) => s.ueCode === ueItem.code);
+  const liveForUe = state
+    ? state.liveSessions.filter((s) => s.ueCode === ueItem.code)
+    : (initialData?.liveForUe ?? []);
 
   return (
     <div className="max-w-[1140px] mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -464,13 +479,17 @@ function UeDetailContent() {
   );
 }
 
-export default function UeDetailPage() {
+export default function UeDetailPage({
+  initialData,
+}: {
+  initialData: UeDetailPageData | null;
+}) {
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
       <Navbar />
       <main className="flex-1">
         <Suspense fallback={<div className="p-8 text-sm">Chargement…</div>}>
-          <UeDetailContent />
+          <UeDetailContent initialData={initialData} />
         </Suspense>
       </main>
       <Footer />
