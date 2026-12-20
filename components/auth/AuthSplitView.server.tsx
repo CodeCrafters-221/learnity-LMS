@@ -33,21 +33,24 @@ export default async function AuthSplitView({
   }
 
   if (authenticated) {
-    let target = "/tableau-de-bord";
+    let target: string | null = "/tableau-de-bord";
     if (isConvexAuthConfigured()) {
+      target = null;
       const convexServer = getConvexAuthNextServer();
       if (convexServer) {
         try {
           const me = await convexServer.fetchAuthQuery(api.users.me, {});
-          if (me && isStaffRole(me.roleName)) {
-            target = "/admin";
+          if (me) {
+            target = isStaffRole(me.roleName) ? "/admin" : "/tableau-de-bord";
           }
         } catch {
-          // fallback to /tableau-de-bord
+          // Let client component resolve profile and redirect after auth hydration
         }
       }
     }
-    redirect(target);
+    if (target) {
+      redirect(target);
+    }
   }
 
   return (
