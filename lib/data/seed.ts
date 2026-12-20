@@ -2559,19 +2559,6 @@ export const INITIAL_PAYMENTS: PaymentRecord[] = [
     date: '2 oct. 2025',
     phoneOrLast4: '77 450 12 34',
   },
-  {
-    id: 'pay_pending_admin',
-    reference: 'LRN-2026-9914',
-    userId: 'user_moussa',
-    userName: 'Moussa Ndiaye',
-    planId: 'renfo_annual',
-    label: 'Pass Renforcement annuel',
-    method: 'orange_money',
-    amountFcfa: 28800,
-    status: 'pending',
-    date: '20 nov. 2026',
-    phoneOrLast4: '78 210 44 19',
-  },
 ];
 
 export const INITIAL_QUIZ_ATTEMPTS: QuizAttempt[] = [
@@ -2597,56 +2584,9 @@ export const INITIAL_QUIZ_ATTEMPTS: QuizAttempt[] = [
   },
 ];
 
-export const INITIAL_REVIEWS: CourseReview[] = [
-  {
-    id: 'rev_1',
-    courseId: 'course_react',
-    author: 'Moussa N.',
-    rating: 5,
-    comment: 'Les explications sur useState et les exercices corrigés m’ont débloqué dès le premier soir.',
-    date: '12 nov. 2026',
-    status: 'Publié',
-  },
-  {
-    id: 'rev_2',
-    courseId: 'course_react',
-    author: 'Fatou S.',
-    rating: 5,
-    comment: 'Très clair, du code concret sans blabla inutile.',
-    date: '9 nov. 2026',
-    status: 'Publié',
-  },
-  {
-    id: 'rev_3',
-    courseId: 'course_js',
-    author: 'Cheikh T.',
-    rating: 5,
-    comment: 'Les exercices sur map et filter m’ont servi dès mon stage.',
-    date: '19 nov. 2026',
-    status: 'En attente',
-  },
-];
+export const INITIAL_REVIEWS: CourseReview[] = [];
 
-export const INITIAL_LESSON_QUESTIONS: LessonQuestion[] = [
-  {
-    id: 'lq_1',
-    lessonId: 'react_l6',
-    author: 'Ibrahima D.',
-    date: '17 nov. 2026',
-    content: 'Pourquoi React ne rafraîchit-il pas l’écran si je fais count = count + 1 ?',
-    status: 'Répondu',
-    replies: [
-      {
-        id: 'lqr_1',
-        author: 'Équipe Learnity',
-        role: 'team',
-        date: '17 nov. 2026',
-        content:
-          'Parce qu’une simple variable locale ne déclenche pas de nouveau rendu. Seul setCount() signale à React que l’état a changé.',
-      },
-    ],
-  },
-];
+export const INITIAL_LESSON_QUESTIONS: LessonQuestion[] = [];
 
 export const LEADERBOARD_PEERS = [
   { name: 'Moussa N.', xp: 420 },
