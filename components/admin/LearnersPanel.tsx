@@ -10,6 +10,7 @@ import {
   Search,
   Shield,
   Sparkles,
+  Trash2,
   UserCheck,
   Users,
   XCircle,
@@ -50,9 +51,11 @@ import {
 interface LearnersPanelProps {
   users: User[];
   entitlements: Entitlement[];
+  currentUserId?: string;
   onAssignRole: (userId: string, role: PlatformRole) => void;
   onGrant: (userId: string, scope: 'all_courses' | 'reinforcement') => void;
   onRevokeEntitlement: (entitlementId: string) => void;
+  onDeleteUser?: (userId: string) => Promise<void> | void;
 }
 
 type AccessFilter = 'all' | 'active' | 'grace' | 'free';
@@ -97,9 +100,11 @@ function getRoleBadgeClass(role: PlatformRole): string {
 export function LearnersPanel({
   users,
   entitlements,
+  currentUserId,
   onAssignRole,
   onGrant,
   onRevokeEntitlement,
+  onDeleteUser,
 }: LearnersPanelProps) {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | PlatformRole>('all');
@@ -107,6 +112,8 @@ export function LearnersPanel({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [detailUserId, setDetailUserId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const now = useMemo(() => new Date(), []);
 
@@ -501,6 +508,19 @@ export function LearnersPanel({
                           >
                             Fiche
                           </Button>
+                          {onDeleteUser && u.id !== currentUserId && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => setDeleteTarget(u)}
+                              title="Supprimer ce compte"
+                              aria-label={`Supprimer ${u.name}`}
+                              className="h-8 w-8 rounded-xl text-[#D9383A] hover:bg-[#FEECEE] hover:text-[#B91C1C] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -725,19 +745,88 @@ export function LearnersPanel({
                         <span>+30j Renfo</span>
                       </Button>
                     </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => setDetailUserId(null)}
-                      className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-semibold cursor-pointer"
-                    >
-                      Fermer
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      {onDeleteUser && detailUser.id !== currentUserId && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            const target = detailUser;
+                            setDetailUserId(null);
+                            setDeleteTarget(target);
+                          }}
+                          className="rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800 text-xs font-semibold gap-1.5 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Supprimer</span>
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setDetailUserId(null)}
+                        className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Fermer
+                      </Button>
+                    </div>
                   </DialogFooter>
                 </div>
               </>
             );
           })()}
+        </DialogContent>
+      </Dialog>
+
+      {/* Permanent Account Deletion Confirmation Dialog */}
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(o) => !o && !deleting && setDeleteTarget(null)}
+      >
+        <DialogContent className="sm:max-w-md rounded-2xl border border-[#EBE8E1] bg-white">
+          <DialogHeader>
+            <DialogTitle className="text-base font-extrabold text-rose-900">
+              Supprimer ce compte ?
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[#6E6B65]">
+              Tu vas supprimer définitivement{' '}
+              <strong className="text-[#141413]">{deleteTarget?.name}</strong> (
+              {deleteTarget?.email}). Toutes ses données personnelles (progression,
+              quiz, IDE, IA, certificats, sessions) seront effacées ; ses paiements
+              et discussions publiques seront anonymisés.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={deleting}
+              onClick={() => setDeleteTarget(null)}
+              className="rounded-xl border-[#E2DFD8] text-xs font-semibold cursor-pointer"
+            >
+              Annuler
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={deleting || !deleteTarget}
+              onClick={async () => {
+                if (!deleteTarget || !onDeleteUser) return;
+                setDeleting(true);
+                try {
+                  await onDeleteUser(deleteTarget.id);
+                  setDeleteTarget(null);
+                } finally {
+                  setDeleting(false);
+                }
+              }}
+              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer"
+            >
+              {deleting ? 'Suppression…' : 'Supprimer définitivement'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

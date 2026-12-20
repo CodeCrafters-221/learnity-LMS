@@ -23,6 +23,7 @@ import { api } from '@/convex/_generated/api';
 import { authClient } from '@/lib/auth-client';
 import { AppProvider, useAppState } from '@/components/providers/AppProvider';
 import type { AppState } from '@/components/providers/AppProvider';
+import { registerConvexWorkspaceSaver } from '@/lib/client/convex-workspace-bridge';
 
 // ---------------------------------------------------------------------------
 // Inner sync component — lives inside AppProvider so it can merge Convex data
@@ -33,6 +34,7 @@ function ConvexAppSync() {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const { data: baSession, isPending: baPending } = authClient.useSession();
   const ensureProfile = useMutation(api.users.ensureProfile);
+  const saveMyWorkspaceMutation = useMutation(api.courseWorkspaces.saveMyWorkspace);
   const ensuredForSessionRef = useRef(false);
   const lastSyncedUserIdRef = useRef<string | null>(null);
 
@@ -135,6 +137,29 @@ function ConvexAppSync() {
   const adminUsers = useQuery(
     api.users.listForAdmin,
     isConvexAdmin ? {} : 'skip'
+  );
+
+  // ── Payments, reviews, notifications & certificates ───────────────────────
+  const myPayments = useQuery(
+    api.payments.myPayments,
+    me !== undefined && me !== null && !isConvexAdmin ? {} : 'skip'
+  );
+  const adminPayments = useQuery(
+    api.payments.listAllForAdmin,
+    isConvexAdmin ? {} : 'skip'
+  );
+  const adminReviews = useQuery(
+    api.reviews.listAllForAdmin,
+    isConvexAdmin ? {} : 'skip'
+  );
+  useQuery(api.roles.list, isConvexAdmin ? {} : 'skip');
+  useQuery(
+    api.notifications.myNotifications,
+    me !== undefined && me !== null ? { limit: 20 } : 'skip'
+  );
+  useQuery(
+    api.certificates.listMyCertificates,
+    me !== undefined && me !== null ? {} : 'skip'
   );
 
   // ── Lab / coding ───────────────────────────────────────────────────────────
@@ -360,9 +385,60 @@ function ConvexAppSync() {
       useTailwind: w.useTailwind,
       lastLessonId: w.lastLessonId,
       previousSnapshot: w.previousSnapshot ?? null,
+      version: w.version ?? 0,
       updatedAt: new Date(w.updatedAt).toISOString(),
     }));
   }, [convexCourseWorkspaces]);
+
+  // Expose live Convex workspace save mutation to useCourseWorkspace
+  useEffect(() => {
+    if (!canQueryAuth || !resolvedMe) {
+      registerConvexWorkspaceSaver(null);
+      return;
+    }
+
+    registerConvexWorkspaceSaver(async ({ workspace, expectedVersion, forceOverwrite }) => {
+      const res = await saveMyWorkspaceMutation({
+        courseId: workspace.courseId,
+        courseSlug: workspace.courseSlug,
+        projectFolder: workspace.projectFolder,
+        files: workspace.files,
+        activeFilePath: workspace.activeFilePath,
+        previewEntryPath: workspace.previewEntryPath,
+        useTailwind: workspace.useTailwind,
+        lastLessonId: workspace.lastLessonId,
+        previousSnapshot: workspace.previousSnapshot ?? null,
+        expectedVersion,
+        forceOverwrite,
+      });
+
+      return {
+        id: String(res.id),
+        version: res.version,
+        updatedAt: res.updatedAt,
+        conflict: res.conflict,
+        serverWorkspace: res.serverWorkspace
+          ? {
+              courseId: res.serverWorkspace.courseId,
+              courseSlug: res.serverWorkspace.courseSlug,
+              projectFolder: res.serverWorkspace.projectFolder,
+              files: res.serverWorkspace.files,
+              activeFilePath: res.serverWorkspace.activeFilePath,
+              previewEntryPath: res.serverWorkspace.previewEntryPath,
+              useTailwind: res.serverWorkspace.useTailwind,
+              lastLessonId: res.serverWorkspace.lastLessonId,
+              previousSnapshot: res.serverWorkspace.previousSnapshot ?? null,
+              version: res.serverWorkspace.version ?? 0,
+              updatedAt: new Date(res.serverWorkspace.updatedAt).toISOString(),
+            }
+          : undefined,
+      };
+    });
+
+    return () => {
+      registerConvexWorkspaceSaver(null);
+    };
+  }, [canQueryAuth, resolvedMe, saveMyWorkspaceMutation]);
 
   // ── Merge live Convex queries onto AppProvider state without wiping catalog ─
   useEffect(() => {
@@ -430,8 +506,14 @@ function ConvexAppSync() {
               }
               for (const incoming of legacyCourseWorkspaces) {
                 const cur = merged.get(incoming.courseSlug);
-                if (!cur || incoming.updatedAt >= cur.updatedAt) {
+                if (!cur) {
                   merged.set(incoming.courseSlug, incoming);
+                } else {
+                  const inVer = incoming.version ?? 0;
+                  const curVer = cur.version ?? 0;
+                  if (inVer > curVer || (inVer === curVer && incoming.updatedAt >= cur.updatedAt)) {
+                    merged.set(incoming.courseSlug, incoming);
+                  }
                 }
               }
               return Array.from(merged.values());
@@ -450,9 +532,62 @@ function ConvexAppSync() {
             : prev.aiRecommendations,
         aiLearningPath:
           (aiLearningPath as AppState['aiLearningPath']) ?? prev.aiLearningPath,
+        payments: (() => {
+          const source = isConvexAdmin ? adminPayments : myPayments;
+          if (!source || source.length === 0) return prev.payments;
+          const byRef = new Map<string, AppState['payments'][number]>();
+          for (const existing of prev.payments ?? []) {
+            byRef.set(existing.reference, existing);
+          }
+          for (const p of source) {
+            const existing = byRef.get(p.reference);
+            byRef.set(p.reference, {
+              id: existing?.id ?? String(p._id),
+              reference: p.reference,
+              userId: String(p.userId),
+              userName: p.userName,
+              planId: p.planId as AppState['payments'][number]['planId'],
+              courseId: p.courseId ? String(p.courseId) : undefined,
+              label: p.label,
+              method: p.provider as AppState['payments'][number]['method'],
+              amountFcfa: p.amountFcfa,
+              status: p.status as AppState['payments'][number]['status'],
+              date: new Date(p.createdAt).toLocaleDateString('fr-FR', {
+                day: '2-digit',
+                month: 'long',
+                year: 'numeric',
+              }),
+              phoneOrLast4: p.phoneOrLast4,
+              validatedBy: p.validatedBy ? String(p.validatedBy) : undefined,
+              validatedAt: p.validatedAt ? new Date(p.validatedAt).toISOString() : undefined,
+            });
+          }
+          return Array.from(byRef.values());
+        })(),
+        reviews: (() => {
+          if (!isConvexAdmin || !adminReviews || adminReviews.length === 0) {
+            return prev.reviews;
+          }
+          const byId = new Map<string, AppState['reviews'][number]>();
+          for (const existing of prev.reviews ?? []) {
+            byId.set(existing.id, existing);
+          }
+          for (const r of adminReviews) {
+            byId.set(String(r._id), {
+              id: String(r._id),
+              courseId: String(r.courseId),
+              author: r.authorName,
+              rating: r.rating,
+              comment: r.comment,
+              date: new Date(r.createdAt).toLocaleDateString('fr-FR'),
+              status: r.status,
+            });
+          }
+          return Array.from(byId.values());
+        })(),
         allUsers:
-          isConvexAdmin && adminUsers && adminUsers.length > 0
-            ? adminUsers.map((u) => ({
+          isConvexAdmin
+            ? (adminUsers ?? []).map((u) => ({
                 id: String(u._id),
                 name: u.name,
                 initials: u.initials,
@@ -481,7 +616,7 @@ function ConvexAppSync() {
                   questionReplies: true,
                 },
               }))
-            : prev.allUsers,
+            : [],
       };
     });
   }, [
@@ -491,6 +626,9 @@ function ConvexAppSync() {
     isAuthenticated,
     isConvexAdmin,
     adminUsers,
+    myPayments,
+    adminPayments,
+    adminReviews,
     updateState,
     legacyUser,
     legacyEntitlements,

@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
+import { useMutation, useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { useAppState } from '@/components/providers/AppProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -61,11 +63,15 @@ export function CoursePracticeStudio({
   currentLesson,
 }: CoursePracticeStudioProps) {
   const { state, setStateDirect } = useAppState();
+  const learningState = useQuery(api.learning.getMyLearningState, {});
+  const markExerciseMutation = useMutation(api.learning.markExerciseComplete);
   const {
     workspace,
     sectionSnippets,
     atelier,
     saveStatus,
+    conflict,
+    guestDraft,
     activeFile,
     selectFile,
     setPreviewEntryPath,
@@ -76,6 +82,9 @@ export function CoursePracticeStudio({
     applySnippetCheckpoint,
     restorePreviousSnapshot,
     flushSave,
+    resolveConflict,
+    importGuestDraft,
+    dismissGuestDraft,
   } = useCourseWorkspace({ course, currentLesson });
 
   const [outputTab, setOutputTab] = useState<'preview' | 'console'>('preview');
@@ -248,28 +257,19 @@ export function CoursePracticeStudio({
     [activeFile, course.slug, course.title, currentLesson.title, setStateDirect]
   );
 
-  const isExerciseDone = (state?.completedExerciseIds ?? []).includes(
-    currentLesson.id
-  );
+  const isExerciseDone = (
+    learningState?.completedExerciseKeys ??
+    state?.completedExerciseIds ??
+    []
+  ).includes(currentLesson.id);
 
   const handleCompleteExercise = async () => {
     setCompleting(true);
     try {
-      const res = await fetch('/api/learning', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'complete_exercise',
-          lessonId: currentLesson.id,
-        }),
-      });
-      const data = await res.json().catch(() => null);
-      if (res.ok && data?.state) {
-        setStateDirect(data.state);
-        toast.success('Atelier validé (+20 XP) !');
-      } else {
-        toast.error(data?.error ?? 'Impossible de valider cet atelier.');
-      }
+      await markExerciseMutation({ lessonKey: currentLesson.id });
+      toast.success('Atelier validé (+20 XP) !');
+    } catch {
+      toast.error('Connecte-toi pour valider cet atelier.');
     } finally {
       setCompleting(false);
     }
@@ -290,15 +290,23 @@ export function CoursePracticeStudio({
       ? 'bg-emerald-400'
       : saveStatus === 'saving'
         ? 'bg-[#FF8A65]'
-        : 'bg-[#FBBF24]';
+        : saveStatus === 'conflict'
+          ? 'bg-rose-400'
+          : saveStatus === 'offline'
+            ? 'bg-sky-400'
+            : 'bg-[#FBBF24]';
   const saveLabel =
     saveStatus === 'saved'
-      ? 'Sauvé'
+      ? 'Synchronisé'
       : saveStatus === 'saving'
         ? 'Sauvegarde…'
-        : saveStatus === 'local'
-          ? 'Local'
-          : 'Non sauvé';
+        : saveStatus === 'conflict'
+          ? 'Conflit'
+          : saveStatus === 'offline'
+            ? 'Hors-ligne'
+            : saveStatus === 'local'
+              ? 'Local'
+              : 'Non sauvé';
 
   return (
     <div className="h-screen bg-[#141413] text-[#FAF8F5] flex flex-col overflow-hidden">
@@ -396,6 +404,56 @@ export function CoursePracticeStudio({
           )}
         </div>
       </header>
+
+      {conflict && (
+        <div className="shrink-0 bg-rose-950/70 border-b border-rose-500/40 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-100">
+          <span>
+            Ce projet a été modifié sur un autre onglet ou appareil (version serveur #{conflict.serverVersion}).
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void resolveConflict('use_server')}
+              className="h-7 px-2.5 text-xs bg-transparent border-rose-400/50 text-rose-100 hover:bg-rose-900/60"
+            >
+              Charger serveur
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => void resolveConflict('keep_local')}
+              className="h-7 px-2.5 text-xs bg-rose-600 hover:bg-rose-500 text-white"
+            >
+              Garder ma version
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {!conflict && guestDraft && (
+        <div className="shrink-0 bg-amber-950/60 border-b border-amber-500/40 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100">
+          <span>
+            Un brouillon invité local a été trouvé pour ce cours. Voulez-vous l&apos;importer ?
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void dismissGuestDraft()}
+              className="h-7 px-2.5 text-xs bg-transparent border-amber-400/50 text-amber-100 hover:bg-amber-900/50"
+            >
+              Ignorer
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => void importGuestDraft()}
+              className="h-7 px-2.5 text-xs bg-amber-600 hover:bg-amber-500 text-white"
+            >
+              Importer
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Mobile Pane Switcher */}
       <div className="flex lg:hidden shrink-0 bg-[#1B1A17] border-b border-[#262522] p-1 gap-1">

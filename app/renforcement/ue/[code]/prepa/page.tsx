@@ -7,6 +7,8 @@ import { toast } from 'sonner';
 import { Clock, RotateCw } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
+import { useMutation, useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { useAppState } from '@/components/providers/AppProvider';
 import type { QuizSubmissionResult } from '@/lib/core/quiz';
 import { Badge } from '@/components/ui/badge';
@@ -19,6 +21,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 export default function PrepaExamenPage() {
   const params = useParams<{ code: string }>();
   const { state, setStateDirect } = useAppState();
+  const learningState = useQuery(api.learning.getMyLearningState, {});
+  const markProbableMutation = useMutation(api.learning.markProbableQuestion);
+  const toggleChecklistMutation = useMutation(api.learning.togglePrepaChecklist);
 
   const [tab, setTab] = useState<'examen' | 'questions' | 'flashcards' | 'checklist'>('examen');
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
@@ -63,7 +68,9 @@ export default function PrepaExamenPage() {
     );
   }
 
-  const persistedChecks = new Set(state.prepaChecklistIds ?? []);
+  const persistedChecks = new Set(
+    learningState?.prepaChecklistKeys ?? state.prepaChecklistIds ?? []
+  );
   const checklist = [
     {
       id: 'c1',
@@ -115,41 +122,19 @@ export default function PrepaExamenPage() {
   };
 
   const handleMarkProbable = async (qId: string, status: 'known' | 'review') => {
-    const res = await fetch('/api/learning', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'mark_probable_question',
-        questionId: qId,
-        status,
-        autoSession: true,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
+    try {
+      await markProbableMutation({ questionKey: qId, status });
       toast.success(status === 'known' ? 'Marquée comme maîtrisée.' : 'Ajoutée à revoir.');
-    } else {
-      toast.error('Impossible de mettre à jour cette question.');
+    } catch {
+      toast.error('Connecte-toi pour mettre à jour cette question.');
     }
   };
 
   const handleToggleChecklist = async (itemId: string) => {
-    const res = await fetch('/api/learning', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'toggle_prepa_check',
-        ueCode: ueItem.code,
-        itemId,
-        autoSession: true,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-    } else {
-      toast.error('Impossible de sauvegarder la check-list.');
+    try {
+      await toggleChecklistMutation({ ueCode: ueItem.code, itemId });
+    } catch {
+      toast.error('Connecte-toi pour sauvegarder la check-list.');
     }
   };
 

@@ -140,10 +140,17 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawRedirect = searchParams.get('redirect') ?? '';
-  const redirectTarget =
-    rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
-      ? rawRedirect
-      : '/tableau-de-bord';
+  const hasExplicitRedirect = Boolean(
+    rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+  );
+  const redirectTarget = hasExplicitRedirect ? rawRedirect : '/tableau-de-bord';
+  const resolvePostLoginTarget = useCallback(
+    (roleName?: string | null) => {
+      if (hasExplicitRedirect) return redirectTarget;
+      return isStaffRole(roleName) ? '/admin' : '/tableau-de-bord';
+    },
+    [hasExplicitRedirect, redirectTarget]
+  );
   const { state, setStateDirect, refreshState } = useAppState();
   const { isAuthenticated: convexAuthenticated } = useConvexAuth();
   const me = useQuery(
@@ -235,54 +242,48 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
   }, []);
 
   useEffect(() => {
-    if (!awaitingPostLoginRedirect) return;
-    if (me) {
-      setAwaitingPostLoginRedirect(false);
-      const target = isStaffRole(me.roleName) ? '/admin' : redirectTarget;
-      router.push(target);
-      router.refresh();
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setAwaitingPostLoginRedirect(false);
-      router.push(redirectTarget);
-      router.refresh();
-    }, 2500);
-    return () => window.clearTimeout(timer);
-  }, [awaitingPostLoginRedirect, me, redirectTarget, router]);
-
-  useEffect(() => {
     return () => {
       clearOAuthMonitor();
     };
   }, [clearOAuthMonitor]);
 
-  // Redirect automatically once when Convex auth becomes active (e.g. after Google OAuth callback)
-  useEffect(() => {
-    if (!awaitingPostLoginRedirect) return;
-    if (me) {
-      setAwaitingPostLoginRedirect(false);
-      const target = isStaffRole(me.roleName) ? '/admin' : redirectTarget;
-      router.push(target);
-      router.refresh();
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setAwaitingPostLoginRedirect(false);
-      router.push(redirectTarget);
-      router.refresh();
-    }, 2500);
-    return () => window.clearTimeout(timer);
-  }, [awaitingPostLoginRedirect, me, redirectTarget, router]);
-
+  // Redirect automatically once auth and user role are known (admin -> /admin, student -> /tableau-de-bord)
   useEffect(() => {
     if (autoRedirectedRef.current) return;
-    const isAuthed = isConvexAuthConfigured() ? convexAuthenticated : Boolean(state?.user);
-    if (isAuthed) {
-      autoRedirectedRef.current = true;
-      router.replace(redirectTarget);
+
+    if (isConvexAuthConfigured()) {
+      if (!convexAuthenticated && !awaitingPostLoginRedirect) return;
+      if (me) {
+        autoRedirectedRef.current = true;
+        const target = resolvePostLoginTarget(me.roleName);
+        router.replace(target);
+        router.refresh();
+        return;
+      }
+      if (!awaitingPostLoginRedirect) return;
+      const timer = window.setTimeout(() => {
+        if (autoRedirectedRef.current) return;
+        autoRedirectedRef.current = true;
+        setAwaitingPostLoginRedirect(false);
+        router.replace(redirectTarget);
+        router.refresh();
+      }, 4000);
+      return () => window.clearTimeout(timer);
     }
-  }, [convexAuthenticated, state?.user, router, redirectTarget]);
+
+    if (state?.user) {
+      autoRedirectedRef.current = true;
+      router.replace(resolvePostLoginTarget(state.user.role));
+    }
+  }, [
+    awaitingPostLoginRedirect,
+    convexAuthenticated,
+    me,
+    redirectTarget,
+    resolvePostLoginTarget,
+    router,
+    state?.user,
+  ]);
 
   const handleModeSwitch = (nextMode: 'register' | 'login') => {
     clearOAuthMonitor();
@@ -300,23 +301,6 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
       }
     }
   };
-
-  useEffect(() => {
-    if (!awaitingPostLoginRedirect) return;
-    if (me) {
-      setAwaitingPostLoginRedirect(false);
-      const target = isStaffRole(me.roleName) ? '/admin' : redirectTarget;
-      router.push(target);
-      router.refresh();
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setAwaitingPostLoginRedirect(false);
-      router.push(redirectTarget);
-      router.refresh();
-    }, 2500);
-    return () => window.clearTimeout(timer);
-  }, [awaitingPostLoginRedirect, me, redirectTarget, router]);
 
   useEffect(() => {
     const handleOAuthMessage = async (event: MessageEvent) => {
@@ -355,13 +339,13 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
           // ConvexAppSync créera automatiquement le profil Learnity dès propagation de la session
           await refreshState();
           toast.success('Connexion Google réussie.');
-          if (rawRedirect && isConvexAuthConfigured()) {
+          if (hasExplicitRedirect && isConvexAuthConfigured()) {
             router.push(redirectTarget);
             router.refresh();
           } else if (isConvexAuthConfigured()) {
             setAwaitingPostLoginRedirect(true);
           } else {
-            router.push('/tableau-de-bord');
+            router.push(resolvePostLoginTarget(state?.user?.role));
             router.refresh();
           }
         } finally {
@@ -372,7 +356,15 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
 
     window.addEventListener('message', handleOAuthMessage);
     return () => window.removeEventListener('message', handleOAuthMessage);
-  }, [clearOAuthMonitor, refreshState, router, setStateDirect]);
+  }, [
+    clearOAuthMonitor,
+    hasExplicitRedirect,
+    redirectTarget,
+    refreshState,
+    resolvePostLoginTarget,
+    router,
+    state?.user?.role,
+  ]);
 
   const startPopupMonitor = (popup: Window, authUrl: string) => {
     clearOAuthMonitor();
@@ -523,7 +515,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
           toast.success('Connexion réussie.');
         }
         await refreshState();
-        if (rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')) {
+        if (hasExplicitRedirect) {
           router.push(redirectTarget);
           router.refresh();
         } else {
@@ -590,7 +582,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
       } else {
         setStateDirect(data);
         toast.success(mode === 'register' ? 'Compte créé ! Bienvenue sur Learnity.' : 'Connexion réussie.');
-        router.push(redirectTarget);
+        router.push(resolvePostLoginTarget(data?.user?.role));
         router.refresh();
       }
     } catch {
@@ -612,7 +604,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
       try {
         const result = await authClient.signIn.social({
           provider: 'google',
-          callbackURL: redirectTarget,
+          callbackURL: hasExplicitRedirect ? redirectTarget : '/connexion',
         });
         if (result?.error) {
           const msg =
@@ -679,7 +671,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
         const data = await res.json();
         setStateDirect(data);
         toast.success('Connexion Google réussie.');
-        router.push('/tableau-de-bord');
+        router.push(resolvePostLoginTarget(data?.user?.role));
         router.refresh();
       } else {
         setError('Une erreur est survenue lors de la connexion Google.');

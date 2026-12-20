@@ -12,6 +12,7 @@ import {
   CreditCard,
   Mail,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   UserPlus,
@@ -93,6 +94,7 @@ export default function AdminDashboardPage() {
   const { state, setStateDirect } = useAppState();
   const [period, setPeriod] = useState<'7j' | '30j' | '12m'>('30j');
   const [creatingCourse, setCreatingCourse] = useState(false);
+  const [syncingConvex, setSyncingConvex] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newTech, setNewTech] = useState('JavaScript');
 
@@ -241,6 +243,30 @@ export default function AdminDashboardPage() {
       setCreatingCourse(false);
     } else {
       toast.error('Impossible de créer le brouillon de cours.');
+    }
+  };
+
+  const handleSyncConvex = async () => {
+    setSyncingConvex(true);
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'sync_courses_to_convex' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (data.state) setStateDirect(data.state);
+        toast.success(
+          `${data.syncedCount ?? 0} cours synchronisé${(data.syncedCount ?? 0) > 1 ? 's' : ''} vers Convex.`
+        );
+      } else {
+        toast.error(data.error ?? 'Échec de synchronisation vers Convex.');
+      }
+    } catch {
+      toast.error('Impossible de contacter le serveur pour synchroniser Convex.');
+    } finally {
+      setSyncingConvex(false);
     }
   };
 
@@ -511,7 +537,20 @@ export default function AdminDashboardPage() {
                 <ArrowRight className="w-3 h-3" />
               </Link>
             </div>
-            <Dialog open={creatingCourse} onOpenChange={setCreatingCourse}>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={syncingConvex}
+                onClick={handleSyncConvex}
+                className="px-3.5 h-9 rounded-xl border-[#E2DFD8] bg-white hover:bg-[#F7F5F0] text-xs font-semibold text-[#141413] gap-1.5 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${syncingConvex ? 'animate-spin' : ''}`}
+                />
+                <span>{syncingConvex ? 'Synchronisation…' : 'Synchroniser Convex'}</span>
+              </Button>
+              <Dialog open={creatingCourse} onOpenChange={setCreatingCourse}>
               <DialogTrigger
                 render={
                   <Button
@@ -597,6 +636,7 @@ export default function AdminDashboardPage() {
                 </form>
               </DialogContent>
             </Dialog>
+            </div>
           </CardHeader>
 
           <div className="px-6 py-3 bg-[#FCFBFA] border-b border-[#F0EDE6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">

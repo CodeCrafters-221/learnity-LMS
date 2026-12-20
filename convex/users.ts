@@ -9,6 +9,23 @@ import {
   ROLE_DEFINITIONS,
 } from './lib/rbac';
 import { throwAppError } from './lib/errors';
+import { cascadeDeleteUserAccount } from './lib/accountDeletion';
+
+const SUPER_ADMIN_EMAILS = new Set<string>(['code.crafters221@gmail.com']);
+
+function isAllowlistedSuperAdminEmail(email: string, emailVerified: boolean): boolean {
+  if (!emailVerified) return false;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+  if (SUPER_ADMIN_EMAILS.has(normalized)) return true;
+  const envList = process.env.SUPER_ADMIN_EMAILS?.trim();
+  if (!envList) return false;
+  return envList
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(normalized);
+}
 
 function computeInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -59,33 +76,50 @@ export const ensureProfile = mutation({
       .unique();
 
     const now = Date.now();
+    const emailVerified = Boolean(authUser.emailVerified);
+    const shouldBeSuperAdmin = isAllowlistedSuperAdminEmail(email, emailVerified);
+    const targetRoleName = shouldBeSuperAdmin ? 'SuperAdmin' : 'Student';
+
+    const ensureRoleDoc = async (roleName: 'Student' | 'SuperAdmin') => {
+      let roleDoc = await ctx.db
+        .query('roles')
+        .withIndex('by_name', (q) => q.eq('name', roleName))
+        .unique();
+      if (!roleDoc) {
+        const def = ROLE_DEFINITIONS[roleName];
+        const roleId = await ctx.db.insert('roles', {
+          name: def.name,
+          label: def.label,
+          description: def.description,
+          permissions: def.permissions,
+          rank: def.rank,
+          isSystem: true,
+          updatedAt: now,
+        });
+        roleDoc = await ctx.db.get(roleId);
+      }
+      return roleDoc;
+    };
+
     if (existing) {
+      const promoteToSuperAdmin =
+        shouldBeSuperAdmin && existing.roleName !== 'SuperAdmin';
+      const superAdminRole = promoteToSuperAdmin
+        ? await ensureRoleDoc('SuperAdmin')
+        : null;
       await ctx.db.patch(existing._id, {
-        emailVerified: Boolean(authUser.emailVerified),
+        emailVerified,
         ...(avatarUrl ? { avatarUrl } : {}),
+        ...(promoteToSuperAdmin
+          ? { roleName: 'SuperAdmin' as const, roleId: superAdminRole?._id }
+          : {}),
         updatedAt: now,
       });
       return existing._id;
     }
 
-    // Ensure Student role record exists and bind it
-    let studentRole = await ctx.db
-      .query('roles')
-      .withIndex('by_name', (q) => q.eq('name', 'Student'))
-      .unique();
-    if (!studentRole) {
-      const def = ROLE_DEFINITIONS.Student;
-      const roleId = await ctx.db.insert('roles', {
-        name: def.name,
-        label: def.label,
-        description: def.description,
-        permissions: def.permissions,
-        rank: def.rank,
-        isSystem: true,
-        updatedAt: now,
-      });
-      studentRole = await ctx.db.get(roleId);
-    }
+    // Bind SuperAdmin role for verified allowlisted admin email, otherwise least-privilege Student role.
+    const assignedRole = await ensureRoleDoc(targetRoleName);
 
     const userId = await ctx.db.insert('users', {
       authUserId,
@@ -94,9 +128,9 @@ export const ensureProfile = mutation({
       initials: computeInitials(displayName),
       avatarColor: '#141413',
       ...(avatarUrl ? { avatarUrl } : {}),
-      roleName: 'Student',
-      roleId: studentRole?._id,
-      emailVerified: Boolean(authUser.emailVerified),
+      roleName: targetRoleName,
+      roleId: assignedRole?._id,
+      emailVerified,
       goal: args.goal?.trim() || 'Découvrir la tech',
       level: 'Débutant',
       technologies: ['HTML/CSS', 'JavaScript'],
@@ -452,5 +486,116 @@ export const bootstrapSuperAdmin = mutation({
     });
 
     return { userId, roleName: 'SuperAdmin' as const };
+  },
+});
+
+/**
+ * Self-service account deletion (Loi CDP 2008-12 / RGPD).
+ * Deletes personal records, anonymizes public/accounting records, revokes active
+ * subscriptions, deletes Better Auth records, and removes the `users` document.
+ */
+export const deleteMyAccount = mutation({
+  args: {
+    confirmation: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    if (args.confirmation.trim().toUpperCase() !== 'SUPPRIMER') {
+      throwAppError(
+        'VALIDATION_ERROR',
+        'Tape exactement « SUPPRIMER » pour confirmer la suppression définitive.'
+      );
+    }
+
+    if (auth.appUser.roleName === 'SuperAdmin') {
+      const superAdmins = await ctx.db
+        .query('users')
+        .withIndex('by_role', (q) => q.eq('roleName', 'SuperAdmin'))
+        .collect();
+      const otherActive = superAdmins.some(
+        (u) =>
+          u._id !== auth.appUser._id &&
+          u.isActive &&
+          u.authUserId !== 'seed_superadmin_learnity'
+      );
+      if (!otherActive) {
+        throwAppError(
+          'VALIDATION_ERROR',
+          'Impossible de supprimer le dernier compte SuperAdmin actif.'
+        );
+      }
+    }
+
+    const summary = await cascadeDeleteUserAccount(
+      ctx,
+      auth.appUser._id,
+      auth.appUser.authUserId,
+      auth.appUser.email
+    );
+
+    return {
+      deleted: true,
+      ...summary,
+    };
+  },
+});
+
+/**
+ * SuperAdmin-only cascade deletion for another user's account.
+ */
+export const deleteUserAccount = mutation({
+  args: {
+    targetUserId: v.id('users'),
+  },
+  handler: async (ctx, args) => {
+    const actor = await requirePermission(
+      ctx,
+      'role:manage',
+      'Seul un SuperAdmin peut supprimer le compte d’un autre utilisateur.'
+    );
+
+    if (args.targetUserId === actor.appUser._id) {
+      throwAppError(
+        'VALIDATION_ERROR',
+        'Utilise la suppression personnelle depuis ton profil pour supprimer ton propre compte.'
+      );
+    }
+
+    const target = await ctx.db.get('users', args.targetUserId);
+    if (!target) {
+      throwAppError('NOT_FOUND', 'Utilisateur introuvable.');
+    }
+
+    if (target.roleName === 'SuperAdmin') {
+      const superAdmins = await ctx.db
+        .query('users')
+        .withIndex('by_role', (q) => q.eq('roleName', 'SuperAdmin'))
+        .collect();
+      const otherActive = superAdmins.some(
+        (u) =>
+          u._id !== target._id &&
+          u.isActive &&
+          u.authUserId !== 'seed_superadmin_learnity'
+      );
+      if (!otherActive) {
+        throwAppError(
+          'VALIDATION_ERROR',
+          'Impossible de supprimer le dernier compte SuperAdmin actif.'
+        );
+      }
+    }
+
+    const summary = await cascadeDeleteUserAccount(
+      ctx,
+      target._id,
+      target.authUserId,
+      target.email
+    );
+
+    return {
+      deleted: true,
+      targetUserId: args.targetUserId,
+      ...summary,
+    };
   },
 });

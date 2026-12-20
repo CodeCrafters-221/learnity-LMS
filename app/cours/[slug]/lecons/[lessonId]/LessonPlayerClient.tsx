@@ -24,6 +24,8 @@ import { BrandLogo } from '@/components/shared/BrandLogo';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { ExerciseIllustration } from '@/components/shared/ExerciseIllustration';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
+import { useMutation, useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { useAppState } from '@/components/providers/AppProvider';
 import { isLessonEligibleForBrowserIde } from '@/lib/core/lesson-workspace';
 import { isStaffRole } from '@/lib/core/rbac';
@@ -39,7 +41,11 @@ import { Textarea } from '@/components/ui/textarea';
 export default function LessonPlayerPage() {
   const params = useParams<{ slug: string; lessonId: string }>();
   const router = useRouter();
-  const { state, setStateDirect } = useAppState();
+  const { state } = useAppState();
+  const learningState = useQuery(api.learning.getMyLearningState, {});
+  const markLessonMutation = useMutation(api.learning.markLessonComplete);
+  const markExerciseMutation = useMutation(api.learning.markExerciseComplete);
+  const askQuestionMutation = useMutation(api.learning.askLessonQuestion);
 
   const [tab, setTab] = useState<'resume' | 'ressources' | 'questions' | 'programme'>('resume');
   const [showHint, setShowHint] = useState(false);
@@ -179,8 +185,10 @@ export default function LessonPlayerPage() {
 
   const nextLesson = flatLessons[currentIndex + 1] ?? null;
 
-  const isCompleted = state.completedLessonIds.includes(currentLesson.id);
-  const isExerciseDone = state.completedExerciseIds.includes(currentLesson.id);
+  const completedLessonIds = learningState?.completedLessonKeys ?? state.completedLessonIds;
+  const completedExerciseIds = learningState?.completedExerciseKeys ?? state.completedExerciseIds;
+  const isCompleted = completedLessonIds.includes(currentLesson.id);
+  const isExerciseDone = completedExerciseIds.includes(currentLesson.id);
   const isUnlocked =
     (currentLesson as unknown as { unlocked?: boolean }).unlocked ??
     currentLesson.previewRank === 1;
@@ -199,31 +207,20 @@ export default function LessonPlayerPage() {
   );
 
   const completedInCourse = flatLessons.filter((l) =>
-    state.completedLessonIds.includes(l.id)
+    completedLessonIds.includes(l.id)
   ).length;
 
   const handleMarkComplete = async () => {
-    const res = await fetch('/api/learning', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'complete_lesson',
-        courseId: course.id,
-        lessonId: currentLesson.id,
-        autoSession: true,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
+    try {
+      const data = await markLessonMutation({ lessonKey: currentLesson.id });
       const msg =
         data.xpAdded > 0
           ? `Leçon terminée (+${data.xpAdded} XP) !`
           : 'Leçon marquée comme terminée.';
       setFeedbackMsg(msg);
       toast.success(msg);
-    } else {
-      toast.error('Impossible de valider cette leçon.');
+    } catch {
+      toast.error('Connecte-toi pour valider cette leçon.');
     }
   };
 
@@ -238,25 +235,12 @@ export default function LessonPlayerPage() {
     if (isUnlocked && !isCompleted) {
       setAdvancingNext(true);
       try {
-        const res = await fetch('/api/learning', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'complete_lesson',
-            courseId: course.id,
-            lessonId: currentLesson.id,
-            autoSession: true,
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setStateDirect(data.state);
-          toast.success(
-            data.xpAdded > 0
-              ? `Leçon terminée (+${data.xpAdded} XP) !`
-              : 'Leçon marquée comme lue.'
-          );
-        }
+        const data = await markLessonMutation({ lessonKey: currentLesson.id });
+        toast.success(
+          data.xpAdded > 0
+            ? `Leçon terminée (+${data.xpAdded} XP) !`
+            : 'Leçon marquée comme lue.'
+        );
       } catch {
         // Proceed to next lesson even if auto-completion fails transiently
       } finally {
@@ -267,22 +251,11 @@ export default function LessonPlayerPage() {
   };
 
   const handleCompleteExercise = async () => {
-    const res = await fetch('/api/learning', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'complete_exercise',
-        courseId: course.id,
-        lessonId: currentLesson.id,
-        autoSession: true,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
+    try {
+      await markExerciseMutation({ lessonKey: currentLesson.id });
       toast.success('Exercice marqué comme fait (+20 XP) !');
-    } else {
-      toast.error('Impossible de valider cet exercice.');
+    } catch {
+      toast.error('Connecte-toi pour valider cet exercice.');
     }
   };
 
@@ -313,23 +286,15 @@ export default function LessonPlayerPage() {
   const handleAskQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!questionText.trim()) return;
-    const res = await fetch('/api/learning', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'ask_question',
-        lessonId: currentLesson.id,
-        content: questionText,
-        autoSession: true,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
+    try {
+      await askQuestionMutation({
+        lessonKey: currentLesson.id,
+        content: questionText.trim(),
+      });
       setQuestionText('');
       toast.success('Question envoyée à l’équipe Learnity.');
-    } else {
-      toast.error('Impossible d’envoyer la question.');
+    } catch {
+      toast.error('Connecte-toi pour envoyer une question.');
     }
   };
 

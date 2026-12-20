@@ -78,7 +78,7 @@ const ADMIN_NAV_GROUPS: { title: string; items: AdminNavItem[] }[] = [
   {
     title: 'Suivi & Communauté',
     items: [
-      { href: '/admin/gestion?tab=apprenants', label: 'Apprenants', matchTab: 'apprenants', icon: Users },
+      { href: '/admin/gestion?tab=apprenants', label: 'Utilisateurs', matchTab: 'apprenants', icon: Users },
       {
         href: '/admin/gestion?tab=paiements',
         label: 'Paiements',

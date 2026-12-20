@@ -3,6 +3,7 @@ import { getAccess } from '@/lib/core/access';
 import { canAccessQuizForCourse, evaluateQuestion, gradeQuiz } from '@/lib/core/quiz';
 import { awardXpEvent } from '@/lib/core/xp';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
+import { syncQuizAttemptToConvex } from '@/lib/server/convex-sync';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
   getSessionUser,
@@ -124,6 +125,22 @@ export async function POST(req: NextRequest) {
       date: "Aujourd'hui",
     });
     await saveStoreAsync(store);
+    if (course) {
+      await syncQuizAttemptToConvex({
+        courseSlug: course.slug,
+        legacyQuizId: quiz.id,
+        quizTitle: quiz.title,
+        courseTitle: quiz.courseLabel,
+        scorePercent: result.scorePercent,
+        correctCount: result.correctCount,
+        totalQuestions: quiz.questions.length,
+        passed: result.passed,
+        isPerfect: result.isPerfect,
+        xpEarned: totalXpEarned,
+        weakChapters: result.weakChapters,
+        answersJson: JSON.stringify(answers),
+      });
+    }
   }
 
   // Build targeted remediation links for any weak chapters

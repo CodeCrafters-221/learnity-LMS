@@ -6,6 +6,7 @@ import {
 } from '@/lib/core/payment';
 import type { PaymentRecord, PlanId } from '@/lib/core/types';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
+import { syncPaymentPendingToConvex } from '@/lib/server/convex-sync';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
   ensureDemoLearner,
@@ -111,6 +112,14 @@ export async function POST(req: NextRequest) {
       date: formattedDate,
     });
     await saveStoreAsync(store);
+    await syncPaymentPendingToConvex({
+      reference: payment.reference,
+      planId: payment.planId,
+      courseSlug: course?.slug,
+      label: payment.label,
+      amountFcfa: payment.amountFcfa,
+      phoneOrLast4: payment.phoneOrLast4,
+    });
 
     const whatsappUrl = buildWhatsAppPaymentUrl({
       phoneNumber: whatsappNumber,

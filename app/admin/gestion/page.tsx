@@ -21,6 +21,10 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+import { useConvexAuth, useMutation, useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
+import type { Id } from '@/convex/_generated/dataModel';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { AdminPagination } from '@/components/admin/AdminPagination';
 import { BlogPanel } from '@/components/admin/BlogPanel';
 import { CategoriesPanel } from '@/components/admin/CategoriesPanel';
@@ -32,7 +36,7 @@ import { AdminShell } from '@/components/layout/AdminShell';
 import { downloadPaymentReceiptPdf } from '@/lib/client/receipt-pdf';
 import { type ClientQuiz, useAppState } from '@/components/providers/AppProvider';
 import type { PlatformRole } from '@/lib/core/rbac';
-import type { Plan, QuizQuestion } from '@/lib/core/types';
+import type { Plan, QuizQuestion, User } from '@/lib/core/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -113,7 +117,55 @@ function AdminGestionInner({
   initialTab: string;
   initialQuizId: string;
 }) {
-  const { state, setStateDirect } = useAppState();
+  const { state, setStateDirect, updateState } = useAppState();
+  const convexAuth = isConvexAuthConfigured();
+  const { isAuthenticated: isConvexAuthenticated } = useConvexAuth();
+  const convexMe = useQuery(
+    api.users.me,
+    convexAuth && isConvexAuthenticated ? {} : 'skip'
+  );
+  const isConvexAdmin =
+    convexMe?.roleName === 'Admin' || convexMe?.roleName === 'SuperAdmin';
+  const convexAdminUsers = useQuery(
+    api.users.listForAdmin,
+    convexAuth && isConvexAuthenticated && isConvexAdmin ? {} : 'skip'
+  );
+  const assignRoleConvex = useMutation(api.users.assignRole);
+  const deleteUserConvex = useMutation(api.users.deleteUserAccount);
+
+  const displayedUsers: User[] = convexAuth
+    ? isConvexAdmin
+      ? (convexAdminUsers ?? []).map((u) => ({
+          id: String(u._id),
+          name: u.name,
+          initials: u.initials,
+          avatarColor: u.avatarColor || '#141413',
+          avatarUrl: u.avatarUrl ?? undefined,
+          email: u.email,
+          emailVerified: u.emailVerified,
+          role: (
+            u.roleName === 'SuperAdmin'
+              ? 'SuperAdmin'
+              : u.roleName === 'Admin'
+                ? 'admin'
+                : u.roleName === 'Instructor'
+                  ? 'Instructor'
+                  : 'learner'
+          ) as User['role'],
+          goal: u.goal,
+          level: u.level,
+          technologies: [],
+          academic: u.academic,
+          streakDays: u.streakDays,
+          notifications: {
+            emailReminders: true,
+            liveSessionAlerts: true,
+            weeklyTip: false,
+            questionReplies: true,
+          },
+        }))
+      : []
+    : (state?.allUsers ?? []);
   const [tab, setTab] = useState(initialTab);
   const [notice, setNotice] = useState('');
 
@@ -526,6 +578,44 @@ function AdminGestionInner({
   };
 
   const handleAssignRole = async (userId: string, roleName: PlatformRole) => {
+    if (convexAuth) {
+      if (userId.startsWith('user_')) {
+        toast.error(
+          'Cet utilisateur provient des données de démo locales et ne peut pas être modifié dans Convex.'
+        );
+        return;
+      }
+      try {
+        await assignRoleConvex({
+          targetUserId: userId as Id<'users'>,
+          roleName,
+        });
+        updateState((prev) => {
+          if (!prev) return prev;
+          const mappedRole =
+            roleName === 'SuperAdmin'
+              ? 'SuperAdmin'
+              : roleName === 'Admin'
+                ? 'admin'
+                : roleName === 'Instructor'
+                  ? 'Instructor'
+                  : 'learner';
+          return {
+            ...prev,
+            allUsers: prev.allUsers.map((u) =>
+              u.id === userId ? { ...u, role: mappedRole } : u
+            ),
+          };
+        });
+        toast.success(`Rôle mis à jour : ${roleName}`);
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : 'Modification du rôle refusée.'
+        );
+      }
+      return;
+    }
+
     const res = await fetch('/api/admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -537,6 +627,37 @@ function AdminGestionInner({
       toast.success(`Rôle mis à jour : ${roleName}`);
     } else {
       toast.error(data?.error ?? 'Modification du rôle refusée.');
+    }
+  };
+
+  const handleDeleteUser = async (userId: string) => {
+    if (!convexAuth) {
+      toast.error('La suppression définitive nécessite Convex.');
+      return;
+    }
+    if (userId.startsWith('user_')) {
+      toast.error(
+        'Cet utilisateur provient des données de démo locales et ne peut pas être supprimé dans Convex.'
+      );
+      return;
+    }
+    try {
+      await deleteUserConvex({ targetUserId: userId as Id<'users'> });
+      updateState((prev) =>
+        prev
+          ? {
+              ...prev,
+              allUsers: prev.allUsers.filter((u) => u.id !== userId),
+            }
+          : prev
+      );
+      toast.success('Compte utilisateur supprimé et données nettoyées.');
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de supprimer ce compte.'
+      );
     }
   };
 
@@ -705,7 +826,7 @@ function AdminGestionInner({
             {[
               { id: 'quiz', label: 'Quiz', icon: HelpCircle },
               { id: 'categories', label: 'Catégories', icon: FolderTree },
-              { id: 'apprenants', label: 'Apprenants', icon: Users },
+              { id: 'apprenants', label: 'Utilisateurs', icon: Users },
               { id: 'offres', label: 'Offres', icon: Tag },
               { id: 'paiements', label: 'Paiements', icon: CreditCard },
               { id: 'moderation', label: 'Modération', icon: ShieldAlert, badge: pendingModerationCount },
@@ -1220,11 +1341,13 @@ function AdminGestionInner({
           {/* TAB: Apprenants */}
           <TabsContent value="apprenants" className="mt-0">
             <LearnersPanel
-              users={state?.allUsers ?? []}
+              users={displayedUsers}
               entitlements={state?.allEntitlements ?? []}
+              currentUserId={convexAuth ? (convexMe ? String(convexMe._id) : state?.user?.id) : state?.user?.id}
               onAssignRole={(userId, role) => void handleAssignRole(userId, role)}
               onGrant={(userId, scope) => void handleGrant(userId, scope)}
               onRevokeEntitlement={(entitlementId) => void handleRevokeEntitlement(entitlementId)}
+              onDeleteUser={(userId) => handleDeleteUser(userId)}
             />
           </TabsContent>
 

@@ -6,6 +6,7 @@ import {
 } from '@/lib/seo/jsonld';
 import { buildMetadata } from '@/lib/seo/metadata';
 import { getUeSeoData } from '@/lib/seo/server';
+import { getUeDetailPageData } from '@/lib/server/ue-page';
 import UeDetailClient from './UeDetailClient';
 
 interface PageProps {
@@ -55,7 +56,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function UeDetailPage({ params }: PageProps) {
   const { code } = await params;
-  const ue = await getUeSeoData(decodeURIComponent(code));
+  const decodedCode = decodeURIComponent(code);
+  const [ue, initialData] = await Promise.all([
+    getUeSeoData(decodedCode),
+    getUeDetailPageData(decodedCode),
+  ]);
 
   return (
     <>
@@ -83,7 +88,7 @@ export default async function UeDetailPage({ params }: PageProps) {
           ]}
         />
       )}
-      <UeDetailClient />
+      <UeDetailClient initialData={initialData} />
     </>
   );
 }

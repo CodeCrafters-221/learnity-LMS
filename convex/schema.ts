@@ -1010,7 +1010,9 @@ export default defineSchema({
     content: v.string(),
     upvotesCount: v.number(),
     createdAt: v.number(),
-  }).index('by_post', ['postId']),
+  })
+    .index('by_post', ['postId'])
+    .index('by_user', ['userId']),
 
   // 36. courseWorkspaces (Persistent multi-file fil-rouge project workspaces per user × course)
   courseWorkspaces: defineTable({
@@ -1026,6 +1028,7 @@ export default defineSchema({
     previousSnapshot: v.optional(
       v.union(courseWorkspaceSnapshotValidator, v.null())
     ),
+    version: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index('by_user', ['userId'])
@@ -1087,4 +1090,48 @@ export default defineSchema({
     updatedBy: v.optional(v.id('users')),
     updatedAt: v.number(),
   }).index('by_route_key', ['routeKey']),
+
+  // 39. courseCatalog (Persistent full-course JSON mirror shared across local, preview, and production)
+  courseCatalog: defineTable({
+    courseId: v.string(),
+    slug: v.string(),
+    kind: courseKindValidator,
+    status: courseStatusValidator,
+    isDeleted: v.boolean(),
+    payloadJson: v.string(),
+    updatedAt: v.number(),
+  })
+    .index('by_course_id', ['courseId'])
+    .index('by_slug', ['slug'])
+    .index('by_kind', ['kind']),
+
+  // 40. courseFavorites (Per-user favorited courses, keyed by canonical courseId/slug)
+  courseFavorites: defineTable({
+    userId: v.id('users'),
+    courseKey: v.string(),
+    createdAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_course', ['userId', 'courseKey']),
+
+  // 41. userLearningState (Slug/key-indexed progression, exercises & exam prep checklist)
+  userLearningState: defineTable({
+    userId: v.id('users'),
+    completedLessonKeys: v.array(v.string()),
+    completedExerciseKeys: v.array(v.string()),
+    knownQuestionKeys: v.array(v.string()),
+    reviewQuestionKeys: v.array(v.string()),
+    prepaChecklistKeys: v.array(v.string()),
+    updatedAt: v.number(),
+  }).index('by_user', ['userId']),
+
+  // 42. lessonQuestions (Per-lesson student questions)
+  lessonQuestions: defineTable({
+    lessonKey: v.string(),
+    userId: v.id('users'),
+    authorName: v.string(),
+    content: v.string(),
+    status: v.union(v.literal('En attente'), v.literal('Répondu')),
+    createdAt: v.number(),
+  }).index('by_lesson_key', ['lessonKey']),
 });

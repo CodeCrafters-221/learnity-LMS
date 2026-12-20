@@ -28,6 +28,7 @@ const courseWorkspaceDocValidator = v.object({
   previousSnapshot: v.optional(
     v.union(courseWorkspaceSnapshotValidator, v.null())
   ),
+  version: v.optional(v.number()),
   updatedAt: v.number(),
 });
 
@@ -129,8 +130,16 @@ export const saveMyWorkspace = mutation({
     previousSnapshot: v.optional(
       v.union(courseWorkspaceSnapshotValidator, v.null())
     ),
+    expectedVersion: v.optional(v.number()),
+    forceOverwrite: v.optional(v.boolean()),
   },
-  returns: v.id('courseWorkspaces'),
+  returns: v.object({
+    id: v.id('courseWorkspaces'),
+    version: v.number(),
+    updatedAt: v.number(),
+    conflict: v.boolean(),
+    serverWorkspace: v.optional(courseWorkspaceDocValidator),
+  }),
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
     const now = Date.now();
@@ -168,6 +177,22 @@ export const saveMyWorkspace = mutation({
       .unique();
 
     if (existing) {
+      const currentVersion = existing.version ?? 0;
+      if (
+        !args.forceOverwrite &&
+        args.expectedVersion !== undefined &&
+        currentVersion > args.expectedVersion
+      ) {
+        return {
+          id: existing._id,
+          version: currentVersion,
+          updatedAt: existing.updatedAt,
+          conflict: true,
+          serverWorkspace: existing,
+        };
+      }
+
+      const nextVersion = currentVersion + 1;
       await ctx.db.patch('courseWorkspaces', existing._id, {
         courseId: args.courseId.slice(0, 120),
         projectFolder: args.projectFolder.trim().slice(0, 48) || courseSlug,
@@ -177,12 +202,18 @@ export const saveMyWorkspace = mutation({
         useTailwind: args.useTailwind,
         lastLessonId: args.lastLessonId?.slice(0, 120),
         previousSnapshot: sanitizedSnapshot,
+        version: nextVersion,
         updatedAt: now,
       });
-      return existing._id;
+      return {
+        id: existing._id,
+        version: nextVersion,
+        updatedAt: now,
+        conflict: false,
+      };
     }
 
-    return await ctx.db.insert('courseWorkspaces', {
+    const insertedId = await ctx.db.insert('courseWorkspaces', {
       userId: auth.appUser._id,
       courseId: args.courseId.slice(0, 120),
       courseSlug,
@@ -193,7 +224,14 @@ export const saveMyWorkspace = mutation({
       useTailwind: args.useTailwind,
       lastLessonId: args.lastLessonId?.slice(0, 120),
       previousSnapshot: sanitizedSnapshot,
+      version: 1,
       updatedAt: now,
     });
+    return {
+      id: insertedId,
+      version: 1,
+      updatedAt: now,
+      conflict: false,
+    };
   },
 });

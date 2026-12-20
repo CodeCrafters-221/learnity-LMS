@@ -127,6 +127,16 @@ export const submitAttempt = mutation({
         : 0;
 
     const now = Date.now();
+    if (xpEarned > 0) {
+      await ctx.db.insert('xpTransactions', {
+        userId: auth.appUser._id,
+        reason: isPerfect ? 'quiz_perfect' : 'quiz_pass',
+        targetId: String(quiz._id),
+        courseId: course._id,
+        amount: xpEarned,
+        createdAt: now,
+      });
+    }
     const attemptId = await ctx.db.insert('quizAttempts', {
       userId: auth.appUser._id,
       quizId: quiz._id,
@@ -193,5 +203,104 @@ export const myAttempts = query({
           .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
           .collect();
     return rows.sort((a, b) => b.submittedAt - a.submittedAt);
+  },
+});
+
+/**
+ * Bridge mutation used by Next.js /api/quiz/submit to record a quiz attempt,
+ * XP transaction, and notification in Convex when courses/quizzes are keyed
+ * by slug/legacy id.
+ */
+export const syncLegacyAttemptBySlug = mutation({
+  args: {
+    courseSlug: v.string(),
+    legacyQuizId: v.string(),
+    quizTitle: v.string(),
+    courseTitle: v.string(),
+    scorePercent: v.number(),
+    correctCount: v.number(),
+    totalQuestions: v.number(),
+    passed: v.boolean(),
+    isPerfect: v.boolean(),
+    xpEarned: v.number(),
+    weakChapters: v.array(v.string()),
+    answersJson: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const now = Date.now();
+    const course = await ctx.db
+      .query('courses')
+      .withIndex('by_slug', (q) => q.eq('slug', args.courseSlug))
+      .unique();
+
+    let attemptId: string | null = null;
+    if (course) {
+      const courseQuizzes = await ctx.db
+        .query('quizzes')
+        .withIndex('by_course', (q) => q.eq('courseId', course._id))
+        .collect();
+      const matchedQuiz =
+        courseQuizzes.find(
+          (q) => q.title.trim().toLowerCase() === args.quizTitle.trim().toLowerCase()
+        ) ?? courseQuizzes[0];
+
+      if (matchedQuiz) {
+        attemptId = await ctx.db.insert('quizAttempts', {
+          userId: auth.appUser._id,
+          quizId: matchedQuiz._id,
+          courseId: course._id,
+          quizTitle: args.quizTitle,
+          courseTitle: args.courseTitle,
+          scorePercent: Math.round(args.scorePercent),
+          correctCount: Math.max(0, Math.round(args.correctCount)),
+          totalQuestions: Math.max(0, Math.round(args.totalQuestions)),
+          passed: args.passed,
+          isPerfect: args.isPerfect,
+          xpEarned: Math.max(0, Math.round(args.xpEarned)),
+          weakChapters: args.weakChapters,
+          answersJson: args.answersJson,
+          submittedAt: now,
+        });
+      }
+    }
+
+    // Always record XP transaction (idempotent per user + reason + legacyQuizId)
+    if (args.passed && args.xpEarned > 0) {
+      const reason = args.isPerfect ? 'quiz_perfect' : 'quiz_pass';
+      const existing = await ctx.db
+        .query('xpTransactions')
+        .withIndex('by_user_reason', (q) =>
+          q.eq('userId', auth.appUser._id).eq('reason', reason)
+        )
+        .collect();
+      const alreadyAwarded = existing.some((tx) => tx.targetId === args.legacyQuizId);
+      if (!alreadyAwarded) {
+        await ctx.db.insert('xpTransactions', {
+          userId: auth.appUser._id,
+          reason,
+          targetId: args.legacyQuizId,
+          courseId: course?._id,
+          amount: Math.round(args.xpEarned),
+          createdAt: now,
+        });
+      }
+    }
+
+    await ctx.db.insert('notifications', {
+      userId: auth.appUser._id,
+      type: 'quiz',
+      title: args.passed
+        ? `Quiz réussi : ${args.quizTitle}`
+        : `Résultat du quiz : ${args.quizTitle}`,
+      message: args.passed
+        ? `Bravo ! Score de ${Math.round(args.scorePercent)} %${args.xpEarned > 0 ? ` · +${Math.round(args.xpEarned)} XP` : ''}.`
+        : `Score de ${Math.round(args.scorePercent)} %. Révise les chapitres recommandés et réessaie.`,
+      linkUrl: `/quiz/${args.legacyQuizId}`,
+      read: false,
+      createdAt: now,
+    });
+
+    return { synced: true, attemptId };
   },
 });
