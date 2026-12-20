@@ -152,7 +152,7 @@ export async function resolveLocalVideoFile(
       continue;
     }
     try {
-      const stat = await fs.promises.stat(resolvedPath);
+      const stat = await fs.promises.stat(/*turbopackIgnore: true*/ resolvedPath);
       if (stat.isFile()) {
         return {
           filePath: resolvedPath,

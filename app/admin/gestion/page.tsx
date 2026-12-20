@@ -1,10 +1,9 @@
 'use client';
 
-import { Suspense, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
-  Code2,
   CreditCard,
   Download,
   FolderTree,
@@ -28,7 +27,6 @@ import { CategoriesPanel } from '@/components/admin/CategoriesPanel';
 import { CommunityPanel } from '@/components/admin/CommunityPanel';
 import { LearnersPanel } from '@/components/admin/LearnersPanel';
 import { ModerationPanel } from '@/components/admin/ModerationPanel';
-import { PracticeLabPanel } from '@/components/admin/PracticeLabPanel';
 import { SeoPanel } from '@/components/admin/SeoPanel';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { downloadPaymentReceiptPdf } from '@/lib/client/receipt-pdf';
@@ -78,9 +76,27 @@ import { Textarea } from '@/components/ui/textarea';
 const QUESTION_TYPES = ['Choix unique', 'Choix multiple', 'Vrai / Faux'];
 
 function AdminGestionContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialTab = searchParams.get('tab') || 'quiz';
   const initialQuizId = searchParams.get('quizId') || '';
+
+  useEffect(() => {
+    if (initialTab === 'pratique') {
+      router.replace('/admin/pratique');
+    }
+  }, [initialTab, router]);
+
+  if (initialTab === 'pratique') {
+    return (
+      <AdminShell>
+        <div className="py-12 text-center text-sm text-[#6E6B65]">
+          Redirection vers Pratique &amp; Projets…
+        </div>
+      </AdminShell>
+    );
+  }
+
   return (
     <AdminGestionInner
       key={`${initialTab}:${initialQuizId}`}
@@ -687,7 +703,6 @@ function AdminGestionInner({
         >
           <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1.5 rounded-2xl bg-[#EFECE6]">
             {[
-              { id: 'pratique', label: 'Pratique & Projets', icon: Code2 },
               { id: 'quiz', label: 'Quiz', icon: HelpCircle },
               { id: 'categories', label: 'Catégories', icon: FolderTree },
               { id: 'apprenants', label: 'Apprenants', icon: Users },
@@ -1457,11 +1472,6 @@ function AdminGestionInner({
           {/* TAB: Blog */}
           <TabsContent value="blog" className="mt-0">
             <BlogPanel />
-          </TabsContent>
-
-          {/* TAB: Pratique & Projets */}
-          <TabsContent value="pratique" className="mt-0">
-            <PracticeLabPanel />
           </TabsContent>
 
           {/* TAB: SEO */}

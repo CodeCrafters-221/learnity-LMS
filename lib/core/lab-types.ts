@@ -11,6 +11,18 @@ export interface WorkspaceFiles {
   ts: string;
 }
 
+export interface ScrimCheckpoint {
+  id: string;
+  order: number;
+  label: string;
+  note: string;
+  kind: 'start' | 'step' | 'solution';
+  files: WorkspaceFiles;
+  audioUrl?: string;
+  audioDurationSec?: number;
+  focusFile?: WorkspaceTabKey;
+}
+
 export type AutomatedTestKind =
   | 'js_eval'
   | 'html_contains'
@@ -75,6 +87,7 @@ export interface CodingExercise {
   tests: AutomatedTestCase[];
   solutionFiles: WorkspaceFiles;
   solutionExplanation: string;
+  scrimSteps?: ScrimCheckpoint[];
   isPublished: boolean;
 }
 
@@ -95,6 +108,7 @@ export interface CodingChallenge {
   tests: AutomatedTestCase[];
   solutionFiles: WorkspaceFiles;
   solutionExplanation: string;
+  scrimSteps?: ScrimCheckpoint[];
   isPublished: boolean;
 }
 
@@ -134,6 +148,7 @@ export interface GuidedProject {
   tests: AutomatedTestCase[];
   solutionFiles: WorkspaceFiles;
   solutionExplanation: string;
+  scrimSteps?: ScrimCheckpoint[];
   isPublished: boolean;
 }
 

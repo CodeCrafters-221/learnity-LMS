@@ -107,6 +107,20 @@ export const workspaceFilesValidator = v.object({
   ts: v.string(),
 });
 
+export const scrimCheckpointValidator = v.object({
+  id: v.string(),
+  order: v.number(),
+  label: v.string(),
+  note: v.string(),
+  kind: v.union(v.literal('start'), v.literal('step'), v.literal('solution')),
+  files: workspaceFilesValidator,
+  audioUrl: v.optional(v.string()),
+  audioDurationSec: v.optional(v.number()),
+  focusFile: v.optional(
+    v.union(v.literal('html'), v.literal('css'), v.literal('js'), v.literal('ts'))
+  ),
+});
+
 export const courseWorkspaceFileValidator = v.object({
   path: v.string(),
   language: codeLanguageValidator,
@@ -547,6 +561,7 @@ export default defineSchema({
     tests: v.array(automatedTestValidator),
     solutionFiles: workspaceFilesValidator,
     solutionExplanation: v.string(),
+    scrimSteps: v.optional(v.array(scrimCheckpointValidator)),
     isPublished: v.boolean(),
     seo: v.optional(seoFieldsValidator),
     createdBy: v.id('users'),
@@ -574,6 +589,7 @@ export default defineSchema({
     tests: v.array(automatedTestValidator),
     solutionFiles: workspaceFilesValidator,
     solutionExplanation: v.string(),
+    scrimSteps: v.optional(v.array(scrimCheckpointValidator)),
     isPublished: v.boolean(),
     createdBy: v.id('users'),
     createdAt: v.number(),
@@ -629,6 +645,7 @@ export default defineSchema({
     tests: v.array(automatedTestValidator),
     solutionFiles: workspaceFilesValidator,
     solutionExplanation: v.string(),
+    scrimSteps: v.optional(v.array(scrimCheckpointValidator)),
     isPublished: v.boolean(),
     seo: v.optional(seoFieldsValidator),
     createdBy: v.id('users'),

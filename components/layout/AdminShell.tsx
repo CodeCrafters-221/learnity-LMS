@@ -63,12 +63,12 @@ const ADMIN_NAV_GROUPS: { title: string; items: AdminNavItem[] }[] = [
       { href: '/admin', label: 'Indicateurs', icon: LayoutDashboard },
       { href: '/admin/formations', label: 'Formations', icon: BookOpen },
       { href: '/admin/renforcement', label: 'Renforcement', icon: GraduationCap },
+      { href: '/admin/pratique', label: 'Pratique & Projets', icon: Code2 },
     ],
   },
   {
     title: 'Catalogue & Contenu',
     items: [
-      { href: '/admin/gestion?tab=pratique', label: 'Pratique & Projets', matchTab: 'pratique', icon: Code2 },
       { href: '/admin/gestion?tab=quiz', label: 'Quiz & questions', matchTab: 'quiz', icon: HelpCircle },
       { href: '/admin/gestion?tab=categories', label: 'Catégories', matchTab: 'categories', icon: FolderTree },
       { href: '/admin/gestion?tab=offres', label: 'Offres & tarifs', matchTab: 'offres', icon: Tag },
@@ -447,7 +447,10 @@ function AdminShellInner({
                           (pathname.startsWith('/admin/formations') ||
                             pathname.startsWith('/admin/cours'))
                         ? true
-                        : pathname === link.href;
+                        : link.href === '/admin/pratique' &&
+                            pathname.startsWith('/admin/pratique')
+                          ? true
+                          : pathname === link.href;
                   const badgeCount =
                     link.badge === 'moderation'
                       ? pendingModerationCount

@@ -65,6 +65,7 @@ export default function ProjetWorkspacePage() {
       tests={project.tests}
       solutionFiles={project.solutionFiles}
       solutionExplanation={project.solutionExplanation}
+      scrimSteps={project.scrimSteps}
       backHref="/projets"
       backLabel="Projets guidés"
       courseHref={linkedCourse ? `/cours/${linkedCourse.slug}` : undefined}

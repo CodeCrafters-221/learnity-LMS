@@ -45,6 +45,7 @@ export default function PratiqueWorkspacePage() {
         tests={exercise.tests}
         solutionFiles={exercise.solutionFiles}
         solutionExplanation={exercise.solutionExplanation}
+        scrimSteps={exercise.scrimSteps}
         backHref="/pratique"
         backLabel="Exercices & Défis"
         courseHref={linkedCourse ? `/cours/${linkedCourse.slug}` : undefined}
@@ -72,6 +73,7 @@ export default function PratiqueWorkspacePage() {
         tests={challenge.tests}
         solutionFiles={challenge.solutionFiles}
         solutionExplanation={challenge.solutionExplanation}
+        scrimSteps={challenge.scrimSteps}
         backHref="/pratique"
         backLabel="Exercices & Défis"
       />

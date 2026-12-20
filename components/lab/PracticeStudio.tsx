@@ -49,6 +49,7 @@ import type {
   CodeLanguage,
   ExecutionResult,
   LabDifficulty,
+  ScrimCheckpoint,
   WorkspaceFiles,
   WorkspaceTabKey,
 } from '@/lib/core/lab-types';
@@ -70,6 +71,7 @@ export interface CodeWorkspaceProps {
   tests: AutomatedTestCase[];
   solutionFiles: WorkspaceFiles;
   solutionExplanation: string;
+  scrimSteps?: ScrimCheckpoint[];
   backHref: string;
   backLabel: string;
   courseHref?: string;
@@ -186,17 +188,20 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         solutionFiles: props.solutionFiles,
         instructions: props.instructions,
         solutionExplanation: props.solutionExplanation,
+        scrimSteps: props.scrimSteps,
       }),
     [
       props.starterFiles,
       props.solutionFiles,
       props.instructions,
       props.solutionExplanation,
+      props.scrimSteps,
     ]
   );
   const [activeCheckpointIndex, setActiveCheckpointIndex] = useState(0);
   const [solutionUnlocked, setSolutionUnlocked] = useState(false);
   const [compareEnabled, setCompareEnabled] = useState(false);
+  const [pauseAudioSignal, setPauseAudioSignal] = useState(0);
 
   // Execution & persistence state
   const [running, setRunning] = useState(false);
@@ -256,10 +261,11 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
 
   const changedLines = useMemo(() => {
     if (!compareEnabled || activeCheckpointIndex === 0) return [];
-    const baseText = props.starterFiles[activeTab] ?? '';
+    const prevCheckpoint = checkpoints[activeCheckpointIndex - 1] ?? checkpoints[0];
+    const baseText = prevCheckpoint?.files[activeTab] ?? props.starterFiles[activeTab] ?? '';
     const currentText = files[activeTab] ?? '';
     return computeChangedLines(baseText, currentText);
-  }, [compareEnabled, activeCheckpointIndex, props.starterFiles, files, activeTab]);
+  }, [compareEnabled, activeCheckpointIndex, checkpoints, props.starterFiles, files, activeTab]);
 
   // Apply gentle changed-line decorations inside Monaco
   useEffect(() => {
@@ -301,6 +307,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
 
   const handleFileChange = useCallback(
     (value: string) => {
+      setPauseAudioSignal((n) => n + 1);
       setEditedFiles((prev) => ({
         ...(prev ?? hydratedInitialFiles),
         [activeTab]: value,
@@ -319,12 +326,15 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         toast.info('Solution débloquée — lignes modifiées surlignées.');
       }
       setActiveCheckpointIndex(index);
-      if (target.kind === 'start' || target.kind === 'solution') {
+      if (target.focusFile) {
+        setActiveTab(target.focusFile);
+      }
+      if (props.scrimSteps?.length || target.kind === 'start' || target.kind === 'solution') {
         setEditedFiles({ ...target.files });
         setPreviewDoc(buildSandboxedSrcDoc(target.files));
       }
     },
-    [checkpoints, solutionUnlocked]
+    [checkpoints, solutionUnlocked, props.scrimSteps]
   );
 
   const handleRestoreCheckpoint = useCallback(() => {
@@ -1300,6 +1310,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         compareEnabled={compareEnabled}
         solutionUnlocked={solutionUnlocked}
         changedLinesCount={changedLines.length}
+        pauseAudioSignal={pauseAudioSignal}
         onSelectCheckpoint={handleSelectCheckpoint}
         onToggleCompare={() => setCompareEnabled((v) => !v)}
         onRestoreCheckpoint={handleRestoreCheckpoint}

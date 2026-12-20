@@ -20,7 +20,9 @@ import type {
   CodingExercise,
   GuidedProject,
   LabDifficulty,
+  ScrimCheckpoint,
   WorkspaceFiles,
+  WorkspaceTabKey,
 } from '@/lib/core/lab-types';
 import type {
   Course,
@@ -1711,6 +1713,45 @@ export async function POST(req: NextRequest) {
     return 'javascript';
   };
 
+  const sanitizeScrimSteps = (raw: unknown): ScrimCheckpoint[] | undefined => {
+    if (!Array.isArray(raw)) return undefined;
+    const allowedKinds = new Set(['start', 'step', 'solution']);
+    const allowedFocus = new Set(['html', 'css', 'js', 'ts']);
+    const cleaned = raw
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map((item, idx): ScrimCheckpoint => {
+        const rawKind = String(item.kind ?? 'step');
+        const kind = (allowedKinds.has(rawKind) ? rawKind : 'step') as ScrimCheckpoint['kind'];
+        const rawFocus = typeof item.focusFile === 'string' ? item.focusFile : '';
+        const rawAudioUrl = typeof item.audioUrl === 'string' ? item.audioUrl.trim() : '';
+        const safeAudioUrl =
+          rawAudioUrl.startsWith('/api/lab/audio/') ||
+          rawAudioUrl.startsWith('https://') ||
+          rawAudioUrl.startsWith('http://')
+            ? rawAudioUrl.slice(0, 500)
+            : undefined;
+        const durationNum = Number(item.audioDurationSec);
+        return {
+          id: String(item.id ?? `step_${idx + 1}`).trim() || `step_${idx + 1}`,
+          order: Number.isFinite(Number(item.order)) ? Number(item.order) : idx,
+          label: String(item.label ?? `Étape ${idx + 1}`).trim().slice(0, 80) || `Étape ${idx + 1}`,
+          note: String(item.note ?? '').trim().slice(0, 400),
+          kind,
+          files: sanitizeFiles(item.files),
+          audioUrl: safeAudioUrl,
+          audioDurationSec:
+            Number.isFinite(durationNum) && durationNum > 0
+              ? Math.round(durationNum * 10) / 10
+              : undefined,
+          focusFile: allowedFocus.has(rawFocus) ? (rawFocus as WorkspaceTabKey) : undefined,
+        };
+      })
+      .slice(0, 20)
+      .sort((a, b) => a.order - b.order)
+      .map((step, idx) => ({ ...step, order: idx }));
+    return cleaned.length > 0 ? cleaned : undefined;
+  };
+
   if (action === 'upsert_coding_exercise') {
     const title = String(body.title ?? '').trim();
     if (!title) {
@@ -1749,6 +1790,7 @@ export async function POST(req: NextRequest) {
       tests: sanitizeTests(body.tests),
       solutionFiles: sanitizeFiles(body.solutionFiles),
       solutionExplanation: String(body.solutionExplanation ?? '').trim(),
+      scrimSteps: sanitizeScrimSteps(body.scrimSteps),
       isPublished: body.isPublished !== false,
     };
 
@@ -1809,6 +1851,7 @@ export async function POST(req: NextRequest) {
       tests: sanitizeTests(body.tests),
       solutionFiles: sanitizeFiles(body.solutionFiles),
       solutionExplanation: String(body.solutionExplanation ?? '').trim(),
+      scrimSteps: sanitizeScrimSteps(body.scrimSteps),
       isPublished: body.isPublished !== false,
     };
 
@@ -1878,6 +1921,7 @@ export async function POST(req: NextRequest) {
       tests: sanitizeTests(body.tests),
       solutionFiles: sanitizeFiles(body.solutionFiles),
       solutionExplanation: String(body.solutionExplanation ?? '').trim(),
+      scrimSteps: sanitizeScrimSteps(body.scrimSteps),
       isPublished: body.isPublished !== false,
     };
 
