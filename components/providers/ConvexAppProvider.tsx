@@ -152,12 +152,12 @@ function ConvexAppSync() {
     api.reviews.listAllForAdmin,
     isConvexAdmin ? {} : 'skip'
   );
-  useQuery(api.roles.list, isConvexAdmin ? {} : 'skip');
-  useQuery(
+  const convexRoles = useQuery(api.roles.list, isConvexAdmin ? {} : 'skip');
+  const convexNotifications = useQuery(
     api.notifications.myNotifications,
     me !== undefined && me !== null ? { limit: 20 } : 'skip'
   );
-  useQuery(
+  const convexCertificates = useQuery(
     api.certificates.listMyCertificates,
     me !== undefined && me !== null ? {} : 'skip'
   );
@@ -361,6 +361,52 @@ function ConvexAppSync() {
     [aiRecommendations]
   );
 
+  // ── Roles, Notifications & Certificates bridges ────────────────────────────
+  const legacyRoles = useMemo(() => {
+    if (!convexRoles) return null;
+    return convexRoles.map((r) => ({
+      id: '_id' in r && r._id ? String(r._id) : undefined,
+      name: r.name,
+      label: r.label,
+      description: r.description,
+      permissions: r.permissions,
+      rank: r.rank,
+      isSystem: r.isSystem,
+      updatedAt: r.updatedAt,
+    }));
+  }, [convexRoles]);
+
+  const legacyNotifications = useMemo(() => {
+    if (!convexNotifications) return null;
+    return convexNotifications.map((n) => ({
+      id: String(n._id),
+      userId: String(n.userId),
+      type: n.type,
+      title: n.title,
+      message: n.message,
+      linkUrl: n.linkUrl,
+      read: n.read,
+      createdAt: new Date(n.createdAt).toISOString(),
+      readAt: n.readAt ? new Date(n.readAt).toISOString() : undefined,
+    }));
+  }, [convexNotifications]);
+
+  const legacyCertificates = useMemo(() => {
+    if (!convexCertificates) return null;
+    return convexCertificates.map((c) => ({
+      id: String(c._id),
+      certificateNumber: c.certificateNumber,
+      userId: String(c.userId),
+      userName: c.userName,
+      courseId: String(c.courseId),
+      courseTitle: c.courseTitle,
+      issuedAt: new Date(c.issuedAt).toISOString(),
+      finalScorePercent: c.finalScorePercent,
+      level: c.level,
+      verificationHash: c.verificationHash,
+    }));
+  }, [convexCertificates]);
+
   // ── Portfolio achievements from badges ────────────────────────────────────
   const portfolioAchievements = useMemo(() => {
     if (!myBadges) return [];
@@ -532,6 +578,11 @@ function ConvexAppSync() {
             : prev.aiRecommendations,
         aiLearningPath:
           (aiLearningPath as AppState['aiLearningPath']) ?? prev.aiLearningPath,
+        roles: legacyRoles !== null ? legacyRoles : prev.roles,
+        notifications:
+          legacyNotifications !== null ? legacyNotifications : prev.notifications,
+        certificates:
+          legacyCertificates !== null ? legacyCertificates : prev.certificates,
         payments: (() => {
           const source = isConvexAdmin ? adminPayments : myPayments;
           if (!source || source.length === 0) return prev.payments;
@@ -644,6 +695,9 @@ function ConvexAppSync() {
     legacyAiStudentAnalysis,
     legacyAiRecommendations,
     aiLearningPath,
+    legacyRoles,
+    legacyNotifications,
+    legacyCertificates,
   ]);
 
   return null;

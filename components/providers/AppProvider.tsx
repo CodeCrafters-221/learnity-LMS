@@ -83,6 +83,29 @@ export interface SubStatusSummary {
   inGraceBanner: boolean;
 }
 
+export interface AppNotification {
+  id: string;
+  userId: string;
+  type: 'enrollment' | 'payment' | 'quiz' | 'course_update' | 'subscription' | 'system';
+  title: string;
+  message: string;
+  linkUrl?: string;
+  read: boolean;
+  createdAt: string;
+  readAt?: string;
+}
+
+export interface RoleDefinitionItem {
+  id?: string;
+  name: 'Student' | 'Instructor' | 'Admin' | 'SuperAdmin';
+  label: string;
+  description: string;
+  permissions: string[];
+  rank: number;
+  isSystem: boolean;
+  updatedAt: number;
+}
+
 export interface AppState {
   user: User | null;
   totalXp: number;
@@ -140,6 +163,8 @@ export interface AppState {
   // Phase 4 Gamification & Community
   certificates?: CertificateRecord[];
   discussions?: DiscussionPost[];
+  notifications?: AppNotification[];
+  roles?: RoleDefinitionItem[];
 }
 
 interface AppContextValue {

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { LogOut, Menu } from 'lucide-react';
 import { toast } from 'sonner';
 import { BrandLogo } from '@/components/shared/BrandLogo';
+import { NotificationsBell } from '@/components/shared/NotificationsBell';
 import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
@@ -143,6 +144,7 @@ export function Navbar() {
         <div className="hidden md:flex items-center gap-3 shrink-0">
           {user ? (
             <>
+              <NotificationsBell align="right" />
               <Button
                 nativeButton={false}
                 variant="ghost"
