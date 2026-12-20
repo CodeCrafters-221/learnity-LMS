@@ -226,7 +226,7 @@ export function CoursePracticeStudio({
   }, [restorePreviousSnapshot]);
 
   const handleAskAi = useCallback(
-    async (action: AiCodeAction) => {
+    async (action: AiCodeAction, errorMessage?: string) => {
       setAiLoading(true);
       setDrawerOpen(true);
       setDrawerTab('ai');
@@ -240,6 +240,7 @@ export function CoursePracticeStudio({
             targetSlug: course.slug,
             targetTitle: `${course.title} — ${currentLesson.title}`,
             code: activeFile.content,
+            errorMessage,
             hintLevel: 1,
           }),
         });
@@ -490,20 +491,20 @@ export function CoursePracticeStudio({
         </button>
       </div>
 
-      {/* Main 2-Pane Workspace */}
+      {/* Main 2- or 3-Pane Workspace */}
       <div className="relative flex-1 min-h-0 flex overflow-hidden">
-        {/* Slide-over Drawer: Consigne / Tuteur IA */}
+        {/* Docked Side Panel (overlay on mobile): Consigne / Tuteur IA */}
         {drawerOpen && (
-          <aside className="absolute inset-y-0 left-0 z-20 w-full max-w-[360px] bg-[#FAF8F5] text-[#141413] border-r border-[#E8E5DE] shadow-2xl flex flex-col">
-            <div className="px-4 py-2.5 border-b border-[#E8E5DE] flex items-center justify-between gap-2 bg-white">
+          <aside className="absolute inset-y-0 left-0 z-20 w-full max-w-[360px] lg:static lg:z-auto lg:w-[340px] lg:max-w-none lg:shrink-0 bg-[#1A1916] text-[#F5F2EC] border-r border-[#262522] shadow-2xl lg:shadow-none flex flex-col">
+            <div className="px-3.5 h-10 border-b border-[#262522] flex items-center justify-between gap-2 bg-[#161513] shrink-0">
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setDrawerTab('guide')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                     drawerTab === 'guide'
-                      ? 'bg-[#141413] text-white'
-                      : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
+                      ? 'bg-[#2A2824] text-white'
+                      : 'text-[#9C968B] hover:text-white hover:bg-[#22201D]'
                   }`}
                 >
                   Consigne
@@ -511,10 +512,10 @@ export function CoursePracticeStudio({
                 <button
                   type="button"
                   onClick={() => setDrawerTab('ai')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                     drawerTab === 'ai'
                       ? 'bg-[#FF5218] text-white'
-                      : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
+                      : 'text-[#9C968B] hover:text-white hover:bg-[#22201D]'
                   }`}
                 >
                   <Bot className="w-3.5 h-3.5" />
@@ -524,7 +525,7 @@ export function CoursePracticeStudio({
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                className="w-7 h-7 rounded-lg text-[#6E6B65] hover:bg-[#F3F0EA] inline-flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-lg text-[#9C968B] hover:text-white hover:bg-[#262522] inline-flex items-center justify-center cursor-pointer transition-colors"
                 aria-label="Fermer le panneau"
               >
                 <X className="w-4 h-4" />
@@ -534,24 +535,38 @@ export function CoursePracticeStudio({
             <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4 text-xs leading-relaxed">
               {drawerTab === 'guide' && (
                 <>
-                  <p className="font-semibold text-[#141413]">{course.title}</p>
+                  <p className="font-semibold text-[#FAF8F5] text-[13px]">
+                    {course.title}
+                  </p>
                   {atelier?.title ? (
-                    <div className="p-3 rounded-xl bg-white border border-[#E8E5DE] text-[#3D3B37] font-medium">
-                      {atelier.title}
+                    <div className="p-3 rounded-xl bg-[#22201D] border border-[#2F2D28] text-[#EAE5DC]">
+                      <AiRichResponse
+                        variant="dark"
+                        content={atelier.title}
+                        className="text-xs sm:text-[12.5px]"
+                      />
                     </div>
                   ) : currentLesson.exercise?.prompt ? (
-                    <div className="p-3 rounded-xl bg-white border border-[#E8E5DE] text-[#3D3B37]">
-                      {currentLesson.exercise.prompt}
+                    <div className="p-3 rounded-xl bg-[#22201D] border border-[#2F2D28] text-[#EAE5DC]">
+                      <AiRichResponse
+                        variant="dark"
+                        content={currentLesson.exercise.prompt}
+                        className="text-xs sm:text-[12.5px]"
+                      />
                     </div>
                   ) : (
-                    <p className="text-[#6E6B65]">
-                      {currentLesson.summary ||
-                        'Explore le code du projet fil rouge et teste tes modifications en direct.'}
-                    </p>
+                    <AiRichResponse
+                      variant="dark"
+                      content={
+                        currentLesson.summary ||
+                        'Explore le code du projet fil rouge et teste tes modifications en direct.'
+                      }
+                      className="text-xs sm:text-[12.5px] text-[#B8B3AA]"
+                    />
                   )}
 
                   {atelier?.steps && atelier.steps.length > 0 && (
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#8C877E]">
                         Étapes
                       </h2>
@@ -559,12 +574,16 @@ export function CoursePracticeStudio({
                         {atelier.steps.map((step) => (
                           <li
                             key={step.number}
-                            className="bg-white rounded-xl border border-[#E8E5DE] p-2.5 space-y-0.5"
+                            className="bg-[#22201D] rounded-xl border border-[#2F2D28] p-3 space-y-1.5"
                           >
-                            <p className="font-bold text-[#141413]">
+                            <p className="font-bold text-[#FAF8F5]">
                               {step.number}. {step.label}
                             </p>
-                            <p className="text-[#4F4C46]">{step.content}</p>
+                            <AiRichResponse
+                              variant="dark"
+                              content={step.content}
+                              className="text-xs sm:text-[12px]"
+                            />
                           </li>
                         ))}
                       </ol>
@@ -580,15 +599,20 @@ export function CoursePracticeStudio({
                       type="button"
                       disabled={aiLoading}
                       onClick={() => void handleAskAi('hint')}
-                      className="h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-semibold"
+                      className="h-9 rounded-xl bg-[#2A2824] hover:bg-[#36332E] text-[#FAF8F5] border border-[#3B3832] text-xs font-semibold"
                     >
-                      <Lightbulb className="w-3.5 h-3.5 mr-1.5" />
+                      <Lightbulb className="w-3.5 h-3.5 mr-1.5 text-[#FBBF24]" />
                       Indice
                     </Button>
                     <Button
                       type="button"
                       disabled={aiLoading}
-                      onClick={() => void handleAskAi('explain_error')}
+                      onClick={() =>
+                        void handleAskAi(
+                          'explain_error',
+                          logs.findLast((l) => l.level === 'error')?.text
+                        )
+                      }
                       className="h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-semibold"
                     >
                       <Sparkles className="w-3.5 h-3.5 mr-1.5" />
@@ -597,15 +621,19 @@ export function CoursePracticeStudio({
                   </div>
 
                   {aiLoading && (
-                    <div className="p-4 rounded-xl bg-white border border-[#E8E5DE] flex items-center gap-2 text-[#6E6B65]">
+                    <div className="p-4 rounded-xl bg-[#22201D] border border-[#2F2D28] flex items-center gap-2 text-[#B8B3AA]">
                       <Loader2 className="w-4 h-4 animate-spin text-[#FF5218]" />
                       Analyse de ton fichier…
                     </div>
                   )}
 
                   {aiFeedback && !aiLoading && (
-                    <div className="p-3.5 rounded-xl bg-white border border-[#E8E5DE]">
-                      <AiRichResponse content={aiFeedback} />
+                    <div className="p-3.5 rounded-xl bg-[#22201D] border border-[#2F2D28]">
+                      <AiRichResponse
+                        variant="dark"
+                        content={aiFeedback}
+                        className="text-xs sm:text-[12.5px]"
+                      />
                     </div>
                   )}
                 </div>
@@ -821,15 +849,31 @@ export function CoursePracticeStudio({
                   logs.map((entry, idx) => (
                     <div
                       key={idx}
-                      className={`px-2.5 py-1.5 rounded-md ${
+                      className={`px-2.5 py-2 rounded-md flex items-start justify-between gap-2 ${
                         entry.level === 'error'
-                          ? 'bg-red-500/15 text-red-300'
+                          ? 'bg-red-500/15 text-red-300 border border-red-500/25'
                           : entry.level === 'warn'
                             ? 'bg-amber-500/15 text-amber-200'
                             : 'bg-[#23221F] text-[#FAF8F5]'
                       }`}
                     >
-                      {entry.text}
+                      <span className="min-w-0 break-words flex-1">
+                        {entry.text}
+                      </span>
+                      {entry.level === 'error' && (
+                        <button
+                          type="button"
+                          disabled={aiLoading}
+                          onClick={() =>
+                            void handleAskAi('explain_error', entry.text)
+                          }
+                          className="shrink-0 px-2 py-0.5 rounded-md bg-red-500/20 hover:bg-red-500/35 text-red-100 text-[10px] font-sans font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                          title="Expliquer cette erreur avec le Tuteur IA"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          Expliquer
+                        </button>
+                      )}
                     </div>
                   ))
                 )}
@@ -894,17 +938,6 @@ export function CoursePracticeStudio({
                   );
                 })}
               </div>
-
-              {workspace.previousSnapshot && (
-                <button
-                  type="button"
-                  onClick={handleRestore}
-                  className="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 bg-[#262522] border border-[#3E3B34] text-[#F5F2EC] hover:border-[#FF5218] cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span className="hidden sm:inline">Annuler</span>
-                </button>
-              )}
             </div>
 
             {activeSnippet && (
