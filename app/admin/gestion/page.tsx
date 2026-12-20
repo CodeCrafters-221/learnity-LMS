@@ -7,7 +7,6 @@ import {
   CreditCard,
   Download,
   FolderTree,
-  Globe,
   HelpCircle,
   Loader2,
   MessageSquare,
@@ -31,7 +30,6 @@ import { CategoriesPanel } from '@/components/admin/CategoriesPanel';
 import { CommunityPanel } from '@/components/admin/CommunityPanel';
 import { LearnersPanel } from '@/components/admin/LearnersPanel';
 import { ModerationPanel } from '@/components/admin/ModerationPanel';
-import { SeoPanel } from '@/components/admin/SeoPanel';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { downloadPaymentReceiptPdf } from '@/lib/client/receipt-pdf';
 import { type ClientQuiz, useAppState } from '@/components/providers/AppProvider';
@@ -581,7 +579,7 @@ function AdminGestionInner({
     if (convexAuth) {
       if (userId.startsWith('user_')) {
         toast.error(
-          'Cet utilisateur provient des données de démo locales et ne peut pas être modifié dans Convex.'
+          'Cet utilisateur local ne peut pas être modifié dans Convex.'
         );
         return;
       }
@@ -637,7 +635,7 @@ function AdminGestionInner({
     }
     if (userId.startsWith('user_')) {
       toast.error(
-        'Cet utilisateur provient des données de démo locales et ne peut pas être supprimé dans Convex.'
+        'Cet utilisateur local ne peut pas être supprimé dans Convex.'
       );
       return;
     }
@@ -832,7 +830,6 @@ function AdminGestionInner({
               { id: 'moderation', label: 'Modération', icon: ShieldAlert, badge: pendingModerationCount },
               { id: 'communaute', label: 'Communauté', icon: MessageSquare },
               { id: 'blog', label: 'Blog', icon: Newspaper },
-              { id: 'seo', label: 'SEO', icon: Globe },
             ].map((t) => {
               const Icon = t.icon;
               return (
@@ -1595,11 +1592,6 @@ function AdminGestionInner({
           {/* TAB: Blog */}
           <TabsContent value="blog" className="mt-0">
             <BlogPanel />
-          </TabsContent>
-
-          {/* TAB: SEO */}
-          <TabsContent value="seo" className="mt-0">
-            <SeoPanel />
           </TabsContent>
         </Tabs>
       </div>

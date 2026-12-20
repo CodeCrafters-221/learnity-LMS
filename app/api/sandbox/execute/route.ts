@@ -11,7 +11,6 @@ import { isStaffRole } from '@/lib/core/rbac';
 import { executeInIsolatedSandbox } from '@/lib/server/code-sandbox';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
-  ensureDemoLearner,
   getSessionUser,
   serializeClientState,
 } from '@/lib/server/session';
@@ -140,7 +139,17 @@ export async function POST(req: NextRequest) {
     tests: serverTests,
   });
 
-  const user = ensureDemoLearner(store, sessionUser);
+  if (!sessionUser) {
+    if (body.submit) {
+      return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+    }
+    return NextResponse.json({
+      execution,
+      xpGained: 0,
+      state: null,
+    });
+  }
+  const user = sessionUser;
 
   // Sauvegarde automatique du brouillon
   if (body.targetSlug) {

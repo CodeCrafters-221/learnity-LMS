@@ -30,6 +30,105 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function getBaseSiteUrl(): string {
+  const raw =
+    process.env.SITE_URL?.trim() ||
+    process.env.APP_URL?.trim() ||
+    'https://learnity.sn';
+  return raw.replace(/\/+$/, '');
+}
+
+function renderLearnityEmailLayout(params: {
+  subject: string;
+  heading: string;
+  greetingName?: string;
+  paragraphsHtml: string[];
+  ctaLabel?: string;
+  ctaUrl?: string;
+  highlightHtml?: string;
+  footerNote?: string;
+}): string {
+  const safeName = escapeHtml(params.greetingName?.trim() || 'Apprenant');
+  const safeHeading = escapeHtml(params.heading);
+  const safeSubject = escapeHtml(params.subject);
+  const paragraphs = params.paragraphsHtml
+    .map(
+      (p) =>
+        `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#4B4843;">${p}</p>`
+    )
+    .join('\n                ');
+
+  const highlightBlock = params.highlightHtml
+    ? `<div style="margin:0 0 24px;padding:16px 18px;border-radius:14px;background-color:#FAF8F5;border:1px solid #E8E5DE;">${params.highlightHtml}</div>`
+    : '';
+
+  const ctaBlock =
+    params.ctaLabel && params.ctaUrl
+      ? `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 24px;">
+                  <tr>
+                    <td style="border-radius:12px;background-color:#FF5218;">
+                      <a href="${escapeHtml(params.ctaUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 24px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:12px;">
+                        ${escapeHtml(params.ctaLabel)}
+                      </a>
+                    </td>
+                  </tr>
+                </table>`
+      : '';
+
+  const footerBlock = params.footerNote
+    ? `<div style="border-top:1px solid #E8E5DE;padding-top:16px;">
+                  <p style="margin:0;font-size:12px;line-height:1.5;color:#6E6B65;">${params.footerNote}</p>
+                </div>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${safeSubject}</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#FAF8F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#141413;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FAF8F5;padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#FFFFFF;border:1px solid #E8E5DE;border-radius:20px;overflow:hidden;">
+            <tr>
+              <td style="background-color:#141413;padding:20px 28px;">
+                <span style="font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#FFFFFF;">
+                  Learnity<span style="color:#FF5218;">.</span>
+                </span>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:32px 28px;">
+                <h1 style="margin:0 0 12px;font-size:22px;font-weight:800;line-height:1.25;color:#141413;">
+                  ${safeHeading}
+                </h1>
+                <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#4B4843;">
+                  Bonjour <strong>${safeName}</strong>,
+                </p>
+                ${paragraphs}
+                ${highlightBlock}
+                ${ctaBlock}
+                ${footerBlock}
+              </td>
+            </tr>
+            <tr>
+              <td style="background-color:#F5F2EC;padding:16px 28px;text-align:center;">
+                <p style="margin:0;font-size:11px;color:#6E6B65;">
+                  &copy; ${new Date().getFullYear()} Learnity &mdash; Apprendre le développement web &amp; mobile
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+}
+
 export async function sendBrevoEmail(payload: BrevoEmailPayload): Promise<BrevoSendResult> {
   const apiKey = process.env.BREVO_API_KEY?.trim();
   const senderEmail = process.env.BREVO_SENDER_EMAIL?.trim() || 'noreply@learnity.sn';
@@ -98,10 +197,8 @@ export async function sendPasswordResetEmail(params: {
   resetUrl: string;
   expiresInMinutes?: number;
 }): Promise<BrevoSendResult> {
-  const safeName = escapeHtml(params.toName?.trim() || 'Apprenant');
   const safeUrl = escapeHtml(params.resetUrl);
   const minutes = params.expiresInMinutes ?? 60;
-
   const subject = 'Réinitialise ton mot de passe Learnity';
 
   const textContent = [
@@ -116,71 +213,17 @@ export async function sendPasswordResetEmail(params: {
     "L'équipe Learnity",
   ].join('\n');
 
-  const htmlContent = `<!DOCTYPE html>
-<html lang="fr">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${escapeHtml(subject)}</title>
-  </head>
-  <body style="margin:0;padding:0;background-color:#FAF8F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#141413;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FAF8F5;padding:32px 16px;">
-      <tr>
-        <td align="center">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#FFFFFF;border:1px solid #E8E5DE;border-radius:20px;overflow:hidden;">
-            <tr>
-              <td style="background-color:#141413;padding:20px 28px;">
-                <span style="font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#FFFFFF;">
-                  Learnity<span style="color:#FF5218;">.</span>
-                </span>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:32px 28px;">
-                <h1 style="margin:0 0 12px;font-size:22px;font-weight:800;line-height:1.25;color:#141413;">
-                  Réinitialise ton mot de passe
-                </h1>
-                <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#4B4843;">
-                  Bonjour <strong>${safeName}</strong>,
-                </p>
-                <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#4B4843;">
-                  Nous avons reçu une demande pour réinitialiser le mot de passe de ton compte Learnity. Clique sur le bouton ci-dessous pour en choisir un nouveau. Ce lien est valable <strong>${minutes} minutes</strong>.
-                </p>
-                <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 24px;">
-                  <tr>
-                    <td style="border-radius:12px;background-color:#FF5218;">
-                      <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 24px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:12px;">
-                        Choisir un nouveau mot de passe
-                      </a>
-                    </td>
-                  </tr>
-                </table>
-                <p style="margin:0 0 8px;font-size:12px;line-height:1.5;color:#6E6B65;">
-                  Si le bouton ne fonctionne pas, copie et colle ce lien dans ton navigateur :
-                </p>
-                <p style="margin:0 0 24px;font-size:12px;line-height:1.5;word-break:break-all;color:#D94312;">
-                  <a href="${safeUrl}" style="color:#D94312;text-decoration:underline;">${safeUrl}</a>
-                </p>
-                <div style="border-top:1px solid #E8E5DE;padding-top:16px;">
-                  <p style="margin:0;font-size:12px;line-height:1.5;color:#6E6B65;">
-                    Si tu n&rsquo;as pas demandé cette réinitialisation, ignore simplement cet e-mail. Ton mot de passe actuel reste inchangé.
-                  </p>
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <td style="background-color:#F5F2EC;padding:16px 28px;text-align:center;">
-                <p style="margin:0;font-size:11px;color:#6E6B65;">
-                  &copy; ${new Date().getFullYear()} Learnity &mdash; Apprendre le développement web &amp; mobile
-                </p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`;
+  const htmlContent = renderLearnityEmailLayout({
+    subject,
+    heading: 'Réinitialise ton mot de passe',
+    greetingName: params.toName,
+    paragraphsHtml: [
+      `Nous avons reçu une demande pour réinitialiser le mot de passe de ton compte Learnity. Clique sur le bouton ci-dessous pour en choisir un nouveau. Ce lien est valable <strong>${minutes} minutes</strong>.`,
+    ],
+    ctaLabel: 'Choisir un nouveau mot de passe',
+    ctaUrl: params.resetUrl,
+    footerNote: `Si le bouton ne fonctionne pas, copie ce lien dans ton navigateur : <a href="${safeUrl}" style="color:#D94312;text-decoration:underline;word-break:break-all;">${safeUrl}</a>.<br /><br />Si tu n&rsquo;as pas demandé cette réinitialisation, ignore simplement cet e-mail.`,
+  });
 
   return sendBrevoEmail({
     toEmail: params.toEmail,
@@ -196,9 +239,7 @@ export async function sendVerificationEmail(params: {
   toName?: string;
   verifyUrl: string;
 }): Promise<BrevoSendResult> {
-  const safeName = escapeHtml(params.toName?.trim() || 'Apprenant');
   const safeUrl = escapeHtml(params.verifyUrl);
-
   const subject = 'Confirme ton adresse e-mail Learnity';
 
   const textContent = [
@@ -213,71 +254,251 @@ export async function sendVerificationEmail(params: {
     "L'équipe Learnity",
   ].join('\n');
 
-  const htmlContent = `<!DOCTYPE html>
-<html lang="fr">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${escapeHtml(subject)}</title>
-  </head>
-  <body style="margin:0;padding:0;background-color:#FAF8F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#141413;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FAF8F5;padding:32px 16px;">
-      <tr>
-        <td align="center">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#FFFFFF;border:1px solid #E8E5DE;border-radius:20px;overflow:hidden;">
-            <tr>
-              <td style="background-color:#141413;padding:20px 28px;">
-                <span style="font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#FFFFFF;">
-                  Learnity<span style="color:#FF5218;">.</span>
-                </span>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:32px 28px;">
-                <h1 style="margin:0 0 12px;font-size:22px;font-weight:800;line-height:1.25;color:#141413;">
-                  Confirme ton adresse e-mail
-                </h1>
-                <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#4B4843;">
-                  Bonjour <strong>${safeName}</strong>,
-                </p>
-                <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#4B4843;">
-                  Clique sur le bouton ci-dessous pour vérifier ton adresse e-mail et sécuriser ton compte Learnity.
-                </p>
-                <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 24px;">
-                  <tr>
-                    <td style="border-radius:12px;background-color:#FF5218;">
-                      <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 24px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:12px;">
-                        Confirmer mon e-mail
-                      </a>
-                    </td>
-                  </tr>
-                </table>
-                <p style="margin:0 0 8px;font-size:12px;line-height:1.5;color:#6E6B65;">
-                  Si le bouton ne fonctionne pas, copie et colle ce lien dans ton navigateur :
-                </p>
-                <p style="margin:0 0 24px;font-size:12px;line-height:1.5;word-break:break-all;color:#D94312;">
-                  <a href="${safeUrl}" style="color:#D94312;text-decoration:underline;">${safeUrl}</a>
-                </p>
-                <div style="border-top:1px solid #E8E5DE;padding-top:16px;">
-                  <p style="margin:0;font-size:12px;line-height:1.5;color:#6E6B65;">
-                    Si tu n&rsquo;as pas créé de compte sur Learnity, ignore simplement cet e-mail.
-                  </p>
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <td style="background-color:#F5F2EC;padding:16px 28px;text-align:center;">
-                <p style="margin:0;font-size:11px;color:#6E6B65;">
-                  &copy; ${new Date().getFullYear()} Learnity &mdash; Apprendre le développement web &amp; mobile
-                </p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`;
+  const htmlContent = renderLearnityEmailLayout({
+    subject,
+    heading: 'Confirme ton adresse e-mail',
+    greetingName: params.toName,
+    paragraphsHtml: [
+      'Clique sur le bouton ci-dessous pour vérifier ton adresse e-mail et sécuriser ton compte Learnity.',
+    ],
+    ctaLabel: 'Confirmer mon e-mail',
+    ctaUrl: params.verifyUrl,
+    footerNote: `Si le bouton ne fonctionne pas, copie ce lien dans ton navigateur : <a href="${safeUrl}" style="color:#D94312;text-decoration:underline;word-break:break-all;">${safeUrl}</a>.<br /><br />Si tu n&rsquo;as pas créé de compte sur Learnity, ignore simplement cet e-mail.`,
+  });
+
+  return sendBrevoEmail({
+    toEmail: params.toEmail,
+    toName: params.toName,
+    subject,
+    htmlContent,
+    textContent,
+  });
+}
+
+export async function sendWelcomeEmail(params: {
+  toEmail: string;
+  toName?: string;
+}): Promise<BrevoSendResult> {
+  const coursesUrl = `${getBaseSiteUrl()}/formations`;
+  const subject = 'Bienvenue sur Learnity !';
+  const name = params.toName?.trim() || 'Apprenant';
+
+  const textContent = [
+    `Bonjour ${name},`,
+    '',
+    'Bienvenue sur Learnity ! Ton compte est maintenant prêt.',
+    'Tu peux dès à présent explorer les leçons gratuites ou passer Premium pour débloquer l’ensemble des formations.',
+    '',
+    `Découvrir les formations : ${coursesUrl}`,
+    '',
+    'À très vite,',
+    "L'équipe Learnity",
+  ].join('\n');
+
+  const htmlContent = renderLearnityEmailLayout({
+    subject,
+    heading: 'Bienvenue sur Learnity',
+    greetingName: name,
+    paragraphsHtml: [
+      'Ton compte est prêt. Tu peux dès maintenant explorer nos leçons gratuites, pratiquer dans les exercices interactifs et suivre ta progression pas à pas.',
+      'Envie d’aller plus vite ? Passe Premium pour débloquer tous les parcours et obtenir tes certificats officiels.',
+    ],
+    ctaLabel: 'Explorer les formations',
+    ctaUrl: coursesUrl,
+    footerNote: 'Tu reçois cet e-mail suite à la création de ton compte sur Learnity.',
+  });
+
+  return sendBrevoEmail({
+    toEmail: params.toEmail,
+    toName: params.toName,
+    subject,
+    htmlContent,
+    textContent,
+  });
+}
+
+export async function sendPaymentConfirmedEmail(params: {
+  toEmail: string;
+  toName?: string;
+  label: string;
+  amountFcfa: number;
+  reference?: string;
+}): Promise<BrevoSendResult> {
+  const dashboardUrl = `${getBaseSiteUrl()}/tableau-de-bord`;
+  const amountLabel = `${params.amountFcfa.toLocaleString('fr-FR')} FCFA`;
+  const name = params.toName?.trim() || 'Apprenant';
+  const subject = `Paiement confirmé : ${params.label}`;
+
+  const textContent = [
+    `Bonjour ${name},`,
+    '',
+    'Ton paiement a bien été confirmé sur Learnity.',
+    `Objet : ${params.label}`,
+    `Montant : ${amountLabel}`,
+    ...(params.reference ? [`Référence : ${params.reference}`] : []),
+    '',
+    `Accéder à mon tableau de bord : ${dashboardUrl}`,
+    '',
+    'Merci pour ta confiance,',
+    "L'équipe Learnity",
+  ].join('\n');
+
+  const highlightLines = [
+    `<p style="margin:0 0 6px;font-size:13px;color:#6E6B65;"><strong>Objet :</strong> ${escapeHtml(params.label)}</p>`,
+    `<p style="margin:0${params.reference ? ' 0 6px' : ''};font-size:13px;color:#141413;"><strong>Montant :</strong> ${escapeHtml(amountLabel)}</p>`,
+    ...(params.reference
+      ? [
+          `<p style="margin:0;font-size:12px;color:#6E6B65;"><strong>Référence :</strong> ${escapeHtml(params.reference)}</p>`,
+        ]
+      : []),
+  ].join('');
+
+  const htmlContent = renderLearnityEmailLayout({
+    subject,
+    heading: 'Paiement confirmé',
+    greetingName: name,
+    paragraphsHtml: [
+      'Nous confirmons la réception et la validation de ton paiement. Ton accès est actif immédiatement.',
+    ],
+    highlightHtml: highlightLines,
+    ctaLabel: 'Accéder à mes cours',
+    ctaUrl: dashboardUrl,
+    footerNote:
+      'Conserve cet e-mail comme justificatif de paiement. Tu peux aussi retrouver ton historique dans ton espace Learnity.',
+  });
+
+  return sendBrevoEmail({
+    toEmail: params.toEmail,
+    toName: params.toName,
+    subject,
+    htmlContent,
+    textContent,
+  });
+}
+
+export async function sendCertificateIssuedEmail(params: {
+  toEmail: string;
+  toName?: string;
+  courseTitle: string;
+  certificateNumber: string;
+  finalScorePercent: number;
+}): Promise<BrevoSendResult> {
+  const certificatesUrl = `${getBaseSiteUrl()}/certificats`;
+  const name = params.toName?.trim() || 'Apprenant';
+  const subject = `Certificat obtenu : ${params.courseTitle}`;
+
+  const textContent = [
+    `Bonjour ${name},`,
+    '',
+    `Félicitations ! Tu as obtenu ton certificat officiel pour la formation « ${params.courseTitle} ».`,
+    `Numéro de certificat : ${params.certificateNumber}`,
+    `Score final : ${params.finalScorePercent}%`,
+    '',
+    `Voir et télécharger mon certificat : ${certificatesUrl}`,
+    '',
+    'Bravo pour ta persévérance,',
+    "L'équipe Learnity",
+  ].join('\n');
+
+  const htmlContent = renderLearnityEmailLayout({
+    subject,
+    heading: 'Félicitations, certificat obtenu !',
+    greetingName: name,
+    paragraphsHtml: [
+      `Tu viens de terminer la formation <strong>« ${escapeHtml(params.courseTitle)} »</strong> avec succès. Ton certificat officiel est prêt à être consulté, téléchargé et partagé.`,
+    ],
+    highlightHtml: [
+      `<p style="margin:0 0 6px;font-size:13px;color:#141413;"><strong>Numéro :</strong> ${escapeHtml(params.certificateNumber)}</p>`,
+      `<p style="margin:0;font-size:13px;color:#6E6B65;"><strong>Score final :</strong> ${params.finalScorePercent}%</p>`,
+    ].join(''),
+    ctaLabel: 'Voir mon certificat',
+    ctaUrl: certificatesUrl,
+  });
+
+  return sendBrevoEmail({
+    toEmail: params.toEmail,
+    toName: params.toName,
+    subject,
+    htmlContent,
+    textContent,
+  });
+}
+
+export async function sendSubscriptionReminderEmail(params: {
+  toEmail: string;
+  toName?: string;
+  daysRemaining: number;
+}): Promise<BrevoSendResult> {
+  const renewUrl = `${getBaseSiteUrl()}/abonnement`;
+  const name = params.toName?.trim() || 'Apprenant';
+  const dayLabel = `jour${params.daysRemaining > 1 ? 's' : ''}`;
+  const subject = `Ton abonnement Learnity expire dans ${params.daysRemaining} ${dayLabel}`;
+
+  const textContent = [
+    `Bonjour ${name},`,
+    '',
+    `Ton abonnement Learnity arrive à échéance dans ${params.daysRemaining} ${dayLabel}.`,
+    'Pense à le renouveler pour conserver ton accès à toutes tes formations sans interruption.',
+    '',
+    `Renouveler mon abonnement : ${renewUrl}`,
+    '',
+    "L'équipe Learnity",
+  ].join('\n');
+
+  const htmlContent = renderLearnityEmailLayout({
+    subject,
+    heading: 'Échéance d’abonnement proche',
+    greetingName: name,
+    paragraphsHtml: [
+      `Ton abonnement Learnity arrive à échéance dans <strong>${params.daysRemaining} ${dayLabel}</strong>.`,
+      'Renouvelle-le dès maintenant pour continuer ta progression sans interruption.',
+    ],
+    ctaLabel: 'Renouveler mon accès',
+    ctaUrl: renewUrl,
+    footerNote:
+      'Tu peux gérer tes préférences de rappels e-mail depuis ton profil Learnity.',
+  });
+
+  return sendBrevoEmail({
+    toEmail: params.toEmail,
+    toName: params.toName,
+    subject,
+    htmlContent,
+    textContent,
+  });
+}
+
+export async function sendSubscriptionStatusEmail(params: {
+  toEmail: string;
+  toName?: string;
+  status: 'grace' | 'expired';
+  message: string;
+}): Promise<BrevoSendResult> {
+  const renewUrl = `${getBaseSiteUrl()}/abonnement`;
+  const name = params.toName?.trim() || 'Apprenant';
+  const isGrace = params.status === 'grace';
+  const subject = isGrace
+    ? 'Période de grâce activée sur ton abonnement Learnity'
+    : 'Ton abonnement Learnity a expiré';
+
+  const textContent = [
+    `Bonjour ${name},`,
+    '',
+    params.message,
+    '',
+    `Gérer mon abonnement : ${renewUrl}`,
+    '',
+    "L'équipe Learnity",
+  ].join('\n');
+
+  const htmlContent = renderLearnityEmailLayout({
+    subject,
+    heading: isGrace ? 'Période de grâce activée' : 'Abonnement expiré',
+    greetingName: name,
+    paragraphsHtml: [escapeHtml(params.message)],
+    ctaLabel: 'Renouveler mon abonnement',
+    ctaUrl: renewUrl,
+  });
 
   return sendBrevoEmail({
     toEmail: params.toEmail,

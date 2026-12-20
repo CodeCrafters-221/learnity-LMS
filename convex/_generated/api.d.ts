@@ -9,6 +9,7 @@
  */
 
 import type * as actions_ai from "../actions/ai.js";
+import type * as actions_emails from "../actions/emails.js";
 import type * as actions_payments from "../actions/payments.js";
 import type * as aiCodeAssistant from "../aiCodeAssistant.js";
 import type * as aiConversations from "../aiConversations.js";
@@ -65,6 +66,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   "actions/ai": typeof actions_ai;
+  "actions/emails": typeof actions_emails;
   "actions/payments": typeof actions_payments;
   aiCodeAssistant: typeof aiCodeAssistant;
   aiConversations: typeof aiConversations;

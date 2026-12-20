@@ -23,7 +23,6 @@ import {
   buildOrganizationJsonLd,
   buildWebsiteJsonLd,
 } from '@/lib/seo/jsonld';
-import { getDynamicPageSeo } from '@/lib/seo/server';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -39,72 +38,62 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 });
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { global } = await getDynamicPageSeo('global');
-  const siteName = global?.siteName || DEFAULT_SITE_NAME;
-  const defaultTitle = global?.metaTitle || DEFAULT_SITE_TITLE;
-  const titleTemplate = global?.titleTemplate || DEFAULT_TITLE_TEMPLATE;
-  const description = global?.metaDescription || DEFAULT_SITE_DESCRIPTION;
-  const ogImage = absoluteUrl(global?.ogImageUrl || DEFAULT_OG_IMAGE_PATH);
-
-  return {
-    metadataBase: new URL(getSiteUrl()),
-    applicationName: siteName,
-    title: {
-      default: defaultTitle,
-      template: titleTemplate,
-    },
-    description,
-    keywords: global?.keywords ?? DEFAULT_KEYWORDS,
-    authors: [{ name: siteName, url: getSiteUrl() }],
-    creator: siteName,
-    publisher: siteName,
-    formatDetection: {
-      email: false,
-      address: false,
-      telephone: false,
-    },
-    icons: {
-      icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
-      shortcut: '/favicon.svg',
-      apple: '/favicon.svg',
-    },
-    openGraph: {
-      type: 'website',
-      locale: DEFAULT_LOCALE,
-      siteName,
-      title: defaultTitle,
-      description,
-      url: getSiteUrl(),
-      images: [
-        {
-          url: ogImage,
-          width: 1200,
-          height: 630,
-          alt: defaultTitle,
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: defaultTitle,
-      description,
-      ...(global?.twitterHandle ? { site: global.twitterHandle } : {}),
-      images: [ogImage],
-    },
-    robots: {
+export const metadata: Metadata = {
+  metadataBase: new URL(getSiteUrl()),
+  applicationName: DEFAULT_SITE_NAME,
+  title: {
+    default: DEFAULT_SITE_TITLE,
+    template: DEFAULT_TITLE_TEMPLATE,
+  },
+  description: DEFAULT_SITE_DESCRIPTION,
+  keywords: DEFAULT_KEYWORDS,
+  authors: [{ name: DEFAULT_SITE_NAME, url: getSiteUrl() }],
+  creator: DEFAULT_SITE_NAME,
+  publisher: DEFAULT_SITE_NAME,
+  formatDetection: {
+    email: false,
+    address: false,
+    telephone: false,
+  },
+  icons: {
+    icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
+    shortcut: '/favicon.svg',
+    apple: '/favicon.svg',
+  },
+  openGraph: {
+    type: 'website',
+    locale: DEFAULT_LOCALE,
+    siteName: DEFAULT_SITE_NAME,
+    title: DEFAULT_SITE_TITLE,
+    description: DEFAULT_SITE_DESCRIPTION,
+    url: getSiteUrl(),
+    images: [
+      {
+        url: absoluteUrl(DEFAULT_OG_IMAGE_PATH),
+        width: 1200,
+        height: 630,
+        alt: DEFAULT_SITE_TITLE,
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: DEFAULT_SITE_TITLE,
+    description: DEFAULT_SITE_DESCRIPTION,
+    images: [absoluteUrl(DEFAULT_OG_IMAGE_PATH)],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
       index: true,
       follow: true,
-      googleBot: {
-        index: true,
-        follow: true,
-        'max-image-preview': 'large',
-        'max-snippet': -1,
-        'max-video-preview': -1,
-      },
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
     },
-  };
-}
+  },
+};
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const convexReady = isConvexConfigured();

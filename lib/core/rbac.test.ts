@@ -194,10 +194,14 @@ test('Payment provider APIs (PayDunya, Wave, Orange Money, Visa) remain strictly
     assert.equal(status.mode, 'optional_sandbox');
   }
 
-  assert.equal(isOptionalSandboxPaymentAllowed(emptyEnv), true);
+  assert.equal(isOptionalSandboxPaymentAllowed(emptyEnv), false);
   assert.equal(
     isOptionalSandboxPaymentAllowed({ ALLOW_DEMO_PAYMENT_SIMULATION: 'false' }),
     false
+  );
+  assert.equal(
+    isOptionalSandboxPaymentAllowed({ ALLOW_DEMO_PAYMENT_SIMULATION: 'true' }),
+    true
   );
 
   const waveLive = getPaymentProviderStatus('wave', {

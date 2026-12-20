@@ -128,7 +128,7 @@ export function getPaymentProviderStatus(
 export function isOptionalSandboxPaymentAllowed(
   env: Record<string, string | undefined> = process.env
 ): boolean {
-  return env.ALLOW_DEMO_PAYMENT_SIMULATION?.trim().toLowerCase() !== 'false';
+  return env.ALLOW_DEMO_PAYMENT_SIMULATION?.trim().toLowerCase() === 'true';
 }
 
 function toHex(buffer: ArrayBuffer): string {

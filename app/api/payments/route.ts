@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isConvexAuthConfigured } from '@/lib/convex/config';
 import {
   buildWhatsAppPaymentUrl,
   resolveCheckoutPrice,
@@ -9,7 +8,6 @@ import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import { syncPaymentPendingToConvex } from '@/lib/server/convex-sync';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
-  ensureDemoLearner,
   getSessionUser,
   serializeClientState,
   setSessionCookie,
@@ -28,12 +26,9 @@ export async function POST(req: NextRequest) {
   }
 
   const store = await loadStoreAsync();
-  let user = await getSessionUser(store);
+  const user = await getSessionUser(store);
   if (!user) {
-    if (isConvexAuthConfigured()) {
-      return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
-    }
-    user = ensureDemoLearner(store, user);
+    return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
   }
 
   const action = String(body.action ?? '');

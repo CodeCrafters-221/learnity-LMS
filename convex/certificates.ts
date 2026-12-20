@@ -1,5 +1,6 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
+import { internal } from './_generated/api';
 import { throwAppError } from './lib/errors';
 import { requireAuthUser } from './lib/rbac';
 import { generateCertificateNumber, verifyCertificateHash } from '../lib/core/gamification-engine';
@@ -87,6 +88,20 @@ export const issueCertificate = mutation({
       read: false,
       createdAt: now,
     });
+
+    if (user.email) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.actions.emails.sendCertificateIssued,
+        {
+          toEmail: user.email,
+          toName: user.name,
+          courseTitle: course.title,
+          certificateNumber: certNumber,
+          finalScorePercent,
+        }
+      );
+    }
 
     const cert = await ctx.db.get(certId);
     return { certificate: cert, alreadyIssued: false };

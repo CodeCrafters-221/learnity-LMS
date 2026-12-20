@@ -1,5 +1,6 @@
 import { v } from 'convex/values';
 import { internalMutation, query } from './_generated/server';
+import { internal } from './_generated/api';
 import { requireAuthUser, requirePermission } from './lib/rbac';
 import { findPlanById } from '../lib/core/plans';
 
@@ -245,32 +246,60 @@ export const runDailyLifecycle = internalMutation({
           status: 'expired',
           updatedAt: now,
         });
+        const expiredMsg =
+          'Ton accès est maintenant expiré. Renouvelle-le via WhatsApp pour retrouver tous tes cours.';
         await ctx.db.insert('notifications', {
           userId: sub.userId,
           type: 'subscription',
           title: 'Abonnement expiré',
-          message:
-            'Ton accès est maintenant expiré. Renouvelle-le via WhatsApp pour retrouver tous tes cours.',
+          message: expiredMsg,
           linkUrl: '/abonnement',
           read: false,
           createdAt: now,
         });
+        const subscriber = await ctx.db.get(sub.userId);
+        if (subscriber?.email) {
+          await ctx.scheduler.runAfter(
+            0,
+            internal.actions.emails.sendSubscriptionStatus,
+            {
+              toEmail: subscriber.email,
+              toName: subscriber.name,
+              status: 'expired',
+              message: expiredMsg,
+            }
+          );
+        }
         movedToExpired += 1;
       } else if (now > sub.endsAt) {
         await ctx.db.patch('subscriptions', sub._id, {
           status: 'grace',
           updatedAt: now,
         });
+        const graceMsg =
+          'Ton abonnement est arrivé à échéance. Tu gardes ton accès pendant 5 jours pour renouveler.';
         await ctx.db.insert('notifications', {
           userId: sub.userId,
           type: 'subscription',
           title: 'Période de grâce activée',
-          message:
-            'Ton abonnement est arrivé à échéance. Tu gardes ton accès pendant 5 jours pour renouveler.',
+          message: graceMsg,
           linkUrl: '/abonnement',
           read: false,
           createdAt: now,
         });
+        const subscriber = await ctx.db.get(sub.userId);
+        if (subscriber?.email) {
+          await ctx.scheduler.runAfter(
+            0,
+            internal.actions.emails.sendSubscriptionStatus,
+            {
+              toEmail: subscriber.email,
+              toName: subscriber.name,
+              status: 'grace',
+              message: graceMsg,
+            }
+          );
+        }
         movedToGrace += 1;
       } else {
         const daysRemaining = Math.ceil((sub.endsAt - now) / DAY_MS);
@@ -295,6 +324,18 @@ export const runDailyLifecycle = internalMutation({
               read: false,
               createdAt: now,
             });
+            const subscriber = await ctx.db.get(sub.userId);
+            if (subscriber?.email && subscriber.notifications?.emailReminders !== false) {
+              await ctx.scheduler.runAfter(
+                0,
+                internal.actions.emails.sendSubscriptionReminder,
+                {
+                  toEmail: subscriber.email,
+                  toName: subscriber.name,
+                  daysRemaining,
+                }
+              );
+            }
             remindersSent += 1;
           }
         }
@@ -308,16 +349,30 @@ export const runDailyLifecycle = internalMutation({
           status: 'expired',
           updatedAt: now,
         });
+        const expiredMsg =
+          'Ta période de grâce est terminée. Renouvelle ton accès via WhatsApp quand tu veux.';
         await ctx.db.insert('notifications', {
           userId: sub.userId,
           type: 'subscription',
           title: 'Abonnement expiré',
-          message:
-            'Ta période de grâce est terminée. Renouvelle ton accès via WhatsApp quand tu veux.',
+          message: expiredMsg,
           linkUrl: '/abonnement',
           read: false,
           createdAt: now,
         });
+        const subscriber = await ctx.db.get(sub.userId);
+        if (subscriber?.email) {
+          await ctx.scheduler.runAfter(
+            0,
+            internal.actions.emails.sendSubscriptionStatus,
+            {
+              toEmail: subscriber.email,
+              toName: subscriber.name,
+              status: 'expired',
+              message: expiredMsg,
+            }
+          );
+        }
         movedToExpired += 1;
       }
     }

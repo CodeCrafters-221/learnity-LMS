@@ -1,4 +1,5 @@
 import { v } from 'convex/values';
+import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import {
   internalMutation,
@@ -149,6 +150,21 @@ async function applyVerifiedPayment(
     read: false,
     createdAt: now,
   });
+
+  const payer = await ctx.db.get(payment.userId);
+  if (payer?.email) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal.actions.emails.sendPaymentConfirmed,
+      {
+        toEmail: payer.email,
+        toName: payer.name,
+        label: payment.label,
+        amountFcfa: payment.amountFcfa,
+        reference: payment.externalTransactionId ?? String(payment._id),
+      }
+    );
+  }
 
   return {
     alreadyProcessed: false,

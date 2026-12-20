@@ -24,9 +24,7 @@ function buildAnalyticsInputForUser(
     entitlements: store.entitlements,
     courses: [...store.courses, ...store.renforcementCourses],
     quizzes: store.quizzes,
-    quizAttempts: store.quizAttempts.filter((qa) =>
-      qa.userId ? qa.userId === user.id : user.id === 'user_aminata'
-    ),
+    quizAttempts: store.quizAttempts.filter((qa) => qa.userId === user.id),
     completedLessonIds: store.completedLessonIds[user.id] ?? [],
     favoriteCourseIds: store.favoriteCourseIds[user.id] ?? [],
     codingExercises: store.codingExercises,

@@ -156,9 +156,13 @@ export function Navbar() {
               <Button
                 nativeButton={false}
                 render={<Link href={isStaffRole(user.role) ? '/admin' : '/tableau-de-bord'} />}
-                className="h-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#141413] text-white text-xs font-semibold hover:bg-[#2A2926] whitespace-nowrap shrink-0"
+                style={{ backgroundColor: user.avatarColor || '#141413' }}
+                className="h-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-white text-xs font-semibold hover:opacity-90 transition-all duration-300 whitespace-nowrap shrink-0"
               >
-                <Avatar className="size-5">
+                <Avatar
+                  style={{ backgroundColor: user.avatarColor || '#FF5218' }}
+                  className="size-5 ring-1 ring-white/25 transition-colors duration-300"
+                >
                   {user.avatarUrl && (
                     <AvatarImage
                       src={user.avatarUrl}

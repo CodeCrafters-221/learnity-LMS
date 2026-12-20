@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { LearnerShell } from '@/components/layout/LearnerShell';
 import { useAppState } from '@/components/providers/AppProvider';
 import { calculateCourseProgress } from '@/lib/core/xp';
@@ -72,8 +74,25 @@ export default function TableauDeBordPage() {
     (c) => (progressByCourseId[c.id] ?? 0) < 100
   ).length;
 
-  // Dynamic leaderboard gap to next rank
-  const leaderboard = state?.leaderboard ?? [];
+  // Dynamic weekly leaderboard (live Convex query, never static demo peers)
+  const liveLeaderboard = useQuery(api.gamification.getLeaderboard, { period: 'weekly' });
+  const currentUserId = user?.id ?? null;
+  const leaderboard =
+    liveLeaderboard !== undefined
+      ? liveLeaderboard.map((row) => ({
+          userId: row.userId,
+          userName: row.userName,
+          name: row.userName,
+          initials: row.initials,
+          avatarColor: row.avatarColor,
+          xp: row.xp,
+          rank: row.rank,
+          streakDays: row.streakDays,
+          completedCoursesCount: row.completedCoursesCount,
+          badgeCount: row.badgeCount,
+          isCurrentUser: currentUserId !== null && row.userId === currentUserId,
+        }))
+      : [];
   const currentUserEntry = leaderboard.find((r) => r.isCurrentUser);
   const nextHigherEntry =
     currentUserEntry && currentUserEntry.rank > 1
@@ -601,7 +620,11 @@ export default function TableauDeBordPage() {
                 </Link>
               </div>
 
-              {leaderboard.length === 0 ? (
+              {liveLeaderboard === undefined ? (
+                <p className="text-xs text-[#6E6B65] py-4">
+                  Chargement du classement…
+                </p>
+              ) : leaderboard.length === 0 ? (
                 <p className="text-xs text-[#6E6B65] py-4">
                   Aucun score cette semaine pour le moment. Termine une leçon ou un quiz pour
                   ouvrir le classement !

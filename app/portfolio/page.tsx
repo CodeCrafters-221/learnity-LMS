@@ -193,7 +193,7 @@ export default function PortfolioPage() {
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413]">
-                    {user?.name ?? 'Aminata Diallo'}
+                    {user?.name ?? 'Étudiant'}
                   </h1>
                   {profile?.availableForWork && (
                     <Badge className="bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-[11px] font-bold h-auto py-0.5 px-2.5">
