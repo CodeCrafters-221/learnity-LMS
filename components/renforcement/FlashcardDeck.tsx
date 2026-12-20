@@ -59,15 +59,15 @@ export function FlashcardDeck({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [localStatus, setLocalStatus] = useState<Record<string, FlashcardStatus>>({});
 
-  // Sync card order when the UE's flashcard list changes
+  // Sync card order only when the actual set of flashcard IDs changes
   const cardsSignature = useMemo(() => cards.map((c) => c.id).join('|'), [cards]);
   useEffect(() => {
-    setOrderIds(cards.map((c) => c.id));
+    setOrderIds(cardsSignature ? cardsSignature.split('|') : []);
     setIsShuffled(false);
     setCurrentIndex(0);
     setIsFlipped(false);
     setIsCompleted(false);
-  }, [cardsSignature, cards]);
+  }, [cardsSignature]);
 
   // Clear local optimistic overrides once persisted sets update
   const persistedKnownSet = useMemo(() => new Set(knownIds), [knownIds]);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
@@ -43,12 +43,12 @@ export default function PrepaExamenPage() {
   const [revealedIds, setRevealedIds] = useState<string[]>([]);
 
   useEffect(() => {
-    if (examResult) return;
+    if (examResult || tab !== 'examen') return;
     const id = setInterval(() => {
       setSecondsLeft((s) => (s > 0 ? s - 1 : 0));
     }, 1000);
     return () => clearInterval(id);
-  }, [examResult]);
+  }, [examResult, tab]);
 
   const ueItem = state?.ueDirectory.find((u) => u.code === params.code) ?? state?.ueDirectory[0];
   const renfoCourse = state?.renforcementCourses.find((c) => c.ueCode === ueItem?.code);
@@ -61,10 +61,12 @@ export default function PrepaExamenPage() {
   const ueFilteredPqs = ueItem ? allPqs.filter((pq) => pq.ueCode === ueItem.code) : allPqs;
   const probableQuestions = ueFilteredPqs.length > 0 ? ueFilteredPqs : allPqs;
 
-  const allFlashcards = state?.flashcards ?? [];
-  const flashcards = ueItem
-    ? allFlashcards.filter((fc) => fc.ueCode === ueItem.code)
-    : allFlashcards;
+  const allFlashcards = state?.flashcards;
+  const ueCodeForFc = ueItem?.code;
+  const flashcards = useMemo(() => {
+    const list = allFlashcards ?? [];
+    return ueCodeForFc ? list.filter((fc) => fc.ueCode === ueCodeForFc) : list;
+  }, [allFlashcards, ueCodeForFc]);
 
   if (!ueItem || !mockExam || !state) {
     return (
