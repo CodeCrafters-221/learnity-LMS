@@ -40,6 +40,12 @@ import {
   persistCourseToConvex,
   persistCoursesBulkToConvex,
 } from '@/lib/server/course-catalog-sync';
+import {
+  syncPaymentConfirmToConvex,
+  syncPaymentRefundToConvex,
+  syncPaymentRejectToConvex,
+  syncReviewModerationToConvex,
+} from '@/lib/server/convex-sync';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 
@@ -1162,6 +1168,10 @@ export async function POST(req: NextRequest) {
     }
     logAudit('Rapprochement paiement', payment.reference);
     await saveStoreAsync(store);
+    await syncPaymentConfirmToConvex({
+      reference: payment.reference,
+      receivedAmountFcfa: payment.amountFcfa,
+    });
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1181,6 +1191,10 @@ export async function POST(req: NextRequest) {
     payment.validatedAt = new Date().toISOString();
     logAudit('Rejet paiement', payment.reference);
     await saveStoreAsync(store);
+    await syncPaymentRejectToConvex({
+      reference: payment.reference,
+      reason: typeof body.reason === 'string' ? body.reason : undefined,
+    });
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1194,6 +1208,7 @@ export async function POST(req: NextRequest) {
       payment.status = 'refunded';
       logAudit('Remboursement', payment.reference);
       await saveStoreAsync(store);
+      await syncPaymentRefundToConvex(payment.reference);
     }
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
@@ -1282,6 +1297,7 @@ export async function POST(req: NextRequest) {
       logAudit('Modération avis', `${rev.author} → ${status}`);
       await saveStoreAsync(store);
     }
+    await syncReviewModerationToConvex({ reviewId, status });
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 

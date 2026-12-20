@@ -629,3 +629,192 @@ export const adminRefund = mutation({
     return { paymentId: payment._id, status: 'refunded' as const };
   },
 });
+
+/**
+ * Bridge mutation used by Next.js /api/payments to mirror a pending WhatsApp
+ * request into Convex using canonical reference + optional course slug.
+ */
+export const syncPendingByReference = mutation({
+  args: {
+    reference: v.string(),
+    planId: v.optional(v.string()),
+    courseSlug: v.optional(v.string()),
+    label: v.string(),
+    amountFcfa: v.number(),
+    phoneOrLast4: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const reference = args.reference.trim();
+    if (!reference) {
+      throwAppError('VALIDATION_ERROR', 'Référence de paiement manquante.');
+    }
+
+    const existing = await ctx.db
+      .query('payments')
+      .withIndex('by_reference', (q) => q.eq('reference', reference))
+      .unique();
+    if (existing) {
+      return { paymentId: existing._id, alreadyExists: true };
+    }
+
+    let courseId: Id<'courses'> | undefined;
+    let amountFcfa = Math.max(0, Math.round(args.amountFcfa));
+    let label = args.label.trim() || 'Paiement Learnity';
+    let planId = args.planId;
+
+    if (planId) {
+      const plan = findPlanById(planId);
+      if (plan && plan.priceFcfa > 0) {
+        amountFcfa = Math.round(plan.priceFcfa);
+        label = plan.name;
+      }
+    } else if (args.courseSlug) {
+      const course = await ctx.db
+        .query('courses')
+        .withIndex('by_slug', (q) => q.eq('slug', args.courseSlug!))
+        .unique();
+      if (course) {
+        courseId = course._id;
+        if (course.lifetimePriceFcfa > 0) {
+          amountFcfa = Math.round(course.lifetimePriceFcfa);
+        }
+        label = `${course.title} (à vie)`;
+      }
+    }
+
+    const now = Date.now();
+    const paymentId = await ctx.db.insert('payments', {
+      reference,
+      userId: auth.appUser._id,
+      userName: auth.appUser.name,
+      planId,
+      courseId,
+      label,
+      provider: 'whatsapp',
+      amountFcfa,
+      currency: 'XOF',
+      status: 'pending',
+      phoneOrLast4: (args.phoneOrLast4 ?? '').trim().slice(0, 24),
+      webhookVerified: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    return { paymentId, alreadyExists: false };
+  },
+});
+
+export const adminConfirmByReference = mutation({
+  args: {
+    reference: v.string(),
+    receivedAmountFcfa: v.optional(v.number()),
+    operatorTxId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await requirePermission(ctx, 'payment:reconcile');
+    const payment = await ctx.db
+      .query('payments')
+      .withIndex('by_reference', (q) => q.eq('reference', args.reference.trim()))
+      .unique();
+    if (!payment) {
+      return { synced: false, reason: 'not_found' as const };
+    }
+    if (payment.status === 'paid') {
+      return { synced: true, alreadyProcessed: true, paymentId: payment._id };
+    }
+    if (payment.status === 'refunded' || payment.status === 'failed') {
+      return { synced: false, reason: payment.status };
+    }
+    const result = await applyVerifiedPayment(ctx, payment, {
+      validatedBy: admin.appUser._id,
+      receivedAmountFcfa: args.receivedAmountFcfa ?? payment.amountFcfa,
+      operatorTxId: args.operatorTxId,
+    });
+    return { synced: true, ...result };
+  },
+});
+
+export const adminRejectByReference = mutation({
+  args: {
+    reference: v.string(),
+    reason: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await requirePermission(ctx, 'payment:reconcile');
+    const payment = await ctx.db
+      .query('payments')
+      .withIndex('by_reference', (q) => q.eq('reference', args.reference.trim()))
+      .unique();
+    if (!payment) {
+      return { synced: false, reason: 'not_found' as const };
+    }
+    if (payment.status !== 'pending') {
+      return { synced: false, reason: payment.status };
+    }
+    const now = Date.now();
+    const reason = args.reason?.trim() || undefined;
+    await ctx.db.patch('payments', payment._id, {
+      status: 'failed',
+      rejectedReason: reason,
+      validatedBy: admin.appUser._id,
+      validatedAt: now,
+      updatedAt: now,
+    });
+    await ctx.db.insert('notifications', {
+      userId: payment.userId,
+      type: 'payment',
+      title: 'Paiement non validé',
+      message: reason
+        ? `Ta demande ${payment.reference} n'a pas été validée : ${reason}`
+        : `Ta demande ${payment.reference} n'a pas été validée. Contacte-nous sur WhatsApp.`,
+      linkUrl: '/abonnement',
+      read: false,
+      createdAt: now,
+    });
+    return { synced: true, paymentId: payment._id, status: 'failed' as const };
+  },
+});
+
+export const adminRefundByReference = mutation({
+  args: {
+    reference: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, 'payment:refund');
+    const payment = await ctx.db
+      .query('payments')
+      .withIndex('by_reference', (q) => q.eq('reference', args.reference.trim()))
+      .unique();
+    if (!payment) {
+      return { synced: false, reason: 'not_found' as const };
+    }
+    if (payment.status !== 'paid') {
+      return { synced: false, reason: payment.status };
+    }
+    const now = Date.now();
+    await ctx.db.patch('payments', payment._id, {
+      status: 'refunded',
+      updatedAt: now,
+    });
+    const userSubs = await ctx.db
+      .query('subscriptions')
+      .withIndex('by_user', (q) => q.eq('userId', payment.userId))
+      .collect();
+    for (const sub of userSubs) {
+      if (sub.paymentId === payment._id) {
+        await ctx.db.patch('subscriptions', sub._id, { status: 'revoked', updatedAt: now });
+      }
+    }
+    await ctx.db.insert('notifications', {
+      userId: payment.userId,
+      type: 'payment',
+      title: 'Paiement remboursé',
+      message: `La transaction ${payment.reference} a été remboursée.`,
+      linkUrl: '/paiement',
+      read: false,
+      createdAt: now,
+    });
+    return { synced: true, paymentId: payment._id, status: 'refunded' as const };
+  },
+});

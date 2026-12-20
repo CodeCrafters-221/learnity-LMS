@@ -139,6 +139,29 @@ function ConvexAppSync() {
     isConvexAdmin ? {} : 'skip'
   );
 
+  // ── Payments, reviews, notifications & certificates ───────────────────────
+  const myPayments = useQuery(
+    api.payments.myPayments,
+    me !== undefined && me !== null && !isConvexAdmin ? {} : 'skip'
+  );
+  const adminPayments = useQuery(
+    api.payments.listAllForAdmin,
+    isConvexAdmin ? {} : 'skip'
+  );
+  const adminReviews = useQuery(
+    api.reviews.listAllForAdmin,
+    isConvexAdmin ? {} : 'skip'
+  );
+  useQuery(api.roles.list, isConvexAdmin ? {} : 'skip');
+  useQuery(
+    api.notifications.myNotifications,
+    me !== undefined && me !== null ? { limit: 20 } : 'skip'
+  );
+  useQuery(
+    api.certificates.listMyCertificates,
+    me !== undefined && me !== null ? {} : 'skip'
+  );
+
   // ── Lab / coding ───────────────────────────────────────────────────────────
   const publishedExercises = useQuery(api.codingExercises.listPublishedExercises, {});
   const adminExercises = useQuery(
@@ -509,6 +532,59 @@ function ConvexAppSync() {
             : prev.aiRecommendations,
         aiLearningPath:
           (aiLearningPath as AppState['aiLearningPath']) ?? prev.aiLearningPath,
+        payments: (() => {
+          const source = isConvexAdmin ? adminPayments : myPayments;
+          if (!source || source.length === 0) return prev.payments;
+          const byRef = new Map<string, AppState['payments'][number]>();
+          for (const existing of prev.payments ?? []) {
+            byRef.set(existing.reference, existing);
+          }
+          for (const p of source) {
+            const existing = byRef.get(p.reference);
+            byRef.set(p.reference, {
+              id: existing?.id ?? String(p._id),
+              reference: p.reference,
+              userId: String(p.userId),
+              userName: p.userName,
+              planId: p.planId as AppState['payments'][number]['planId'],
+              courseId: p.courseId ? String(p.courseId) : undefined,
+              label: p.label,
+              method: p.provider as AppState['payments'][number]['method'],
+              amountFcfa: p.amountFcfa,
+              status: p.status as AppState['payments'][number]['status'],
+              date: new Date(p.createdAt).toLocaleDateString('fr-FR', {
+                day: '2-digit',
+                month: 'long',
+                year: 'numeric',
+              }),
+              phoneOrLast4: p.phoneOrLast4,
+              validatedBy: p.validatedBy ? String(p.validatedBy) : undefined,
+              validatedAt: p.validatedAt ? new Date(p.validatedAt).toISOString() : undefined,
+            });
+          }
+          return Array.from(byRef.values());
+        })(),
+        reviews: (() => {
+          if (!isConvexAdmin || !adminReviews || adminReviews.length === 0) {
+            return prev.reviews;
+          }
+          const byId = new Map<string, AppState['reviews'][number]>();
+          for (const existing of prev.reviews ?? []) {
+            byId.set(existing.id, existing);
+          }
+          for (const r of adminReviews) {
+            byId.set(String(r._id), {
+              id: String(r._id),
+              courseId: String(r.courseId),
+              author: r.authorName,
+              rating: r.rating,
+              comment: r.comment,
+              date: new Date(r.createdAt).toLocaleDateString('fr-FR'),
+              status: r.status,
+            });
+          }
+          return Array.from(byId.values());
+        })(),
         allUsers:
           isConvexAdmin
             ? (adminUsers ?? []).map((u) => ({
@@ -550,6 +626,9 @@ function ConvexAppSync() {
     isAuthenticated,
     isConvexAdmin,
     adminUsers,
+    myPayments,
+    adminPayments,
+    adminReviews,
     updateState,
     legacyUser,
     legacyEntitlements,
