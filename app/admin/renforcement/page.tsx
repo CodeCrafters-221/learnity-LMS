@@ -10,6 +10,7 @@ import {
   Edit,
   Eye,
   GripVertical,
+  Loader2,
   Plus,
   Sparkles,
   Trash2,
@@ -114,6 +115,16 @@ export default function AdminRenforcementPage() {
   const [fcUe, setFcUe] = useState('INF351');
   const [fcFront, setFcFront] = useState('');
   const [fcBack, setFcBack] = useState('');
+  const [fcHint, setFcHint] = useState('');
+
+  // AI flashcard generation modal
+  const [aiFcOpen, setAiFcOpen] = useState(false);
+  const [aiFcCourseId, setAiFcCourseId] = useState('');
+  const [aiFcUeCode, setAiFcUeCode] = useState('');
+  const [aiFcChapterId, setAiFcChapterId] = useState('__all__');
+  const [aiFcCount, setAiFcCount] = useState('6');
+  const [aiFcFocus, setAiFcFocus] = useState('');
+  const [aiFcLoading, setAiFcLoading] = useState(false);
 
   // Live session modals
   const [addLiveOpen, setAddLiveOpen] = useState(false);
@@ -444,6 +455,7 @@ export default function AdminRenforcementPage() {
         ueCode: fcUe,
         front: fcFront.trim(),
         back: fcBack.trim(),
+        hint: fcHint.trim(),
       }),
     });
     if (res.ok) {
@@ -451,6 +463,7 @@ export default function AdminRenforcementPage() {
       setStateDirect(data.state);
       setFcFront('');
       setFcBack('');
+      setFcHint('');
       setAddFcOpen(false);
       toast.success('Flashcard ajoutée.');
     } else {
@@ -485,6 +498,7 @@ export default function AdminRenforcementPage() {
         ueCode: editFc.ueCode,
         front: editFc.front,
         back: editFc.back,
+        hint: editFc.hint ?? '',
       }),
     });
     if (res.ok) {
@@ -494,6 +508,54 @@ export default function AdminRenforcementPage() {
       toast.success('Flashcard mise à jour.');
     } else {
       toast.error('Impossible de modifier cette flashcard.');
+    }
+  };
+
+  const openAiFlashcardsModal = (courseId?: string, ueCode?: string) => {
+    const fallbackCourse =
+      (courseId ? renforcementCourses.find((c) => c.id === courseId) : undefined) ??
+      (ueCode ? renforcementCourses.find((c) => c.ueCode === ueCode) : undefined) ??
+      renforcementCourses[0];
+    setAiFcCourseId(fallbackCourse?.id ?? '');
+    setAiFcUeCode(ueCode || fallbackCourse?.ueCode || ueCodes[0] || '');
+    setAiFcChapterId('__all__');
+    setAiFcCount('6');
+    setAiFcFocus('');
+    setAiFcOpen(true);
+  };
+
+  const handleGenerateAiFlashcards = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!aiFcCourseId || !aiFcUeCode) {
+      toast.error('Sélectionne une UE avec un cours de renforcement.');
+      return;
+    }
+    setAiFcLoading(true);
+    try {
+      const res = await fetch('/api/admin/ai-flashcards', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          courseId: aiFcCourseId,
+          ueCode: aiFcUeCode,
+          chapterId: aiFcChapterId,
+          count: Number(aiFcCount) || 6,
+          focus: aiFcFocus.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? "Impossible de générer les flashcards.");
+        return;
+      }
+      if (data.state) setStateDirect(data.state);
+      setFcFilterUe(aiFcUeCode);
+      setAiFcOpen(false);
+      toast.success(`${data.count} flashcards générées pour ${aiFcUeCode} !`);
+    } catch {
+      toast.error('Erreur réseau lors de la génération IA.');
+    } finally {
+      setAiFcLoading(false);
     }
   };
 
@@ -994,6 +1056,16 @@ export default function AdminRenforcementPage() {
                             type="button"
                             variant="outline"
                             size="xs"
+                            onClick={() => openAiFlashcardsModal(rc.id, rc.ueCode)}
+                            className="px-2.5 h-8 rounded-lg border-[#F3D7B6] bg-[#FFF4EE] text-xs font-bold text-[#FF5218] hover:bg-[#FFE8DC] cursor-pointer"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 mr-1" />
+                            Générer IA
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
                             onClick={() => {
                               if (rc.ueCode) setFcUe(rc.ueCode);
                               setAddFcOpen(true);
@@ -1164,6 +1236,20 @@ export default function AdminRenforcementPage() {
                     <Button
                       type="button"
                       variant="outline"
+                      onClick={() =>
+                        openAiFlashcardsModal(
+                          undefined,
+                          fcFilterUe !== 'Tous' ? fcFilterUe : undefined
+                        )
+                      }
+                      className="px-3.5 h-9 rounded-xl border-[#F3D7B6] bg-[#FFF4EE] hover:bg-[#FFE8DC] text-[#FF5218] text-xs font-bold gap-1.5 cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Générer par IA</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
                       onClick={() => {
                         if (fcFilterUe !== 'Tous') setFcUe(fcFilterUe);
                         setAddFcOpen(true);
@@ -1196,6 +1282,11 @@ export default function AdminRenforcementPage() {
                         </Badge>
                         <p className="text-xs font-bold text-[#141413] pt-1">{fc.front}</p>
                         <p className="text-xs text-[#6E6B65]">{fc.back}</p>
+                        {fc.hint && (
+                          <p className="text-[11px] text-[#B45309] italic pt-0.5">
+                            Indice : {fc.hint}
+                          </p>
+                        )}
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <Button
@@ -1675,6 +1766,19 @@ export default function AdminRenforcementPage() {
                 value={fcBack}
                 onChange={(e) => setFcBack(e.target.value)}
                 className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="fc-hint" className="text-xs font-semibold text-[#141413]">
+                Indice (facultatif)
+              </Label>
+              <Input
+                id="fc-hint"
+                type="text"
+                value={fcHint}
+                onChange={(e) => setFcHint(e.target.value)}
+                placeholder="Ex. Pense à la différence entre création et lecture…"
+                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
               />
             </div>
             <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
@@ -2368,6 +2472,17 @@ export default function AdminRenforcementPage() {
                   className="p-3 rounded-xl border-[#D8D4CC] text-xs"
                 />
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="efc-hint" className="text-xs font-semibold text-[#141413]">Indice (facultatif)</Label>
+                <Input
+                  id="efc-hint"
+                  type="text"
+                  value={editFc.hint ?? ''}
+                  onChange={(e) => setEditFc({ ...editFc, hint: e.target.value })}
+                  placeholder="Indice affiché avant de retourner la carte"
+                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                />
+              </div>
               <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
                 <Button
                   type="button"
@@ -2386,6 +2501,152 @@ export default function AdminRenforcementPage() {
               </DialogFooter>
             </form>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* AI Generate Flashcards Dialog */}
+      <Dialog open={aiFcOpen} onOpenChange={(o) => !aiFcLoading && setAiFcOpen(o)}>
+        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-extrabold text-[#141413] flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-[#FF5218]" />
+              Générer des flashcards par IA
+            </DialogTitle>
+          </DialogHeader>
+          {(() => {
+            const selectedAiCourse = renforcementCourses.find((c) => c.id === aiFcCourseId);
+            return (
+              <form onSubmit={handleGenerateAiFlashcards} className="space-y-4 pt-1">
+                <div className="space-y-1.5">
+                  <Label htmlFor="aifc-course" className="text-xs font-semibold text-[#141413]">
+                    Cours / UE source
+                  </Label>
+                  <Select
+                    value={aiFcCourseId}
+                    onValueChange={(v) => {
+                      if (v !== null) {
+                        setAiFcCourseId(v);
+                        const match = renforcementCourses.find((c) => c.id === v);
+                        if (match?.ueCode) setAiFcUeCode(match.ueCode);
+                        setAiFcChapterId('__all__');
+                      }
+                    }}
+                  >
+                    <SelectTrigger id="aifc-course" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectValue>
+                        {selectedAiCourse
+                          ? `${selectedAiCourse.ueCode} — ${selectedAiCourse.title}`
+                          : 'Choisir un cours'}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      {renforcementCourses.map((rc) => (
+                        <SelectItem key={rc.id} value={rc.id} className="text-xs">
+                          {rc.ueCode} — {rc.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="aifc-chapter" className="text-xs font-semibold text-[#141413]">
+                      Périmètre
+                    </Label>
+                    <Select
+                      value={aiFcChapterId}
+                      onValueChange={(v) => {
+                        if (v !== null) setAiFcChapterId(v);
+                      }}
+                    >
+                      <SelectTrigger id="aifc-chapter" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                        <SelectValue>
+                          {aiFcChapterId === '__all__'
+                            ? 'Tout le cours'
+                            : selectedAiCourse?.chapters.find((c) => c.id === aiFcChapterId)?.title ?? 'Chapitre'}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                        <SelectItem value="__all__" className="text-xs">Tout le cours</SelectItem>
+                        {(selectedAiCourse?.chapters ?? []).map((ch) => (
+                          <SelectItem key={ch.id} value={ch.id} className="text-xs">
+                            Ch. {ch.order} · {ch.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="aifc-count" className="text-xs font-semibold text-[#141413]">
+                      Nombre de cartes
+                    </Label>
+                    <Select
+                      value={aiFcCount}
+                      onValueChange={(v) => {
+                        if (v !== null) setAiFcCount(v);
+                      }}
+                    >
+                      <SelectTrigger id="aifc-count" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                        <SelectValue>{aiFcCount} cartes</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                        {['3', '5', '6', '8', '10', '12'].map((n) => (
+                          <SelectItem key={n} value={n} className="text-xs">
+                            {n} cartes
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="aifc-focus" className="text-xs font-semibold text-[#141413]">
+                    Consigne spécifique (facultatif)
+                  </Label>
+                  <Textarea
+                    id="aifc-focus"
+                    rows={2}
+                    value={aiFcFocus}
+                    onChange={(e) => setAiFcFocus(e.target.value)}
+                    placeholder="Ex. Insiste sur les requêtes HTTP, les codes d’erreur et le JWT…"
+                    className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                  />
+                </div>
+
+                <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={aiFcLoading}
+                    onClick={() => setAiFcOpen(false)}
+                    className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                  >
+                    Annuler
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={aiFcLoading || !aiFcCourseId}
+                    className="rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold gap-1.5 cursor-pointer"
+                  >
+                    {aiFcLoading ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Génération…
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5" />
+                        Générer et ajouter
+                      </>
+                    )}
+                  </Button>
+                </DialogFooter>
+              </form>
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </AdminShell>
