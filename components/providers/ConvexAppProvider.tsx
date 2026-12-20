@@ -510,8 +510,8 @@ function ConvexAppSync() {
         aiLearningPath:
           (aiLearningPath as AppState['aiLearningPath']) ?? prev.aiLearningPath,
         allUsers:
-          isConvexAdmin && adminUsers && adminUsers.length > 0
-            ? adminUsers.map((u) => ({
+          isConvexAdmin
+            ? (adminUsers ?? []).map((u) => ({
                 id: String(u._id),
                 name: u.name,
                 initials: u.initials,
@@ -540,7 +540,7 @@ function ConvexAppSync() {
                   questionReplies: true,
                 },
               }))
-            : prev.allUsers,
+            : [],
       };
     });
   }, [
