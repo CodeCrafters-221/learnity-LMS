@@ -40,13 +40,21 @@ export default function PratiquePage() {
     return new Map(all.map((c) => [c.slug, c]));
   }, [state?.courses, state?.renforcementCourses]);
 
-  const passedIds = useMemo(
-    () => new Set(submissions.filter((s) => s.passed).map((s) => s.targetId)),
-    [submissions]
-  );
+  const passedKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const s of submissions) {
+      if (!s.passed) continue;
+      if (s.targetSlug) keys.add(s.targetSlug);
+      if (s.targetId) keys.add(s.targetId);
+    }
+    return keys;
+  }, [submissions]);
 
-  const passedExercisesCount = exercises.filter((e) => passedIds.has(e.id)).length;
-  const passedChallengesCount = challenges.filter((c) => passedIds.has(c.id)).length;
+  const isItemPassed = (item: { id: string; slug: string }) =>
+    passedKeys.has(item.slug) || passedKeys.has(item.id);
+
+  const passedExercisesCount = exercises.filter(isItemPassed).length;
+  const passedChallengesCount = challenges.filter(isItemPassed).length;
 
   const filteredExercises = useMemo(() => {
     return exercises.filter((ex) => {
@@ -201,7 +209,7 @@ export default function PratiquePage() {
         {sectionTab === 'exercices' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredExercises.map((ex) => {
-              const done = passedIds.has(ex.id);
+              const done = isItemPassed(ex);
               const linkedCourse = ex.courseSlug ? courseBySlug.get(ex.courseSlug) : undefined;
               return (
                 <Card
@@ -270,7 +278,7 @@ export default function PratiquePage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredChallenges.map((ch) => {
-              const done = passedIds.has(ch.id);
+              const done = isItemPassed(ch);
               return (
                 <Card
                   key={ch.id}

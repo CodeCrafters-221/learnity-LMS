@@ -84,7 +84,7 @@ export default function PortfolioPage() {
       new Set(
         exerciseSubs
           .filter((s) => s.targetType === 'exercise' && s.passed)
-          .map((s) => s.targetId)
+          .map((s) => s.targetSlug || s.targetId)
       ).size,
     [exerciseSubs]
   );
@@ -94,7 +94,7 @@ export default function PortfolioPage() {
       new Set(
         exerciseSubs
           .filter((s) => s.targetType === 'challenge' && s.passed)
-          .map((s) => s.targetId)
+          .map((s) => s.targetSlug || s.targetId)
       ).size,
     [exerciseSubs]
   );

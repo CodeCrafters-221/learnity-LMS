@@ -321,12 +321,12 @@ export function serializeClientState(store: ServerStore, user: User | null) {
   const passedExercisesCount = new Set(
     scopedExerciseSubmissions
       .filter((s) => s.targetType === 'exercise' && s.passed)
-      .map((s) => s.targetId)
+      .map((s) => s.targetSlug || s.targetId)
   ).size;
   const passedChallengesCount = new Set(
     scopedExerciseSubmissions
       .filter((s) => s.targetType === 'challenge' && s.passed)
-      .map((s) => s.targetId)
+      .map((s) => s.targetSlug || s.targetId)
   ).size;
   const publishedProjectsCount = scopedProjectSubmissions.filter(
     (p) => p.publishedToPortfolio
