@@ -758,7 +758,7 @@ export function CoursePracticeStudio({
               </div>
 
               {/* Modal Body */}
-              <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+              <div className="flex-1 overflow-y-auto dark-scrollbar p-5 sm:p-6">
                 <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
                   {/* Left: Main Brief & Code Examples */}
                   <div className="md:col-span-3 space-y-4">
@@ -1352,7 +1352,11 @@ export function CoursePracticeStudio({
             )}
           </div>
 
-          <div className="flex-1 min-h-0 overflow-auto">
+          <div
+            className={`flex-1 min-h-0 overflow-auto ${
+              outputTab === 'console' ? 'dark-scrollbar bg-[#181715]' : ''
+            }`}
+          >
             {outputTab === 'preview' ? (
               <div className="w-full h-full flex items-stretch justify-center p-3 bg-[#F3F0EA]">
                 <iframe
