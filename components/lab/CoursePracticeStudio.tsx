@@ -92,8 +92,8 @@ export function CoursePracticeStudio({
   const [outputTab, setOutputTab] = useState<'preview' | 'console'>('preview');
   const [mobilePane, setMobilePane] = useState<'code' | 'output'>('code');
   const [viewportMode, setViewportMode] = useState<'desktop' | 'mobile'>('desktop');
+  const [guideModalOpen, setGuideModalOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<'guide' | 'ai'>('guide');
   const [layoutPreset, setLayoutPreset] = useState<'focus' | 'guided' | 'result'>('guided');
 
   useEffect(() => {
@@ -101,21 +101,27 @@ export function CoursePracticeStudio({
       const saved = window.localStorage.getItem('learnity-studio-layout');
       if (saved === 'focus' || saved === 'guided' || saved === 'result') {
         setLayoutPreset(saved);
-        setDrawerOpen(saved === 'guided');
       }
     } catch {
       // Ignore storage errors
     }
   }, []);
 
+  useEffect(() => {
+    if (!guideModalOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setGuideModalOpen(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [guideModalOpen]);
+
   const applyLayoutPreset = useCallback((preset: 'focus' | 'guided' | 'result') => {
     setLayoutPreset(preset);
-    if (preset === 'guided') {
-      setDrawerOpen(true);
-    } else if (preset === 'focus') {
+    if (preset === 'focus') {
       setDrawerOpen(false);
       setMobilePane('code');
-    } else {
+    } else if (preset === 'result') {
       setDrawerOpen(false);
       setMobilePane('output');
     }
@@ -325,6 +331,20 @@ export function CoursePracticeStudio({
     }
   }, [restorePreviousSnapshot]);
 
+  const missionSourceText =
+    atelier?.title ||
+    currentLesson.exercise?.prompt ||
+    currentLesson.summary ||
+    'Explore le code du projet fil rouge et teste tes modifications en direct.';
+
+  const missionSummaryLine = useMemo(() => {
+    return missionSourceText
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/[`*_#>]+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }, [missionSourceText]);
+
   const handleAskAi = useCallback(
     async (
       action: AiCodeAction,
@@ -333,8 +353,11 @@ export function CoursePracticeStudio({
     ) => {
       const effectiveHintLevel: 1 | 2 | 3 = requestedHintLevel ?? hintLevel;
       setAiLoading(true);
+      setGuideModalOpen(false);
       setDrawerOpen(true);
-      setDrawerTab('ai');
+      if (layoutPreset === 'result') {
+        setLayoutPreset('guided');
+      }
       try {
         const res = await fetch('/api/ai/code-assistant', {
           method: 'POST',
@@ -378,6 +401,7 @@ export function CoursePracticeStudio({
       course.title,
       currentLesson.title,
       hintLevel,
+      layoutPreset,
       setStateDirect,
     ]
   );
@@ -407,16 +431,14 @@ export function CoursePracticeStudio({
     }
   };
 
-  const openDrawer = (tab: 'guide' | 'ai') => {
-    if (drawerOpen && drawerTab === tab) {
-      setDrawerOpen(false);
-    } else {
-      setDrawerTab(tab);
-      setDrawerOpen(true);
-      if (layoutPreset === 'result') {
+  const toggleAiPanel = () => {
+    setDrawerOpen((prev) => {
+      const next = !prev;
+      if (next && layoutPreset === 'result') {
         setLayoutPreset('guided');
       }
-    }
+      return next;
+    });
   };
 
   const activeSnippet = sectionSnippets[activeSnippetIdx] ?? null;
@@ -523,15 +545,34 @@ export function CoursePracticeStudio({
 
           <button
             type="button"
-            onClick={() => openDrawer('guide')}
+            onClick={() => setGuideModalOpen(true)}
             className={`px-2.5 h-8 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
-              drawerOpen && drawerTab === 'guide'
+              guideModalOpen
                 ? 'bg-[#2B2925] text-white border-[#FF5218]/60'
                 : 'bg-[#1F1E1B] text-[#C7C2B8] border-[#2F2D28] hover:text-white'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Consigne</span>
+            {totalSteps > 0 && (
+              <span className="text-[10px] font-mono text-[#9C968B]">
+                {completedStepsCount}/{totalSteps}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleAiPanel}
+            className={`px-2.5 h-8 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+              drawerOpen
+                ? 'bg-[#FF5218]/20 text-[#FF9B76] border-[#FF5218]/50'
+                : 'bg-[#1F1E1B] text-[#C7C2B8] border-[#2F2D28] hover:text-white'
+            }`}
+            title="Ouvrir le Tuteur IA"
+          >
+            <Bot className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Tuteur IA</span>
           </button>
 
           <button
@@ -667,275 +708,314 @@ export function CoursePracticeStudio({
 
       {/* Main 2- or 3-Pane Workspace */}
       <div className="relative flex-1 min-h-0 flex overflow-hidden">
-        {/* Docked Side Panel (overlay on mobile): Consigne / Tuteur IA */}
+        {/* Large Mission / Consigne Modal */}
+        {guideModalOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-sm"
+            onClick={() => setGuideModalOpen(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Consigne de la mission"
+          >
+            <div
+              className="w-full max-w-4xl max-h-[86vh] rounded-2xl bg-[#181715] text-[#F5F2EC] border border-[#2E2C27] shadow-2xl flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="shrink-0 px-5 sm:px-6 py-4 border-b border-[#262522] bg-[#141413] flex items-start justify-between gap-4">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2 py-0.5 rounded-full bg-[#FF5218]/15 border border-[#FF5218]/35 text-[#FF9B76] text-[10px] font-bold uppercase tracking-wider">
+                      Mission
+                    </span>
+                    <span className="text-xs text-[#9C968B] truncate">
+                      {course.title}
+                    </span>
+                    {totalSteps > 0 && (
+                      <span
+                        className={`text-[11px] font-mono font-semibold ${
+                          completedStepsCount === totalSteps
+                            ? 'text-emerald-400'
+                            : 'text-[#C7C2B8]'
+                        }`}
+                      >
+                        · {completedStepsCount}/{totalSteps} étapes
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="text-base sm:text-lg font-extrabold text-[#FAF8F5]">
+                    {currentLesson.title}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGuideModalOpen(false)}
+                  className="w-8 h-8 rounded-lg bg-[#22201D] border border-[#2F2D28] text-[#B8B3AA] hover:text-white hover:border-[#4A4740] inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                  aria-label="Fermer la consigne"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+                <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
+                  {/* Left: Main Brief & Code Examples */}
+                  <div className="md:col-span-3 space-y-4">
+                    <div className="p-4 sm:p-5 rounded-2xl bg-[#201F1C] border border-[#2F2D28]">
+                      <AiRichResponse
+                        variant="dark"
+                        content={missionSourceText}
+                        className="text-sm leading-relaxed"
+                      />
+                    </div>
+
+                    {/* Quick exercise hint toggle (if provided by lesson) */}
+                    {currentLesson.exercise?.hint && (
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowExerciseHint((v) => !v)}
+                          className="w-full px-4 py-2.5 rounded-xl bg-[#201F1C] border border-[#2F2D28] hover:border-[#FBBF24]/50 text-left text-xs font-semibold text-[#FCD34D] inline-flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <Lightbulb className="w-4 h-4" />
+                            {showExerciseHint
+                              ? 'Masquer l’indice de l’exercice'
+                              : 'Voir l’indice de l’exercice'}
+                          </span>
+                          <ChevronRight
+                            className={`w-4 h-4 transition-transform ${
+                              showExerciseHint ? 'rotate-90' : ''
+                            }`}
+                          />
+                        </button>
+                        {showExerciseHint && (
+                          <div className="p-4 rounded-xl bg-[#FBBF24]/10 border border-[#FBBF24]/25">
+                            <AiRichResponse
+                              variant="dark"
+                              content={currentLesson.exercise.hint}
+                              className="text-xs sm:text-[13px]"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right: Live Checks & Interactive Steps */}
+                  <div className="md:col-span-2 space-y-4">
+                    <div className="p-4 rounded-2xl bg-[#141413] border border-[#2F2D28] space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9C968B]">
+                          Vérifications en direct
+                        </h3>
+                        {errorCount === 0 ? (
+                          <span className="text-[11px] font-semibold text-emerald-400">
+                            OK
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGuideModalOpen(false);
+                              setOutputTab('console');
+                              setMobilePane('output');
+                            }}
+                            className="text-[11px] font-semibold text-red-400 hover:underline cursor-pointer"
+                          >
+                            Voir console
+                          </button>
+                        )}
+                      </div>
+                      <ul className="space-y-2 text-xs">
+                        <li className="flex items-center gap-2.5">
+                          <span
+                            className={`w-4.5 h-4.5 rounded-full inline-flex items-center justify-center shrink-0 ${
+                              errorCount === 0
+                                ? 'bg-emerald-500/20 text-emerald-400'
+                                : 'bg-red-500/20 text-red-400'
+                            }`}
+                          >
+                            {errorCount === 0 ? (
+                              <Check className="w-3 h-3" />
+                            ) : (
+                              <X className="w-3 h-3" />
+                            )}
+                          </span>
+                          <span
+                            className={
+                              errorCount === 0
+                                ? 'text-[#EAE5DC]'
+                                : 'text-red-300'
+                            }
+                          >
+                            {errorCount === 0
+                              ? 'Aucune erreur console'
+                              : `${errorCount} erreur${errorCount > 1 ? 's' : ''} détectée${errorCount > 1 ? 's' : ''}`}
+                          </span>
+                        </li>
+                        {(activeFile.language === 'javascript' ||
+                          activeFile.language === 'typescript' ||
+                          outputCount > 0) && (
+                          <li className="flex items-center gap-2.5">
+                            <span
+                              className={`w-4.5 h-4.5 rounded-full inline-flex items-center justify-center shrink-0 ${
+                                outputCount > 0
+                                  ? 'bg-emerald-500/20 text-emerald-400'
+                                  : 'bg-[#2A2824] text-[#8C877E]'
+                              }`}
+                            >
+                              <Check className="w-3 h-3" />
+                            </span>
+                            <span
+                              className={
+                                outputCount > 0
+                                  ? 'text-[#EAE5DC]'
+                                  : 'text-[#8C877E]'
+                              }
+                            >
+                              {outputCount > 0
+                                ? `Sortie console (${outputCount} ligne${outputCount > 1 ? 's' : ''})`
+                                : 'En attente d’une sortie console'}
+                            </span>
+                          </li>
+                        )}
+                      </ul>
+                    </div>
+
+                    {atelier?.steps && atelier.steps.length > 0 && (
+                      <div className="space-y-2.5">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9C968B]">
+                              Étapes à valider
+                            </h3>
+                            <span
+                              className={`text-[11px] font-mono font-semibold ${
+                                completedStepsCount === totalSteps
+                                  ? 'text-emerald-400'
+                                  : 'text-[#C7C2B8]'
+                              }`}
+                            >
+                              {completedStepsCount}/{totalSteps}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-[#2A2824] overflow-hidden">
+                            <div
+                              className={`h-full transition-all duration-300 ${
+                                completedStepsCount === totalSteps
+                                  ? 'bg-emerald-400'
+                                  : 'bg-[#FF5218]'
+                              }`}
+                              style={{ width: `${stepsProgressPct}%` }}
+                            />
+                          </div>
+                        </div>
+                        <ol className="space-y-2">
+                          {atelier.steps.map((step) => {
+                            const isChecked = checkedSteps.includes(step.number);
+                            return (
+                              <li
+                                key={step.number}
+                                className={`rounded-xl border p-3 transition-colors ${
+                                  isChecked
+                                    ? 'bg-emerald-500/10 border-emerald-500/35'
+                                    : 'bg-[#201F1C] border-[#2F2D28]'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    toggleStepCheckpoint(step.number)
+                                  }
+                                  className="w-full text-left flex items-start gap-2.5 cursor-pointer"
+                                >
+                                  <span
+                                    className={`mt-0.5 w-5 h-5 rounded-md border inline-flex items-center justify-center shrink-0 transition-colors ${
+                                      isChecked
+                                        ? 'bg-emerald-500 border-emerald-500 text-white'
+                                        : 'bg-[#181715] border-[#3B3832] text-[#9C968B] text-[10px] font-mono font-bold'
+                                    }`}
+                                  >
+                                    {isChecked ? (
+                                      <Check className="w-3 h-3" />
+                                    ) : (
+                                      step.number
+                                    )}
+                                  </span>
+                                  <span className="min-w-0 flex-1 space-y-1">
+                                    <span
+                                      className={`block text-xs font-bold ${
+                                        isChecked
+                                          ? 'text-emerald-200 line-through decoration-emerald-400/50'
+                                          : 'text-[#FAF8F5]'
+                                      }`}
+                                    >
+                                      {step.label}
+                                    </span>
+                                    <AiRichResponse
+                                      variant="dark"
+                                      content={step.content}
+                                      className="text-xs"
+                                    />
+                                  </span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Footer */}
+              <div className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-[#262522] bg-[#141413] flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGuideModalOpen(false);
+                    setDrawerOpen(true);
+                  }}
+                  className="px-3 h-9 rounded-xl bg-[#22201D] border border-[#2F2D28] hover:border-[#4A4740] text-xs font-semibold text-[#D8D3C9] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Bot className="w-3.5 h-3.5 text-[#FF9B76]" />
+                  Ouvrir le Tuteur IA
+                </button>
+                <Button
+                  type="button"
+                  onClick={() => setGuideModalOpen(false)}
+                  className="h-9 px-4 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
+                >
+                  Passer au code
+                  <ChevronRight className="w-3.5 h-3.5 ml-1" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Docked Side Panel (overlay on mobile): Tuteur IA */}
         {drawerOpen && (
           <aside className="absolute inset-y-0 left-0 z-20 w-full max-w-[360px] lg:static lg:z-auto lg:w-[340px] lg:max-w-none lg:shrink-0 bg-[#1A1916] text-[#F5F2EC] border-r border-[#262522] shadow-2xl lg:shadow-none flex flex-col">
             <div className="px-3.5 h-10 border-b border-[#262522] flex items-center justify-between gap-2 bg-[#161513] shrink-0">
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setDrawerTab('guide')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                    drawerTab === 'guide'
-                      ? 'bg-[#2A2824] text-white'
-                      : 'text-[#9C968B] hover:text-white hover:bg-[#22201D]'
-                  }`}
-                >
-                  Consigne
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDrawerTab('ai')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                    drawerTab === 'ai'
-                      ? 'bg-[#FF5218] text-white'
-                      : 'text-[#9C968B] hover:text-white hover:bg-[#22201D]'
-                  }`}
-                >
-                  <Bot className="w-3.5 h-3.5" />
-                  Tuteur IA
-                </button>
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#FAF8F5]">
+                <Bot className="w-3.5 h-3.5 text-[#FF5218]" />
+                <span>Tuteur IA</span>
               </div>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 className="w-7 h-7 rounded-lg text-[#9C968B] hover:text-white hover:bg-[#262522] inline-flex items-center justify-center cursor-pointer transition-colors"
-                aria-label="Fermer le panneau"
+                aria-label="Fermer le Tuteur IA"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4 text-xs leading-relaxed">
-              {drawerTab === 'guide' && (
-                <>
-                  <p className="font-semibold text-[#FAF8F5] text-[13px]">
-                    {course.title}
-                  </p>
-                  {atelier?.title ? (
-                    <div className="p-3 rounded-xl bg-[#22201D] border border-[#2F2D28] text-[#EAE5DC]">
-                      <AiRichResponse
-                        variant="dark"
-                        content={atelier.title}
-                        className="text-xs sm:text-[12.5px]"
-                      />
-                    </div>
-                  ) : currentLesson.exercise?.prompt ? (
-                    <div className="p-3 rounded-xl bg-[#22201D] border border-[#2F2D28] text-[#EAE5DC]">
-                      <AiRichResponse
-                        variant="dark"
-                        content={currentLesson.exercise.prompt}
-                        className="text-xs sm:text-[12.5px]"
-                      />
-                    </div>
-                  ) : (
-                    <AiRichResponse
-                      variant="dark"
-                      content={
-                        currentLesson.summary ||
-                        'Explore le code du projet fil rouge et teste tes modifications en direct.'
-                      }
-                      className="text-xs sm:text-[12.5px] text-[#B8B3AA]"
-                    />
-                  )}
-
-                  {/* Live automatic checks */}
-                  <div className="p-3 rounded-xl bg-[#161513] border border-[#2F2D28] space-y-2">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-[10px] font-bold uppercase tracking-wider text-[#8C877E]">
-                        Vérifications en direct
-                      </h2>
-                      {errorCount === 0 ? (
-                        <span className="text-[10px] font-semibold text-emerald-400">
-                          OK
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOutputTab('console');
-                            setMobilePane('output');
-                          }}
-                          className="text-[10px] font-semibold text-red-400 hover:underline cursor-pointer"
-                        >
-                          Voir console
-                        </button>
-                      )}
-                    </div>
-                    <ul className="space-y-1.5 text-[11px]">
-                      <li className="flex items-center gap-2">
-                        <span
-                          className={`w-4 h-4 rounded-full inline-flex items-center justify-center shrink-0 ${
-                            errorCount === 0
-                              ? 'bg-emerald-500/20 text-emerald-400'
-                              : 'bg-red-500/20 text-red-400'
-                          }`}
-                        >
-                          {errorCount === 0 ? (
-                            <Check className="w-2.5 h-2.5" />
-                          ) : (
-                            <X className="w-2.5 h-2.5" />
-                          )}
-                        </span>
-                        <span
-                          className={
-                            errorCount === 0
-                              ? 'text-[#D8D3C9]'
-                              : 'text-red-300'
-                          }
-                        >
-                          {errorCount === 0
-                            ? 'Aucune erreur console'
-                            : `${errorCount} erreur${errorCount > 1 ? 's' : ''} détectée${errorCount > 1 ? 's' : ''}`}
-                        </span>
-                      </li>
-                      {(activeFile.language === 'javascript' ||
-                        activeFile.language === 'typescript' ||
-                        outputCount > 0) && (
-                        <li className="flex items-center gap-2">
-                          <span
-                            className={`w-4 h-4 rounded-full inline-flex items-center justify-center shrink-0 ${
-                              outputCount > 0
-                                ? 'bg-emerald-500/20 text-emerald-400'
-                                : 'bg-[#2A2824] text-[#8C877E]'
-                            }`}
-                          >
-                            <Check className="w-2.5 h-2.5" />
-                          </span>
-                          <span
-                            className={
-                              outputCount > 0
-                                ? 'text-[#D8D3C9]'
-                                : 'text-[#8C877E]'
-                            }
-                          >
-                            {outputCount > 0
-                              ? `Sortie console (${outputCount} ligne${outputCount > 1 ? 's' : ''})`
-                              : 'En attente d’une sortie console'}
-                          </span>
-                        </li>
-                      )}
-                    </ul>
-                  </div>
-
-                  {/* Quick exercise hint toggle (if provided by lesson) */}
-                  {currentLesson.exercise?.hint && (
-                    <div className="space-y-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setShowExerciseHint((v) => !v)}
-                        className="w-full px-3 py-2 rounded-xl bg-[#22201D] border border-[#2F2D28] hover:border-[#FBBF24]/50 text-left text-[11px] font-semibold text-[#FCD34D] inline-flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                      >
-                        <span className="inline-flex items-center gap-1.5">
-                          <Lightbulb className="w-3.5 h-3.5" />
-                          {showExerciseHint
-                            ? 'Masquer l’indice de l’exercice'
-                            : 'Voir l’indice de l’exercice'}
-                        </span>
-                        <ChevronRight
-                          className={`w-3.5 h-3.5 transition-transform ${
-                            showExerciseHint ? 'rotate-90' : ''
-                          }`}
-                        />
-                      </button>
-                      {showExerciseHint && (
-                        <div className="p-3 rounded-xl bg-[#FBBF24]/10 border border-[#FBBF24]/25">
-                          <AiRichResponse
-                            variant="dark"
-                            content={currentLesson.exercise.hint}
-                            className="text-xs sm:text-[12px]"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {atelier?.steps && atelier.steps.length > 0 && (
-                    <div className="space-y-2.5">
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#8C877E]">
-                            Étapes à valider
-                          </h2>
-                          <span
-                            className={`text-[11px] font-mono font-semibold ${
-                              completedStepsCount === totalSteps
-                                ? 'text-emerald-400'
-                                : 'text-[#C7C2B8]'
-                            }`}
-                          >
-                            {completedStepsCount}/{totalSteps}
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-[#2A2824] overflow-hidden">
-                          <div
-                            className={`h-full transition-all duration-300 ${
-                              completedStepsCount === totalSteps
-                                ? 'bg-emerald-400'
-                                : 'bg-[#FF5218]'
-                            }`}
-                            style={{ width: `${stepsProgressPct}%` }}
-                          />
-                        </div>
-                      </div>
-                      <ol className="space-y-2">
-                        {atelier.steps.map((step) => {
-                          const isChecked = checkedSteps.includes(step.number);
-                          return (
-                            <li
-                              key={step.number}
-                              className={`rounded-xl border p-3 transition-colors ${
-                                isChecked
-                                  ? 'bg-emerald-500/10 border-emerald-500/35'
-                                  : 'bg-[#22201D] border-[#2F2D28]'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => toggleStepCheckpoint(step.number)}
-                                className="w-full text-left flex items-start gap-2.5 cursor-pointer"
-                              >
-                                <span
-                                  className={`mt-0.5 w-5 h-5 rounded-md border inline-flex items-center justify-center shrink-0 transition-colors ${
-                                    isChecked
-                                      ? 'bg-emerald-500 border-emerald-500 text-white'
-                                      : 'bg-[#1A1916] border-[#3B3832] text-[#9C968B] text-[10px] font-mono font-bold'
-                                  }`}
-                                >
-                                  {isChecked ? (
-                                    <Check className="w-3 h-3" />
-                                  ) : (
-                                    step.number
-                                  )}
-                                </span>
-                                <span className="min-w-0 flex-1 space-y-1">
-                                  <span
-                                    className={`block font-bold ${
-                                      isChecked
-                                        ? 'text-emerald-200 line-through decoration-emerald-400/50'
-                                        : 'text-[#FAF8F5]'
-                                    }`}
-                                  >
-                                    {step.label}
-                                  </span>
-                                  <AiRichResponse
-                                    variant="dark"
-                                    content={step.content}
-                                    className="text-xs sm:text-[12px]"
-                                  />
-                                </span>
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ol>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {drawerTab === 'ai' && (
-                <div className="space-y-3">
+            <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3 text-xs leading-relaxed">
                   {/* Progressive hint level selector */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-[11px] text-[#9C968B]">
@@ -1056,8 +1136,6 @@ export function CoursePracticeStudio({
                         />
                       </div>
                     ))}
-                </div>
-              )}
             </div>
           </aside>
         )}
@@ -1072,6 +1150,23 @@ export function CoursePracticeStudio({
             layoutPreset === 'result' ? 'lg:hidden' : 'lg:flex'
           }`}
         >
+          {/* Compact 1-line mission reminder strip */}
+          <button
+            type="button"
+            onClick={() => setGuideModalOpen(true)}
+            className="shrink-0 h-8 px-3 bg-[#171614] border-b border-[#242320] hover:bg-[#1E1C19] flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+            title="Ouvrir la consigne complète"
+          >
+            <span className="min-w-0 flex items-center gap-2 text-[11px] text-[#B8B3AA]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#FF5218] shrink-0" />
+              <span className="truncate">{missionSummaryLine}</span>
+            </span>
+            <span className="shrink-0 text-[10px] font-semibold text-[#FF9B76] inline-flex items-center gap-0.5">
+              Consigne
+              <ChevronRight className="w-3 h-3" />
+            </span>
+          </button>
+
           {/* File Tabs */}
           <div className="shrink-0 h-10 bg-[#1A1916] border-b border-[#262522] px-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
