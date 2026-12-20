@@ -139,6 +139,7 @@ function ProfilInner({
   setStateDirect: (next: AppState) => void;
 }) {
   const router = useRouter();
+  const { state: appState } = useAppState();
   const updateConvexProfile = useMutation(api.users.updateMyProfile);
   const deleteMyConvexAccount = useMutation(api.users.deleteMyAccount);
   const convexAuth = isConvexAuthConfigured();
@@ -186,75 +187,37 @@ function ProfilInner({
 
   const handleSelectAvatarColor = async (hex: string) => {
     setAvatarColor(hex);
-    const convexPromise = convexAuth
-      ? updateConvexProfile({ avatarColor: hex }).then(
-          () => true,
-          () => false
-        )
-      : Promise.resolve(true);
-
-    const res = await fetch('/api/profile', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'update_avatar', avatarColor: hex }),
-    });
-    const convexOk = await convexPromise;
-
-    if (res.ok && convexOk) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      const msg = 'Couleur d’avatar enregistrée et synchronisée.';
+    try {
+      await updateConvexProfile({ avatarColor: hex });
+      const msg = 'Couleur d’avatar enregistrée.';
       setSaveMessage(msg);
       toast.success(msg);
-    } else if (res.ok && !convexOk) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      toast.warning('Couleur mise à jour localement (synchronisation serveur en attente).');
-    } else {
-      const err = await res.json().catch(() => ({}));
-      toast.error(err.error || 'Impossible de modifier l’avatar.');
+    } catch {
+      toast.error('Impossible de modifier l’avatar.');
     }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (convexAuth) {
+    try {
       await updateConvexProfile({
         name,
         avatarColor,
         goal,
         level,
         technologies: techs,
-      }).catch(() => null);
-    }
-    const res = await fetch('/api/profile', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'update_profile',
-        name,
-        email,
-        avatarColor,
-        goal,
-        level,
-        technologies: techs,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
+      });
       const msg = 'Profil enregistré.';
       setSaveMessage(msg);
       toast.success(msg);
-    } else {
-      const err = await res.json().catch(() => ({}));
-      toast.error(err.error || 'Impossible d’enregistrer le profil.');
+    } catch {
+      toast.error('Impossible d’enregistrer le profil.');
     }
   };
 
   const handleSaveAcademic = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (convexAuth) {
+    try {
       await updateConvexProfile({
         academic: {
           isStudent: user.academic.isStudent,
@@ -263,33 +226,18 @@ function ProfilInner({
           level: acadLevel,
           semester: acadSemester,
         },
-      }).catch(() => null);
-    }
-    const res = await fetch('/api/profile', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'update_academic',
-        university: acadUniv,
-        filiere: acadFiliere,
-        level: acadLevel,
-        semester: acadSemester,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
+      });
       const msg = 'Semestre académique mis à jour.';
       setSaveMessage(msg);
       toast.success(msg);
-    } else {
+    } catch {
       toast.error('Impossible de mettre à jour le semestre.');
     }
   };
 
   const handleSaveNotifications = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (convexAuth) {
+    try {
       await updateConvexProfile({
         notifications: {
           emailReminders: notifReminders,
@@ -297,47 +245,33 @@ function ProfilInner({
           weeklyTip: notifWeekly,
           questionReplies: notifReplies,
         },
-      }).catch(() => null);
-    }
-    const res = await fetch('/api/profile', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'update_notifications',
-        emailReminders: notifReminders,
-        liveSessionAlerts: notifLives,
-        weeklyTip: notifWeekly,
-        questionReplies: notifReplies,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
+      });
       const msg = 'Préférences de notifications enregistrées.';
       setSaveMessage(msg);
       toast.success(msg);
-    } else {
+    } catch {
       toast.error('Impossible d’enregistrer les préférences.');
     }
   };
 
   const handleExportData = async () => {
-    const res = await fetch('/api/profile', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'export_data' }),
-    });
-    if (res.ok) {
-      const json = await res.json();
-      const blob = new Blob([JSON.stringify(json, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'mes-donnees-learnity.json';
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success('Export JSON téléchargé.');
-    }
+    const json = {
+      exportedAt: new Date().toISOString(),
+      user,
+      completedLessons: appState?.completedLessonIds ?? [],
+      completedExercises: appState?.completedExerciseIds ?? [],
+      prepaChecklist: appState?.prepaChecklistIds ?? [],
+      quizAttempts: appState?.quizAttempts ?? [],
+      payments: appState?.payments ?? [],
+    };
+    const blob = new Blob([JSON.stringify(json, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'mes-donnees-learnity.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success('Export JSON téléchargé.');
   };
 
   const handleLogout = async () => {
