@@ -4,6 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { editor as MonacoEditorNS } from 'monaco-editor';
 import type { CodeLanguage } from '@/lib/core/lab-types';
+import {
+  attachHtmlAutoCloseTags,
+  registerHtmlEmmetSnippets,
+} from '@/lib/editor/monaco-html-emmet';
 import { registerTailwindIntelliSense } from '@/lib/editor/monaco-tailwind';
 
 const MonacoEditor = dynamic(
@@ -41,6 +45,7 @@ export function LabCodeEditor({
   const [useLightweightEditor, setUseLightweightEditor] = useState(false);
   const editorRef = useRef<MonacoEditorNS.IStandaloneCodeEditor | null>(null);
   const decorationsRef = useRef<string[]>([]);
+  const autoCloseDisposableRef = useRef<{ dispose: () => void } | null>(null);
 
   // Keep latest callbacks/values in refs so Monaco listeners never re-subscribe per keystroke.
   const onChangeRef = useRef(onChange);
@@ -145,15 +150,31 @@ export function LabCodeEditor({
 
   const handleBeforeMount = useCallback((monaco: typeof import('monaco-editor')) => {
     registerTailwindIntelliSense(monaco);
+    registerHtmlEmmetSnippets(monaco);
   }, []);
 
-  const handleMount = useCallback((editor: MonacoEditorNS.IStandaloneCodeEditor) => {
-    editorRef.current = editor;
-    const model = editor.getModel();
-    if (model) {
-      lastEmittedByPathRef.current.set(pathRef.current, model.getValue());
-    }
-    setMonacoMounted(true);
+  const handleMount = useCallback(
+    (
+      editor: MonacoEditorNS.IStandaloneCodeEditor,
+      monaco: typeof import('monaco-editor')
+    ) => {
+      editorRef.current = editor;
+      const model = editor.getModel();
+      if (model) {
+        lastEmittedByPathRef.current.set(pathRef.current, model.getValue());
+      }
+      autoCloseDisposableRef.current?.dispose();
+      autoCloseDisposableRef.current = attachHtmlAutoCloseTags(editor, monaco);
+      setMonacoMounted(true);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      autoCloseDisposableRef.current?.dispose();
+      autoCloseDisposableRef.current = null;
+    };
   }, []);
 
   const handleChange = useCallback((next: string | undefined) => {
@@ -185,6 +206,13 @@ export function LabCodeEditor({
       autoClosingBrackets: 'languageDefined',
       autoClosingQuotes: 'languageDefined',
       autoSurround: 'languageDefined',
+      snippetSuggestions: 'top',
+      tabCompletion: 'on',
+      quickSuggestions: {
+        other: true,
+        comments: false,
+        strings: true,
+      },
       scrollbar: {
         verticalScrollbarSize: 8,
         horizontalScrollbarSize: 8,
