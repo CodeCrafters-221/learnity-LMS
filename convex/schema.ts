@@ -1113,4 +1113,25 @@ export default defineSchema({
   })
     .index('by_user', ['userId'])
     .index('by_user_course', ['userId', 'courseKey']),
+
+  // 41. userLearningState (Slug/key-indexed progression, exercises & exam prep checklist)
+  userLearningState: defineTable({
+    userId: v.id('users'),
+    completedLessonKeys: v.array(v.string()),
+    completedExerciseKeys: v.array(v.string()),
+    knownQuestionKeys: v.array(v.string()),
+    reviewQuestionKeys: v.array(v.string()),
+    prepaChecklistKeys: v.array(v.string()),
+    updatedAt: v.number(),
+  }).index('by_user', ['userId']),
+
+  // 42. lessonQuestions (Per-lesson student questions)
+  lessonQuestions: defineTable({
+    lessonKey: v.string(),
+    userId: v.id('users'),
+    authorName: v.string(),
+    content: v.string(),
+    status: v.union(v.literal('En attente'), v.literal('Répondu')),
+    createdAt: v.number(),
+  }).index('by_lesson_key', ['lessonKey']),
 });

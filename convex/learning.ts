@@ -196,3 +196,205 @@ export const listPublishedReviewsBySlug = query({
       }));
   },
 });
+
+async function getOrCreateLearningState(
+  ctx: Parameters<typeof requireAuthUser>[0] & { db: any },
+  userId: any
+) {
+  const existing = await ctx.db
+    .query('userLearningState')
+    .withIndex('by_user', (q: any) => q.eq('userId', userId))
+    .unique();
+  if (existing) return existing;
+
+  const id = await ctx.db.insert('userLearningState', {
+    userId,
+    completedLessonKeys: [],
+    completedExerciseKeys: [],
+    knownQuestionKeys: [],
+    reviewQuestionKeys: [],
+    prepaChecklistKeys: [],
+    updatedAt: Date.now(),
+  });
+  return await ctx.db.get(id);
+}
+
+/**
+ * Returns the authenticated user's learning state (completed lessons/exercises,
+ * exam prep checklist and probable question markers).
+ */
+export const getMyLearningState = query({
+  args: {},
+  handler: async (ctx) => {
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return null;
+
+    const state = await ctx.db
+      .query('userLearningState')
+      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+      .unique();
+
+    if (!state) {
+      return {
+        completedLessonKeys: [] as string[],
+        completedExerciseKeys: [] as string[],
+        knownQuestionKeys: [] as string[],
+        reviewQuestionKeys: [] as string[],
+        prepaChecklistKeys: [] as string[],
+      };
+    }
+
+    return {
+      completedLessonKeys: state.completedLessonKeys,
+      completedExerciseKeys: state.completedExerciseKeys,
+      knownQuestionKeys: state.knownQuestionKeys,
+      reviewQuestionKeys: state.reviewQuestionKeys,
+      prepaChecklistKeys: state.prepaChecklistKeys,
+    };
+  },
+});
+
+export const markLessonComplete = mutation({
+  args: {
+    lessonKey: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const lessonKey = args.lessonKey.trim();
+    if (!lessonKey) {
+      throwAppError('VALIDATION_ERROR', 'Identifiant de leçon invalide.');
+    }
+
+    const state = await getOrCreateLearningState(ctx, auth.appUser._id);
+    const alreadyDone = state.completedLessonKeys.includes(lessonKey);
+    if (!alreadyDone) {
+      await ctx.db.patch(state._id, {
+        completedLessonKeys: [...state.completedLessonKeys, lessonKey],
+        updatedAt: Date.now(),
+      });
+    }
+
+    return {
+      lessonKey,
+      alreadyCompleted: alreadyDone,
+      xpAdded: alreadyDone ? 0 : 15,
+    };
+  },
+});
+
+export const markExerciseComplete = mutation({
+  args: {
+    lessonKey: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const lessonKey = args.lessonKey.trim();
+    if (!lessonKey) {
+      throwAppError('VALIDATION_ERROR', 'Identifiant de leçon invalide.');
+    }
+
+    const state = await getOrCreateLearningState(ctx, auth.appUser._id);
+    const alreadyDone = state.completedExerciseKeys.includes(lessonKey);
+    if (!alreadyDone) {
+      await ctx.db.patch(state._id, {
+        completedExerciseKeys: [...state.completedExerciseKeys, lessonKey],
+        updatedAt: Date.now(),
+      });
+    }
+
+    return {
+      lessonKey,
+      alreadyCompleted: alreadyDone,
+      xpAdded: alreadyDone ? 0 : 20,
+    };
+  },
+});
+
+export const markProbableQuestion = mutation({
+  args: {
+    questionKey: v.string(),
+    status: v.union(v.literal('known'), v.literal('review')),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const qKey = args.questionKey.trim();
+    if (!qKey) {
+      throwAppError('VALIDATION_ERROR', 'Identifiant de question invalide.');
+    }
+
+    const state = await getOrCreateLearningState(ctx, auth.appUser._id);
+    const known = new Set<string>(state.knownQuestionKeys);
+    const review = new Set<string>(state.reviewQuestionKeys);
+
+    if (args.status === 'known') {
+      known.add(qKey);
+      review.delete(qKey);
+    } else {
+      review.add(qKey);
+      known.delete(qKey);
+    }
+
+    await ctx.db.patch(state._id, {
+      knownQuestionKeys: Array.from(known),
+      reviewQuestionKeys: Array.from(review),
+      updatedAt: Date.now(),
+    });
+
+    return { questionKey: qKey, status: args.status };
+  },
+});
+
+export const togglePrepaChecklist = mutation({
+  args: {
+    ueCode: v.string(),
+    itemId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const ueCode = args.ueCode.trim().toUpperCase();
+    const itemId = args.itemId.trim();
+    if (!ueCode || !itemId) {
+      throwAppError('VALIDATION_ERROR', 'Paramètres de check-list invalides.');
+    }
+
+    const key = `${ueCode}:${itemId}`;
+    const state = await getOrCreateLearningState(ctx, auth.appUser._id);
+    const exists = state.prepaChecklistKeys.includes(key);
+    const next = exists
+      ? state.prepaChecklistKeys.filter((k: string) => k !== key)
+      : [...state.prepaChecklistKeys, key];
+
+    await ctx.db.patch(state._id, {
+      prepaChecklistKeys: next,
+      updatedAt: Date.now(),
+    });
+
+    return { key, checked: !exists };
+  },
+});
+
+export const askLessonQuestion = mutation({
+  args: {
+    lessonKey: v.string(),
+    content: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const lessonKey = args.lessonKey.trim();
+    const content = args.content.trim();
+    if (!lessonKey || !content) {
+      throwAppError('VALIDATION_ERROR', 'Merci d’écrire ta question.');
+    }
+
+    const id = await ctx.db.insert('lessonQuestions', {
+      lessonKey,
+      userId: auth.appUser._id,
+      authorName: auth.appUser.name,
+      content,
+      status: 'En attente',
+      createdAt: Date.now(),
+    });
+
+    return { id: String(id), status: 'En attente' as const };
+  },
+});

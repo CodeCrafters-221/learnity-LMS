@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
+import { useMutation, useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { useAppState } from '@/components/providers/AppProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -61,6 +63,8 @@ export function CoursePracticeStudio({
   currentLesson,
 }: CoursePracticeStudioProps) {
   const { state, setStateDirect } = useAppState();
+  const learningState = useQuery(api.learning.getMyLearningState, {});
+  const markExerciseMutation = useMutation(api.learning.markExerciseComplete);
   const {
     workspace,
     sectionSnippets,
@@ -253,28 +257,19 @@ export function CoursePracticeStudio({
     [activeFile, course.slug, course.title, currentLesson.title, setStateDirect]
   );
 
-  const isExerciseDone = (state?.completedExerciseIds ?? []).includes(
-    currentLesson.id
-  );
+  const isExerciseDone = (
+    learningState?.completedExerciseKeys ??
+    state?.completedExerciseIds ??
+    []
+  ).includes(currentLesson.id);
 
   const handleCompleteExercise = async () => {
     setCompleting(true);
     try {
-      const res = await fetch('/api/learning', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'complete_exercise',
-          lessonId: currentLesson.id,
-        }),
-      });
-      const data = await res.json().catch(() => null);
-      if (res.ok && data?.state) {
-        setStateDirect(data.state);
-        toast.success('Atelier validé (+20 XP) !');
-      } else {
-        toast.error(data?.error ?? 'Impossible de valider cet atelier.');
-      }
+      await markExerciseMutation({ lessonKey: currentLesson.id });
+      toast.success('Atelier validé (+20 XP) !');
+    } catch {
+      toast.error('Connecte-toi pour valider cet atelier.');
     } finally {
       setCompleting(false);
     }
