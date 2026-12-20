@@ -80,6 +80,7 @@ export default function AdminRenforcementPage() {
   const [title, setTitle] = useState('');
   const [academicYear, setAcademicYear] = useState('2026-2027');
   const [notice, setNotice] = useState('');
+  const [lastCreatedUe, setLastCreatedUe] = useState<{ code: string; title: string; semester: string } | null>(null);
 
   // Filière modals
   const [addFiliereOpen, setAddFiliereOpen] = useState(false);
@@ -208,6 +209,19 @@ export default function AdminRenforcementPage() {
     );
   };
   const renforcementCourses = state?.renforcementCourses ?? [];
+  const courseByUeCode = new Map(
+    renforcementCourses
+      .filter((c) => Boolean(c.ueCode))
+      .map((c) => [c.ueCode!.toUpperCase(), c])
+  );
+  const openCreateCourseForUe = (ue: { code: string; title: string; semester: string }) => {
+    setNewCourseUe(ue.code);
+    setNewCourseSemester(ue.semester);
+    setNewCourseTitle(ue.title);
+    setNewCourseSubtitle(`Cours complet et préparation aux examens pour l'UE ${ue.code}.`);
+    setNewCourseLessonTitle(`Introduction à ${ue.title}`);
+    setAddCourseOpen(true);
+  };
   const filteredPqs = (state?.probableQuestions ?? []).filter((pq) =>
     pqFilterUe === 'Tous' ? true : pq.ueCode === pqFilterUe
   );
@@ -232,7 +246,12 @@ export default function AdminRenforcementPage() {
     if (res.ok) {
       const data = await res.json();
       setStateDirect(data.state);
-      const msg = `UE ${code.toUpperCase()} créée dans le référentiel.`;
+      const createdCode = code.trim().toUpperCase();
+      const createdTitle = title.trim();
+      const semMatch = semester.match(/S[1-6]/);
+      const createdSem = semMatch?.[0] ?? 'S5';
+      const msg = `UE ${createdCode} créée dans le référentiel.`;
+      setLastCreatedUe({ code: createdCode, title: createdTitle, semester: createdSem });
       setTitle('');
       setCode(`INF${356 + ues.length}`);
       setNotice(msg);
@@ -731,9 +750,14 @@ export default function AdminRenforcementPage() {
     <AdminShell>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">
-            Renforcement UNCHK
-          </h1>
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">
+              Renforcement UNCHK
+            </h1>
+            <p className="text-xs text-[#6E6B65] mt-1">
+              Suis les étapes dans l&apos;ordre : crée tes UE, puis ajoute leurs cours en un clic.
+            </p>
+          </div>
           <div className="flex items-center gap-2.5">
             <Button
               type="button"
@@ -741,7 +765,7 @@ export default function AdminRenforcementPage() {
               onClick={() => setAddFiliereOpen(true)}
               className="px-4 h-10 rounded-xl border-[#D8D4CC] bg-white hover:border-[#141413] text-xs font-bold text-[#141413] cursor-pointer"
             >
-              + Ajouter une filière
+              + Filière
             </Button>
             <Button
               type="button"
@@ -751,9 +775,69 @@ export default function AdminRenforcementPage() {
               }}
               className="px-4 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
             >
-              + Ajouter une UE
+              + Nouvelle UE
             </Button>
           </div>
+        </div>
+
+        {/* Guide rapide en 4 étapes */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {[
+            {
+              step: '1',
+              key: 'referentiel' as const,
+              title: 'Référentiel (Filière & UE)',
+              desc: 'Liste des matières par semestre',
+            },
+            {
+              step: '2',
+              key: 'contenus' as const,
+              title: 'Cours par UE',
+              desc: 'Vidéos, chapitres & PDF',
+            },
+            {
+              step: '3',
+              key: 'questions' as const,
+              title: 'Questions & Flashcards',
+              desc: 'Prépa examen & génération IA',
+            },
+            {
+              step: '4',
+              key: 'lives' as const,
+              title: 'Séances live',
+              desc: 'Sessions Google Meet',
+            },
+          ].map((item) => {
+            const active = tab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setTab(item.key)}
+                className={`text-left px-3.5 py-2.5 rounded-xl border transition-colors cursor-pointer flex items-center gap-3 ${
+                  active
+                    ? 'bg-white border-[#141413] shadow-xs'
+                    : 'bg-[#FAF8F5] border-[#E8E5DE] hover:border-[#BDB8AF]'
+                }`}
+              >
+                <span
+                  className={`w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center shrink-0 ${
+                    active ? 'bg-[#FF5218] text-white' : 'bg-[#EFECE6] text-[#141413]'
+                  }`}
+                >
+                  {item.step}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-xs font-bold text-[#141413] truncate">
+                    {item.title}
+                  </span>
+                  <span className="block text-[11px] text-[#6E6B65] truncate">
+                    {item.desc}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         <Tabs
@@ -798,9 +882,19 @@ export default function AdminRenforcementPage() {
           </TabsList>
 
           {notice && (
-            <p className="text-xs font-bold text-[#1D9A56] bg-[#EAF7EF] px-4 py-2.5 rounded-xl">
-              {notice}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-[#1D9A56] bg-[#EAF7EF] px-4 py-2.5 rounded-xl">
+              <span>{notice}</span>
+              {lastCreatedUe && !courseByUeCode.has(lastCreatedUe.code) && (
+                <Button
+                  type="button"
+                  size="xs"
+                  onClick={() => openCreateCourseForUe(lastCreatedUe)}
+                  className="h-7 px-3 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-bold cursor-pointer"
+                >
+                  + Ajouter le cours de {lastCreatedUe.code}
+                </Button>
+              )}
+            </div>
           )}
 
           {/* TAB 1: Référentiel */}
@@ -825,7 +919,9 @@ export default function AdminRenforcementPage() {
                       <div className="flex items-center gap-2 text-sm font-bold text-[#141413] min-w-0">
                         <GripVertical className="w-4 h-4 text-[#BDB8AF] shrink-0" />
                         <span className="truncate">
-                          {fil.name} ({fil.code})
+                          {fil.name.includes(`(${fil.code})`)
+                            ? fil.name
+                            : `${fil.name} (${fil.code})`}
                         </span>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
@@ -883,58 +979,78 @@ export default function AdminRenforcementPage() {
                                   {semUes.length > 0 ? `${semUes.length} UE` : '4 UE (tronc commun)'}
                                 </Badge>
                               </div>
-                              {semUes.map((ue) => (
-                                <div
-                                  key={ue.code}
-                                  className="px-14 py-3 flex items-center justify-between gap-3 text-xs"
-                                >
-                                  <span className="flex items-center gap-2 text-[#141413] font-medium min-w-0">
-                                    <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF] shrink-0" />
-                                    <span className="truncate">
-                                      <strong className="font-mono">{ue.code}</strong> · {ue.title}
+                              {semUes.map((ue) => {
+                                const linkedCourse = courseByUeCode.get(ue.code.toUpperCase());
+                                return (
+                                  <div
+                                    key={ue.code}
+                                    className="px-10 sm:px-14 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                                  >
+                                    <span className="flex items-center gap-2 text-[#141413] font-medium min-w-0">
+                                      <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF] shrink-0" />
+                                      <span className="truncate">
+                                        <strong className="font-mono">{ue.code}</strong> · {ue.title}
+                                      </span>
                                     </span>
-                                  </span>
-                                  <div className="flex items-center gap-2.5 shrink-0">
-                                    <span className="text-[11px] font-mono text-[#6E6B65]">
-                                      {ue.credits} cr.
-                                    </span>
-                                    <Badge
-                                      variant="secondary"
-                                      className={`px-2 py-0.5 rounded text-[10px] font-bold h-auto ${
-                                        ue.status === 'Publiée'
-                                          ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                                          : 'bg-[#F1EFEA] text-[#6E6B65]'
-                                      }`}
-                                    >
-                                      {ue.status}
-                                    </Badge>
-                                    <Button
-                                      type="button"
-                                      variant="link"
-                                      onClick={() => setEditUe({ ...ue })}
-                                      className="h-auto p-0 text-xs font-bold text-[#D94312] cursor-pointer"
-                                    >
-                                      Modifier
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon-xs"
-                                      onClick={() => void handleDeleteUe(ue.code, ue.title)}
-                                      aria-label={`Supprimer ${ue.code}`}
-                                      className="h-7 w-7 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </Button>
-                                    <Link
-                                      href={`/renforcement/ue/${ue.code}`}
-                                      className="text-xs font-semibold text-[#141413] hover:text-[#FF5218]"
-                                    >
-                                      Voir ↗
-                                    </Link>
+                                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                      <span className="text-[11px] font-mono text-[#6E6B65]">
+                                        {ue.credits} cr.
+                                      </span>
+                                      <Badge
+                                        variant="secondary"
+                                        className={`px-2 py-0.5 rounded text-[10px] font-bold h-auto ${
+                                          ue.status === 'Publiée'
+                                            ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                                            : 'bg-[#F1EFEA] text-[#6E6B65]'
+                                        }`}
+                                      >
+                                        {ue.status}
+                                      </Badge>
+                                      {linkedCourse ? (
+                                        <Link
+                                          href={`/admin/cours/${linkedCourse.id}`}
+                                          className="px-2.5 py-1 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-[11px] font-bold"
+                                        >
+                                          Ouvrir le cours ({linkedCourse.lessonCount})
+                                        </Link>
+                                      ) : (
+                                        <Button
+                                          type="button"
+                                          size="xs"
+                                          onClick={() => openCreateCourseForUe(ue)}
+                                          className="h-6 px-2.5 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-bold cursor-pointer"
+                                        >
+                                          + Créer le cours
+                                        </Button>
+                                      )}
+                                      <Button
+                                        type="button"
+                                        variant="link"
+                                        onClick={() => setEditUe({ ...ue })}
+                                        className="h-auto p-0 text-xs font-bold text-[#D94312] cursor-pointer"
+                                      >
+                                        Modifier
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        onClick={() => void handleDeleteUe(ue.code, ue.title)}
+                                        aria-label={`Supprimer ${ue.code}`}
+                                        className="h-7 w-7 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </Button>
+                                      <Link
+                                        href={`/renforcement/ue/${ue.code}`}
+                                        className="text-xs font-semibold text-[#141413] hover:text-[#FF5218]"
+                                      >
+                                        Voir ↗
+                                      </Link>
+                                    </div>
                                   </div>
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           );
                         })}
@@ -960,7 +1076,12 @@ export default function AdminRenforcementPage() {
               <Card className="lg:col-span-4 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
                 <CardContent className="p-6">
                   <form onSubmit={handleCreateUe} className="space-y-4">
-                    <h2 className="text-base font-extrabold text-[#141413]">Nouvelle UE</h2>
+                    <div>
+                      <h2 className="text-base font-extrabold text-[#141413]">Nouvelle UE</h2>
+                      <p className="text-[11px] text-[#6E6B65] mt-0.5">
+                        Crée la matière ici, puis clique sur <strong className="text-[#141413]">+ Créer le cours</strong> à côté d&apos;elle pour ajouter vidéos et PDF.
+                      </p>
+                    </div>
 
                     <div className="space-y-1">
                       <Label htmlFor="ue-sem" className="text-xs font-semibold text-[#141413]">
