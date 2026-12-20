@@ -23,6 +23,7 @@ import { api } from '@/convex/_generated/api';
 import { authClient } from '@/lib/auth-client';
 import { AppProvider, useAppState } from '@/components/providers/AppProvider';
 import type { AppState } from '@/components/providers/AppProvider';
+import { registerConvexWorkspaceSaver } from '@/lib/client/convex-workspace-bridge';
 
 // ---------------------------------------------------------------------------
 // Inner sync component — lives inside AppProvider so it can merge Convex data
@@ -33,6 +34,7 @@ function ConvexAppSync() {
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const { data: baSession, isPending: baPending } = authClient.useSession();
   const ensureProfile = useMutation(api.users.ensureProfile);
+  const saveMyWorkspaceMutation = useMutation(api.courseWorkspaces.saveMyWorkspace);
   const ensuredForSessionRef = useRef(false);
   const lastSyncedUserIdRef = useRef<string | null>(null);
 
@@ -360,9 +362,60 @@ function ConvexAppSync() {
       useTailwind: w.useTailwind,
       lastLessonId: w.lastLessonId,
       previousSnapshot: w.previousSnapshot ?? null,
+      version: w.version ?? 0,
       updatedAt: new Date(w.updatedAt).toISOString(),
     }));
   }, [convexCourseWorkspaces]);
+
+  // Expose live Convex workspace save mutation to useCourseWorkspace
+  useEffect(() => {
+    if (!canQueryAuth || !resolvedMe) {
+      registerConvexWorkspaceSaver(null);
+      return;
+    }
+
+    registerConvexWorkspaceSaver(async ({ workspace, expectedVersion, forceOverwrite }) => {
+      const res = await saveMyWorkspaceMutation({
+        courseId: workspace.courseId,
+        courseSlug: workspace.courseSlug,
+        projectFolder: workspace.projectFolder,
+        files: workspace.files,
+        activeFilePath: workspace.activeFilePath,
+        previewEntryPath: workspace.previewEntryPath,
+        useTailwind: workspace.useTailwind,
+        lastLessonId: workspace.lastLessonId,
+        previousSnapshot: workspace.previousSnapshot ?? null,
+        expectedVersion,
+        forceOverwrite,
+      });
+
+      return {
+        id: String(res.id),
+        version: res.version,
+        updatedAt: res.updatedAt,
+        conflict: res.conflict,
+        serverWorkspace: res.serverWorkspace
+          ? {
+              courseId: res.serverWorkspace.courseId,
+              courseSlug: res.serverWorkspace.courseSlug,
+              projectFolder: res.serverWorkspace.projectFolder,
+              files: res.serverWorkspace.files,
+              activeFilePath: res.serverWorkspace.activeFilePath,
+              previewEntryPath: res.serverWorkspace.previewEntryPath,
+              useTailwind: res.serverWorkspace.useTailwind,
+              lastLessonId: res.serverWorkspace.lastLessonId,
+              previousSnapshot: res.serverWorkspace.previousSnapshot ?? null,
+              version: res.serverWorkspace.version ?? 0,
+              updatedAt: new Date(res.serverWorkspace.updatedAt).toISOString(),
+            }
+          : undefined,
+      };
+    });
+
+    return () => {
+      registerConvexWorkspaceSaver(null);
+    };
+  }, [canQueryAuth, resolvedMe, saveMyWorkspaceMutation]);
 
   // ── Merge live Convex queries onto AppProvider state without wiping catalog ─
   useEffect(() => {
@@ -430,8 +483,14 @@ function ConvexAppSync() {
               }
               for (const incoming of legacyCourseWorkspaces) {
                 const cur = merged.get(incoming.courseSlug);
-                if (!cur || incoming.updatedAt >= cur.updatedAt) {
+                if (!cur) {
                   merged.set(incoming.courseSlug, incoming);
+                } else {
+                  const inVer = incoming.version ?? 0;
+                  const curVer = cur.version ?? 0;
+                  if (inVer > curVer || (inVer === curVer && incoming.updatedAt >= cur.updatedAt)) {
+                    merged.set(incoming.courseSlug, incoming);
+                  }
                 }
               }
               return Array.from(merged.values());

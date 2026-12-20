@@ -220,5 +220,6 @@ export interface CourseProjectWorkspace {
   useTailwind: boolean;
   lastLessonId?: string;
   previousSnapshot?: CourseWorkspaceSnapshot | null;
+  version?: number;
   updatedAt: string;
 }

@@ -8,6 +8,7 @@ import { api } from '@/convex/_generated/api';
 import { LearnerShell } from '@/components/layout/LearnerShell';
 import { type AppState, useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
+import { clearAllWorkspaceDraftsForUser } from '@/lib/client/workspace-idb';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
 import type { CourseLevel, User } from '@/lib/core/types';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -139,6 +140,7 @@ function ProfilInner({
 }) {
   const router = useRouter();
   const updateConvexProfile = useMutation(api.users.updateMyProfile);
+  const deleteMyConvexAccount = useMutation(api.users.deleteMyAccount);
   const convexAuth = isConvexAuthConfigured();
 
   const [tab, setTab] = useState<'profil' | 'notifications' | 'securite'>('profil');
@@ -163,6 +165,9 @@ function ProfilInner({
   const [notifReplies, setNotifReplies] = useState(user.notifications.questionReplies);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
 
   const availableFilieres = Array.from(
@@ -350,6 +355,43 @@ function ProfilInner({
       toast.success('Déconnexion effectuée.');
       router.push('/');
       router.refresh();
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== 'SUPPRIMER') {
+      toast.error('Tape exactement « SUPPRIMER » pour confirmer.');
+      return;
+    }
+
+    setDeletingAccount(true);
+    try {
+      await deleteMyConvexAccount({ confirmation: deleteConfirmText.trim() });
+      await clearAllWorkspaceDraftsForUser(user.id).catch(() => null);
+      if (convexAuth) {
+        await authClient.signOut().catch(() => null);
+      }
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+      }).catch(() => null);
+      if (res?.ok) {
+        const data = (await res.json().catch(() => null)) as AppState | null;
+        if (data) setStateDirect(data);
+      }
+
+      toast.success('Ton compte et tes données personnelles ont été supprimés.');
+      router.push('/');
+      router.refresh();
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Impossible de supprimer le compte pour le moment.';
+      toast.error(msg);
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -890,6 +932,74 @@ function ProfilInner({
                     Se déconnecter
                   </Button>
                 </div>
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-2xl border border-rose-200 bg-rose-50/40 ring-0 py-0 shadow-none">
+              <CardHeader className="px-6 pt-6 pb-2">
+                <CardTitle className="text-base font-extrabold text-rose-900">
+                  Zone dangereuse — Suppression de compte
+                </CardTitle>
+                <CardDescription className="text-xs text-rose-800/80">
+                  Supprime définitivement ton compte, ta progression, tes quiz, tes projets IDE,
+                  ton historique IA et tes brouillons locaux. Les paiements et discussions publiques
+                  sont anonymisés.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="px-6 pb-6 pt-3">
+                {!deleteDialogOpen ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setDeleteDialogOpen(true)}
+                    className="px-4 h-10 rounded-xl border-rose-300 text-rose-700 hover:bg-rose-100 hover:text-rose-800 text-xs font-bold cursor-pointer"
+                  >
+                    Supprimer définitivement mon compte
+                  </Button>
+                ) : (
+                  <div className="space-y-3 rounded-xl border border-rose-200 bg-white p-4">
+                    <Label
+                      htmlFor="delete-account-confirm"
+                      className="text-xs font-bold text-rose-900"
+                    >
+                      Tape <span className="font-mono">SUPPRIMER</span> pour confirmer la
+                      suppression irréversible :
+                    </Label>
+                    <Input
+                      id="delete-account-confirm"
+                      value={deleteConfirmText}
+                      onChange={(e) => setDeleteConfirmText(e.target.value)}
+                      placeholder="SUPPRIMER"
+                      disabled={deletingAccount}
+                      className="h-10 rounded-xl border-rose-200 text-sm"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        disabled={
+                          deletingAccount ||
+                          deleteConfirmText.trim().toUpperCase() !== 'SUPPRIMER'
+                        }
+                        onClick={() => void handleDeleteAccount()}
+                        className="px-4 h-9 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                      >
+                        {deletingAccount ? 'Suppression en cours…' : 'Confirmer la suppression'}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={deletingAccount}
+                        onClick={() => {
+                          setDeleteDialogOpen(false);
+                          setDeleteConfirmText('');
+                        }}
+                        className="px-4 h-9 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                      >
+                        Annuler
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </TabsContent>

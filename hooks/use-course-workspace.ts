@@ -2,6 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppState } from '@/components/providers/AppProvider';
+import { getConvexWorkspaceSaver } from '@/lib/client/convex-workspace-bridge';
+import {
+  deleteWorkspaceDraft,
+  markWorkspaceDraftSynced,
+  readPendingGuestDraft,
+  readWorkspaceDraft,
+  writeWorkspaceDraft,
+} from '@/lib/client/workspace-idb';
 import type { CourseProjectWorkspace } from '@/lib/core/lab-types';
 import {
   addWorkspaceFile,
@@ -17,57 +25,29 @@ import {
 import type { LiveCodingAtelierBlock } from '@/lib/core/lesson-blocks';
 import type { Course, Lesson } from '@/lib/core/types';
 
-export type WorkspaceSaveStatus = 'saved' | 'dirty' | 'saving' | 'local';
+export type WorkspaceSaveStatus =
+  | 'saved'
+  | 'dirty'
+  | 'saving'
+  | 'offline'
+  | 'conflict'
+  | 'local';
+
+export interface WorkspaceConflict {
+  serverWorkspace: CourseProjectWorkspace;
+  serverVersion: number;
+}
 
 function detectTailwindDefault(technology?: string, codeLanguage?: string): boolean {
   const combined = `${technology ?? ''} ${codeLanguage ?? ''}`.toLowerCase();
   return combined.includes('tailwind');
 }
 
-function getLocalStorageKey(userId: string | undefined, courseSlug: string): string {
-  return `learnity:course-ws:v1:${userId || 'guest'}:${courseSlug}`;
-}
-
-function readWorkspaceFromLocalStorage(key: string): CourseProjectWorkspace | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as CourseProjectWorkspace;
-    if (
-      !parsed ||
-      typeof parsed !== 'object' ||
-      !Array.isArray(parsed.files) ||
-      parsed.files.length === 0
-    ) {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function writeWorkspaceToLocalStorage(
-  key: string,
-  workspace: CourseProjectWorkspace
-): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(workspace));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-function pickNewestWorkspace(
-  a: CourseProjectWorkspace | null | undefined,
-  b: CourseProjectWorkspace | null | undefined
-): CourseProjectWorkspace | null {
-  if (a && b) {
-    return (a.updatedAt || '') >= (b.updatedAt || '') ? a : b;
-  }
-  return a ?? b ?? null;
+function getBroadcastChannelName(
+  userId: string | undefined,
+  courseSlug: string
+): string {
+  return `learnity-ws:${userId || 'guest'}:${courseSlug}`;
 }
 
 export interface UseCourseWorkspaceResult {
@@ -75,6 +55,8 @@ export interface UseCourseWorkspaceResult {
   sectionSnippets: LessonCodeSnippet[];
   atelier: LiveCodingAtelierBlock | null;
   saveStatus: WorkspaceSaveStatus;
+  conflict: WorkspaceConflict | null;
+  guestDraft: CourseProjectWorkspace | null;
   activeFile: CourseProjectWorkspace['files'][number];
   htmlFiles: CourseProjectWorkspace['files'];
   selectFile: (path: string) => void;
@@ -95,6 +77,9 @@ export interface UseCourseWorkspaceResult {
   applySectionCheckpoint: () => void;
   restorePreviousSnapshot: () => boolean;
   flushSave: () => Promise<boolean>;
+  resolveConflict: (choice: 'keep_local' | 'use_server') => Promise<void>;
+  importGuestDraft: () => Promise<void>;
+  dismissGuestDraft: () => Promise<void>;
 }
 
 export function useCourseWorkspace(params: {
@@ -110,11 +95,6 @@ export function useCourseWorkspace(params: {
     [course.technology, currentLesson?.codeLanguage]
   );
 
-  const storageKey = useMemo(
-    () => getLocalStorageKey(userId, course.slug),
-    [userId, course.slug]
-  );
-
   const serverWorkspace = useMemo(
     () =>
       (state?.courseWorkspaces ?? []).find((w) => w.courseSlug === course.slug) ??
@@ -125,21 +105,46 @@ export function useCourseWorkspace(params: {
   const [editsByCourse, setEditsByCourse] = useState<
     Record<string, CourseProjectWorkspace>
   >({});
+  const [hydratedLocalDraft, setHydratedLocalDraft] =
+    useState<CourseProjectWorkspace | null>(null);
+  const [guestDraft, setGuestDraft] = useState<CourseProjectWorkspace | null>(null);
+  const [conflict, setConflict] = useState<WorkspaceConflict | null>(null);
   const [saveStatus, setSaveStatus] = useState<WorkspaceSaveStatus>('saved');
 
-  const initialLocalWorkspace = useMemo(() => {
-    const localUserWs = readWorkspaceFromLocalStorage(storageKey);
-    const localGuestWs = userId
-      ? readWorkspaceFromLocalStorage(getLocalStorageKey(undefined, course.slug))
-      : null;
-    return pickNewestWorkspace(localUserWs, localGuestWs);
-  }, [storageKey, userId, course.slug]);
+  // Track the last server version known to this client (for OCC conflict detection)
+  const knownVersionRef = useRef<number>(serverWorkspace?.version ?? 0);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSyncRef = useRef(false);
+  const inFlightSaveRef = useRef(false);
+  const channelRef = useRef<BroadcastChannel | null>(null);
 
+  useEffect(() => {
+    const serverVer = serverWorkspace?.version ?? 0;
+    if (serverVer > knownVersionRef.current) {
+      knownVersionRef.current = serverVer;
+    }
+  }, [serverWorkspace?.version]);
+
+  // ── Hydrate current candidate workspace (edits > server > local IDB draft) ──
   const baseHydration = useMemo(() => {
-    const bestCandidate = pickNewestWorkspace(
-      editsByCourse[course.slug],
-      pickNewestWorkspace(serverWorkspace, initialLocalWorkspace)
-    );
+    const localEdit = editsByCourse[course.slug] ?? null;
+    let bestCandidate: CourseProjectWorkspace | null = null;
+
+    if (localEdit) {
+      bestCandidate = localEdit;
+    } else if (serverWorkspace && hydratedLocalDraft) {
+      // Only prefer local draft if it was newer than server AND belongs to this user
+      const serverVer = serverWorkspace.version ?? 0;
+      const draftVer = hydratedLocalDraft.version ?? 0;
+      bestCandidate =
+        draftVer > serverVer ||
+        (draftVer === serverVer &&
+          (hydratedLocalDraft.updatedAt || '') > (serverWorkspace.updatedAt || ''))
+          ? hydratedLocalDraft
+          : serverWorkspace;
+    } else {
+      bestCandidate = serverWorkspace ?? hydratedLocalDraft ?? null;
+    }
 
     return hydrateCourseWorkspaceForLesson({
       existingWorkspace: bestCandidate,
@@ -153,71 +158,14 @@ export function useCourseWorkspace(params: {
     defaultTailwind,
     editsByCourse,
     serverWorkspace,
-    initialLocalWorkspace,
+    hydratedLocalDraft,
   ]);
 
   const workspace = baseHydration.workspace;
-
   const workspaceRef = useRef<CourseProjectWorkspace>(workspace);
   useEffect(() => {
     workspaceRef.current = workspace;
   }, [workspace]);
-
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingSyncRef = useRef(false);
-
-  const postWorkspaceToApi = useCallback(
-    async (payload: CourseProjectWorkspace): Promise<boolean> => {
-      try {
-        const res = await fetch('/api/lab', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'save_course_workspace',
-            workspace: payload,
-          }),
-        });
-        return res.ok;
-      } catch {
-        return false;
-      }
-    },
-    []
-  );
-
-  const persistToServer = useCallback(
-    async (payload: CourseProjectWorkspace): Promise<boolean> => {
-      setSaveStatus('saving');
-      const ok = await postWorkspaceToApi(payload);
-      if (ok) {
-        pendingSyncRef.current = false;
-        setSaveStatus('saved');
-      } else {
-        setSaveStatus('local');
-      }
-      return ok;
-    },
-    [postWorkspaceToApi]
-  );
-
-  // Background catch-up if localStorage cache is newer than server state
-  useEffect(() => {
-    if (
-      !pendingSyncRef.current &&
-      serverWorkspace &&
-      workspace.updatedAt > serverWorkspace.updatedAt
-    ) {
-      let cancelled = false;
-      void postWorkspaceToApi(workspace).then((ok) => {
-        if (!cancelled) {
-          setSaveStatus(ok ? 'saved' : 'local');
-        }
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-  }, [workspace, serverWorkspace, postWorkspaceToApi]);
 
   const syncGlobalState = useCallback(
     (next: CourseProjectWorkspace) => {
@@ -235,79 +183,372 @@ export function useCourseWorkspace(params: {
     [updateState]
   );
 
+  // ── Persist to Convex (primary) or /api/lab (fallback when Convex absent) ──
+  const persistToServer = useCallback(
+    async (
+      payload: CourseProjectWorkspace,
+      options?: { forceOverwrite?: boolean }
+    ): Promise<boolean> => {
+      if (!userId) {
+        setSaveStatus('local');
+        return false;
+      }
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setSaveStatus('offline');
+        return false;
+      }
+
+      if (inFlightSaveRef.current) {
+        return false;
+      }
+
+      inFlightSaveRef.current = true;
+      setSaveStatus('saving');
+
+      try {
+        const convexSaver = getConvexWorkspaceSaver();
+
+        if (convexSaver) {
+          const result = await convexSaver({
+            workspace: payload,
+            expectedVersion: options?.forceOverwrite
+              ? undefined
+              : knownVersionRef.current,
+            forceOverwrite: options?.forceOverwrite,
+          });
+
+          if (result.conflict && result.serverWorkspace) {
+            setConflict({
+              serverWorkspace: result.serverWorkspace,
+              serverVersion: result.version,
+            });
+            setSaveStatus('conflict');
+            return false;
+          }
+
+          knownVersionRef.current = result.version;
+          const serverUpdatedAtIso = new Date(result.updatedAt).toISOString();
+          const syncedWs: CourseProjectWorkspace = {
+            ...payload,
+            version: result.version,
+            updatedAt: serverUpdatedAtIso,
+          };
+
+          pendingSyncRef.current = false;
+          setConflict(null);
+          await markWorkspaceDraftSynced({
+            userId,
+            courseSlug: payload.courseSlug,
+            workspace: syncedWs,
+            version: result.version,
+            serverUpdatedAtIso,
+          });
+          syncGlobalState(syncedWs);
+          setSaveStatus('saved');
+          return true;
+        }
+
+        // Fallback API route (demo / non-Convex mode)
+        const res = await fetch('/api/lab', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save_course_workspace',
+            workspace: payload,
+          }),
+        });
+
+        if (res.ok) {
+          const data = (await res.json().catch(() => null)) as {
+            workspace?: CourseProjectWorkspace;
+          } | null;
+          const updatedAtIso = data?.workspace?.updatedAt ?? payload.updatedAt;
+          const nextVer = data?.workspace?.version ?? knownVersionRef.current;
+          knownVersionRef.current = nextVer;
+          pendingSyncRef.current = false;
+          await markWorkspaceDraftSynced({
+            userId,
+            courseSlug: payload.courseSlug,
+            workspace: payload,
+            version: nextVer,
+            serverUpdatedAtIso: updatedAtIso,
+          });
+          syncGlobalState({ ...payload, version: nextVer, updatedAt: updatedAtIso });
+          setSaveStatus('saved');
+          return true;
+        }
+
+        setSaveStatus(
+          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'local'
+        );
+        return false;
+      } catch {
+        setSaveStatus(
+          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'local'
+        );
+        return false;
+      } finally {
+        inFlightSaveRef.current = false;
+      }
+    },
+    [userId, syncGlobalState]
+  );
+
+  // ── Load IndexedDB draft on mount / user or course change ──────────────────
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      const draft = await readWorkspaceDraft(userId, course.slug);
+      if (cancelled) return;
+
+      if (draft) {
+        if (draft.baseVersion > knownVersionRef.current) {
+          knownVersionRef.current = draft.baseVersion;
+        }
+        setHydratedLocalDraft({
+          ...draft.workspace,
+          version: draft.baseVersion || draft.workspace.version || 0,
+        });
+
+        if (draft.pendingSync && userId) {
+          pendingSyncRef.current = true;
+          // Auto-flush unsynced local draft if we're online and server didn't move ahead
+          const serverVer = serverWorkspace?.version ?? 0;
+          if (
+            typeof navigator !== 'undefined' &&
+            navigator.onLine &&
+            serverVer <= draft.baseVersion
+          ) {
+            void persistToServer(draft.workspace);
+          } else if (serverVer > draft.baseVersion && serverWorkspace) {
+            setConflict({
+              serverWorkspace,
+              serverVersion: serverVer,
+            });
+            setSaveStatus('conflict');
+          } else {
+            setSaveStatus('offline');
+          }
+        }
+      }
+
+      // Check for an explicit guest draft without ever silently overwriting the user's code
+      if (userId) {
+        const pendingGuest = await readPendingGuestDraft(course.slug);
+        if (!cancelled && pendingGuest) {
+          setGuestDraft(pendingGuest);
+        }
+      } else {
+        setGuestDraft(null);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, course.slug, serverWorkspace, persistToServer]);
+
+  // ── Automatic resync when browser comes back online ────────────────────────
+  useEffect(() => {
+    const onOnline = () => {
+      if (pendingSyncRef.current && userId) {
+        void persistToServer(workspaceRef.current);
+      }
+    };
+    const onOffline = () => {
+      if (pendingSyncRef.current) {
+        setSaveStatus('offline');
+      }
+    };
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [userId, persistToServer]);
+
+  // ── Non-blocking cross-tab sync via BroadcastChannel ───────────────────────
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('BroadcastChannel' in window)) {
+      return;
+    }
+
+    const channel = new BroadcastChannel(getBroadcastChannelName(userId, course.slug));
+    channelRef.current = channel;
+
+    channel.onmessage = (ev: MessageEvent<CourseProjectWorkspace>) => {
+      const incoming = ev.data;
+      if (
+        !incoming ||
+        incoming.courseSlug !== course.slug ||
+        !Array.isArray(incoming.files)
+      ) {
+        return;
+      }
+      if ((incoming.updatedAt || '') > (workspaceRef.current.updatedAt || '')) {
+        workspaceRef.current = incoming;
+        setEditsByCourse((prev) => ({ ...prev, [incoming.courseSlug]: incoming }));
+      }
+    };
+
+    return () => {
+      channel.close();
+      channelRef.current = null;
+    };
+  }, [userId, course.slug]);
+
+  // ── Flush pending draft to IndexedDB on unmount / page hide ────────────────
+  useEffect(() => {
+    const flushLocal = () => {
+      if (pendingSyncRef.current) {
+        void writeWorkspaceDraft({
+          userId,
+          courseSlug: course.slug,
+          workspace: workspaceRef.current,
+          baseVersion: knownVersionRef.current,
+          pendingSync: true,
+        });
+      }
+    };
+
+    window.addEventListener('pagehide', flushLocal);
+    return () => {
+      window.removeEventListener('pagehide', flushLocal);
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      flushLocal();
+    };
+  }, [userId, course.slug]);
+
   const commitWorkspaceChange = useCallback(
     (next: CourseProjectWorkspace, immediate = false) => {
-      workspaceRef.current = next;
-      setEditsByCourse((prev) => ({ ...prev, [next.courseSlug]: next }));
-
+      const versionedNext: CourseProjectWorkspace = {
+        ...next,
+        version: knownVersionRef.current,
+      };
+      workspaceRef.current = versionedNext;
+      setEditsByCourse((prev) => ({ ...prev, [next.courseSlug]: versionedNext }));
       pendingSyncRef.current = true;
+
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
         debounceTimerRef.current = null;
       }
 
+      const broadcast = () => {
+        try {
+          channelRef.current?.postMessage(versionedNext);
+        } catch {
+          // Ignore BroadcastChannel errors
+        }
+      };
+
       if (immediate) {
-        writeWorkspaceToLocalStorage(storageKey, next);
-        syncGlobalState(next);
-        void persistToServer(next);
+        void writeWorkspaceDraft({
+          userId,
+          courseSlug: next.courseSlug,
+          workspace: versionedNext,
+          baseVersion: knownVersionRef.current,
+          pendingSync: true,
+        });
+        broadcast();
+        syncGlobalState(versionedNext);
+        void persistToServer(versionedNext);
       } else {
-        setSaveStatus('dirty');
+        setSaveStatus(
+          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'dirty'
+        );
         debounceTimerRef.current = setTimeout(() => {
           debounceTimerRef.current = null;
           const latest = workspaceRef.current;
-          writeWorkspaceToLocalStorage(storageKey, latest);
+          void writeWorkspaceDraft({
+            userId,
+            courseSlug: latest.courseSlug,
+            workspace: latest,
+            baseVersion: knownVersionRef.current,
+            pendingSync: true,
+          });
+          broadcast();
           syncGlobalState(latest);
           void persistToServer(latest);
-        }, 750);
+        }, 700);
       }
     },
-    [storageKey, syncGlobalState, persistToServer]
+    [userId, syncGlobalState, persistToServer]
   );
-
-  // Cross-tab synchronization via browser storage event
-  useEffect(() => {
-    const onStorage = (ev: StorageEvent) => {
-      if (ev.key !== storageKey || !ev.newValue) return;
-      try {
-        const incoming = JSON.parse(ev.newValue) as CourseProjectWorkspace;
-        if (
-          incoming &&
-          Array.isArray(incoming.files) &&
-          incoming.updatedAt > workspaceRef.current.updatedAt
-        ) {
-          workspaceRef.current = incoming;
-          setEditsByCourse((prev) => ({ ...prev, [incoming.courseSlug]: incoming }));
-        }
-      } catch {
-        // Ignore malformed storage payload
-      }
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, [storageKey]);
-
-  // Flush pending debounced save on unmount without synchronous setState
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
-      if (pendingSyncRef.current) {
-        writeWorkspaceToLocalStorage(storageKey, workspaceRef.current);
-        void postWorkspaceToApi(workspaceRef.current);
-      }
-    };
-  }, [storageKey, postWorkspaceToApi]);
 
   const flushSave = useCallback(async (): Promise<boolean> => {
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
-    writeWorkspaceToLocalStorage(storageKey, workspaceRef.current);
-    return await persistToServer(workspaceRef.current);
-  }, [storageKey, persistToServer]);
+    const latest = workspaceRef.current;
+    await writeWorkspaceDraft({
+      userId,
+      courseSlug: latest.courseSlug,
+      workspace: latest,
+      baseVersion: knownVersionRef.current,
+      pendingSync: true,
+    });
+    return await persistToServer(latest);
+  }, [userId, persistToServer]);
+
+  const resolveConflict = useCallback(
+    async (choice: 'keep_local' | 'use_server') => {
+      if (!conflict) return;
+
+      if (choice === 'use_server') {
+        const serverWs = conflict.serverWorkspace;
+        knownVersionRef.current = conflict.serverVersion;
+        pendingSyncRef.current = false;
+        workspaceRef.current = serverWs;
+        setEditsByCourse((prev) => ({ ...prev, [course.slug]: serverWs }));
+        setHydratedLocalDraft(serverWs);
+        setConflict(null);
+        setSaveStatus('saved');
+        await markWorkspaceDraftSynced({
+          userId,
+          courseSlug: course.slug,
+          workspace: serverWs,
+          version: conflict.serverVersion,
+          serverUpdatedAtIso: serverWs.updatedAt,
+        });
+        syncGlobalState(serverWs);
+        return;
+      }
+
+      // keep_local → explicitly overwrite server with local workspace
+      knownVersionRef.current = conflict.serverVersion;
+      setConflict(null);
+      await persistToServer(workspaceRef.current, { forceOverwrite: true });
+    },
+    [conflict, course.slug, userId, syncGlobalState, persistToServer]
+  );
+
+  const importGuestDraft = useCallback(async () => {
+    if (!guestDraft) return;
+    const imported: CourseProjectWorkspace = {
+      ...guestDraft,
+      courseId: course.id,
+      courseSlug: course.slug,
+      version: knownVersionRef.current,
+      updatedAt: new Date().toISOString(),
+    };
+    setGuestDraft(null);
+    await deleteWorkspaceDraft(undefined, course.slug);
+    commitWorkspaceChange(imported, true);
+  }, [guestDraft, course.id, course.slug, commitWorkspaceChange]);
+
+  const dismissGuestDraft = useCallback(async () => {
+    setGuestDraft(null);
+    await deleteWorkspaceDraft(undefined, course.slug);
+  }, [course.slug]);
 
   const selectFile = useCallback(
     (path: string) => {
@@ -445,6 +686,8 @@ export function useCourseWorkspace(params: {
     sectionSnippets: baseHydration.sectionSnippets,
     atelier: baseHydration.atelier,
     saveStatus,
+    conflict,
+    guestDraft,
     activeFile,
     htmlFiles,
     selectFile,
@@ -459,5 +702,8 @@ export function useCourseWorkspace(params: {
     applySectionCheckpoint,
     restorePreviousSnapshot,
     flushSave,
+    resolveConflict,
+    importGuestDraft,
+    dismissGuestDraft,
   };
 }

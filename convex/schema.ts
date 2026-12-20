@@ -1010,7 +1010,9 @@ export default defineSchema({
     content: v.string(),
     upvotesCount: v.number(),
     createdAt: v.number(),
-  }).index('by_post', ['postId']),
+  })
+    .index('by_post', ['postId'])
+    .index('by_user', ['userId']),
 
   // 36. courseWorkspaces (Persistent multi-file fil-rouge project workspaces per user × course)
   courseWorkspaces: defineTable({
@@ -1026,6 +1028,7 @@ export default defineSchema({
     previousSnapshot: v.optional(
       v.union(courseWorkspaceSnapshotValidator, v.null())
     ),
+    version: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index('by_user', ['userId'])
@@ -1087,4 +1090,18 @@ export default defineSchema({
     updatedBy: v.optional(v.id('users')),
     updatedAt: v.number(),
   }).index('by_route_key', ['routeKey']),
+
+  // 39. courseCatalog (Persistent full-course JSON mirror shared across local, preview, and production)
+  courseCatalog: defineTable({
+    courseId: v.string(),
+    slug: v.string(),
+    kind: courseKindValidator,
+    status: courseStatusValidator,
+    isDeleted: v.boolean(),
+    payloadJson: v.string(),
+    updatedAt: v.number(),
+  })
+    .index('by_course_id', ['courseId'])
+    .index('by_slug', ['slug'])
+    .index('by_kind', ['kind']),
 });

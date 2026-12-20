@@ -131,6 +131,8 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
             'image' in authUser && typeof authUser.image === 'string'
               ? authUser.image
               : undefined,
+          emailVerified:
+            'emailVerified' in authUser ? Boolean(authUser.emailVerified) : false,
         });
         await saveStoreAsync(store);
         return upserted;
@@ -149,13 +151,19 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
             });
             if (res.ok) {
               const data = (await res.json()) as {
-                user?: { email?: string; name?: string; image?: string | null } | null;
+                user?: {
+                  email?: string;
+                  name?: string;
+                  image?: string | null;
+                  emailVerified?: boolean;
+                } | null;
               } | null;
               if (data?.user?.email) {
                 const upserted = upsertExternalAuthUser(store, {
                   email: data.user.email,
                   name: data.user.name,
                   avatarUrl: data.user.image ?? undefined,
+                  emailVerified: Boolean(data.user.emailVerified),
                 });
                 await saveStoreAsync(store);
                 return upserted;
@@ -480,16 +488,41 @@ export function ensureDemoLearner(store: ServerStore, existingUser: User | null)
   return store.users.find((u) => u.id === 'user_aminata') ?? store.users[0];
 }
 
+const ALLOWLISTED_SUPER_ADMIN_EMAILS = new Set<string>([
+  'code.crafters221@gmail.com',
+]);
+
+function isAllowlistedSuperAdmin(email: string, emailVerified?: boolean): boolean {
+  if (!emailVerified) return false;
+  const normalized = email.trim().toLowerCase();
+  if (ALLOWLISTED_SUPER_ADMIN_EMAILS.has(normalized)) return true;
+  const envList = process.env.SUPER_ADMIN_EMAILS?.trim();
+  if (!envList) return false;
+  return envList
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(normalized);
+}
+
 export function upsertExternalAuthUser(
   store: ServerStore,
-  profile: { email: string; name?: string | null; avatarUrl?: string | null }
+  profile: {
+    email: string;
+    name?: string | null;
+    avatarUrl?: string | null;
+    emailVerified?: boolean;
+  }
 ): User {
   const email = profile.email.trim().toLowerCase();
   const avatarUrl = profile.avatarUrl?.trim() || undefined;
+  const isVerified = Boolean(profile.emailVerified);
+  const shouldBeSuperAdmin = isAllowlistedSuperAdmin(email, isVerified);
   const existing = store.users.find((u) => u.email.toLowerCase() === email);
   if (existing) {
-    existing.emailVerified = true;
+    existing.emailVerified = isVerified || existing.emailVerified;
     if (avatarUrl) existing.avatarUrl = avatarUrl;
+    if (shouldBeSuperAdmin) existing.role = 'SuperAdmin';
     return existing;
   }
 
@@ -507,8 +540,8 @@ export function upsertExternalAuthUser(
     avatarColor: '#141413',
     ...(avatarUrl ? { avatarUrl } : {}),
     email,
-    emailVerified: true,
-    role: 'learner',
+    emailVerified: isVerified,
+    role: shouldBeSuperAdmin ? 'SuperAdmin' : 'learner',
     goal: 'Découvrir la tech',
     level: 'Débutant',
     technologies: ['HTML/CSS', 'JavaScript'],

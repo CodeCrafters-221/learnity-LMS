@@ -23,6 +23,7 @@ import {
   resolveLocalResourceFile,
   saveUploadedResource,
 } from '@/lib/server/resource-storage';
+import { persistCourseToConvex } from '@/lib/server/course-catalog-sync';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
@@ -365,10 +366,12 @@ export async function POST(req: NextRequest) {
       });
 
       await saveStoreAsync(store);
+      const convexSync = await persistCourseToConvex(existingCourse);
 
       return NextResponse.json({
         createdCourseId: existingCourse.id,
         courseSlug: existingCourse.slug,
+        convexSynced: convexSync.ok,
         appendedToExisting: true,
         summary: {
           chaptersCount: chapters.length,
@@ -437,10 +440,12 @@ export async function POST(req: NextRequest) {
     });
 
     await saveStoreAsync(store);
+    const convexSync = await persistCourseToConvex(newCourse);
 
     return NextResponse.json({
       createdCourseId: newCourse.id,
       courseSlug: newCourse.slug,
+      convexSynced: convexSync.ok,
       appendedToExisting: false,
       summary: {
         chaptersCount: chapters.length,

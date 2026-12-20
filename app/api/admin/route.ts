@@ -35,6 +35,11 @@ import {
   purgeDeletedCourseArtifacts,
   saveStoreAsync,
 } from '@/lib/server/store';
+import {
+  deleteCourseFromConvex,
+  persistCourseToConvex,
+  persistCoursesBulkToConvex,
+} from '@/lib/server/course-catalog-sync';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 
@@ -83,6 +88,23 @@ export async function POST(req: NextRequest) {
   };
 
   /* -------------------- COURSES & STUDIO CRUD -------------------- */
+
+  if (action === 'sync_courses_to_convex') {
+    const allCourses = [...(store.courses ?? []), ...(store.renforcementCourses ?? [])];
+    const result = await persistCoursesBulkToConvex(allCourses);
+    if (!result.ok) {
+      return NextResponse.json(
+        { error: result.error ?? 'Échec de synchronisation avec Convex.' },
+        { status: 500 }
+      );
+    }
+    logAudit('Synchronisation catalogue Convex', `${result.count} cours synchronisés`);
+    await saveStoreAsync(store);
+    return NextResponse.json({
+      syncedCount: result.count,
+      state: serializeClientState(store, actor),
+    });
+  }
 
   if (action === 'create_course') {
     const title = String(body.title ?? '').trim();
@@ -169,6 +191,7 @@ export async function POST(req: NextRequest) {
     store.courses.push(newCourse);
     logAudit('Création cours', title);
     await saveStoreAsync(store);
+    await persistCourseToConvex(newCourse);
     return NextResponse.json({
       createdCourseId: newCourse.id,
       state: serializeClientState(store, actor),
@@ -209,6 +232,7 @@ export async function POST(req: NextRequest) {
     store.courses.push(duplicate);
     logAudit('Duplication cours', duplicate.title);
     await saveStoreAsync(store);
+    await persistCourseToConvex(duplicate);
     return NextResponse.json({
       createdCourseId: duplicate.id,
       state: serializeClientState(store, actor),
@@ -234,6 +258,11 @@ export async function POST(req: NextRequest) {
     purgeDeletedCourseArtifacts(store, courseId, removedLessonIds);
     logAudit('Suppression cours', removed.title);
     await saveStoreAsync(store);
+    await deleteCourseFromConvex({
+      courseId: removed.id,
+      slug: removed.slug,
+      kind: removed.kind,
+    });
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -248,6 +277,7 @@ export async function POST(req: NextRequest) {
     course.status = (course.status === 'Publié' ? 'Brouillon' : 'Publié') as CourseStatus;
     logAudit('Changement statut cours', `${course.title} → ${course.status}`);
     await saveStoreAsync(store);
+    await persistCourseToConvex(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -287,6 +317,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Champ de visibilité invalide.' }, { status: 400 });
     }
     await saveStoreAsync(store);
+    await persistCourseToConvex(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -429,6 +460,7 @@ export async function POST(req: NextRequest) {
     syncCourseCounts(course);
     logAudit('Modification cours', course.title);
     await saveStoreAsync(store);
+    await persistCourseToConvex(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -452,6 +484,7 @@ export async function POST(req: NextRequest) {
     syncCourseCounts(course);
     logAudit('Ajout chapitre', `${course.title} › ${title}`);
     await saveStoreAsync(store);
+    await persistCourseToConvex(course);
     return NextResponse.json({
       createdChapterId: newChapter.id,
       state: serializeClientState(store, actor),
@@ -472,6 +505,7 @@ export async function POST(req: NextRequest) {
     ch.title = title;
     logAudit('Modification chapitre', `${course.title} › ${title}`);
     await saveStoreAsync(store);
+    await persistCourseToConvex(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -504,6 +538,7 @@ export async function POST(req: NextRequest) {
     syncCourseCounts(course);
     logAudit('Suppression chapitre', `${course.title} › ${removed.title}`);
     await saveStoreAsync(store);
+    await persistCourseToConvex(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -529,6 +564,7 @@ export async function POST(req: NextRequest) {
         c.order = i + 1;
       });
       await saveStoreAsync(store);
+      await persistCourseToConvex(course);
     }
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
@@ -554,6 +590,7 @@ export async function POST(req: NextRequest) {
       const [moved] = chapter.lessons.splice(idx, 1);
       chapter.lessons.splice(targetIdx, 0, moved);
       await saveStoreAsync(store);
+      await persistCourseToConvex(course);
     }
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
@@ -623,6 +660,7 @@ export async function POST(req: NextRequest) {
     syncCourseCounts(course);
     logAudit('Ajout leçon', `${course.title} › ${title}`);
     await saveStoreAsync(store);
+    await persistCourseToConvex(course);
     return NextResponse.json({
       createdLessonId: newLesson.id,
       state: serializeClientState(store, actor),
@@ -650,6 +688,7 @@ export async function POST(req: NextRequest) {
     syncCourseCounts(course);
     logAudit('Suppression leçon', `${course.title} › ${deletedTitle || lessonId}`);
     await saveStoreAsync(store);
+    await persistCourseToConvex(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -698,6 +737,7 @@ export async function POST(req: NextRequest) {
     }
     logAudit('Ajout support PDF/ZIP/Code', `${fileName} (${course.title})`);
     await saveStoreAsync(store);
+    await persistCourseToConvex(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -720,6 +760,7 @@ export async function POST(req: NextRequest) {
     }
     logAudit('Suppression support PDF/ZIP', resourceId);
     await saveStoreAsync(store);
+    await persistCourseToConvex(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1486,6 +1527,7 @@ export async function POST(req: NextRequest) {
 
     logAudit('Création cours renforcement', `${ueCode} · ${title}`);
     await saveStoreAsync(store);
+    await persistCourseToConvex(newCourse);
     return NextResponse.json({
       createdCourseId: newCourse.id,
       state: serializeClientState(store, actor),
