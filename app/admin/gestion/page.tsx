@@ -21,6 +21,10 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+import { useMutation } from 'convex/react';
+import { api } from '@/convex/_generated/api';
+import type { Id } from '@/convex/_generated/dataModel';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { AdminPagination } from '@/components/admin/AdminPagination';
 import { BlogPanel } from '@/components/admin/BlogPanel';
 import { CategoriesPanel } from '@/components/admin/CategoriesPanel';
@@ -113,7 +117,10 @@ function AdminGestionInner({
   initialTab: string;
   initialQuizId: string;
 }) {
-  const { state, setStateDirect } = useAppState();
+  const { state, setStateDirect, updateState } = useAppState();
+  const convexAuth = isConvexAuthConfigured();
+  const assignRoleConvex = useMutation(api.users.assignRole);
+  const deleteUserConvex = useMutation(api.users.deleteUserAccount);
   const [tab, setTab] = useState(initialTab);
   const [notice, setNotice] = useState('');
 
@@ -526,6 +533,38 @@ function AdminGestionInner({
   };
 
   const handleAssignRole = async (userId: string, roleName: PlatformRole) => {
+    if (convexAuth) {
+      try {
+        await assignRoleConvex({
+          targetUserId: userId as Id<'users'>,
+          roleName,
+        });
+        updateState((prev) => {
+          if (!prev) return prev;
+          const mappedRole =
+            roleName === 'SuperAdmin'
+              ? 'SuperAdmin'
+              : roleName === 'Admin'
+                ? 'admin'
+                : roleName === 'Instructor'
+                  ? 'Instructor'
+                  : 'learner';
+          return {
+            ...prev,
+            allUsers: prev.allUsers.map((u) =>
+              u.id === userId ? { ...u, role: mappedRole } : u
+            ),
+          };
+        });
+        toast.success(`Rôle mis à jour : ${roleName}`);
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : 'Modification du rôle refusée.'
+        );
+      }
+      return;
+    }
+
     const res = await fetch('/api/admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -537,6 +576,31 @@ function AdminGestionInner({
       toast.success(`Rôle mis à jour : ${roleName}`);
     } else {
       toast.error(data?.error ?? 'Modification du rôle refusée.');
+    }
+  };
+
+  const handleDeleteUser = async (userId: string) => {
+    if (!convexAuth) {
+      toast.error('La suppression définitive nécessite Convex.');
+      return;
+    }
+    try {
+      await deleteUserConvex({ targetUserId: userId as Id<'users'> });
+      updateState((prev) =>
+        prev
+          ? {
+              ...prev,
+              allUsers: prev.allUsers.filter((u) => u.id !== userId),
+            }
+          : prev
+      );
+      toast.success('Compte utilisateur supprimé et données nettoyées.');
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de supprimer ce compte.'
+      );
     }
   };
 
@@ -705,7 +769,7 @@ function AdminGestionInner({
             {[
               { id: 'quiz', label: 'Quiz', icon: HelpCircle },
               { id: 'categories', label: 'Catégories', icon: FolderTree },
-              { id: 'apprenants', label: 'Apprenants', icon: Users },
+              { id: 'apprenants', label: 'Utilisateurs', icon: Users },
               { id: 'offres', label: 'Offres', icon: Tag },
               { id: 'paiements', label: 'Paiements', icon: CreditCard },
               { id: 'moderation', label: 'Modération', icon: ShieldAlert, badge: pendingModerationCount },
@@ -1222,9 +1286,11 @@ function AdminGestionInner({
             <LearnersPanel
               users={state?.allUsers ?? []}
               entitlements={state?.allEntitlements ?? []}
+              currentUserId={state?.user?.id}
               onAssignRole={(userId, role) => void handleAssignRole(userId, role)}
               onGrant={(userId, scope) => void handleGrant(userId, scope)}
               onRevokeEntitlement={(entitlementId) => void handleRevokeEntitlement(entitlementId)}
+              onDeleteUser={(userId) => handleDeleteUser(userId)}
             />
           </TabsContent>
 
