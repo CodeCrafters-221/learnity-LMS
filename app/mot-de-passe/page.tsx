@@ -1,11 +1,14 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { CheckCircle2, Eye, EyeOff, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { useAppState } from '@/components/providers/AppProvider';
+import { authClient } from '@/lib/auth-client';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -15,32 +18,82 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 type Step = 'forgot' | 'sent' | 'reset' | 'verify';
 
 function MotDePasseInner() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const tokenParam = searchParams.get('token') ?? '';
-  const initialStep = (searchParams.get('step') as Step | null) ?? (tokenParam ? 'reset' : 'forgot');
+  const errorParam = searchParams.get('error') ?? '';
+  const initialStep =
+    (searchParams.get('step') as Step | null) ?? (tokenParam ? 'reset' : 'forgot');
 
   const { state, setStateDirect } = useAppState();
   const [step, setStep] = useState<Step>(
-    initialStep === 'forgot' || initialStep === 'sent' || initialStep === 'reset' || initialStep === 'verify'
+    initialStep === 'forgot' ||
+      initialStep === 'sent' ||
+      initialStep === 'reset' ||
+      initialStep === 'verify'
       ? initialStep
       : 'forgot'
   );
   const [email, setEmail] = useState(state?.user?.email ?? '');
   const [resetToken, setResetToken] = useState(tokenParam);
   const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [confirmMsg, setConfirmMsg] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState(
+    errorParam === 'INVALID_TOKEN'
+      ? 'Ce lien de réinitialisation est invalide ou a expiré. Demande un nouveau lien.'
+      : ''
+  );
   const [submitting, setSubmitting] = useState(false);
+  const [resetSuccess, setResetSuccess] = useState(false);
+
+  useEffect(() => {
+    if (tokenParam) {
+      setResetToken(tokenParam);
+      setStep('reset');
+    }
+  }, [tokenParam]);
 
   const handleRequestReset = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    const trimmedEmail = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      const msg = 'Indique une adresse e-mail valide.';
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
+
     setSubmitting(true);
     try {
+      if (isConvexAuthConfigured()) {
+        const redirectTo =
+          typeof window !== 'undefined'
+            ? `${window.location.origin}/mot-de-passe?step=reset`
+            : '/mot-de-passe?step=reset';
+        const result = await authClient.requestPasswordReset({
+          email: trimmedEmail,
+          redirectTo,
+        });
+        if (result?.error) {
+          const msg =
+            result.error.message ??
+            "Impossible d'envoyer l'e-mail de réinitialisation pour le moment.";
+          setErrorMsg(msg);
+          toast.error(msg);
+          return;
+        }
+        setStep('sent');
+        toast.success('Si un compte existe, un e-mail a été envoyé.');
+        return;
+      }
+
       const res = await fetch('/api/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'reset_request', email }),
+        body: JSON.stringify({ action: 'reset_request', email: trimmedEmail }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -51,6 +104,10 @@ function MotDePasseInner() {
       }
       setStep('sent');
       toast.success('Lien de réinitialisation envoyé.');
+    } catch {
+      const msg = 'Impossible de joindre le serveur. Réessaie dans un instant.';
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -66,9 +123,46 @@ function MotDePasseInner() {
       toast.error(msg);
       return;
     }
+    if (newPassword !== confirmPassword) {
+      const msg = 'Les deux mots de passe ne correspondent pas.';
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
 
     setSubmitting(true);
     try {
+      if (isConvexAuthConfigured()) {
+        const token = resetToken.trim();
+        if (!token) {
+          const msg =
+            'Jeton de réinitialisation manquant. Ouvre le lien reçu par e-mail ou colle le code ci-dessus.';
+          setErrorMsg(msg);
+          toast.error(msg);
+          return;
+        }
+        const result = await authClient.resetPassword({
+          newPassword,
+          token,
+        });
+        if (result?.error) {
+          const msg =
+            result.error.message?.toLowerCase().includes('token')
+              ? 'Lien de réinitialisation invalide ou expiré. Demande un nouveau lien.'
+              : result.error.message ?? 'Impossible de mettre à jour le mot de passe.';
+          setErrorMsg(msg);
+          toast.error(msg);
+          return;
+        }
+        setNewPassword('');
+        setConfirmPassword('');
+        setResetSuccess(true);
+        const msg = 'Mot de passe mis à jour avec succès. Tu peux te connecter.';
+        setConfirmMsg(msg);
+        toast.success(msg);
+        return;
+      }
+
       const res = await fetch('/api/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -89,9 +183,15 @@ function MotDePasseInner() {
         setStateDirect(data.state);
       }
       setNewPassword('');
+      setConfirmPassword('');
+      setResetSuccess(true);
       const msg = data.message || 'Mot de passe mis à jour avec succès.';
       setConfirmMsg(msg);
       toast.success(msg);
+    } catch {
+      const msg = 'Impossible de joindre le serveur. Réessaie dans un instant.';
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -102,6 +202,37 @@ function MotDePasseInner() {
     setConfirmMsg('');
     setSubmitting(true);
     try {
+      if (isConvexAuthConfigured()) {
+        const targetEmail = (email || state?.user?.email || '').trim();
+        if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+          const msg = 'Indique une adresse e-mail valide pour recevoir le lien de vérification.';
+          setErrorMsg(msg);
+          toast.error(msg);
+          return;
+        }
+        const callbackURL =
+          typeof window !== 'undefined'
+            ? `${window.location.origin}/profil`
+            : '/profil';
+        const result = await authClient.sendVerificationEmail({
+          email: targetEmail,
+          callbackURL,
+        });
+        if (result?.error) {
+          const msg =
+            result.error.message ??
+            "Impossible d'envoyer l'e-mail de vérification pour le moment.";
+          setErrorMsg(msg);
+          toast.error(msg);
+          return;
+        }
+        const msg =
+          `Un lien de vérification a été envoyé à ${targetEmail}. Vérifie ta boîte de réception (et tes spams).`;
+        setConfirmMsg(msg);
+        toast.success('E-mail de vérification envoyé.');
+        return;
+      }
+
       const res = await fetch('/api/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -118,6 +249,10 @@ function MotDePasseInner() {
       const msg = 'E-mail vérifié ! Tu peux accéder au paiement.';
       setConfirmMsg(msg);
       toast.success(msg);
+    } catch {
+      const msg = 'Impossible de joindre le serveur. Réessaie dans un instant.';
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -134,6 +269,7 @@ function MotDePasseInner() {
               setStep(v);
               setConfirmMsg('');
               setErrorMsg('');
+              setResetSuccess(false);
             }
           }}
           className="hidden sm:block"
@@ -173,7 +309,8 @@ function MotDePasseInner() {
                   Mot de passe oublié ?
                 </h1>
                 <p className="text-sm text-[#6E6B65]">
-                  Indique ton e-mail : nous t&apos;envoyons un lien pour en choisir un nouveau.
+                  Indique ton e-mail : nous t&apos;envoyons un lien sécurisé par e-mail pour en
+                  choisir un nouveau.
                 </p>
               </div>
               <form onSubmit={handleRequestReset} className="space-y-4">
@@ -185,6 +322,7 @@ function MotDePasseInner() {
                     id="reset-email"
                     type="email"
                     required
+                    autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="toi@exemple.com"
@@ -197,88 +335,179 @@ function MotDePasseInner() {
                   disabled={submitting}
                   className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer"
                 >
-                  Envoyer le lien
+                  {submitting ? 'Envoi en cours…' : 'Envoyer le lien'}
                 </Button>
               </form>
             </>
           )}
 
           {step === 'sent' && (
-            <div className="space-y-4 pr-8">
+            <div className="space-y-4 pr-6">
+              <div className="w-11 h-11 rounded-2xl bg-[#FFEFE8] text-[#FF5218] flex items-center justify-center">
+                <Mail className="w-5 h-5" />
+              </div>
               <h1 className="text-2xl font-extrabold text-[#141413]">E-mail envoyé</h1>
               <p className="text-sm text-[#6E6B65] leading-relaxed">
-                Si un compte correspond à cet e-mail, un lien valable 1 heure vient d&apos;être
-                envoyé. Pense à vérifier tes spams.
+                Si un compte correspond à{' '}
+                <strong className="text-[#141413]">{email.trim() || 'cet e-mail'}</strong>, un
+                lien valable 1 heure vient d&apos;être envoyé. Pense à vérifier tes spams ou
+                courriers indésirables.
               </p>
-              <Button
-                type="button"
-                onClick={() => setStep('reset')}
-                className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer"
-              >
-                Ouvrir le lien de réinitialisation
-              </Button>
+              <div className="flex flex-col gap-2 pt-1">
+                <Button
+                  type="button"
+                  onClick={() => setStep('reset')}
+                  className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer"
+                >
+                  J&apos;ai déjà un code de réinitialisation
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setStep('forgot');
+                    setErrorMsg('');
+                  }}
+                  className="w-full h-10 rounded-xl border-[#D8D4CC] text-xs font-semibold text-[#141413] cursor-pointer"
+                >
+                  Utiliser une autre adresse e-mail
+                </Button>
+              </div>
             </div>
           )}
 
           {step === 'reset' && (
-            <form onSubmit={handleResetPassword} className="space-y-4">
-              <h1 className="text-2xl font-extrabold text-[#141413]">Nouveau mot de passe</h1>
-              {!state?.user && (
+            resetSuccess ? (
+              <div className="space-y-4 pr-6">
+                <div className="w-11 h-11 rounded-2xl bg-[#E8F8EF] text-[#1D9A56] flex items-center justify-center">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <h1 className="text-2xl font-extrabold text-[#141413]">Mot de passe mis à jour</h1>
+                <p className="text-sm text-[#6E6B65] leading-relaxed">
+                  {confirmMsg || 'Tu peux maintenant te connecter avec ton nouveau mot de passe.'}
+                </p>
+                <Button
+                  type="button"
+                  onClick={() => router.push('/connexion')}
+                  className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer"
+                >
+                  Aller à la connexion
+                </Button>
+              </div>
+            ) : (
+              <form onSubmit={handleResetPassword} className="space-y-4">
+                <div className="space-y-1 pr-10">
+                  <h1 className="text-2xl font-extrabold text-[#141413]">Nouveau mot de passe</h1>
+                  <p className="text-xs text-[#6E6B65]">
+                    Choisis un mot de passe d&apos;au moins 8 caractères.
+                  </p>
+                </div>
+
+                {!tokenParam && (!state?.user || isConvexAuthConfigured()) && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reset-token" className="text-xs font-semibold text-[#141413]">
+                      Code de réinitialisation (reçu par e-mail)
+                    </Label>
+                    <Input
+                      id="reset-token"
+                      type="text"
+                      value={resetToken}
+                      onChange={(e) => setResetToken(e.target.value)}
+                      placeholder="Colle le jeton du lien reçu"
+                      className="h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-xs font-mono"
+                    />
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
-                  <Label htmlFor="reset-token" className="text-xs font-semibold text-[#141413]">
-                    Code de réinitialisation (reçu par e-mail)
+                  <Label htmlFor="new-pw" className="text-xs font-semibold text-[#141413]">
+                    Nouveau mot de passe
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="new-pw"
+                      type={showPassword ? 'text' : 'password'}
+                      minLength={8}
+                      required
+                      autoComplete="new-password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="8 caractères minimum"
+                      className="h-11 px-3.5 pr-11 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={
+                        showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'
+                      }
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#6E6B65] hover:text-[#141413] hover:bg-[#F1EFEA] transition-colors cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="confirm-pw" className="text-xs font-semibold text-[#141413]">
+                    Confirmer le mot de passe
                   </Label>
                   <Input
-                    id="reset-token"
-                    type="text"
-                    value={resetToken}
-                    onChange={(e) => setResetToken(e.target.value)}
-                    placeholder="Colle le jeton du lien reçu"
-                    className="h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-xs font-mono"
+                    id="confirm-pw"
+                    type={showPassword ? 'text' : 'password'}
+                    minLength={8}
+                    required
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Retape le mot de passe"
+                    className="h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
                   />
                 </div>
-              )}
-              <div className="space-y-1.5">
-                <Label htmlFor="new-pw" className="text-xs font-semibold text-[#141413]">
-                  Nouveau mot de passe
-                </Label>
-                <Input
-                  id="new-pw"
-                  type="password"
-                  minLength={8}
-                  required
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="8 caractères minimum"
-                  className="h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
-                />
-              </div>
-              {errorMsg && <p className="text-xs font-semibold text-[#D9383A]">{errorMsg}</p>}
-              <Button
-                type="submit"
-                disabled={submitting}
-                className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer"
-              >
-                Enregistrer le mot de passe
-              </Button>
-              {confirmMsg && <p className="text-xs font-semibold text-[#1D9A56]">{confirmMsg}</p>}
-            </form>
+
+                {errorMsg && <p className="text-xs font-semibold text-[#D9383A]">{errorMsg}</p>}
+                <Button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer"
+                >
+                  {submitting ? 'Mise à jour…' : 'Enregistrer le mot de passe'}
+                </Button>
+                {confirmMsg && <p className="text-xs font-semibold text-[#1D9A56]">{confirmMsg}</p>}
+              </form>
+            )
           )}
 
           {step === 'verify' && (
-            <div className="space-y-4 pr-8">
+            <div className="space-y-4 pr-6">
               <h1 className="text-2xl font-extrabold text-[#141413]">Vérifier l&apos;e-mail</h1>
               <p className="text-sm text-[#6E6B65] leading-relaxed">
                 Tu peux déjà tester les 3 premières leçons gratuites. Confirme ton e-mail avant de
                 passer un paiement.
               </p>
+              {isConvexAuthConfigured() && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="verify-email" className="text-xs font-semibold text-[#141413]">
+                    Adresse e-mail
+                  </Label>
+                  <Input
+                    id="verify-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email || state?.user?.email || ''}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="toi@exemple.com"
+                    className="h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                  />
+                </div>
+              )}
               <Button
                 type="button"
                 disabled={submitting}
                 onClick={handleVerifyEmail}
                 className="w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold cursor-pointer"
               >
-                Confirmer mon adresse e-mail
+                {submitting ? 'Envoi en cours…' : 'Envoyer le lien de vérification'}
               </Button>
               {errorMsg && <p className="text-xs font-semibold text-[#D9383A]">{errorMsg}</p>}
               {confirmMsg && <p className="text-xs font-semibold text-[#1D9A56]">{confirmMsg}</p>}

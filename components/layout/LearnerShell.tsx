@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BrandLogo } from '@/components/shared/BrandLogo';
+import { NotificationsBell } from '@/components/shared/NotificationsBell';
 import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
@@ -318,7 +319,13 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
         </button>
 
         <div className="flex flex-col min-h-0 flex-1 space-y-6">
-          <div className={collapsed ? 'flex justify-center pt-1' : 'px-2 pt-1'}>
+          <div
+            className={
+              collapsed
+                ? 'flex flex-col items-center gap-3 pt-1'
+                : 'flex items-center justify-between gap-2 px-2 pt-1'
+            }
+          >
             {collapsed ? (
               <Link
                 href="/tableau-de-bord"
@@ -330,6 +337,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
             ) : (
               <BrandLogo />
             )}
+            <NotificationsBell align="left" />
           </div>
 
           <nav

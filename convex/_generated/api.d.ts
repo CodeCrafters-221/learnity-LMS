@@ -38,6 +38,7 @@ import type * as learning from "../learning.js";
 import type * as lessons from "../lessons.js";
 import type * as lib_accountDeletion from "../lib/accountDeletion.js";
 import type * as lib_auth_server from "../lib/auth/server.js";
+import type * as lib_brevo from "../lib/brevo.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_rbac from "../lib/rbac.js";
 import type * as notifications from "../notifications.js";
@@ -92,6 +93,7 @@ declare const fullApi: ApiFromModules<{
   lessons: typeof lessons;
   "lib/accountDeletion": typeof lib_accountDeletion;
   "lib/auth/server": typeof lib_auth_server;
+  "lib/brevo": typeof lib_brevo;
   "lib/errors": typeof lib_errors;
   "lib/rbac": typeof lib_rbac;
   notifications: typeof notifications;
