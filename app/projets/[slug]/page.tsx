@@ -26,13 +26,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   return buildMetadata({
-    title: proj.seo?.metaTitle || `${proj.title} — Projet guidé (${proj.difficulty})`,
-    description: proj.seo?.metaDescription || `${proj.tagline} ${proj.description}`,
+    title: `${proj.title} — Projet guidé (${proj.difficulty})`,
+    description: `${proj.tagline} ${proj.description}`,
     path: `/projets/${proj.slug}`,
-    canonicalOverride: proj.seo?.canonicalUrl ?? null,
-    ogImage: proj.seo?.ogImageUrl ?? null,
-    keywords: proj.seo?.keywords ?? [proj.title, ...proj.skills, 'projet guidé'],
-    noIndex: !proj.isPublished || Boolean(proj.seo?.noIndex),
+    keywords: [proj.title, ...proj.skills, 'projet guidé'],
+    noIndex: !proj.isPublished,
   });
 }
 

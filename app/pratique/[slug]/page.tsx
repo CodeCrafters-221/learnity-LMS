@@ -26,18 +26,16 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   return buildMetadata({
-    title: ex.seo?.metaTitle || `${ex.title} — Exercice ${ex.category} (${ex.difficulty})`,
-    description: ex.seo?.metaDescription || ex.description,
+    title: `${ex.title} — Exercice ${ex.category} (${ex.difficulty})`,
+    description: ex.description,
     path: `/pratique/${ex.slug}`,
-    canonicalOverride: ex.seo?.canonicalUrl ?? null,
-    ogImage: ex.seo?.ogImageUrl ?? null,
-    keywords: ex.seo?.keywords ?? [
+    keywords: [
       ex.title,
       ex.category,
       `exercice ${ex.category}`,
       ex.difficulty,
     ],
-    noIndex: !ex.isPublished || Boolean(ex.seo?.noIndex),
+    noIndex: !ex.isPublished,
   });
 }
 

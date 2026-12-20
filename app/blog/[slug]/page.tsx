@@ -34,19 +34,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     });
   }
 
-  const isIndexable = post.status === 'published' && !post.seo?.noIndex;
-  const title = post.seo?.metaTitle || post.title;
-  const description = post.seo?.metaDescription || post.excerpt;
+  const isIndexable = post.status === 'published';
 
   return buildMetadata({
-    title,
-    description,
+    title: post.title,
+    description: post.excerpt,
     path: `/blog/${post.slug}`,
-    canonicalOverride: post.seo?.canonicalUrl ?? null,
     ogType: 'article',
-    ogImage: post.seo?.ogImageUrl ?? null,
-    useSegmentOgImage: !post.seo?.ogImageUrl,
-    keywords: post.seo?.keywords ?? [post.category, ...post.tags, 'blog Learnity'],
+    useSegmentOgImage: true,
+    keywords: [post.category, ...post.tags, 'blog Learnity'],
     authors: [post.authorName || 'Équipe Learnity'],
     modifiedTime: post.updatedAt ? new Date(post.updatedAt).toISOString() : undefined,
     noIndex: !isIndexable,
@@ -91,14 +87,13 @@ export default async function BlogArticlePage({ params }: PageProps) {
           data={[
             buildBlogPostingJsonLd({
               slug: seoPost.slug,
-              title: seoPost.seo?.metaTitle || seoPost.title,
-              description: seoPost.seo?.metaDescription || seoPost.excerpt,
+              title: seoPost.title,
+              description: seoPost.excerpt,
               authorName: seoPost.authorName,
               publishedAt: seoPost.publishedAt,
               updatedAt: seoPost.updatedAt,
               category: seoPost.category,
               tags: seoPost.tags,
-              imageUrl: seoPost.seo?.ogImageUrl ?? undefined,
             }),
             buildBreadcrumbJsonLd([
               { name: 'Accueil', path: '/' },

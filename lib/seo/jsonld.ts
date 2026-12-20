@@ -75,21 +75,15 @@ export interface CourseJsonLdInput {
 export function buildCourseJsonLd(input: CourseJsonLdInput) {
   const url = absoluteUrl(input.path ?? `/cours/${input.slug}`);
   const offers =
-    typeof input.lifetimePriceFcfa === 'number' && input.lifetimePriceFcfa > 0
+    typeof input.lifetimePriceFcfa === 'number'
       ? {
           '@type': 'Offer',
-          price: input.lifetimePriceFcfa,
+          price: Math.max(0, input.lifetimePriceFcfa),
           priceCurrency: 'XOF',
           availability: 'https://schema.org/InStock',
           url,
         }
-      : {
-          '@type': 'Offer',
-          price: 0,
-          priceCurrency: 'XOF',
-          availability: 'https://schema.org/InStock',
-          url,
-        };
+      : undefined;
 
   return {
     '@context': 'https://schema.org',
@@ -101,13 +95,12 @@ export function buildCourseJsonLd(input: CourseJsonLdInput) {
     educationalLevel: input.level,
     courseCode: input.ueCode,
     about: [input.domain, input.technology].filter(Boolean),
-    numberOfCredits: undefined,
     provider: {
       '@type': 'EducationalOrganization',
       name: DEFAULT_SITE_NAME,
       sameAs: getSiteUrl(),
     },
-    offers,
+    ...(offers ? { offers } : {}),
     ...(input.ratingValue && input.reviewCount && input.reviewCount > 0
       ? {
           aggregateRating: {
@@ -140,6 +133,10 @@ export function buildBlogPostingJsonLd(input: BlogPostingJsonLdInput) {
     ? absoluteUrl(input.imageUrl)
     : absoluteUrl(`/blog/${input.slug}/opengraph-image`);
 
+  const parsedPublished = input.publishedAt ? Date.parse(input.publishedAt) : NaN;
+  const datePublished = Number.isFinite(parsedPublished)
+    ? new Date(parsedPublished).toISOString()
+    : undefined;
   const dateModified = input.updatedAt
     ? new Date(input.updatedAt).toISOString()
     : undefined;
@@ -170,6 +167,7 @@ export function buildBlogPostingJsonLd(input: BlogPostingJsonLdInput) {
         url: absoluteUrl('/assets/aistudio/learnity-symbole-orange_bec329c0.png'),
       },
     },
+    ...(datePublished ? { datePublished } : {}),
     ...(dateModified ? { dateModified } : {}),
   };
 }

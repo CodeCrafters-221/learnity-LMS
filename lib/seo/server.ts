@@ -9,7 +9,6 @@ import {
   DEFAULT_SITE_NAME,
   DEFAULT_SITE_TITLE,
   getStaticRoutePreset,
-  STATIC_SEO_ROUTES,
 } from './config';
 import { buildMetadata, type SeoOverrideInput } from './metadata';
 
@@ -115,7 +114,6 @@ export interface SitemapDataResult {
   blogPosts: Array<{ slug: string; updatedAt: number }>;
   exercises: Array<{ slug: string; updatedAt: number }>;
   projects: Array<{ slug: string; updatedAt: number }>;
-  pageOverrides: Array<{ routeKey: string; noIndex: boolean; updatedAt: number }>;
 }
 
 async function safeConvexQuery<T>(fn: () => Promise<T>): Promise<T | null> {
@@ -127,16 +125,6 @@ async function safeConvexQuery<T>(fn: () => Promise<T>): Promise<T | null> {
   }
 }
 
-export async function getDynamicPageSeo(routeKey: string) {
-  const res = await safeConvexQuery(() =>
-    fetchQuery(api.seo.getPageSeo, { routeKey })
-  );
-  return {
-    global: res?.global ?? null,
-    page: res?.page ?? null,
-  };
-}
-
 export async function buildStaticRouteMetadata(
   routeKey: string,
   overrides?: {
@@ -145,37 +133,14 @@ export async function buildStaticRouteMetadata(
   }
 ): Promise<Metadata> {
   const preset = getStaticRoutePreset(routeKey);
-  const { global, page } = await getDynamicPageSeo(routeKey);
-
-  const siteName = global?.siteName || DEFAULT_SITE_NAME;
-  const title =
-    page?.metaTitle ||
-    preset?.defaultTitle ||
-    global?.metaTitle ||
-    DEFAULT_SITE_TITLE;
-  const description =
-    page?.metaDescription ||
-    preset?.defaultDescription ||
-    global?.metaDescription ||
-    DEFAULT_SITE_DESCRIPTION;
-  const ogImage = page?.ogImageUrl || global?.ogImageUrl || null;
-  const keywords =
-    page?.keywords ??
-    preset?.defaultKeywords ??
-    global?.keywords ??
-    DEFAULT_KEYWORDS;
 
   return buildMetadata({
-    title,
-    description,
+    title: preset?.defaultTitle || DEFAULT_SITE_TITLE,
+    description: preset?.defaultDescription || DEFAULT_SITE_DESCRIPTION,
     path: overrides?.canonicalPath ?? routeKey,
-    canonicalOverride: page?.canonicalUrl ?? null,
     absoluteTitle: overrides?.absoluteTitle ?? routeKey === '/',
-    ogImage,
-    keywords,
-    noIndex: Boolean(page?.noIndex),
-    siteName,
-    twitterHandle: global?.twitterHandle,
+    keywords: preset?.defaultKeywords ?? DEFAULT_KEYWORDS,
+    siteName: DEFAULT_SITE_NAME,
   });
 }
 
@@ -430,11 +395,6 @@ export async function getDynamicSitemapData(): Promise<SitemapDataResult> {
         slug: p.slug,
         updatedAt: now,
       })),
-      pageOverrides: STATIC_SEO_ROUTES.map((r) => ({
-        routeKey: r.routeKey,
-        noIndex: false,
-        updatedAt: now,
-      })),
     };
   } catch {
     return {
@@ -443,7 +403,6 @@ export async function getDynamicSitemapData(): Promise<SitemapDataResult> {
       blogPosts: [],
       exercises: [],
       projects: [],
-      pageOverrides: [],
     };
   }
 }

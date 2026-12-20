@@ -36,22 +36,16 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     });
   }
 
-  const isIndexable = course.status === 'Publié' && !course.seo?.noIndex;
-  const title =
-    course.seo?.metaTitle ||
-    `${course.title} — Formation ${course.technology} (${course.level})`;
-  const description =
-    course.seo?.metaDescription ||
-    `${course.subtitle} ${course.lessonCount} leçons (${course.totalDuration}), ${course.quizCount} quiz corrigés. 3 leçons gratuites sur Learnity.`;
+  const isIndexable = course.status === 'Publié';
+  const title = `${course.title} — Formation ${course.technology} (${course.level})`;
+  const description = `${course.subtitle} ${course.lessonCount} leçons (${course.totalDuration}), ${course.quizCount} quiz corrigés. 3 leçons gratuites sur Learnity.`;
 
   return buildMetadata({
     title,
     description,
     path: `/cours/${course.slug}`,
-    canonicalOverride: course.seo?.canonicalUrl ?? null,
-    ogImage: course.seo?.ogImageUrl ?? null,
-    useSegmentOgImage: !course.seo?.ogImageUrl,
-    keywords: course.seo?.keywords ?? [
+    useSegmentOgImage: true,
+    keywords: [
       course.title,
       course.technology,
       course.domain,
@@ -111,7 +105,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
             buildCourseJsonLd({
               slug: seoCourse.slug,
               title: seoCourse.title,
-              description: seoCourse.seo?.metaDescription || seoCourse.subtitle,
+              description: seoCourse.subtitle,
               level: seoCourse.level,
               technology: seoCourse.technology,
               domain: seoCourse.domain,

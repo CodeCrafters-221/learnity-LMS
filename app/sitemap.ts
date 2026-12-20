@@ -8,21 +8,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const data = await getDynamicSitemapData();
   const now = new Date();
 
-  const overrideMap = new Map(
-    data.pageOverrides.map((o) => [o.routeKey, o])
-  );
-
-  const staticEntries: MetadataRoute.Sitemap = STATIC_SEO_ROUTES.filter(
-    (route) => !overrideMap.get(route.routeKey)?.noIndex
-  ).map((route) => {
-    const override = overrideMap.get(route.routeKey);
-    return {
-      url: absoluteUrl(route.routeKey),
-      lastModified: override?.updatedAt ? new Date(override.updatedAt) : now,
-      changeFrequency: route.changeFrequency,
-      priority: route.priority,
-    };
-  });
+  const staticEntries: MetadataRoute.Sitemap = STATIC_SEO_ROUTES.map((route) => ({
+    url: absoluteUrl(route.routeKey),
+    lastModified: now,
+    changeFrequency: route.changeFrequency,
+    priority: route.priority,
+  }));
 
   const courseEntries: MetadataRoute.Sitemap = data.courses.map((course) => ({
     url: absoluteUrl(`/cours/${course.slug}`),

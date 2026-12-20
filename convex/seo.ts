@@ -1,73 +1,5 @@
 import { v } from 'convex/values';
-import { mutation, query } from './_generated/server';
-import { seoFieldsValidator } from './schema';
-import { requirePermission } from './lib/rbac';
-import { throwAppError } from './lib/errors';
-
-function cleanOptionalString(value?: string): string | undefined {
-  if (value === undefined) return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function cleanKeywords(keywords?: string[]): string[] | undefined {
-  if (!keywords) return undefined;
-  const cleaned = Array.from(
-    new Set(keywords.map((k) => k.trim()).filter(Boolean))
-  ).slice(0, 20);
-  return cleaned.length > 0 ? cleaned : undefined;
-}
-
-function sanitizeSeoFields(
-  seo?: {
-    metaTitle?: string;
-    metaDescription?: string;
-    ogImageUrl?: string;
-    canonicalUrl?: string;
-    noIndex?: boolean;
-    keywords?: string[];
-  }
-) {
-  if (!seo) return undefined;
-  const normalized = {
-    metaTitle: cleanOptionalString(seo.metaTitle),
-    metaDescription: cleanOptionalString(seo.metaDescription),
-    ogImageUrl: cleanOptionalString(seo.ogImageUrl),
-    canonicalUrl: cleanOptionalString(seo.canonicalUrl),
-    noIndex: seo.noIndex === true ? true : undefined,
-    keywords: cleanKeywords(seo.keywords),
-  };
-  const hasAny = Object.values(normalized).some((val) => val !== undefined);
-  return hasAny ? normalized : undefined;
-}
-
-/**
- * Public read: global SEO settings + optional route-specific override.
- */
-export const getPageSeo = query({
-  args: {
-    routeKey: v.string(),
-  },
-  handler: async (ctx, args) => {
-    const [globalDoc, pageDoc] = await Promise.all([
-      ctx.db
-        .query('seoSettings')
-        .withIndex('by_route_key', (q) => q.eq('routeKey', 'global'))
-        .unique(),
-      args.routeKey === 'global'
-        ? Promise.resolve(null)
-        : ctx.db
-            .query('seoSettings')
-            .withIndex('by_route_key', (q) => q.eq('routeKey', args.routeKey))
-            .unique(),
-    ]);
-
-    return {
-      global: globalDoc,
-      page: pageDoc,
-    };
-  },
-});
+import { query } from './_generated/server';
 
 /**
  * Public read: lightweight SEO payload for a course detail page.
@@ -326,7 +258,6 @@ export const getSitemapData = query({
       publishedPosts,
       publishedExercises,
       publishedProjects,
-      pageOverrides,
     ] = await Promise.all([
       ctx.db
         .query('courses')
@@ -352,196 +283,30 @@ export const getSitemapData = query({
         .query('projects')
         .withIndex('by_published', (q) => q.eq('isPublished', true))
         .take(200),
-      ctx.db.query('seoSettings').take(100),
     ]);
 
     return {
-      courses: publishedTraining
-        .filter((c) => !c.seo?.noIndex)
-        .map((c) => ({ slug: c.slug, updatedAt: c.updatedAt })),
-      reinforcementUes: publishedReinforcement
-        .filter((c) => !c.seo?.noIndex)
-        .map((c) => ({
-          slug: c.slug,
-          ueCode: c.ueCode ?? c.slug,
-          updatedAt: c.updatedAt,
-        })),
-      blogPosts: publishedPosts
-        .filter((p) => !p.seo?.noIndex)
-        .map((p) => ({ slug: p.slug, updatedAt: p.updatedAt })),
-      exercises: publishedExercises
-        .filter((e) => !e.seo?.noIndex)
-        .map((e) => ({ slug: e.slug, updatedAt: e.updatedAt })),
-      projects: publishedProjects
-        .filter((p) => !p.seo?.noIndex)
-        .map((p) => ({ slug: p.slug, updatedAt: p.updatedAt })),
-      pageOverrides: pageOverrides.map((s) => ({
-        routeKey: s.routeKey,
-        noIndex: Boolean(s.noIndex),
-        updatedAt: s.updatedAt,
-      })),
-    };
-  },
-});
-
-/**
- * Admin read: all SEO settings & entity summaries for the Admin SEO panel.
- */
-export const listAdminSeoOverview = query({
-  args: {},
-  handler: async (ctx) => {
-    await requirePermission(
-      ctx,
-      'course:publish',
-      'Accès réservé aux administrateurs.'
-    );
-
-    const [settings, courses, blogPosts] = await Promise.all([
-      ctx.db.query('seoSettings').take(100),
-      ctx.db.query('courses').order('desc').take(250),
-      ctx.db.query('blogPosts').order('desc').take(250),
-    ]);
-
-    return {
-      settings,
-      courses: courses.map((c) => ({
-        id: c._id,
+      courses: publishedTraining.map((c) => ({
         slug: c.slug,
-        kind: c.kind,
-        ueCode: c.ueCode,
-        title: c.title,
-        subtitle: c.subtitle,
-        technology: c.technology,
-        level: c.level,
-        status: c.status,
-        seo: c.seo ?? null,
         updatedAt: c.updatedAt,
       })),
-      blogPosts: blogPosts.map((p) => ({
-        id: p._id,
+      reinforcementUes: publishedReinforcement.map((c) => ({
+        slug: c.slug,
+        ueCode: c.ueCode ?? c.slug,
+        updatedAt: c.updatedAt,
+      })),
+      blogPosts: publishedPosts.map((p) => ({
         slug: p.slug,
-        title: p.title,
-        excerpt: p.excerpt,
-        category: p.category,
-        status: p.status,
-        seo: p.seo ?? null,
+        updatedAt: p.updatedAt,
+      })),
+      exercises: publishedExercises.map((e) => ({
+        slug: e.slug,
+        updatedAt: e.updatedAt,
+      })),
+      projects: publishedProjects.map((p) => ({
+        slug: p.slug,
         updatedAt: p.updatedAt,
       })),
     };
-  },
-});
-
-/**
- * Admin write: upsert global or static-route SEO configuration.
- */
-export const upsertPageSeo = mutation({
-  args: {
-    routeKey: v.string(),
-    label: v.optional(v.string()),
-    siteName: v.optional(v.string()),
-    titleTemplate: v.optional(v.string()),
-    metaTitle: v.optional(v.string()),
-    metaDescription: v.optional(v.string()),
-    ogImageUrl: v.optional(v.string()),
-    canonicalUrl: v.optional(v.string()),
-    twitterHandle: v.optional(v.string()),
-    keywords: v.optional(v.array(v.string())),
-    noIndex: v.optional(v.boolean()),
-  },
-  handler: async (ctx, args) => {
-    const actor = await requirePermission(
-      ctx,
-      'course:publish',
-      'Action réservée aux administrateurs.'
-    );
-
-    const routeKey = args.routeKey.trim();
-    if (!routeKey) {
-      throwAppError('VALIDATION_ERROR', 'La clé de route SEO est obligatoire.');
-    }
-
-    const existing = await ctx.db
-      .query('seoSettings')
-      .withIndex('by_route_key', (q) => q.eq('routeKey', routeKey))
-      .unique();
-
-    const payload = {
-      routeKey,
-      label: cleanOptionalString(args.label),
-      siteName: cleanOptionalString(args.siteName),
-      titleTemplate: cleanOptionalString(args.titleTemplate),
-      metaTitle: cleanOptionalString(args.metaTitle),
-      metaDescription: cleanOptionalString(args.metaDescription),
-      ogImageUrl: cleanOptionalString(args.ogImageUrl),
-      canonicalUrl: cleanOptionalString(args.canonicalUrl),
-      twitterHandle: cleanOptionalString(args.twitterHandle),
-      keywords: cleanKeywords(args.keywords),
-      noIndex: args.noIndex === true ? true : undefined,
-      updatedBy: actor.appUser._id,
-      updatedAt: Date.now(),
-    };
-
-    if (existing) {
-      await ctx.db.patch('seoSettings', existing._id, payload);
-      return existing._id;
-    }
-
-    return await ctx.db.insert('seoSettings', payload);
-  },
-});
-
-/**
- * Admin write: update SEO fields on a course.
- */
-export const updateCourseSeo = mutation({
-  args: {
-    courseId: v.id('courses'),
-    seo: seoFieldsValidator,
-  },
-  handler: async (ctx, args) => {
-    await requirePermission(
-      ctx,
-      'course:publish',
-      'Action réservée aux administrateurs.'
-    );
-
-    const course = await ctx.db.get('courses', args.courseId);
-    if (!course) {
-      throwAppError('NOT_FOUND', 'Cours introuvable.');
-    }
-
-    await ctx.db.patch('courses', args.courseId, {
-      seo: sanitizeSeoFields(args.seo),
-      updatedAt: Date.now(),
-    });
-    return { ok: true };
-  },
-});
-
-/**
- * Admin write: update SEO fields on a blog post.
- */
-export const updateBlogPostSeo = mutation({
-  args: {
-    postId: v.id('blogPosts'),
-    seo: seoFieldsValidator,
-  },
-  handler: async (ctx, args) => {
-    await requirePermission(
-      ctx,
-      'course:publish',
-      'Action réservée aux administrateurs.'
-    );
-
-    const post = await ctx.db.get('blogPosts', args.postId);
-    if (!post) {
-      throwAppError('NOT_FOUND', 'Article introuvable.');
-    }
-
-    await ctx.db.patch('blogPosts', args.postId, {
-      seo: sanitizeSeoFields(args.seo),
-      updatedAt: Date.now(),
-    });
-    return { ok: true };
   },
 });

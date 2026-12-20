@@ -28,21 +28,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     });
   }
 
-  const isIndexable = ue.status === 'Publié' && !ue.seo?.noIndex;
-  const title =
-    ue.seo?.metaTitle ||
-    `${ue.ueCode} : ${ue.title} — Renforcement UNCHK${ue.semester ? ` (${ue.semester})` : ''}`;
-  const description =
-    ue.seo?.metaDescription ||
-    `${ue.subtitle} Fiches de révision, TD corrigés et préparation aux examens UNCHK sur Learnity.`;
+  const isIndexable = ue.status === 'Publié';
+  const title = `${ue.ueCode} : ${ue.title} — Renforcement UNCHK${ue.semester ? ` (${ue.semester})` : ''}`;
+  const description = `${ue.subtitle} Fiches de révision, TD corrigés et préparation aux examens UNCHK sur Learnity.`;
 
   return buildMetadata({
     title,
     description,
     path: `/renforcement/ue/${encodeURIComponent(ue.ueCode)}`,
-    canonicalOverride: ue.seo?.canonicalUrl ?? null,
-    ogImage: ue.seo?.ogImageUrl ?? null,
-    keywords: ue.seo?.keywords ?? [
+    keywords: [
       ue.ueCode,
       ue.title,
       'UNCHK',
@@ -71,7 +65,7 @@ export default async function UeDetailPage({ params }: PageProps) {
               slug: ue.slug,
               path: `/renforcement/ue/${encodeURIComponent(ue.ueCode)}`,
               title: `${ue.ueCode} — ${ue.title}`,
-              description: ue.seo?.metaDescription || ue.subtitle,
+              description: ue.subtitle,
               level: ue.level,
               totalDuration: ue.totalDuration,
               lessonCount: ue.lessonCount,
