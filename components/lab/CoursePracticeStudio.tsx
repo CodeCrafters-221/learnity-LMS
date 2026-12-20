@@ -11,9 +11,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Code2,
+  Columns3,
   Eye,
   Lightbulb,
   Loader2,
+  Maximize2,
   Monitor,
   Play,
   Plus,
@@ -92,6 +94,37 @@ export function CoursePracticeStudio({
   const [viewportMode, setViewportMode] = useState<'desktop' | 'mobile'>('desktop');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'guide' | 'ai'>('guide');
+  const [layoutPreset, setLayoutPreset] = useState<'focus' | 'guided' | 'result'>('guided');
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('learnity-studio-layout');
+      if (saved === 'focus' || saved === 'guided' || saved === 'result') {
+        setLayoutPreset(saved);
+        setDrawerOpen(saved === 'guided');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const applyLayoutPreset = useCallback((preset: 'focus' | 'guided' | 'result') => {
+    setLayoutPreset(preset);
+    if (preset === 'guided') {
+      setDrawerOpen(true);
+    } else if (preset === 'focus') {
+      setDrawerOpen(false);
+      setMobilePane('code');
+    } else {
+      setDrawerOpen(false);
+      setMobilePane('output');
+    }
+    try {
+      window.localStorage.setItem('learnity-studio-layout', preset);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   // Inline new file creation
   const [creatingFile, setCreatingFile] = useState(false);
@@ -166,7 +199,10 @@ export function CoursePracticeStudio({
     setPreviewFiles(workspace.files);
     setRunNonce((n) => n + 1);
     setMobilePane('output');
-  }, [workspace.files]);
+    if (layoutPreset === 'focus') {
+      setLayoutPreset('guided');
+    }
+  }, [workspace.files, layoutPreset]);
 
   const handleManualSave = useCallback(async () => {
     handleRun();
@@ -289,6 +325,9 @@ export function CoursePracticeStudio({
     } else {
       setDrawerTab(tab);
       setDrawerOpen(true);
+      if (layoutPreset === 'result') {
+        setLayoutPreset('guided');
+      }
     }
   };
 
@@ -347,6 +386,53 @@ export function CoursePracticeStudio({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {/* Desktop Layout Preset Switcher */}
+          <div
+            className="hidden lg:inline-flex items-center gap-0.5 p-0.5 h-8 rounded-lg bg-[#1F1E1B] border border-[#2F2D28]"
+            role="group"
+            aria-label="Mise en page de l’atelier"
+          >
+            <button
+              type="button"
+              onClick={() => applyLayoutPreset('focus')}
+              className={`h-full px-2 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                layoutPreset === 'focus'
+                  ? 'bg-[#2E2C27] text-white'
+                  : 'text-[#9C968B] hover:text-white'
+              }`}
+              title="Focus Code (éditeur plein écran)"
+            >
+              <Code2 className="w-3 h-3" />
+              <span>Focus</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => applyLayoutPreset('guided')}
+              className={`h-full px-2 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                layoutPreset === 'guided'
+                  ? 'bg-[#2E2C27] text-white'
+                  : 'text-[#9C968B] hover:text-white'
+              }`}
+              title="Mode Guidé (Consigne + Code + Aperçu)"
+            >
+              <Columns3 className="w-3 h-3" />
+              <span>Guidé</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => applyLayoutPreset('result')}
+              className={`h-full px-2 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                layoutPreset === 'result'
+                  ? 'bg-[#2E2C27] text-white'
+                  : 'text-[#9C968B] hover:text-white'
+              }`}
+              title="Mode Résultat (Aperçu plein écran)"
+            >
+              <Maximize2 className="w-3 h-3" />
+              <span>Résultat</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => openDrawer('guide')}
@@ -644,8 +730,12 @@ export function CoursePracticeStudio({
 
         {/* Left Pane: Minimal Multi-File Editor */}
         <section
-          className={`flex-1 min-w-0 flex flex-col bg-[#141413] lg:border-r lg:border-[#262522] ${
-            mobilePane === 'output' ? 'hidden lg:flex' : 'flex'
+          className={`flex-1 min-w-0 flex-col bg-[#141413] ${
+            layoutPreset === 'guided' ? 'lg:border-r lg:border-[#262522]' : ''
+          } ${
+            mobilePane === 'output' ? 'hidden' : 'flex'
+          } ${
+            layoutPreset === 'result' ? 'lg:hidden' : 'lg:flex'
           }`}
         >
           {/* File Tabs */}
@@ -760,8 +850,12 @@ export function CoursePracticeStudio({
 
         {/* Right Pane: Unified Preview / Console */}
         <section
-          className={`flex-1 lg:max-w-[46%] min-w-0 flex flex-col bg-[#FAF8F5] text-[#141413] ${
-            mobilePane === 'code' ? 'hidden lg:flex' : 'flex'
+          className={`flex-1 min-w-0 flex-col bg-[#FAF8F5] text-[#141413] ${
+            layoutPreset === 'result' ? 'lg:max-w-none' : 'lg:max-w-[44%]'
+          } ${
+            mobilePane === 'code' ? 'hidden' : 'flex'
+          } ${
+            layoutPreset === 'focus' ? 'lg:hidden' : 'lg:flex'
           }`}
         >
           <div className="shrink-0 h-10 bg-white border-b border-[#E8E5DE] px-3 flex items-center justify-between gap-2">
