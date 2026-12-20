@@ -220,6 +220,7 @@ export function FlashcardDeck({
   const [quizScore, setQuizScore] = useState(0);
   const [quizWrongIds, setQuizWrongIds] = useState<string[]>([]);
   const [quizDone, setQuizDone] = useState(false);
+  const [showQuizHint, setShowQuizHint] = useState(false);
 
   // Sync card order only when the actual set of flashcard IDs changes
   const cardsSignature = useMemo(() => cards.map((c) => c.id).join('|'), [cards]);
@@ -471,7 +472,7 @@ export function FlashcardDeck({
   const startFlashQuiz = useCallback(
     (subset?: Flashcard[]) => {
       const source = subset && subset.length > 0 ? subset : cards;
-      if (source.length < 2) return;
+      if (cards.length < 2) return;
       const pool = source.length >= 4 ? source : cards;
       const built = buildFlashQuiz(pool).filter((q) => source.some((s) => s.id === q.card.id));
       setQuizQuestions(built);
@@ -480,6 +481,7 @@ export function FlashcardDeck({
       setQuizScore(0);
       setQuizWrongIds([]);
       setQuizDone(false);
+      setShowQuizHint(false);
       setMode('quiz');
     },
     [cards]
@@ -517,6 +519,7 @@ export function FlashcardDeck({
   };
 
   const handleNextQuizQuestion = () => {
+    setShowQuizHint(false);
     if (quizIndex + 1 >= quizQuestions.length) {
       setQuizDone(true);
     } else {
@@ -545,6 +548,19 @@ export function FlashcardDeck({
         return;
       }
 
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const isHintKey = e.key === 'h' || e.key === 'H';
+
+      if (mode === 'quiz' && !quizDone) {
+        const activeQ = quizQuestions[quizIndex];
+        if (isHintKey && activeQ?.card.hint && quizSelectedId === null) {
+          e.preventDefault();
+          setShowQuizHint((prev) => !prev);
+        }
+        return;
+      }
+
       if (mode !== 'cards' || isCompleted || !activeCard) return;
 
       if (e.key === ' ' || e.key === 'Enter') {
@@ -562,15 +578,34 @@ export function FlashcardDeck({
       } else if (e.key === '2') {
         e.preventDefault();
         void handleRate('known');
-      } else if ((e.key === 'h' || e.key === 'H') && activeCard.hint) {
+      } else if (isHintKey && activeCard.hint) {
         e.preventDefault();
-        setShowHint((prev) => !prev);
+        if (isFlipped) {
+          setIsFlipped(false);
+          setShowHint(true);
+        } else {
+          setShowHint((prev) => !prev);
+        }
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeCard, handleFlip, handleNext, handlePrev, handleRate, isCompleted, isFullscreen, mode]);
+  }, [
+    activeCard,
+    handleFlip,
+    handleNext,
+    handlePrev,
+    handleRate,
+    isCompleted,
+    isFlipped,
+    isFullscreen,
+    mode,
+    quizDone,
+    quizIndex,
+    quizQuestions,
+    quizSelectedId,
+  ]);
 
   // Empty state when the UE has no flashcards yet
   if (cards.length === 0) {
@@ -807,6 +842,26 @@ export function FlashcardDeck({
                   <div className="text-xl sm:text-2xl font-extrabold text-[#141413] leading-snug">
                     <RichFlashcardText text={activeQuizQ.card.front} tone="light" align="left" />
                   </div>
+                  {activeQuizQ.card.hint && quizSelectedId === null && (
+                    <div className="pt-1 flex flex-col items-start gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowQuizHint((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF8F5] hover:bg-[#EFECE6] border border-[#E8E5DE] text-[11px] font-bold text-[#6E6B65] hover:text-[#141413] transition-colors cursor-pointer"
+                      >
+                        <Lightbulb className="w-3.5 h-3.5 text-[#D97706]" />
+                        {showQuizHint ? 'Masquer l’indice' : 'Afficher l’indice'}
+                        <kbd className="hidden sm:inline ml-0.5 px-1 py-0 rounded bg-[#EFECE6] border border-[#DFDBD2] font-mono text-[9px] text-[#5C5953]">
+                          H
+                        </kbd>
+                      </button>
+                      {showQuizHint && (
+                        <div className="w-full rounded-xl bg-[#FEF9EC] border border-[#F3E2B3] px-4 py-2.5 text-xs text-[#6B5416] text-left leading-relaxed">
+                          {activeQuizQ.card.hint}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-2.5">
@@ -1241,12 +1296,14 @@ export function FlashcardDeck({
                   </kbd>{' '}
                   Naviguer
                 </span>
-                <span>
-                  <kbd className="px-1.5 py-0.5 rounded bg-[#EFECE6] border border-[#DFDBD2] font-mono text-[10px] text-[#5C5953]">
-                    H
-                  </kbd>{' '}
-                  Indice
-                </span>
+                {activeCard.hint && (
+                  <span>
+                    <kbd className="px-1.5 py-0.5 rounded bg-[#EFECE6] border border-[#DFDBD2] font-mono text-[10px] text-[#5C5953]">
+                      H
+                    </kbd>{' '}
+                    Indice
+                  </span>
+                )}
                 <span>
                   <kbd className="px-1.5 py-0.5 rounded bg-[#EFECE6] border border-[#DFDBD2] font-mono text-[10px] text-[#5C5953]">
                     1
