@@ -266,8 +266,15 @@ export function CoursePracticeStudio({
   const handleCompleteExercise = async () => {
     setCompleting(true);
     try {
-      await markExerciseMutation({ lessonKey: currentLesson.id });
-      toast.success('Atelier validé (+20 XP) !');
+      const data = await markExerciseMutation({
+        lessonKey: currentLesson.id,
+        courseSlug: course.slug,
+      });
+      toast.success(
+        data.xpAdded > 0
+          ? `Atelier validé (+${data.xpAdded} XP) !`
+          : 'Atelier validé.'
+      );
     } catch {
       toast.error('Connecte-toi pour valider cet atelier.');
     } finally {

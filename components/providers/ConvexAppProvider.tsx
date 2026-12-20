@@ -112,6 +112,16 @@ function ConvexAppSync() {
   // ── Leaderboard ────────────────────────────────────────────────────────────
   const leaderboard = useQuery(api.gamification.getLeaderboard, { period: 'weekly' });
 
+  // ── My XP Summary & Learning State (live Convex sync) ─────────────────────
+  const myXpSummary = useQuery(
+    api.gamification.getMyXpSummary,
+    me !== undefined && me !== null ? {} : 'skip'
+  );
+  const myLearningState = useQuery(
+    api.learning.getMyLearningState,
+    me !== undefined && me !== null ? {} : 'skip'
+  );
+
   // ── Achievements ───────────────────────────────────────────────────────────
   const myBadges = useQuery(
     api.gamification.listMyBadges,
@@ -512,6 +522,34 @@ function ConvexAppSync() {
               inGraceBanner: false,
             }
           : prev.renfoSubStatus,
+        totalXp:
+          myXpSummary !== undefined && myXpSummary !== null
+            ? myXpSummary.totalXp
+            : prev.totalXp,
+        courseXpByCourseId:
+          myXpSummary !== undefined && myXpSummary !== null
+            ? myXpSummary.courseXpByCourseId
+            : prev.courseXpByCourseId,
+        completedLessonIds:
+          myLearningState !== undefined && myLearningState !== null
+            ? myLearningState.completedLessonKeys
+            : prev.completedLessonIds,
+        completedExerciseIds:
+          myLearningState !== undefined && myLearningState !== null
+            ? myLearningState.completedExerciseKeys
+            : prev.completedExerciseIds,
+        knownQuestionIds:
+          myLearningState !== undefined && myLearningState !== null
+            ? myLearningState.knownQuestionKeys
+            : prev.knownQuestionIds,
+        reviewQuestionIds:
+          myLearningState !== undefined && myLearningState !== null
+            ? myLearningState.reviewQuestionKeys
+            : prev.reviewQuestionIds,
+        prepaChecklistIds:
+          myLearningState !== undefined && myLearningState !== null
+            ? myLearningState.prepaChecklistKeys
+            : prev.prepaChecklistIds,
         quizAttempts:
           legacyQuizAttempts.length > 0
             ? (legacyQuizAttempts as AppState['quizAttempts'])
@@ -687,6 +725,8 @@ function ConvexAppSync() {
     subSummary,
     legacyQuizAttempts,
     legacyLeaderboard,
+    myXpSummary,
+    myLearningState,
     codingExercises,
     codingChallenges,
     projects,

@@ -157,6 +157,24 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
   if (!Array.isArray(store.contactMessages)) {
     store.contactMessages = [];
   }
+  const LEGACY_SEED_REVIEW_IDS = new Set(['rev_1', 'rev_2', 'rev_3']);
+  const LEGACY_SEED_QUESTION_IDS = new Set(['lq_1']);
+  const LEGACY_SEED_PAYMENT_IDS = new Set(['pay_pending_admin']);
+  const LEGACY_SEED_AUDIT_IDS = new Set(['audit_1']);
+  if (Array.isArray(store.reviews)) {
+    store.reviews = store.reviews.filter((r) => !LEGACY_SEED_REVIEW_IDS.has(r.id));
+  }
+  if (Array.isArray(store.lessonQuestions)) {
+    store.lessonQuestions = store.lessonQuestions.filter(
+      (q) => !LEGACY_SEED_QUESTION_IDS.has(q.id)
+    );
+  }
+  if (Array.isArray(store.payments)) {
+    store.payments = store.payments.filter((p) => !LEGACY_SEED_PAYMENT_IDS.has(p.id));
+  }
+  if (Array.isArray(store.auditLogs)) {
+    store.auditLogs = store.auditLogs.filter((a) => !LEGACY_SEED_AUDIT_IDS.has(a.id));
+  }
   if (!Array.isArray(store.deletedCourseIds)) {
     store.deletedCourseIds = [];
   }
@@ -439,15 +457,7 @@ function buildInitialStore(): ServerStore {
     flashcards: FLASHCARDS,
     newsletterEmails: [],
     contactMessages: [],
-    auditLogs: [
-      {
-        id: 'audit_1',
-        actor: 'Équipe Learnity',
-        action: 'Publication cours',
-        target: 'React : de zéro à ta première app',
-        date: '18 nov. 2026',
-      },
-    ],
+    auditLogs: [],
     leaderboardPeers: LEADERBOARD_PEERS,
     codingExercises: CODING_EXERCISES,
     codingChallenges: CODING_CHALLENGES,
@@ -501,12 +511,20 @@ export function getStore(): ServerStore {
       const parsed = JSON.parse(raw) as ServerStore;
       const beforeQuizzes = parsed.quizzes?.length ?? 0;
       const beforeDrafts = parsed.aiQuizDrafts?.length ?? 0;
+      const beforeReviews = parsed.reviews?.length ?? 0;
+      const beforeQuestions = parsed.lessonQuestions?.length ?? 0;
+      const beforePayments = parsed.payments?.length ?? 0;
+      const beforeAudits = parsed.auditLogs?.length ?? 0;
       const hydrated = hydrateStoreMigrations(parsed);
       cache.store = hydrated;
       cache.mtimeMs = stat.mtimeMs;
       if (
         hydrated.quizzes.length !== beforeQuizzes ||
-        hydrated.aiQuizDrafts.length !== beforeDrafts
+        hydrated.aiQuizDrafts.length !== beforeDrafts ||
+        hydrated.reviews.length !== beforeReviews ||
+        hydrated.lessonQuestions.length !== beforeQuestions ||
+        hydrated.payments.length !== beforePayments ||
+        hydrated.auditLogs.length !== beforeAudits
       ) {
         saveStore(hydrated);
       }

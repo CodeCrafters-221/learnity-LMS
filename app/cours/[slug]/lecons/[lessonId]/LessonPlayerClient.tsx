@@ -212,7 +212,10 @@ export default function LessonPlayerPage() {
 
   const handleMarkComplete = async () => {
     try {
-      const data = await markLessonMutation({ lessonKey: currentLesson.id });
+      const data = await markLessonMutation({
+        lessonKey: currentLesson.id,
+        courseSlug: course.slug,
+      });
       const msg =
         data.xpAdded > 0
           ? `Leçon terminée (+${data.xpAdded} XP) !`
@@ -235,7 +238,10 @@ export default function LessonPlayerPage() {
     if (isUnlocked && !isCompleted) {
       setAdvancingNext(true);
       try {
-        const data = await markLessonMutation({ lessonKey: currentLesson.id });
+        const data = await markLessonMutation({
+          lessonKey: currentLesson.id,
+          courseSlug: course.slug,
+        });
         toast.success(
           data.xpAdded > 0
             ? `Leçon terminée (+${data.xpAdded} XP) !`
@@ -252,8 +258,15 @@ export default function LessonPlayerPage() {
 
   const handleCompleteExercise = async () => {
     try {
-      await markExerciseMutation({ lessonKey: currentLesson.id });
-      toast.success('Exercice marqué comme fait (+20 XP) !');
+      const data = await markExerciseMutation({
+        lessonKey: currentLesson.id,
+        courseSlug: course.slug,
+      });
+      toast.success(
+        data.xpAdded > 0
+          ? `Exercice marqué comme fait (+${data.xpAdded} XP) !`
+          : 'Exercice marqué comme fait.'
+      );
     } catch {
       toast.error('Connecte-toi pour valider cet exercice.');
     }
