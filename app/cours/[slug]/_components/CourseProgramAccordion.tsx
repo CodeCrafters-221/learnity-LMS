@@ -1,0 +1,187 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { Lock, Play } from 'lucide-react';
+import type { CourseProgramChapter } from '@/lib/server/course-page';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+
+export function CourseProgramAccordion({
+  courseSlug,
+  courseStatus,
+  isCourseAvailable,
+  lessonCount,
+  quizCount,
+  chapters,
+}: {
+  courseSlug: string;
+  courseStatus: string;
+  isCourseAvailable: boolean;
+  lessonCount: number;
+  quizCount: number;
+  chapters: CourseProgramChapter[];
+}) {
+  const [openChapters, setOpenChapters] = useState<string[]>(
+    chapters.map((ch) => ch.id)
+  );
+
+  const isCourseBlocked = courseStatus === 'Bientôt' || !isCourseAvailable;
+  const allExpanded = chapters.length > 0 && openChapters.length === chapters.length;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <h2 className="text-xl font-extrabold text-[#141413]">Programme</h2>
+          {chapters.length > 0 && (
+            <Button
+              type="button"
+              variant="link"
+              onClick={() =>
+                setOpenChapters(allExpanded ? [] : chapters.map((ch) => ch.id))
+              }
+              className="h-auto p-0 text-xs font-semibold text-[#D94312] cursor-pointer"
+            >
+              {allExpanded ? 'Tout replier' : 'Tout déplier'}
+            </Button>
+          )}
+        </div>
+        <p className="text-xs text-[#6E6B65]">
+          {chapters.length} chapitres · {lessonCount} leçons · {quizCount} quiz
+        </p>
+      </div>
+
+      {chapters.length === 0 ? (
+        <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-6 text-sm text-[#6E6B65] shadow-none">
+          Le programme détaillé de ce cours sera publié très prochainement.
+        </Card>
+      ) : (
+        <Accordion
+          value={openChapters}
+          onValueChange={(next) => {
+            if (Array.isArray(next)) setOpenChapters(next);
+          }}
+          className="space-y-3"
+        >
+          {chapters.map((chapter) => (
+            <AccordionItem
+              key={chapter.id}
+              value={chapter.id}
+              className="rounded-2xl bg-white border border-[#E8E5DE] overflow-hidden border-b!"
+            >
+              <AccordionTrigger className="px-5 py-4 hover:bg-[#FAF8F5] hover:no-underline rounded-none cursor-pointer items-center">
+                <div className="flex items-center justify-between flex-1 pr-3 gap-2">
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-mono font-bold text-[#FF5218]">
+                      {String(chapter.order).padStart(2, '0')}
+                    </span>
+                    <span className="text-sm font-extrabold text-[#141413]">
+                      {chapter.title}
+                    </span>
+                  </div>
+                  <span className="text-xs font-normal text-[#6E6B65] shrink-0">
+                    {chapter.lessons.length} éléments
+                  </span>
+                </div>
+              </AccordionTrigger>
+
+              <AccordionContent className="pb-0 border-t border-[#E8E5DE]">
+                <div className="divide-y divide-[#F1EFEA]">
+                  {chapter.lessons.map((lesson) => {
+                    const isQuiz = lesson.type === 'Quiz';
+                    const unlocked = !isCourseBlocked && lesson.unlocked;
+
+                    const badgeLabel = isCourseBlocked
+                      ? courseStatus === 'Bientôt'
+                        ? 'Bientôt'
+                        : 'Indisponible'
+                      : lesson.previewRank === 1
+                        ? 'Aperçu public'
+                        : lesson.previewRank === 2 || lesson.previewRank === 3
+                          ? 'Aperçu'
+                          : 'Premium';
+
+                    const targetHref =
+                      isQuiz && lesson.quizId
+                        ? `/quiz/${lesson.quizId}`
+                        : `/cours/${courseSlug}/lecons/${lesson.id}`;
+
+                    return (
+                      <div
+                        key={lesson.id}
+                        className={`px-5 py-3.5 flex items-center justify-between gap-3 ${
+                          isCourseBlocked ? 'opacity-75' : 'hover:bg-[#FAF8F5]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                              unlocked
+                                ? 'bg-[#FF5218] text-white'
+                                : 'bg-[#F1EFEA] text-[#6E6B65]'
+                            }`}
+                          >
+                            {isCourseBlocked ? (
+                              <Lock className="w-3 h-3" />
+                            ) : isQuiz ? (
+                              '?'
+                            ) : unlocked ? (
+                              <Play className="w-3 h-3 fill-current" />
+                            ) : (
+                              <Lock className="w-3 h-3" />
+                            )}
+                          </span>
+
+                          {isCourseBlocked ? (
+                            <span className="text-sm font-medium text-[#6E6B65] truncate cursor-not-allowed">
+                              {lesson.title}
+                            </span>
+                          ) : (
+                            <Link
+                              href={targetHref}
+                              className={`text-sm truncate ${
+                                unlocked
+                                  ? 'font-semibold text-[#141413] underline underline-offset-4 decoration-[#D8D4CC] hover:text-[#FF5218]'
+                                  : 'font-medium text-[#6E6B65] hover:text-[#141413]'
+                              }`}
+                            >
+                              {lesson.title}
+                            </Link>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-3 shrink-0">
+                          <Badge
+                            variant="secondary"
+                            className={`h-auto px-2 py-0.5 rounded text-[11px] font-semibold ${
+                              badgeLabel === 'Premium'
+                                ? 'bg-[#F1EFEA] text-[#6E6B65]'
+                                : 'bg-[#EAF7EF] text-[#1D9A56]'
+                            }`}
+                          >
+                            {badgeLabel}
+                          </Badge>
+                          <span className="text-xs font-mono text-[#6E6B65] tabular-nums w-12 text-right">
+                            {lesson.duration}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      )}
+    </div>
+  );
+}

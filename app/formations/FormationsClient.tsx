@@ -8,6 +8,8 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { CourseArtwork } from '@/components/shared/CourseArtwork';
 import { useAppState } from '@/components/providers/AppProvider';
+import type { CategoryNode } from '@/lib/core/types';
+import type { PublicCourseCard } from '@/lib/server/formations-page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -58,7 +60,13 @@ function normalizeDomainParam(raw: string | null): string {
   return DEFAULT_DOMAINS.find((p) => p.toLowerCase() === cleaned) ?? raw;
 }
 
-function FormationsContent() {
+function FormationsContent({
+  initialCourses,
+  initialCategories,
+}: {
+  initialCourses: PublicCourseCard[];
+  initialCategories: CategoryNode[];
+}) {
   const searchParams = useSearchParams();
   const initialDomain = normalizeDomainParam(searchParams.get('domaine'));
   const initialTech = searchParams.get('technologie')?.trim() || '';
@@ -67,6 +75,8 @@ function FormationsContent() {
       key={`${initialDomain}::${initialTech}`}
       initialDomain={initialDomain}
       initialTech={initialTech}
+      initialCourses={initialCourses}
+      initialCategories={initialCategories}
     />
   );
 }
@@ -74,11 +84,17 @@ function FormationsContent() {
 function FormationsInner({
   initialDomain,
   initialTech,
+  initialCourses,
+  initialCategories,
 }: {
   initialDomain: string;
   initialTech: string;
+  initialCourses: PublicCourseCard[];
+  initialCategories: CategoryNode[];
 }) {
-  const { state, loading } = useAppState();
+  const { state } = useAppState();
+  const allCourses = state?.courses ?? initialCourses;
+  const allCategories = state?.categories ?? initialCategories;
 
   const [selectedDomain, setSelectedDomain] = useState(initialDomain);
   const [searchQuery, setSearchQuery] = useState('');
@@ -94,16 +110,16 @@ function FormationsInner({
     ...Array.from(
       new Set([
         ...DEFAULT_DOMAINS,
-        ...(state?.categories ?? []).map((c) => c.domain),
-        ...(state?.courses ?? []).map((c) => c.domain),
+        ...allCategories.map((c) => c.domain),
+        ...allCourses.map((c) => c.domain),
       ])
     ),
   ];
 
   const techFilters = Array.from(
     new Set([
-      ...(state?.categories ?? []).flatMap((c) => c.technologies),
-      ...(state?.courses ?? []).map((c) => c.technology),
+      ...allCategories.flatMap((c) => c.technologies),
+      ...allCourses.map((c) => c.technology),
     ])
   );
 
@@ -120,7 +136,7 @@ function FormationsInner({
     }
   };
 
-  const filteredCourses = (state?.courses ?? []).filter((c) => {
+  const filteredCourses = allCourses.filter((c) => {
     if (c.status === 'Brouillon') return false;
     if (selectedDomain !== 'Tous') {
       const normalized = selectedDomain === 'Mobile' ? 'Développement mobile' : selectedDomain;
@@ -368,7 +384,7 @@ function FormationsInner({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <p className="text-xs font-medium text-[#6E6B65] tabular-nums">
-                {loading && !state ? 'Chargement des cours…' : `${courses.length} cours`}
+                {courses.length} cours
               </p>
               {(selectedTechs.length > 0 ||
                 selectedLevels.length > 0 ||
@@ -407,16 +423,7 @@ function FormationsInner({
             </Select>
           </div>
 
-          {loading && !state ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {[1, 2, 3].map((idx) => (
-                <div
-                  key={idx}
-                  className="h-64 rounded-2xl bg-white border border-[#E8E5DE] animate-pulse"
-                />
-              ))}
-            </div>
-          ) : courses.length === 0 ? (
+          {courses.length === 0 ? (
             <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-12 text-center space-y-3 shadow-none">
               <p className="text-base font-bold text-[#141413]">
                 Aucun cours ne correspond à tes filtres.
@@ -437,9 +444,13 @@ function FormationsInner({
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {courses.map((course) => {
-                const publicLessons = course.chapters
-                  .flatMap((ch) => ch.lessons)
-                  .filter((l) => l.previewRank !== null && l.previewRank !== undefined).length;
+                const publicLessons =
+                  'publicLessonsCount' in course
+                    ? course.publicLessonsCount
+                    : course.chapters
+                        .flatMap((ch) => ch.lessons)
+                        .filter((l) => l.previewRank !== null && l.previewRank !== undefined)
+                        .length;
                 return (
                   <Link
                     key={course.id}
@@ -502,7 +513,13 @@ function FormationsInner({
   );
 }
 
-export default function FormationsPage() {
+export default function FormationsPage({
+  initialCourses,
+  initialCategories,
+}: {
+  initialCourses: PublicCourseCard[];
+  initialCategories: CategoryNode[];
+}) {
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
       <Navbar />
@@ -514,7 +531,10 @@ export default function FormationsPage() {
             </div>
           }
         >
-          <FormationsContent />
+          <FormationsContent
+            initialCourses={initialCourses}
+            initialCategories={initialCategories}
+          />
         </Suspense>
       </main>
       <Footer />
