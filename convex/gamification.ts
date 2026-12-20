@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
 import { throwAppError } from './lib/errors';
 import { requireAuthUser, requirePermission } from './lib/rbac';
+import { getOptionalAuthUser } from './lib/rbac';
 import { XP_DAILY_CAPS, XP_REWARD_AMOUNTS } from '../lib/core/gamification-engine';
 
 const xpReasonValidator = v.union(
@@ -165,6 +166,34 @@ export const getLeaderboard = query({
       .slice(0, LEADERBOARD_LIMIT);
 
     return ranked.map((item, idx) => ({ ...item, rank: idx + 1 }));
+  },
+});
+
+export const getMyXpSummary = query({
+  args: {},
+  handler: async (ctx) => {
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return null;
+
+    const txs = await ctx.db
+      .query('xpTransactions')
+      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+      .collect();
+
+    let totalXp = 0;
+    const courseXpByCourseId: Record<string, number> = {};
+    for (const tx of txs) {
+      totalXp += tx.amount;
+      if (tx.courseId) {
+        const key = String(tx.courseId);
+        courseXpByCourseId[key] = (courseXpByCourseId[key] ?? 0) + tx.amount;
+      }
+    }
+
+    return {
+      totalXp,
+      courseXpByCourseId,
+    };
   },
 });
 

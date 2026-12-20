@@ -77,6 +77,26 @@ export const completeLesson = mutation({
       });
     }
 
+    if (xpToAward > 0) {
+      const existingTx = await ctx.db
+        .query('xpTransactions')
+        .withIndex('by_user_reason', (q) =>
+          q.eq('userId', auth.appUser._id).eq('reason', 'lesson_complete')
+        )
+        .collect();
+      const targetId = String(lesson._id);
+      if (!existingTx.some((tx) => tx.targetId === targetId)) {
+        await ctx.db.insert('xpTransactions', {
+          userId: auth.appUser._id,
+          reason: 'lesson_complete',
+          targetId,
+          courseId: course._id,
+          amount: xpToAward,
+          createdAt: now,
+        });
+      }
+    }
+
     // Update or create enrollment resume pointer
     const enrollment = await ctx.db
       .query('enrollments')

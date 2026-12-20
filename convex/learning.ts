@@ -257,6 +257,7 @@ export const getMyLearningState = query({
 export const markLessonComplete = mutation({
   args: {
     lessonKey: v.string(),
+    courseSlug: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
@@ -265,19 +266,50 @@ export const markLessonComplete = mutation({
       throwAppError('VALIDATION_ERROR', 'Identifiant de leçon invalide.');
     }
 
+    const now = Date.now();
     const state = await getOrCreateLearningState(ctx, auth.appUser._id);
     const alreadyDone = state.completedLessonKeys.includes(lessonKey);
     if (!alreadyDone) {
       await ctx.db.patch(state._id, {
         completedLessonKeys: [...state.completedLessonKeys, lessonKey],
-        updatedAt: Date.now(),
+        updatedAt: now,
       });
+    }
+
+    const xpAmount = 15;
+    let xpAdded = 0;
+    const existingTx = await ctx.db
+      .query('xpTransactions')
+      .withIndex('by_user_reason', (q) =>
+        q.eq('userId', auth.appUser._id).eq('reason', 'lesson_complete')
+      )
+      .collect();
+    const alreadyAwarded = existingTx.some((tx) => tx.targetId === lessonKey);
+
+    if (!alreadyAwarded) {
+      let courseId = undefined;
+      if (args.courseSlug) {
+        const course = await ctx.db
+          .query('courses')
+          .withIndex('by_slug', (q) => q.eq('slug', args.courseSlug!.trim()))
+          .unique();
+        courseId = course?._id;
+      }
+      await ctx.db.insert('xpTransactions', {
+        userId: auth.appUser._id,
+        reason: 'lesson_complete',
+        targetId: lessonKey,
+        courseId,
+        amount: xpAmount,
+        createdAt: now,
+      });
+      xpAdded = xpAmount;
     }
 
     return {
       lessonKey,
       alreadyCompleted: alreadyDone,
-      xpAdded: alreadyDone ? 0 : 15,
+      xpAdded,
     };
   },
 });
@@ -285,6 +317,7 @@ export const markLessonComplete = mutation({
 export const markExerciseComplete = mutation({
   args: {
     lessonKey: v.string(),
+    courseSlug: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
@@ -293,19 +326,50 @@ export const markExerciseComplete = mutation({
       throwAppError('VALIDATION_ERROR', 'Identifiant de leçon invalide.');
     }
 
+    const now = Date.now();
     const state = await getOrCreateLearningState(ctx, auth.appUser._id);
     const alreadyDone = state.completedExerciseKeys.includes(lessonKey);
     if (!alreadyDone) {
       await ctx.db.patch(state._id, {
         completedExerciseKeys: [...state.completedExerciseKeys, lessonKey],
-        updatedAt: Date.now(),
+        updatedAt: now,
       });
+    }
+
+    const xpAmount = 20;
+    let xpAdded = 0;
+    const existingTx = await ctx.db
+      .query('xpTransactions')
+      .withIndex('by_user_reason', (q) =>
+        q.eq('userId', auth.appUser._id).eq('reason', 'exercise_done')
+      )
+      .collect();
+    const alreadyAwarded = existingTx.some((tx) => tx.targetId === lessonKey);
+
+    if (!alreadyAwarded) {
+      let courseId = undefined;
+      if (args.courseSlug) {
+        const course = await ctx.db
+          .query('courses')
+          .withIndex('by_slug', (q) => q.eq('slug', args.courseSlug!.trim()))
+          .unique();
+        courseId = course?._id;
+      }
+      await ctx.db.insert('xpTransactions', {
+        userId: auth.appUser._id,
+        reason: 'exercise_done',
+        targetId: lessonKey,
+        courseId,
+        amount: xpAmount,
+        createdAt: now,
+      });
+      xpAdded = xpAmount;
     }
 
     return {
       lessonKey,
       alreadyCompleted: alreadyDone,
-      xpAdded: alreadyDone ? 0 : 20,
+      xpAdded,
     };
   },
 });

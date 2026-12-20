@@ -235,6 +235,7 @@ export const syncLegacyAttemptBySlug = mutation({
       .unique();
 
     let attemptId: string | null = null;
+    let matchedQuizXpReward = 50;
     if (course) {
       const courseQuizzes = await ctx.db
         .query('quizzes')
@@ -246,6 +247,7 @@ export const syncLegacyAttemptBySlug = mutation({
         ) ?? courseQuizzes[0];
 
       if (matchedQuiz) {
+        matchedQuizXpReward = matchedQuiz.xpReward || 50;
         attemptId = await ctx.db.insert('quizAttempts', {
           userId: auth.appUser._id,
           quizId: matchedQuiz._id,
@@ -265,28 +267,55 @@ export const syncLegacyAttemptBySlug = mutation({
       }
     }
 
-    // Always record XP transaction (idempotent per user + reason + legacyQuizId)
-    if (args.passed && args.xpEarned > 0) {
-      const reason = args.isPerfect ? 'quiz_perfect' : 'quiz_pass';
-      const existing = await ctx.db
+    // Always record XP transaction on quiz pass (idempotent per user + reason + legacyQuizId)
+    let awardedXp = 0;
+    if (args.passed) {
+      const targetXp =
+        args.xpEarned > 0
+          ? Math.round(args.xpEarned)
+          : matchedQuizXpReward + (args.isPerfect ? 20 : 0);
+
+      const passTxs = await ctx.db
         .query('xpTransactions')
         .withIndex('by_user_reason', (q) =>
-          q.eq('userId', auth.appUser._id).eq('reason', reason)
+          q.eq('userId', auth.appUser._id).eq('reason', 'quiz_pass')
         )
         .collect();
-      const alreadyAwarded = existing.some((tx) => tx.targetId === args.legacyQuizId);
-      if (!alreadyAwarded) {
+      const perfTxs = await ctx.db
+        .query('xpTransactions')
+        .withIndex('by_user_reason', (q) =>
+          q.eq('userId', auth.appUser._id).eq('reason', 'quiz_perfect')
+        )
+        .collect();
+
+      const alreadyHadPass = passTxs.some((tx) => tx.targetId === args.legacyQuizId);
+      const alreadyHadPerf = perfTxs.some((tx) => tx.targetId === args.legacyQuizId);
+
+      if (!alreadyHadPass && !alreadyHadPerf && targetXp > 0) {
         await ctx.db.insert('xpTransactions', {
           userId: auth.appUser._id,
-          reason,
+          reason: args.isPerfect ? 'quiz_perfect' : 'quiz_pass',
           targetId: args.legacyQuizId,
           courseId: course?._id,
-          amount: Math.round(args.xpEarned),
+          amount: targetXp,
           createdAt: now,
         });
+        awardedXp = targetXp;
+      } else if (args.isPerfect && !alreadyHadPerf) {
+        // User passed previously without 100%, now achieved perfect score -> award bonus
+        await ctx.db.insert('xpTransactions', {
+          userId: auth.appUser._id,
+          reason: 'quiz_perfect',
+          targetId: args.legacyQuizId,
+          courseId: course?._id,
+          amount: 20,
+          createdAt: now,
+        });
+        awardedXp = 20;
       }
     }
 
+    const displayXp = awardedXp > 0 ? awardedXp : Math.round(args.xpEarned);
     await ctx.db.insert('notifications', {
       userId: auth.appUser._id,
       type: 'quiz',
@@ -294,13 +323,13 @@ export const syncLegacyAttemptBySlug = mutation({
         ? `Quiz réussi : ${args.quizTitle}`
         : `Résultat du quiz : ${args.quizTitle}`,
       message: args.passed
-        ? `Bravo ! Score de ${Math.round(args.scorePercent)} %${args.xpEarned > 0 ? ` · +${Math.round(args.xpEarned)} XP` : ''}.`
+        ? `Bravo ! Score de ${Math.round(args.scorePercent)} %${displayXp > 0 ? ` · +${displayXp} XP` : ''}.`
         : `Score de ${Math.round(args.scorePercent)} %. Révise les chapitres recommandés et réessaie.`,
       linkUrl: `/quiz/${args.legacyQuizId}`,
       read: false,
       createdAt: now,
     });
 
-    return { synced: true, attemptId };
+    return { synced: true, attemptId, xpAdded: awardedXp };
   },
 });
