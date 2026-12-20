@@ -18,6 +18,8 @@ export const CODING_EXERCISES: CodingExercise[] = [
     durationMinutes: 15,
     xpReward: 30,
     courseSlug: 'html-css-premier-site',
+    chapterId: 'hc_ch1',
+    lessonId: 'hc_l2',
     objectives: [
       'Utiliser les balises sémantiques <main>, <article> et <header>',
       'Structurer un titre principal <h1> et une liste de compétences <ul>',
@@ -133,6 +135,8 @@ export const CODING_EXERCISES: CodingExercise[] = [
     durationMinutes: 20,
     xpReward: 35,
     courseSlug: 'html-css-premier-site',
+    chapterId: 'hc_ch2',
+    lessonId: 'hc_l4',
     objectives: [
       'Créer une grille multi-colonnes avec display: grid et grid-template-columns',
       'Espacer les cartes proprement avec gap',
@@ -287,6 +291,8 @@ export const CODING_EXERCISES: CodingExercise[] = [
     durationMinutes: 20,
     xpReward: 40,
     courseSlug: 'javascript-moderne-bases',
+    chapterId: 'js_ch1',
+    lessonId: 'js_l2',
     objectives: [
       'Parcourir un tableau d’objets avec Array.prototype.reduce',
       'Valider les paramètres et arrondir les montants entiers en FCFA',
@@ -385,6 +391,8 @@ console.log('Avec remise 20% :', appliquerRemise(12500, 20));`,
     durationMinutes: 25,
     xpReward: 45,
     courseSlug: 'javascript-moderne-bases',
+    chapterId: 'js_ch1',
+    lessonId: 'js_l3',
     objectives: [
       'Filtrer les étudiants ayant une moyenne >= 10',
       'Trier par ordre décroissant sans muter le tableau d’origine',
@@ -467,6 +475,8 @@ console.log('Admis :', extraireAdmis(sample));`,
     durationMinutes: 25,
     xpReward: 50,
     courseSlug: 'javascript-moderne-bases',
+    chapterId: 'js_ch1',
+    lessonId: 'js_l4',
     objectives: [
       'Déclarer une interface LessonItem avec id, title, durationMinutes et completed',
       'Typer les paramètres et le retour de computeCompletionRate',
@@ -581,6 +591,8 @@ console.log('Minutes restantes :', getRemainingMinutes(demoLessons));`,
     durationMinutes: 20,
     xpReward: 40,
     courseSlug: 'javascript-moderne-bases',
+    chapterId: 'js_ch1',
+    lessonId: 'js_l4',
     objectives: [
       'Sélectionner des éléments via document.getElementById',
       'Attacher des gestionnaires d’événements click',
@@ -1035,6 +1047,7 @@ export const GUIDED_PROJECTS: GuidedProject[] = [
     estimatedHours: '2h',
     xpReward: 150,
     courseSlug: 'html-css-premier-site',
+    unlockAfterPercent: 70,
     skills: ['HTML5', 'CSS Grid', 'Responsive', 'JavaScript'],
     accentVariant: 'dark',
     objectives: [
@@ -1203,6 +1216,7 @@ button { background: #FF5218; color: #fff; border: none; border-radius: 8px; pad
     estimatedHours: '2h 30',
     xpReward: 160,
     courseSlug: 'html-css-premier-site',
+    unlockAfterPercent: 70,
     skills: ['HTML5', 'CSS Flexbox', 'UI Design', 'JavaScript'],
     accentVariant: 'orange',
     objectives: [
@@ -1308,6 +1322,7 @@ if (typeof document !== 'undefined') {
     estimatedHours: '3h',
     xpReward: 180,
     courseSlug: 'javascript-moderne-bases',
+    unlockAfterPercent: 70,
     skills: ['JavaScript', 'DOM', 'Gestion d’état', 'CSS'],
     accentVariant: 'yellow',
     objectives: [
@@ -1436,6 +1451,7 @@ function compterRestantes(liste) {
     estimatedHours: '2h',
     xpReward: 170,
     courseSlug: 'javascript-moderne-bases',
+    unlockAfterPercent: 70,
     skills: ['JavaScript', 'CSS Grid', 'Logique métier', 'DOM'],
     accentVariant: 'cream',
     objectives: [
@@ -1526,6 +1542,7 @@ console.log('12 * 4 =', calculer(12, '*', 4));`,
     estimatedHours: '3h',
     xpReward: 200,
     courseSlug: 'javascript-moderne-bases',
+    unlockAfterPercent: 70,
     skills: ['TypeScript', 'JavaScript', 'CSS Grid', 'DOM'],
     accentVariant: 'peach',
     objectives: [

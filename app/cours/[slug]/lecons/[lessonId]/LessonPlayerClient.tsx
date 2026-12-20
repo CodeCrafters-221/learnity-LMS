@@ -195,6 +195,14 @@ export default function LessonPlayerPage() {
 
   const showCodingLab = isLessonEligibleForBrowserIde(course, currentLesson);
 
+  const completedInCourse = flatLessons.filter((l) =>
+    completedLessonIds.includes(l.id)
+  ).length;
+  const courseProgressPercent =
+    flatLessons.length > 0
+      ? Math.round((completedInCourse / flatLessons.length) * 100)
+      : 0;
+
   const linkedExercises = (state.codingExercises ?? []).filter(
     (e) => e.courseSlug === course.slug
   );
@@ -202,13 +210,47 @@ export default function LessonPlayerPage() {
     (p) => p.courseSlug === course.slug
   );
 
+  const contextualExercises = linkedExercises.filter((ex) => {
+    if (ex.lessonId) return ex.lessonId === currentLesson.id;
+    if (ex.chapterId) return ex.chapterId === currentLesson.chapterId;
+    return courseProgressPercent >= (ex.unlockAfterPercent ?? 30);
+  });
+
+  const unlockedProjects = linkedProjects.filter((proj) => {
+    if (proj.lessonId) return proj.lessonId === currentLesson.id;
+    if (proj.chapterId) {
+      return (
+        proj.chapterId === currentLesson.chapterId &&
+        courseProgressPercent >= (proj.unlockAfterPercent ?? 50)
+      );
+    }
+    return courseProgressPercent >= (proj.unlockAfterPercent ?? 70);
+  });
+
+  const upcomingExercisesCount = Math.max(
+    0,
+    linkedExercises.length - contextualExercises.length
+  );
+  const upcomingProjectsCount = Math.max(
+    0,
+    linkedProjects.length - unlockedProjects.length
+  );
+
+  const upcomingParts: string[] = [];
+  if (upcomingExercisesCount > 0) {
+    upcomingParts.push(
+      `${upcomingExercisesCount} exercice${upcomingExercisesCount > 1 ? 's' : ''}`
+    );
+  }
+  if (upcomingProjectsCount > 0) {
+    upcomingParts.push(
+      `${upcomingProjectsCount} projet${upcomingProjectsCount > 1 ? 's' : ''}`
+    );
+  }
+
   const lessonQuestions = state.lessonQuestions.filter(
     (q) => q.lessonId === currentLesson.id
   );
-
-  const completedInCourse = flatLessons.filter((l) =>
-    completedLessonIds.includes(l.id)
-  ).length;
 
   const handleMarkComplete = async () => {
     try {
@@ -949,16 +991,24 @@ export default function LessonPlayerPage() {
                     </Card>
                   )}
 
-                  {(linkedExercises.length > 0 || linkedProjects.length > 0) && (
+                  {(contextualExercises.length > 0 || unlockedProjects.length > 0) ? (
                     <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 py-0 shadow-none">
                       <CardContent className="p-5 sm:p-6 space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
-                              Mise en pratique du cours
+                              Mise en pratique
                             </p>
                             <h3 className="text-base font-extrabold text-[#141413]">
-                              Exercices auto-testés & Projets liés
+                              {contextualExercises.length > 0 && unlockedProjects.length > 0
+                                ? 'Exercices de cette leçon & Projets débloqués'
+                                : contextualExercises.length > 0
+                                  ? contextualExercises.length > 1
+                                    ? 'Exercices liés à cette leçon'
+                                    : 'Exercice lié à cette leçon'
+                                  : unlockedProjects.length > 1
+                                    ? 'Projets débloqués pour ce cours'
+                                    : 'Projet débloqué pour ce cours'}
                             </h3>
                           </div>
                           <Link
@@ -969,8 +1019,14 @@ export default function LessonPlayerPage() {
                           </Link>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {linkedExercises.map((ex) => (
+                        <div
+                          className={`grid grid-cols-1 gap-2.5 ${
+                            contextualExercises.length + unlockedProjects.length > 1
+                              ? 'sm:grid-cols-2'
+                              : ''
+                          }`}
+                        >
+                          {contextualExercises.map((ex) => (
                             <Link
                               key={ex.id}
                               href={`/pratique/${ex.slug}`}
@@ -989,7 +1045,7 @@ export default function LessonPlayerPage() {
                             </Link>
                           ))}
 
-                          {linkedProjects.map((proj) => (
+                          {unlockedProjects.map((proj) => (
                             <Link
                               key={proj.id}
                               href={`/projets/${proj.slug}`}
@@ -1008,8 +1064,31 @@ export default function LessonPlayerPage() {
                             </Link>
                           ))}
                         </div>
+
+                        {upcomingParts.length > 0 && (
+                          <p className="text-xs text-[#6E6B65]">
+                            La suite ({upcomingParts.join(' et ')}) se débloquera progressivement au fil du cours.
+                          </p>
+                        )}
                       </CardContent>
                     </Card>
+                  ) : (
+                    (linkedExercises.length > 0 || linkedProjects.length > 0) && (
+                      <div className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs text-[#6E6B65]">
+                          <span className="font-semibold text-[#141413]">
+                            Mise en pratique progressive :
+                          </span>{' '}
+                          {upcomingParts.join(' et ')} se débloqueront au fil de ta progression.
+                        </p>
+                        <Link
+                          href={`/cours/${course.slug}`}
+                          className="text-xs font-semibold text-[#6E6B65] hover:text-[#141413] shrink-0"
+                        >
+                          Voir le programme →
+                        </Link>
+                      </div>
+                    )
                   )}
                 </TabsContent>
 

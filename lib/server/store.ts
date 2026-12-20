@@ -253,13 +253,19 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
     const seedExBySlug = new Map(CODING_EXERCISES.map((e) => [e.slug, e]));
     store.codingExercises = store.codingExercises.map((ex) => {
       const seedEx = seedExBySlug.get(ex.slug);
-      if (
-        seedEx?.courseSlug &&
+      if (!seedEx) return ex;
+      const courseSlug =
+        seedEx.courseSlug &&
         (!ex.courseSlug || ex.courseSlug === 'javascript-moderne-es2024')
-      ) {
-        return { ...ex, courseSlug: seedEx.courseSlug };
-      }
-      return ex;
+          ? seedEx.courseSlug
+          : ex.courseSlug;
+      return {
+        ...ex,
+        courseSlug,
+        chapterId: ex.chapterId ?? seedEx.chapterId,
+        lessonId: ex.lessonId ?? seedEx.lessonId,
+        unlockAfterPercent: ex.unlockAfterPercent ?? seedEx.unlockAfterPercent,
+      };
     });
   }
   if (!Array.isArray(store.codingChallenges) || store.codingChallenges.length === 0) {
@@ -271,10 +277,14 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
     const seedProjBySlug = new Map(GUIDED_PROJECTS.map((p) => [p.slug, p]));
     store.guidedProjects = store.guidedProjects.map((proj) => {
       const seedProj = seedProjBySlug.get(proj.slug);
-      if (seedProj?.courseSlug && !proj.courseSlug) {
-        return { ...proj, courseSlug: seedProj.courseSlug };
-      }
-      return proj;
+      if (!seedProj) return proj;
+      return {
+        ...proj,
+        courseSlug: proj.courseSlug ?? seedProj.courseSlug,
+        chapterId: proj.chapterId ?? seedProj.chapterId,
+        lessonId: proj.lessonId ?? seedProj.lessonId,
+        unlockAfterPercent: proj.unlockAfterPercent ?? seedProj.unlockAfterPercent,
+      };
     });
   }
   if (!Array.isArray(store.exerciseSubmissions)) {
