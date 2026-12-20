@@ -1121,6 +1121,8 @@ export default defineSchema({
     completedExerciseKeys: v.array(v.string()),
     knownQuestionKeys: v.array(v.string()),
     reviewQuestionKeys: v.array(v.string()),
+    knownFlashcardKeys: v.optional(v.array(v.string())),
+    reviewFlashcardKeys: v.optional(v.array(v.string())),
     prepaChecklistKeys: v.array(v.string()),
     updatedAt: v.number(),
   }).index('by_user', ['userId']),

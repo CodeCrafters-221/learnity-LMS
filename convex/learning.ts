@@ -240,6 +240,8 @@ export const getMyLearningState = query({
         completedExerciseKeys: [] as string[],
         knownQuestionKeys: [] as string[],
         reviewQuestionKeys: [] as string[],
+        knownFlashcardKeys: [] as string[],
+        reviewFlashcardKeys: [] as string[],
         prepaChecklistKeys: [] as string[],
       };
     }
@@ -249,6 +251,8 @@ export const getMyLearningState = query({
       completedExerciseKeys: state.completedExerciseKeys,
       knownQuestionKeys: state.knownQuestionKeys,
       reviewQuestionKeys: state.reviewQuestionKeys,
+      knownFlashcardKeys: state.knownFlashcardKeys ?? [],
+      reviewFlashcardKeys: state.reviewFlashcardKeys ?? [],
       prepaChecklistKeys: state.prepaChecklistKeys,
     };
   },
@@ -405,6 +409,66 @@ export const markProbableQuestion = mutation({
     });
 
     return { questionKey: qKey, status: args.status };
+  },
+});
+
+export const markFlashcard = mutation({
+  args: {
+    flashcardId: v.string(),
+    status: v.union(v.literal('known'), v.literal('review'), v.literal('none')),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const fcId = args.flashcardId.trim();
+    if (!fcId) {
+      throwAppError('VALIDATION_ERROR', 'Identifiant de flashcard invalide.');
+    }
+
+    const state = await getOrCreateLearningState(ctx, auth.appUser._id);
+    const known = new Set<string>(state.knownFlashcardKeys ?? []);
+    const review = new Set<string>(state.reviewFlashcardKeys ?? []);
+
+    if (args.status === 'known') {
+      known.add(fcId);
+      review.delete(fcId);
+    } else if (args.status === 'review') {
+      review.add(fcId);
+      known.delete(fcId);
+    } else {
+      known.delete(fcId);
+      review.delete(fcId);
+    }
+
+    await ctx.db.patch(state._id, {
+      knownFlashcardKeys: Array.from(known),
+      reviewFlashcardKeys: Array.from(review),
+      updatedAt: Date.now(),
+    });
+
+    return { flashcardId: fcId, status: args.status };
+  },
+});
+
+export const resetFlashcards = mutation({
+  args: {
+    flashcardIds: v.array(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const targetIds = new Set(args.flashcardIds.map((id) => id.trim()).filter(Boolean));
+    if (targetIds.size === 0) return { cleared: 0 };
+
+    const state = await getOrCreateLearningState(ctx, auth.appUser._id);
+    const known = (state.knownFlashcardKeys ?? []).filter((id: string) => !targetIds.has(id));
+    const review = (state.reviewFlashcardKeys ?? []).filter((id: string) => !targetIds.has(id));
+
+    await ctx.db.patch(state._id, {
+      knownFlashcardKeys: known,
+      reviewFlashcardKeys: review,
+      updatedAt: Date.now(),
+    });
+
+    return { cleared: targetIds.size };
   },
 });
 

@@ -1634,6 +1634,7 @@ export async function POST(req: NextRequest) {
     const ueCode = String(body.ueCode ?? 'INF351').trim().toUpperCase();
     const front = String(body.front ?? '').trim();
     const back = String(body.back ?? '').trim();
+    const hint = typeof body.hint === 'string' ? body.hint.trim() : '';
     if (!front || !back) {
       return NextResponse.json({ error: 'Recto et verso requis.' }, { status: 400 });
     }
@@ -1642,6 +1643,7 @@ export async function POST(req: NextRequest) {
       ueCode,
       front,
       back,
+      ...(hint ? { hint } : {}),
     };
     store.flashcards.push(newFc);
     logAudit('Ajout flashcard', ueCode);
@@ -1659,6 +1661,10 @@ export async function POST(req: NextRequest) {
     if (body.ueCode) fc.ueCode = String(body.ueCode).trim().toUpperCase();
     if (body.front) fc.front = String(body.front).trim();
     if (body.back) fc.back = String(body.back).trim();
+    if (typeof body.hint === 'string') {
+      const trimmedHint = body.hint.trim();
+      fc.hint = trimmedHint || undefined;
+    }
     logAudit('Modification flashcard', `${fc.ueCode} · ${fc.front.slice(0, 30)}`);
     await saveStoreAsync(store);
     await persistCatalogEntityToConvex('flashcard', fc.id, fc);

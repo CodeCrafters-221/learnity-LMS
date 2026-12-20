@@ -80,6 +80,9 @@ export interface CodingExercise {
   durationMinutes: number;
   xpReward: number;
   courseSlug?: string;
+  chapterId?: string;
+  lessonId?: string;
+  unlockAfterPercent?: number;
   objectives: string[];
   instructions: string[];
   validationCriteria: string[];
@@ -139,6 +142,9 @@ export interface GuidedProject {
   estimatedHours: string;
   xpReward: number;
   courseSlug?: string;
+  chapterId?: string;
+  lessonId?: string;
+  unlockAfterPercent?: number;
   skills: string[];
   accentVariant: 'dark' | 'orange' | 'cream' | 'yellow' | 'peach';
   objectives: string[];

@@ -397,6 +397,7 @@ export interface Flashcard {
   ueCode: string;
   front: string;
   back: string;
+  hint?: string;
 }
 
 export interface UeDirectoryItem {

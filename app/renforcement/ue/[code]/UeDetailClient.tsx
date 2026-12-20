@@ -352,29 +352,58 @@ function UeDetailContent({
         </TabsContent>
 
         <TabsContent value="prepa" className="mt-0">
-          <Card className="rounded-2xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none">
-            <CardContent className="p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1.5">
-                <h2 className="text-lg font-extrabold">
-                  Examen blanc, questions probables, flashcards et check-list
-                </h2>
-                <p className="text-xs text-[#A6A199]">
-                  Tout ce qu&apos;il faut pour valider {ueItem.code} dès la première session.
-                </p>
-              </div>
-              <Button
-                nativeButton={false}
-                render={
-                  <Link
-                    href={hasAccess ? `/renforcement/ue/${ueItem.code}/prepa` : '/renforcement#tarifs'}
-                    className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold whitespace-nowrap"
-                  />
-                }
-              >
-                Ouvrir la prépa examen →
-              </Button>
-            </CardContent>
-          </Card>
+          {(() => {
+            const ueFlashcardCount = (state?.flashcards ?? []).filter(
+              (fc) => fc.ueCode === ueItem.code
+            ).length;
+            return (
+              <Card className="rounded-2xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none">
+                <CardContent className="p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <h2 className="text-lg font-extrabold">
+                      Examen blanc, questions probables, flashcards et check-list
+                    </h2>
+                    <p className="text-xs text-[#A6A199]">
+                      Tout ce qu&apos;il faut pour valider {ueItem.code} dès la première session.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <Button
+                      nativeButton={false}
+                      variant="outline"
+                      render={
+                        <Link
+                          href={
+                            hasAccess
+                              ? `/renforcement/ue/${ueItem.code}/prepa?tab=flashcards`
+                              : '/renforcement#tarifs'
+                          }
+                          className="px-4 h-10 rounded-xl border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs font-bold whitespace-nowrap"
+                        />
+                      }
+                    >
+                      Flashcards ({ueFlashcardCount})
+                    </Button>
+                    <Button
+                      nativeButton={false}
+                      render={
+                        <Link
+                          href={
+                            hasAccess
+                              ? `/renforcement/ue/${ueItem.code}/prepa`
+                              : '/renforcement#tarifs'
+                          }
+                          className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold whitespace-nowrap"
+                        />
+                      }
+                    >
+                      Ouvrir la prépa examen →
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })()}
         </TabsContent>
 
         <TabsContent value="live" className="mt-0">

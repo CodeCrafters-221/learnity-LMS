@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
-import { Clock, RotateCw } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
+import { FlashcardDeck } from '@/components/renforcement/FlashcardDeck';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { useAppState } from '@/components/providers/AppProvider';
@@ -20,26 +21,34 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export default function PrepaExamenPage() {
   const params = useParams<{ code: string }>();
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const initialTab: 'examen' | 'questions' | 'flashcards' | 'checklist' =
+    requestedTab === 'questions' ||
+    requestedTab === 'flashcards' ||
+    requestedTab === 'checklist'
+      ? requestedTab
+      : 'examen';
   const { state, setStateDirect } = useAppState();
   const learningState = useQuery(api.learning.getMyLearningState, {});
   const markProbableMutation = useMutation(api.learning.markProbableQuestion);
+  const markFlashcardMutation = useMutation(api.learning.markFlashcard);
+  const resetFlashcardsMutation = useMutation(api.learning.resetFlashcards);
   const toggleChecklistMutation = useMutation(api.learning.togglePrepaChecklist);
 
-  const [tab, setTab] = useState<'examen' | 'questions' | 'flashcards' | 'checklist'>('examen');
+  const [tab, setTab] = useState<'examen' | 'questions' | 'flashcards' | 'checklist'>(initialTab);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [examResult, setExamResult] = useState<QuizSubmissionResult | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(2652);
   const [revealedIds, setRevealedIds] = useState<string[]>([]);
-  const [cardIndex, setCardIndex] = useState(0);
-  const [cardFlipped, setCardFlipped] = useState(false);
 
   useEffect(() => {
-    if (examResult) return;
+    if (examResult || tab !== 'examen') return;
     const id = setInterval(() => {
       setSecondsLeft((s) => (s > 0 ? s - 1 : 0));
     }, 1000);
     return () => clearInterval(id);
-  }, [examResult]);
+  }, [examResult, tab]);
 
   const ueItem = state?.ueDirectory.find((u) => u.code === params.code) ?? state?.ueDirectory[0];
   const renfoCourse = state?.renforcementCourses.find((c) => c.ueCode === ueItem?.code);
@@ -52,9 +61,12 @@ export default function PrepaExamenPage() {
   const ueFilteredPqs = ueItem ? allPqs.filter((pq) => pq.ueCode === ueItem.code) : allPqs;
   const probableQuestions = ueFilteredPqs.length > 0 ? ueFilteredPqs : allPqs;
 
-  const allFlashcards = state?.flashcards ?? [];
-  const ueFilteredFc = ueItem ? allFlashcards.filter((fc) => fc.ueCode === ueItem.code) : allFlashcards;
-  const flashcards = ueFilteredFc.length > 0 ? ueFilteredFc : allFlashcards;
+  const allFlashcards = state?.flashcards;
+  const ueCodeForFc = ueItem?.code;
+  const flashcards = useMemo(() => {
+    const list = allFlashcards ?? [];
+    return ueCodeForFc ? list.filter((fc) => fc.ueCode === ueCodeForFc) : list;
+  }, [allFlashcards, ueCodeForFc]);
 
   if (!ueItem || !mockExam || !state) {
     return (
@@ -137,9 +149,6 @@ export default function PrepaExamenPage() {
       toast.error('Connecte-toi pour sauvegarder la check-list.');
     }
   };
-
-  const safeCardIndex = flashcards.length > 0 ? cardIndex % flashcards.length : 0;
-  const activeCard = flashcards[safeCardIndex];
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
@@ -412,52 +421,20 @@ export default function PrepaExamenPage() {
 
           {/* TAB 3: Flashcards */}
           <TabsContent value="flashcards" className="mt-0">
-            {activeCard && (
-              <div className="max-w-lg mx-auto space-y-5">
-                <p className="text-xs font-mono text-[#6E6B65] text-center">
-                  Carte {safeCardIndex + 1} / {flashcards.length}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setCardFlipped((f) => !f)}
-                  className="w-full min-h-[220px] rounded-3xl bg-[#141413] text-white p-8 flex flex-col items-center justify-center text-center space-y-3 cursor-pointer"
-                >
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
-                    {cardFlipped ? 'RÉPONSE' : 'NOTION CLÉ'}
-                  </span>
-                  <p className="text-xl font-extrabold leading-snug">
-                    {cardFlipped ? activeCard.back : activeCard.front}
-                  </p>
-                  <span className="inline-flex items-center gap-1.5 text-xs text-[#9C978F] pt-2">
-                    <RotateCw className="w-3.5 h-3.5" />
-                    Cliquer pour retourner
-                  </span>
-                </button>
-                <div className="flex justify-center gap-3">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      setCardFlipped(false);
-                      setCardIndex((i) => (i - 1 + flashcards.length) % flashcards.length);
-                    }}
-                    className="px-4 h-9 rounded-xl border-[#D8D4CC] bg-white text-xs font-bold text-[#141413] cursor-pointer"
-                  >
-                    ← Précédente
-                  </Button>
-                  <Button
-                    type="button"
-                    onClick={() => {
-                      setCardFlipped(false);
-                      setCardIndex((i) => (i + 1) % flashcards.length);
-                    }}
-                    className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-                  >
-                    Suivante →
-                  </Button>
-                </div>
-              </div>
-            )}
+            <FlashcardDeck
+              ueCode={ueItem.code}
+              ueTitle={ueItem.title}
+              cards={flashcards}
+              knownIds={learningState?.knownFlashcardKeys ?? []}
+              reviewIds={learningState?.reviewFlashcardKeys ?? []}
+              isSignedIn={Boolean(learningState)}
+              onMarkCard={async (flashcardId, status) => {
+                await markFlashcardMutation({ flashcardId, status });
+              }}
+              onResetMastery={async (flashcardIds) => {
+                await resetFlashcardsMutation({ flashcardIds });
+              }}
+            />
           </TabsContent>
 
           {/* TAB 4: Check-list */}
