@@ -239,13 +239,27 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
   }, [compareEnabled, activeCheckpointIndex, checkpoints, props.starterFiles, files, activeTab]);
 
   const hasUnsavedChanges = editedFiles !== null;
-  const isAlreadyPassed = useMemo(
-    () =>
-      (state?.exerciseSubmissions ?? []).some(
-        (s) => s.targetId === props.targetId && s.passed
-      ),
-    [state?.exerciseSubmissions, props.targetId]
-  );
+  const isAlreadyPassed = useMemo(() => {
+    if (props.mode === 'project') {
+      return Boolean(
+        existingProjectSub &&
+          ((existingProjectSub.totalTests > 0 &&
+            existingProjectSub.testsPassed >= existingProjectSub.totalTests) ||
+            existingProjectSub.xpAwarded > 0)
+      );
+    }
+    return (state?.exerciseSubmissions ?? []).some(
+      (s) =>
+        s.passed &&
+        (s.targetSlug === props.targetSlug || s.targetId === props.targetId)
+    );
+  }, [
+    props.mode,
+    props.targetSlug,
+    props.targetId,
+    existingProjectSub,
+    state?.exerciseSubmissions,
+  ]);
   const isPublishedToPortfolio =
     existingProjectSub?.publishedToPortfolio ??
     props.initialPublishedToPortfolio ??

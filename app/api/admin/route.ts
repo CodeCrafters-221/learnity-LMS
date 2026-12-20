@@ -94,6 +94,10 @@ export async function POST(req: NextRequest) {
     course.lessonCount = counts.lessonCount;
     course.quizCount = counts.quizCount;
     course.hasFinalTest = counts.hasFinalTest;
+    course.format = counts.primaryFormat;
+    if (counts.totalDurationSeconds > 0) {
+      course.totalDuration = counts.totalDuration;
+    }
   };
 
   /* -------------------- COURSES & STUDIO CRUD -------------------- */

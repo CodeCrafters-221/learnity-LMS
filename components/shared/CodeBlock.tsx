@@ -36,7 +36,7 @@ export function CodeBlock({
       </CodeBlockHeader>
       <CodeBlockContent
         lineNumbers={lines.length > 1}
-        className="px-4 py-3.5 text-[13px] leading-relaxed text-[#F5F3EE] group-has-data-[slot=code-block-header]/code-block:pt-3.5"
+        className="dark-scrollbar px-4 py-3.5 text-[13px] leading-relaxed text-[#F5F3EE] group-has-data-[slot=code-block-header]/code-block:pt-3.5"
       >
         {lines.map((line, index) => (
           <CodeBlockLine

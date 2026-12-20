@@ -197,6 +197,14 @@ function ConvexAppSync() {
     api.courseWorkspaces.listMyWorkspaces,
     me !== undefined && me !== null ? {} : 'skip'
   );
+  const myExerciseSubmissions = useQuery(
+    api.exerciseSubmissions.listMySubmissions,
+    me !== undefined && me !== null ? {} : 'skip'
+  );
+  const myProjectSubmissions = useQuery(
+    api.projects.listMyProjectSubmissions,
+    me !== undefined && me !== null ? {} : 'skip'
+  );
 
   // ── Minimum loading gate ───────────────────────────────────────────────────
   const loading =
@@ -579,6 +587,80 @@ function ConvexAppSync() {
                 id: String(p._id),
               })) as AppState['guidedProjects'])
             : prev.guidedProjects,
+        exerciseSubmissions:
+          myExerciseSubmissions && myExerciseSubmissions.length > 0
+            ? (() => {
+                const merged = new Map<
+                  string,
+                  NonNullable<AppState['exerciseSubmissions']>[number]
+                >();
+                for (const sub of prev.exerciseSubmissions ?? []) {
+                  merged.set(sub.id, sub);
+                }
+                for (const row of myExerciseSubmissions) {
+                  if (row.isDraft) continue;
+                  const id = String(row._id);
+                  merged.set(id, {
+                    id,
+                    userId: String(row.userId),
+                    targetType: row.targetType,
+                    targetId: row.targetId,
+                    targetSlug: row.targetSlug,
+                    language: row.language,
+                    files: row.files,
+                    passed: row.passed,
+                    passedTests: row.passedTests,
+                    totalTests: row.totalTests,
+                    durationMs: row.durationMs,
+                    testResults: row.testResults,
+                    xpAwarded: row.xpAwarded,
+                    submittedAt: new Date(row.submittedAt).toISOString(),
+                  });
+                }
+                return Array.from(merged.values()).sort((a, b) =>
+                  b.submittedAt.localeCompare(a.submittedAt)
+                );
+              })()
+            : prev.exerciseSubmissions,
+        projectSubmissions:
+          myProjectSubmissions && myProjectSubmissions.length > 0
+            ? (() => {
+                const merged = new Map<
+                  string,
+                  NonNullable<AppState['projectSubmissions']>[number]
+                >();
+                for (const sub of prev.projectSubmissions ?? []) {
+                  merged.set(sub.projectSlug, sub);
+                }
+                for (const row of myProjectSubmissions) {
+                  const existing = merged.get(row.projectSlug);
+                  const incomingUpdatedAt = new Date(row.updatedAt).toISOString();
+                  merged.set(row.projectSlug, {
+                    id: String(row._id),
+                    userId: String(row.userId),
+                    projectId: String(row.projectId),
+                    projectSlug: row.projectSlug,
+                    title: row.title,
+                    summary: row.summary,
+                    skills: row.skills,
+                    files: row.files,
+                    testsPassed: Math.max(existing?.testsPassed ?? 0, row.testsPassed),
+                    totalTests: Math.max(existing?.totalTests ?? 0, row.totalTests),
+                    publishedToPortfolio:
+                      row.publishedToPortfolio || Boolean(existing?.publishedToPortfolio),
+                    xpAwarded: Math.max(existing?.xpAwarded ?? 0, row.xpAwarded),
+                    updatedAt:
+                      existing && existing.updatedAt > incomingUpdatedAt
+                        ? existing.updatedAt
+                        : incomingUpdatedAt,
+                    publishedAt: row.publishedAt
+                      ? new Date(row.publishedAt).toISOString()
+                      : existing?.publishedAt,
+                  });
+                }
+                return Array.from(merged.values());
+              })()
+            : prev.projectSubmissions,
         courseWorkspaces: legacyCourseWorkspaces
           ? (() => {
               const merged = new Map<
@@ -730,6 +812,8 @@ function ConvexAppSync() {
     codingExercises,
     codingChallenges,
     projects,
+    myExerciseSubmissions,
+    myProjectSubmissions,
     legacyCourseWorkspaces,
     portfolioAchievements,
     legacyAiStudentAnalysis,

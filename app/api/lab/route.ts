@@ -18,6 +18,7 @@ import {
   normalizeWorkspaceFilePath,
 } from '@/lib/core/lesson-workspace';
 import { verifySameOriginRequest } from '@/lib/server/security';
+import { syncProjectSubmissionToConvex } from '@/lib/server/convex-sync';
 import {
   getSessionUser,
   serializeClientState,
@@ -248,6 +249,25 @@ export async function POST(req: NextRequest) {
     }
 
     await saveStoreAsync(store);
+    const savedSub = store.projectSubmissions.find(
+      (p) => p.userId === user.id && p.projectSlug === project.slug
+    );
+    await syncProjectSubmissionToConvex({
+      projectSlug: project.slug,
+      title,
+      summary,
+      skills: skills.length > 0 ? skills : project.skills,
+      files,
+      testsPassed: savedSub?.testsPassed ?? 0,
+      totalTests: savedSub?.totalTests ?? project.tests.length,
+      allPassed:
+        Boolean(savedSub) &&
+        (savedSub!.totalTests > 0
+          ? savedSub!.testsPassed >= savedSub!.totalTests
+          : savedSub!.xpAwarded > 0),
+      xpReward: project.xpReward,
+      publishToPortfolio,
+    });
     return NextResponse.json({
       message: publishToPortfolio
         ? 'Projet sauvegardé et publié dans ton portfolio.'

@@ -8,6 +8,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { CourseArtwork } from '@/components/shared/CourseArtwork';
 import { useAppState } from '@/components/providers/AppProvider';
+import { computeCourseRealStats, formatCourseMetaLine } from '@/lib/core/course-stats';
 import type { CategoryNode } from '@/lib/core/types';
 import type { PublicCourseCard } from '@/lib/server/formations-page';
 import { Badge } from '@/components/ui/badge';
@@ -451,6 +452,20 @@ function FormationsInner({
                         .flatMap((ch) => ch.lessons)
                         .filter((l) => l.previewRank !== null && l.previewRank !== undefined)
                         .length;
+                const realStats =
+                  'chapters' in course
+                    ? computeCourseRealStats(course)
+                    : {
+                        formatLabel: course.formatLabel,
+                        lessonCount: course.lessonCount,
+                        quizCount: course.quizCount,
+                        totalDuration: course.totalDuration,
+                      };
+                const metaLine = formatCourseMetaLine({
+                  formatLabel: realStats.formatLabel,
+                  lessonCount: realStats.lessonCount,
+                  quizCount: realStats.quizCount,
+                });
                 return (
                   <Link
                     key={course.id}
@@ -481,9 +496,7 @@ function FormationsInner({
                           {course.title}
                         </h2>
                         <p className="text-xs text-[#6E6B65] pt-0.5">
-                          {course.status === 'Bientôt'
-                            ? 'Bientôt disponible'
-                            : `${course.format} · ${course.lessonCount} leçons · ${course.quizCount} quiz`}
+                          {course.status === 'Bientôt' ? 'Bientôt disponible' : metaLine}
                         </p>
                       </div>
 
@@ -498,7 +511,7 @@ function FormationsInner({
                             : `${Math.max(1, publicLessons)} leçon(s) gratuite(s)`}
                         </span>
                         <span className="font-mono text-[#6E6B65] tabular-nums">
-                          {course.totalDuration}
+                          {realStats.totalDuration}
                         </span>
                       </div>
                     </div>

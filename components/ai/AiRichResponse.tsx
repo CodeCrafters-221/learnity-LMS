@@ -6,7 +6,11 @@ import { CodeBlock } from '@/components/shared/CodeBlock';
 /**
  * Renders inline markdown: **bold**, *italic*, and `inline code`.
  */
-function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+function renderInline(
+  text: string,
+  keyPrefix: string,
+  isDark: boolean
+): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
   // Match **bold**, `code`, or *italic*
   const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
@@ -22,7 +26,10 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
     const key = `${keyPrefix}-${idx++}`;
     if (token.startsWith('**') && token.endsWith('**')) {
       nodes.push(
-        <strong key={key} className="font-bold text-[#141413]">
+        <strong
+          key={key}
+          className={isDark ? 'font-bold text-[#FAF8F5]' : 'font-bold text-[#141413]'}
+        >
           {token.slice(2, -2)}
         </strong>
       );
@@ -30,14 +37,21 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
       nodes.push(
         <code
           key={key}
-          className="px-1.5 py-0.5 mx-0.5 rounded-md bg-[#EFECE6] border border-[#E2DDD3] text-[#141413] font-mono text-[11px] sm:text-[12px] font-semibold"
+          className={
+            isDark
+              ? 'px-1.5 py-0.5 mx-0.5 rounded-md bg-[#2A2824] border border-[#3B3832] text-[#FFAD8E] font-mono text-[11px] sm:text-[12px] font-semibold'
+              : 'px-1.5 py-0.5 mx-0.5 rounded-md bg-[#EFECE6] border border-[#E2DDD3] text-[#141413] font-mono text-[11px] sm:text-[12px] font-semibold'
+          }
         >
           {token.slice(1, -1)}
         </code>
       );
     } else if (token.startsWith('*') && token.endsWith('*')) {
       nodes.push(
-        <em key={key} className="italic text-[#3D3B37]">
+        <em
+          key={key}
+          className={isDark ? 'italic text-[#D8D3C9]' : 'italic text-[#3D3B37]'}
+        >
           {token.slice(1, -1)}
         </em>
       );
@@ -169,18 +183,25 @@ function parseMarkdownBlocks(raw: string): Block[] {
 export function AiRichResponse({
   content,
   className = '',
+  variant = 'light',
 }: {
   content: string;
   className?: string;
+  variant?: 'light' | 'dark';
 }) {
   const blocks = parseMarkdownBlocks(content);
+  const isDark = variant === 'dark';
 
   if (blocks.length === 0) {
     return null;
   }
 
   return (
-    <div className={`space-y-3 text-xs sm:text-[13.5px] leading-relaxed text-[#2D2B28] ${className}`}>
+    <div
+      className={`space-y-3 text-xs sm:text-[13.5px] leading-relaxed ${
+        isDark ? 'text-[#D8D3C9]' : 'text-[#2D2B28]'
+      } ${className}`}
+    >
       {blocks.map((block, idx) => {
         switch (block.type) {
           case 'code':
@@ -195,9 +216,13 @@ export function AiRichResponse({
               return (
                 <h3
                   key={idx}
-                  className="text-sm sm:text-base font-extrabold text-[#141413] pt-1 pb-0.5 border-b border-[#E8E5DE]"
+                  className={`text-sm sm:text-base font-extrabold pt-1 pb-0.5 border-b ${
+                    isDark
+                      ? 'text-[#FAF8F5] border-[#2E2C27]'
+                      : 'text-[#141413] border-[#E8E5DE]'
+                  }`}
                 >
-                  {renderInline(block.text, `h1-${idx}`)}
+                  {renderInline(block.text, `h1-${idx}`, isDark)}
                 </h3>
               );
             }
@@ -205,16 +230,23 @@ export function AiRichResponse({
               return (
                 <h4
                   key={idx}
-                  className="text-[13px] sm:text-sm font-extrabold text-[#141413] flex items-center gap-2 pt-1"
+                  className={`text-[13px] sm:text-sm font-extrabold flex items-center gap-2 pt-1 ${
+                    isDark ? 'text-[#FAF8F5]' : 'text-[#141413]'
+                  }`}
                 >
                   <span className="w-1.5 h-4 rounded-full bg-[#FF5218] shrink-0" aria-hidden="true" />
-                  <span>{renderInline(block.text, `h2-${idx}`)}</span>
+                  <span>{renderInline(block.text, `h2-${idx}`, isDark)}</span>
                 </h4>
               );
             }
             return (
-              <h5 key={idx} className="text-xs sm:text-[13px] font-bold text-[#141413] pt-0.5">
-                {renderInline(block.text, `h3-${idx}`)}
+              <h5
+                key={idx}
+                className={`text-xs sm:text-[13px] font-bold pt-0.5 ${
+                  isDark ? 'text-[#FAF8F5]' : 'text-[#141413]'
+                }`}
+              >
+                {renderInline(block.text, `h3-${idx}`, isDark)}
               </h5>
             );
 
@@ -222,10 +254,14 @@ export function AiRichResponse({
             return (
               <div
                 key={idx}
-                className="rounded-xl border-l-3 border-[#FF5218] bg-[#FFF8F4] px-3.5 py-2.5 text-xs sm:text-[13px] text-[#3D3B37] space-y-1"
+                className={`rounded-xl border-l-3 border-[#FF5218] px-3.5 py-2.5 text-xs sm:text-[13px] space-y-1 ${
+                  isDark
+                    ? 'bg-[#FF5218]/10 text-[#EAE5DC]'
+                    : 'bg-[#FFF8F4] text-[#3D3B37]'
+                }`}
               >
                 {block.lines.map((line, lIdx) => (
-                  <p key={lIdx}>{renderInline(line, `bq-${idx}-${lIdx}`)}</p>
+                  <p key={lIdx}>{renderInline(line, `bq-${idx}-${lIdx}`, isDark)}</p>
                 ))}
               </div>
             );
@@ -239,7 +275,9 @@ export function AiRichResponse({
                       className="w-1.5 h-1.5 rounded-full bg-[#FF5218] shrink-0 mt-2"
                       aria-hidden="true"
                     />
-                    <span className="flex-1">{renderInline(item, `ul-${idx}-${itemIdx}`)}</span>
+                    <span className="flex-1">
+                      {renderInline(item, `ul-${idx}-${itemIdx}`, isDark)}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -250,22 +288,35 @@ export function AiRichResponse({
               <ol key={idx} className="space-y-2 pl-0.5">
                 {block.items.map((item, itemIdx) => (
                   <li key={itemIdx} className="flex items-start gap-2.5">
-                    <span className="w-5 h-5 rounded-md bg-[#EFECE6] text-[#141413] font-mono text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    <span
+                      className={`w-5 h-5 rounded-md font-mono text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums ${
+                        isDark
+                          ? 'bg-[#2A2824] text-[#FAF8F5]'
+                          : 'bg-[#EFECE6] text-[#141413]'
+                      }`}
+                    >
                       {itemIdx + 1}
                     </span>
-                    <span className="flex-1">{renderInline(item, `ol-${idx}-${itemIdx}`)}</span>
+                    <span className="flex-1">
+                      {renderInline(item, `ol-${idx}-${itemIdx}`, isDark)}
+                    </span>
                   </li>
                 ))}
               </ol>
             );
 
           case 'hr':
-            return <hr key={idx} className="border-[#E8E5DE] my-2" />;
+            return (
+              <hr
+                key={idx}
+                className={isDark ? 'border-[#2E2C27] my-2' : 'border-[#E8E5DE] my-2'}
+              />
+            );
 
           case 'paragraph':
             return (
               <p key={idx} className="leading-relaxed">
-                {renderInline(block.text, `p-${idx}`)}
+                {renderInline(block.text, `p-${idx}`, isDark)}
               </p>
             );
         }

@@ -1,4 +1,5 @@
-import type { Course, PaymentRecord } from './types';
+import { computeCourseRealStats } from './course-stats';
+import type { Course, CourseFormat, PaymentRecord } from './types';
 
 export function slugifyCourseTitle(title: string): string {
   const base = title
@@ -14,28 +15,20 @@ export function recomputeCourseCounts(course: Course): {
   lessonCount: number;
   quizCount: number;
   hasFinalTest: boolean;
+  primaryFormat: CourseFormat;
+  formatLabel: string;
+  totalDuration: string;
+  totalDurationSeconds: number;
 } {
-  let lessonCount = 0;
-  let quizCount = 0;
-  let hasFinalTest = Boolean(course.hasFinalTest);
-
-  for (const ch of course.chapters) {
-    for (const lesson of ch.lessons) {
-      if (lesson.type === 'Quiz') {
-        quizCount += 1;
-        if (lesson.title.toLowerCase().includes('test final')) {
-          hasFinalTest = true;
-        }
-      } else {
-        lessonCount += 1;
-      }
-    }
-  }
-
+  const stats = computeCourseRealStats(course);
   return {
-    lessonCount: Math.max(lessonCount, 0),
-    quizCount: Math.max(quizCount, 0),
-    hasFinalTest,
+    lessonCount: stats.lessonCount,
+    quizCount: stats.quizCount,
+    hasFinalTest: stats.hasFinalTest,
+    primaryFormat: stats.primaryFormat,
+    formatLabel: stats.formatLabel,
+    totalDuration: stats.totalDuration,
+    totalDurationSeconds: stats.totalDurationSeconds,
   };
 }
 

@@ -386,3 +386,116 @@ test('isLessonEligibleForBrowserIde gates HTML/CSS/JS/TS lessons and excludes no
     true
   );
 });
+
+test('prevents and heals case-insensitive duplicate workspace files like SCRIPT.js vs script.js', () => {
+  const { course, section1 } = buildCoraMockCourse();
+  const uppercaseLesson: Lesson = {
+    ...section1,
+    id: 'lesson_upper_js',
+    contentBlocks: [
+      {
+        type: 'code',
+        title: 'SCRIPT.JS',
+        language: 'javascript',
+        code: 'console.log("uppercase title");',
+      },
+    ],
+  };
+  const uppercaseCourse: Course = {
+    ...course,
+    chapters: [
+      {
+        ...course.chapters[0],
+        lessons: [uppercaseLesson],
+      },
+    ],
+  };
+
+  // 1. createInitialCourseWorkspace must not produce both script.js and SCRIPT.js
+  const created = createInitialCourseWorkspace({
+    course: uppercaseCourse,
+    initialLesson: uppercaseLesson,
+    useTailwind: false,
+  });
+  const lowerCreated = created.files.map((f) => f.path.toLowerCase());
+  assert.equal(new Set(lowerCreated).size, lowerCreated.length);
+  assert.equal(
+    created.files.filter((f) => f.path.toLowerCase() === 'script.js').length,
+    1
+  );
+
+  // 2. applySnippetAsCheckpoint must update script.js in place instead of appending SCRIPT.js
+  const afterSnippet = applySnippetAsCheckpoint({
+    workspace: created,
+    targetPath: 'SCRIPT.js',
+    code: 'console.log("updated via checkpoint");',
+    label: 'Test snippet',
+  });
+  assert.equal(
+    afterSnippet.files.filter((f) => f.path.toLowerCase() === 'script.js').length,
+    1
+  );
+  assert.equal(afterSnippet.activeFilePath, 'script.js');
+
+  // 3. applyCourseSectionCheckpoint must not introduce SCRIPT.js alongside script.js
+  const afterSection = applyCourseSectionCheckpoint({
+    workspace: afterSnippet,
+    course: uppercaseCourse,
+    currentLesson: uppercaseLesson,
+    useTailwind: false,
+  });
+  assert.equal(
+    afterSection.files.filter((f) => f.path.toLowerCase() === 'script.js').length,
+    1
+  );
+
+  // 4. hydrateCourseWorkspaceForLesson heals pre-existing workspaces with duplicate paths
+  const corrupted = {
+    ...created,
+    files: [
+      ...created.files,
+      {
+        path: 'SCRIPT.js',
+        language: 'javascript' as const,
+        content: 'console.log("newer duplicate");',
+        updatedAt: '2099-01-01T00:00:00.000Z',
+      },
+    ],
+    activeFilePath: 'SCRIPT.js',
+    previousSnapshot: {
+      label: 'old',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      files: [
+        ...created.files,
+        {
+          path: 'SCRIPT.js',
+          language: 'javascript' as const,
+          content: 'console.log("dup in snapshot");',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    },
+  };
+  const hydrated = hydrateCourseWorkspaceForLesson({
+    existingWorkspace: corrupted,
+    course: uppercaseCourse,
+    currentLesson: uppercaseLesson,
+    defaultTailwind: false,
+  });
+  assert.equal(
+    hydrated.workspace.files.filter((f) => f.path.toLowerCase() === 'script.js')
+      .length,
+    1
+  );
+  assert.equal(
+    hydrated.workspace.files.find((f) => f.path === 'script.js')?.content,
+    'console.log("newer duplicate");'
+  );
+  assert.equal(hydrated.workspace.activeFilePath, 'index.html');
+  assert.equal(
+    hydrated.workspace.previousSnapshot?.files.filter(
+      (f) => f.path.toLowerCase() === 'script.js'
+    ).length,
+    1
+  );
+});

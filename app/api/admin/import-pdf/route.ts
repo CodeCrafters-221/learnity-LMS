@@ -355,6 +355,10 @@ export async function POST(req: NextRequest) {
       existingCourse.lessonCount = counts.lessonCount;
       existingCourse.quizCount = counts.quizCount;
       existingCourse.hasFinalTest = counts.hasFinalTest;
+      existingCourse.format = counts.primaryFormat;
+      if (counts.totalDurationSeconds > 0) {
+        existingCourse.totalDuration = counts.totalDuration;
+      }
 
       for (const quiz of createdQuizzes) {
         store.quizzes.push(quiz);
@@ -426,6 +430,10 @@ export async function POST(req: NextRequest) {
     newCourse.lessonCount = counts.lessonCount;
     newCourse.quizCount = counts.quizCount;
     newCourse.hasFinalTest = counts.hasFinalTest;
+    newCourse.format = counts.primaryFormat;
+    if (counts.totalDurationSeconds > 0) {
+      newCourse.totalDuration = counts.totalDuration;
+    }
 
     if (kind === 'reinforcement') {
       store.renforcementCourses.unshift(newCourse);

@@ -140,3 +140,68 @@ export async function syncQuizAttemptToConvex(params: {
     return false;
   }
 }
+
+export async function syncExerciseSubmissionToConvex(params: {
+  targetType: 'exercise' | 'challenge';
+  targetId: string;
+  targetSlug: string;
+  language: 'html' | 'css' | 'javascript' | 'typescript';
+  files: { html: string; css: string; js: string; ts: string };
+  passed: boolean;
+  passedTests: number;
+  totalTests: number;
+  durationMs: number;
+  testResults: Array<{
+    id: string;
+    label: string;
+    passed: boolean;
+    message: string;
+    hint?: string;
+  }>;
+  xpReward: number;
+}): Promise<boolean> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(
+      api.exerciseSubmissions.syncLegacySubmission,
+      params
+    );
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncExerciseSubmissionToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+export async function syncProjectSubmissionToConvex(params: {
+  projectSlug: string;
+  title: string;
+  summary: string;
+  skills: string[];
+  files: { html: string; css: string; js: string; ts: string };
+  testsPassed: number;
+  totalTests: number;
+  allPassed: boolean;
+  xpReward: number;
+  publishToPortfolio?: boolean;
+}): Promise<boolean> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(
+      api.projects.syncLegacyProjectSubmission,
+      params
+    );
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncProjectSubmissionToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}

@@ -7,6 +7,7 @@ import { motion } from 'motion/react';
 import { Check, ChevronRight, X } from 'lucide-react';
 import { CourseArtwork } from '@/components/shared/CourseArtwork';
 import { useAppState } from '@/components/providers/AppProvider';
+import { computeCourseRealStats, formatCourseMetaLine } from '@/lib/core/course-stats';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -556,6 +557,12 @@ export function HomeLanding() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {featuredCourses.map((course) => {
             const isUnavailable = course.isAvailable === false || course.status === 'Bientôt';
+            const realStats = computeCourseRealStats(course);
+            const metaLine = formatCourseMetaLine({
+              formatLabel: realStats.formatLabel,
+              lessonCount: realStats.lessonCount,
+              quizCount: realStats.quizCount,
+            });
             return (
               <Link
                 key={course.id}
@@ -586,9 +593,14 @@ export function HomeLanding() {
                       {course.title}
                     </h3>
                   </div>
-                  <p className="text-xs text-[#6E6B65]">
-                    {course.format} · {course.lessonCount} leçons · {course.quizCount} quiz
-                  </p>
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#6E6B65]">
+                    <p className="truncate">{metaLine}</p>
+                    {realStats.totalDuration && (
+                      <span className="font-mono tabular-nums shrink-0">
+                        {realStats.totalDuration}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </Link>
             );

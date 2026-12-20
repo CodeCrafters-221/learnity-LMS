@@ -123,3 +123,124 @@ export const recordVerifiedSubmission = internalMutation({
     });
   },
 });
+
+/**
+ * Bridge mutation utilisée par /api/sandbox/execute pour persister
+ * les soumissions vérifiées d'exercices/défis et créditer l'XP de manière
+ * idempotente dans xpTransactions (synchronisé en temps réel avec le classement).
+ */
+export const syncLegacySubmission = mutation({
+  args: {
+    targetType: v.union(v.literal('exercise'), v.literal('challenge')),
+    targetId: v.string(),
+    targetSlug: v.string(),
+    language: codeLanguageValidator,
+    files: workspaceFilesValidator,
+    passed: v.boolean(),
+    passedTests: v.number(),
+    totalTests: v.number(),
+    durationMs: v.number(),
+    testResults: v.array(testCaseResultValidator),
+    xpReward: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const now = Date.now();
+
+    // Resolve canonical metadata from Convex catalog when available
+    let resolvedTitle = args.targetSlug;
+    let resolvedXp = Math.max(0, Math.round(args.xpReward));
+    let resolvedCourseId = undefined;
+
+    if (args.targetType === 'exercise') {
+      const ex = await ctx.db
+        .query('codingExercises')
+        .withIndex('by_slug', (q) => q.eq('slug', args.targetSlug))
+        .unique();
+      if (ex) {
+        resolvedTitle = ex.title;
+        if (ex.xpReward > 0) resolvedXp = Math.round(ex.xpReward);
+        if (ex.courseSlug) {
+          const course = await ctx.db
+            .query('courses')
+            .withIndex('by_slug', (q) => q.eq('slug', ex.courseSlug!))
+            .unique();
+          if (course) resolvedCourseId = course._id;
+        }
+      }
+    } else {
+      const ch = await ctx.db
+        .query('codingChallenges')
+        .withIndex('by_slug', (q) => q.eq('slug', args.targetSlug))
+        .unique();
+      if (ch) {
+        resolvedTitle = ch.title;
+        if (ch.xpReward > 0) resolvedXp = Math.round(ch.xpReward);
+      }
+    }
+
+    const reason = args.targetType === 'challenge' ? 'challenge_done' : 'exercise_done';
+    let xpAdded = 0;
+
+    if (args.passed && resolvedXp > 0) {
+      const existingTxs = await ctx.db
+        .query('xpTransactions')
+        .withIndex('by_user_reason', (q) =>
+          q.eq('userId', auth.appUser._id).eq('reason', reason)
+        )
+        .collect();
+
+      const alreadyAwarded = existingTxs.some(
+        (tx) =>
+          tx.targetId === args.targetSlug ||
+          tx.targetId === `lab_${args.targetId}` ||
+          tx.targetId === args.targetId
+      );
+
+      if (!alreadyAwarded) {
+        await ctx.db.insert('xpTransactions', {
+          userId: auth.appUser._id,
+          reason,
+          targetId: args.targetSlug,
+          courseId: resolvedCourseId,
+          amount: resolvedXp,
+          createdAt: now,
+        });
+        xpAdded = resolvedXp;
+
+        await ctx.db.insert('notifications', {
+          userId: auth.appUser._id,
+          type: 'system',
+          title:
+            args.targetType === 'challenge'
+              ? `Défi réussi : ${resolvedTitle}`
+              : `Exercice validé : ${resolvedTitle}`,
+          message: `Bravo ! Tous les tests sont validés · +${xpAdded} XP ajoutés au classement.`,
+          linkUrl: `/pratique/${args.targetSlug}`,
+          read: false,
+          createdAt: now,
+        });
+      }
+    }
+
+    const submissionId = await ctx.db.insert('exerciseSubmissions', {
+      userId: auth.appUser._id,
+      targetType: args.targetType,
+      targetId: args.targetId,
+      targetSlug: args.targetSlug,
+      language: args.language,
+      files: args.files,
+      isDraft: false,
+      passed: args.passed,
+      passedTests: Math.max(0, Math.round(args.passedTests)),
+      totalTests: Math.max(0, Math.round(args.totalTests)),
+      durationMs: Math.max(0, Math.round(args.durationMs)),
+      testResults: args.testResults,
+      xpAwarded: xpAdded,
+      submittedAt: now,
+      updatedAt: now,
+    });
+
+    return { synced: true, submissionId, xpAdded };
+  },
+});

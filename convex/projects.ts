@@ -119,6 +119,140 @@ export const saveProjectProgress = mutation({
   },
 });
 
+/**
+ * Bridge mutation utilisée par /api/sandbox/execute et /api/lab pour
+ * persister l'avancement d'un projet guidé et créditer l'XP de manière
+ * idempotente dans xpTransactions (synchronisé avec le classement).
+ */
+export const syncLegacyProjectSubmission = mutation({
+  args: {
+    projectSlug: v.string(),
+    title: v.string(),
+    summary: v.string(),
+    skills: v.array(v.string()),
+    files: workspaceFilesValidator,
+    testsPassed: v.number(),
+    totalTests: v.number(),
+    allPassed: v.boolean(),
+    xpReward: v.number(),
+    publishToPortfolio: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const now = Date.now();
+
+    const project = await ctx.db
+      .query('projects')
+      .withIndex('by_slug', (q) => q.eq('slug', args.projectSlug))
+      .unique();
+
+    let xpAdded = 0;
+    const resolvedXp =
+      project && project.xpReward > 0
+        ? Math.round(project.xpReward)
+        : Math.max(0, Math.round(args.xpReward));
+
+    let resolvedCourseId = undefined;
+    if (project?.courseSlug) {
+      const course = await ctx.db
+        .query('courses')
+        .withIndex('by_slug', (q) => q.eq('slug', project.courseSlug!))
+        .unique();
+      if (course) resolvedCourseId = course._id;
+    }
+
+    if (args.allPassed && resolvedXp > 0) {
+      const existingTxs = await ctx.db
+        .query('xpTransactions')
+        .withIndex('by_user_reason', (q) =>
+          q.eq('userId', auth.appUser._id).eq('reason', 'project_done')
+        )
+        .collect();
+
+      const alreadyAwarded = existingTxs.some(
+        (tx) =>
+          tx.targetId === args.projectSlug ||
+          tx.targetId === `proj_${args.projectSlug}`
+      );
+
+      if (!alreadyAwarded) {
+        await ctx.db.insert('xpTransactions', {
+          userId: auth.appUser._id,
+          reason: 'project_done',
+          targetId: args.projectSlug,
+          courseId: resolvedCourseId,
+          amount: resolvedXp,
+          createdAt: now,
+        });
+        xpAdded = resolvedXp;
+
+        await ctx.db.insert('notifications', {
+          userId: auth.appUser._id,
+          type: 'system',
+          title: `Projet validé : ${project?.title ?? args.title}`,
+          message: `Bravo ! Tous les critères du projet sont validés · +${xpAdded} XP ajoutés au classement.`,
+          linkUrl: `/projets/${args.projectSlug}`,
+          read: false,
+          createdAt: now,
+        });
+      }
+    }
+
+    if (!project) {
+      return { synced: true, submissionId: null, xpAdded };
+    }
+
+    const existing = await ctx.db
+      .query('projectSubmissions')
+      .withIndex('by_user_project', (q) =>
+        q.eq('userId', auth.appUser._id).eq('projectSlug', args.projectSlug)
+      )
+      .unique();
+
+    const safeTotal =
+      project.tests.length > 0 ? project.tests.length : Math.max(0, args.totalTests);
+    const safePassed = Math.min(Math.max(0, args.testsPassed), safeTotal);
+    const nextPublished =
+      args.publishToPortfolio !== undefined
+        ? args.publishToPortfolio
+        : (existing?.publishedToPortfolio ?? false);
+
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        title: args.title.trim() || existing.title,
+        summary: args.summary.trim() || existing.summary,
+        skills: args.skills.length > 0 ? args.skills : existing.skills,
+        files: args.files,
+        testsPassed: Math.max(existing.testsPassed, safePassed),
+        totalTests: safeTotal,
+        publishedToPortfolio: nextPublished,
+        publishedAt: nextPublished ? (existing.publishedAt ?? now) : existing.publishedAt,
+        xpAwarded: existing.xpAwarded + xpAdded,
+        updatedAt: now,
+      });
+      return { synced: true, submissionId: existing._id, xpAdded };
+    }
+
+    const submissionId = await ctx.db.insert('projectSubmissions', {
+      userId: auth.appUser._id,
+      projectId: project._id,
+      projectSlug: project.slug,
+      title: args.title.trim() || project.title,
+      summary: args.summary.trim() || project.tagline,
+      skills: args.skills.length > 0 ? args.skills : project.skills,
+      files: args.files,
+      testsPassed: safePassed,
+      totalTests: safeTotal,
+      publishedToPortfolio: nextPublished,
+      xpAwarded: xpAdded,
+      updatedAt: now,
+      publishedAt: nextPublished ? now : undefined,
+    });
+
+    return { synced: true, submissionId, xpAdded };
+  },
+});
+
 export const listAllForAdmin = query({
   args: {},
   handler: async (ctx) => {

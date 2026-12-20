@@ -9,6 +9,10 @@ import type {
 import { awardXpEvent } from '@/lib/core/xp';
 import { isStaffRole } from '@/lib/core/rbac';
 import { executeInIsolatedSandbox } from '@/lib/server/code-sandbox';
+import {
+  syncExerciseSubmissionToConvex,
+  syncProjectSubmissionToConvex,
+} from '@/lib/server/convex-sync';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
   getSessionUser,
@@ -264,6 +268,35 @@ export async function POST(req: NextRequest) {
   }
 
   await saveStoreAsync(store);
+
+  // Sync verified submissions & XP to Convex so leaderboard and completion state update live
+  if (body.submit && (body.targetType === 'exercise' || body.targetType === 'challenge')) {
+    await syncExerciseSubmissionToConvex({
+      targetType: body.targetType,
+      targetId,
+      targetSlug,
+      language,
+      files,
+      passed: execution.allPassed,
+      passedTests: execution.passedCount,
+      totalTests: execution.totalTests,
+      durationMs: execution.durationMs,
+      testResults: execution.testResults,
+      xpReward,
+    });
+  } else if (body.submit && body.targetType === 'project' && matchedProject) {
+    await syncProjectSubmissionToConvex({
+      projectSlug: matchedProject.slug,
+      title: matchedProject.title,
+      summary: matchedProject.tagline,
+      skills: [...matchedProject.skills],
+      files,
+      testsPassed: execution.passedCount,
+      totalTests: execution.totalTests,
+      allPassed: execution.allPassed,
+      xpReward: matchedProject.xpReward,
+    });
+  }
 
   return NextResponse.json({
     execution,

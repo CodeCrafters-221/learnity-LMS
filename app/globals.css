@@ -180,3 +180,34 @@
   display: none;
 }
 
+/* Subtle dark scrollbar for IDE panels, modals, console, and dark code blocks */
+.dark-scrollbar {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3731 transparent;
+}
+
+.dark-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.dark-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dark-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #3a3731;
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.dark-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #545047;
+}
+
+.dark-scrollbar::-webkit-scrollbar-corner {
+  background: transparent;
+}
+

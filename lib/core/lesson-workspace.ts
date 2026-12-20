@@ -488,9 +488,11 @@ export function createInitialCourseWorkspace(params: {
 
   const fileMap = new Map<string, CourseWorkspaceFile>();
   const setFile = (path: string, language: CodeLanguage, content: string) => {
-    fileMap.set(path, {
-      path,
-      language,
+    const key = path.toLowerCase();
+    const existing = fileMap.get(key);
+    fileMap.set(key, {
+      path: existing?.path ?? path,
+      language: existing?.language ?? language,
       content: content.slice(0, MAX_WORKSPACE_FILE_CHARS),
       updatedAt: now,
     });
@@ -503,7 +505,10 @@ export function createInitialCourseWorkspace(params: {
   // Also include any explicitly named files from the opening lesson (e.g. reset.css or data.js)
   if (seedLesson) {
     for (const snip of extractLessonCodeSnippets(seedLesson)) {
-      if (!fileMap.has(snip.suggestedFilePath) && fileMap.size < MAX_WORKSPACE_FILES) {
+      if (
+        !fileMap.has(snip.suggestedFilePath.toLowerCase()) &&
+        fileMap.size < MAX_WORKSPACE_FILES
+      ) {
         setFile(snip.suggestedFilePath, snip.language, snip.code);
       }
     }
@@ -530,10 +535,41 @@ export function createInitialCourseWorkspace(params: {
   };
 }
 
+export function dedupeWorkspaceFiles(
+  files: CourseWorkspaceFile[]
+): CourseWorkspaceFile[] {
+  const seen = new Map<string, CourseWorkspaceFile>();
+  for (const file of files) {
+    const key = file.path.toLowerCase();
+    const existing = seen.get(key);
+    if (!existing) {
+      seen.set(key, file);
+    } else if ((file.updatedAt || '') > (existing.updatedAt || '')) {
+      // Preserve the first/canonical path casing (e.g. script.js over SCRIPT.js)
+      seen.set(key, {
+        ...file,
+        path: existing.path,
+        language: detectLanguageFromPath(existing.path),
+      });
+    }
+  }
+  return Array.from(seen.values());
+}
+
 function ensureValidWorkspacePointers(
   workspace: CourseProjectWorkspace
 ): CourseProjectWorkspace {
-  const files = workspace.files;
+  const files = dedupeWorkspaceFiles(workspace.files);
+  const filesChanged = files.length !== workspace.files.length;
+
+  const prevSnap = workspace.previousSnapshot;
+  const dedupedPrevSnapFiles = prevSnap
+    ? dedupeWorkspaceFiles(prevSnap.files)
+    : null;
+  const snapChanged = Boolean(
+    prevSnap && dedupedPrevSnapFiles && dedupedPrevSnapFiles.length !== prevSnap.files.length
+  );
+
   const hasActive = files.some((f) => f.path === workspace.activeFilePath);
   const htmlFiles = files.filter((f) => f.language === 'html');
   const hasPreview = htmlFiles.some((f) => f.path === workspace.previewEntryPath);
@@ -548,6 +584,8 @@ function ensureValidWorkspacePointers(
       'index.html';
 
   if (
+    !filesChanged &&
+    !snapChanged &&
     nextActive === workspace.activeFilePath &&
     nextPreview === workspace.previewEntryPath
   ) {
@@ -556,8 +594,17 @@ function ensureValidWorkspacePointers(
 
   return {
     ...workspace,
+    files,
     activeFilePath: nextActive,
     previewEntryPath: nextPreview,
+    ...(snapChanged && prevSnap && dedupedPrevSnapFiles
+      ? {
+          previousSnapshot: {
+            ...prevSnap,
+            files: dedupedPrevSnapFiles,
+          },
+        }
+      : {}),
   };
 }
 
@@ -818,33 +865,37 @@ export function applySnippetAsCheckpoint(params: {
   const now = params.nowIso ?? new Date().toISOString();
   const normalized =
     normalizeWorkspaceFilePath(params.targetPath, 'html') ?? 'index.html';
-  const lang = detectLanguageFromPath(normalized);
+  const normalizedLower = normalized.toLowerCase();
+  const existingFile = params.workspace.files.find(
+    (f) => f.path.toLowerCase() === normalizedLower
+  );
+  const targetPath = existingFile?.path ?? normalized;
+  const lang = detectLanguageFromPath(targetPath);
   const clamped = params.code.slice(0, MAX_WORKSPACE_FILE_CHARS);
 
   const snapshot = {
     label: params.label,
     createdAt: now,
-    files: cloneWorkspaceFiles(params.workspace.files),
+    files: dedupeWorkspaceFiles(cloneWorkspaceFiles(params.workspace.files)),
   };
 
-  const exists = params.workspace.files.some((f) => f.path === normalized);
-  const nextFiles = exists
+  const nextFiles = existingFile
     ? params.workspace.files.map((f) =>
-        f.path === normalized
-          ? { ...f, language: lang, content: clamped, updatedAt: now }
+        f.path.toLowerCase() === normalizedLower
+          ? { ...f, path: targetPath, language: lang, content: clamped, updatedAt: now }
           : f
       )
     : [
         ...params.workspace.files,
-        { path: normalized, language: lang, content: clamped, updatedAt: now },
+        { path: targetPath, language: lang, content: clamped, updatedAt: now },
       ].slice(0, MAX_WORKSPACE_FILES);
 
   return ensureValidWorkspacePointers({
     ...params.workspace,
     files: nextFiles,
-    activeFilePath: normalized,
+    activeFilePath: targetPath,
     previewEntryPath:
-      lang === 'html' ? normalized : params.workspace.previewEntryPath,
+      lang === 'html' ? targetPath : params.workspace.previewEntryPath,
     previousSnapshot: snapshot,
     updatedAt: now,
   });
@@ -861,11 +912,14 @@ export function applyCourseSectionCheckpoint(params: {
   const snapshot = {
     label: `Avant rattrapage « ${params.currentLesson.title} »`,
     createdAt: now,
-    files: cloneWorkspaceFiles(params.workspace.files),
+    files: dedupeWorkspaceFiles(cloneWorkspaceFiles(params.workspace.files)),
   };
 
   const fileMap = new Map<string, CourseWorkspaceFile>(
-    params.workspace.files.map((f) => [f.path, { ...f }])
+    dedupeWorkspaceFiles(params.workspace.files).map((f) => [
+      f.path.toLowerCase(),
+      { ...f },
+    ])
   );
 
   // Walk lessons in chronological course order up to currentLesson so full documents & named files accumulate cleanly
@@ -877,7 +931,9 @@ export function applyCourseSectionCheckpoint(params: {
     const lesson = flatLessons[i];
     const snippets = extractLessonCodeSnippets(lesson);
     for (const snip of snippets) {
-      const existing = fileMap.get(snip.suggestedFilePath);
+      const key = snip.suggestedFilePath.toLowerCase();
+      const existing = fileMap.get(key);
+      const targetPath = existing?.path ?? snip.suggestedFilePath;
       const isHtmlFragmentOnExistingFullDoc =
         snip.language === 'html' &&
         !snip.isFullDocument &&
@@ -890,7 +946,7 @@ export function applyCourseSectionCheckpoint(params: {
           const merged = /<\/body>/i.test(existing.content)
             ? existing.content.replace(/<\/body>/i, `  ${snip.code}\n</body>`)
             : `${existing.content}\n${snip.code}`;
-          fileMap.set(snip.suggestedFilePath, {
+          fileMap.set(key, {
             ...existing,
             content: merged.slice(0, MAX_WORKSPACE_FILE_CHARS),
             updatedAt: now,
@@ -904,15 +960,15 @@ export function applyCourseSectionCheckpoint(params: {
       ) {
         // Accumulate CSS rules across sections cleanly during checkpoint catch-up
         const mergedCss = `${existing.content.trim()}\n\n/* ${lesson.title} */\n${snip.code}`;
-        fileMap.set(snip.suggestedFilePath, {
+        fileMap.set(key, {
           ...existing,
           content: mergedCss.slice(0, MAX_WORKSPACE_FILE_CHARS),
           updatedAt: now,
         });
       } else if (existing || fileMap.size < MAX_WORKSPACE_FILES) {
-        fileMap.set(snip.suggestedFilePath, {
-          path: snip.suggestedFilePath,
-          language: snip.language,
+        fileMap.set(key, {
+          path: targetPath,
+          language: existing?.language ?? snip.language,
           content: snip.code.slice(0, MAX_WORKSPACE_FILE_CHARS),
           updatedAt: now,
         });

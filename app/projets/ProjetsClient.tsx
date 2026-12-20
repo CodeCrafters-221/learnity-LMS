@@ -58,6 +58,11 @@ export default function ProjetsPage() {
           {projects.map((proj) => {
             const sub = subBySlug.get(proj.slug);
             const published = Boolean(sub?.publishedToPortfolio);
+            const isCompleted = Boolean(
+              sub &&
+                ((sub.totalTests > 0 && sub.testsPassed >= sub.totalTests) ||
+                  sub.xpAwarded > 0)
+            );
             const hasStarted = Boolean(sub);
 
             const accentHeaderClass =
@@ -83,7 +88,7 @@ export default function ProjetsPage() {
                       {proj.difficulty} · {proj.estimatedHours}
                     </span>
                     <span className="text-xs font-mono font-bold tabular-nums">
-                      +{proj.xpReward} XP
+                      {isCompleted ? 'XP gagné' : `+${proj.xpReward} XP`}
                     </span>
                   </div>
 
@@ -92,12 +97,20 @@ export default function ProjetsPage() {
                       <h2 className="text-lg font-extrabold text-[#141413]">
                         {proj.title}
                       </h2>
-                      {published && (
-                        <Badge className="bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-[11px] font-bold h-auto py-0.5 px-2 shrink-0">
-                          <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                          Publié
-                        </Badge>
-                      )}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isCompleted && (
+                          <Badge className="bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-[11px] font-bold h-auto py-0.5 px-2 shrink-0">
+                            <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                            Validé
+                          </Badge>
+                        )}
+                        {published && (
+                          <Badge className="bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE] text-[11px] font-bold h-auto py-0.5 px-2 shrink-0">
+                            <Globe className="w-3 h-3 mr-1" />
+                            Publié
+                          </Badge>
+                        )}
+                      </div>
                     </div>
 
                     <p className="text-xs sm:text-sm text-[#4D4A44] leading-relaxed">
@@ -147,7 +160,11 @@ export default function ProjetsPage() {
                       />
                     }
                   >
-                    {hasStarted ? 'Continuer le projet' : 'Démarrer le projet'}
+                    {isCompleted
+                      ? 'Revoir le projet'
+                      : hasStarted
+                        ? 'Continuer le projet'
+                        : 'Démarrer le projet'}
                     <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
                   </Button>
                 </div>

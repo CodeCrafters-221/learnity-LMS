@@ -1,3 +1,4 @@
+import { computeCourseRealStats } from '@/lib/core/course-stats';
 import type { CategoryNode, Course } from '@/lib/core/types';
 import { hydrateStoreCoursesFromConvex } from './course-catalog-sync';
 import { loadStoreAsync } from './store';
@@ -23,6 +24,7 @@ export type PublicCourseCard = Pick<
   | 'lifetimePriceFcfa'
   | 'tags'
 > & {
+  formatLabel: string;
   publicLessonsCount: number;
 };
 
@@ -37,29 +39,33 @@ export async function getFormationsPageData(): Promise<FormationsPageData> {
 
   const courses: PublicCourseCard[] = (store.courses ?? [])
     .filter((c) => c.status !== 'Brouillon')
-    .map((c) => ({
-      id: c.id,
-      slug: c.slug,
-      title: c.title,
-      subtitle: c.subtitle,
-      domain: c.domain,
-      technology: c.technology,
-      level: c.level,
-      format: c.format,
-      status: c.status,
-      isAvailable: c.isAvailable,
-      isNew: c.isNew,
-      iconText: c.iconText,
-      accentVariant: c.accentVariant,
-      lessonCount: c.lessonCount,
-      quizCount: c.quizCount,
-      totalDuration: c.totalDuration,
-      lifetimePriceFcfa: c.lifetimePriceFcfa,
-      tags: c.tags,
-      publicLessonsCount: c.chapters
-        .flatMap((ch) => ch.lessons)
-        .filter((l) => l.previewRank !== null && l.previewRank !== undefined).length,
-    }));
+    .map((c) => {
+      const stats = computeCourseRealStats(c);
+      return {
+        id: c.id,
+        slug: c.slug,
+        title: c.title,
+        subtitle: c.subtitle,
+        domain: c.domain,
+        technology: c.technology,
+        level: c.level,
+        format: stats.primaryFormat,
+        formatLabel: stats.formatLabel,
+        status: c.status,
+        isAvailable: c.isAvailable,
+        isNew: c.isNew,
+        iconText: c.iconText,
+        accentVariant: c.accentVariant,
+        lessonCount: stats.lessonCount,
+        quizCount: stats.quizCount,
+        totalDuration: stats.totalDuration,
+        lifetimePriceFcfa: c.lifetimePriceFcfa,
+        tags: c.tags,
+        publicLessonsCount: c.chapters
+          .flatMap((ch) => ch.lessons)
+          .filter((l) => l.previewRank !== null && l.previewRank !== undefined).length,
+      };
+    });
 
   return {
     courses,
