@@ -1240,7 +1240,10 @@ export async function POST(req: NextRequest) {
     if (!hasPermission(actorRole, 'subscription:manage')) {
       return NextResponse.json({ error: 'Permission subscription:manage requise.' }, { status: 403 });
     }
-    const userId = String(body.userId ?? 'user_aminata');
+    const userId = typeof body.userId === 'string' ? body.userId.trim() : '';
+    if (!userId) {
+      return NextResponse.json({ error: 'userId requis.' }, { status: 400 });
+    }
     const scope = (body.scope ?? 'all_courses') as 'all_courses' | 'reinforcement';
     const endsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
     store.entitlements.push({

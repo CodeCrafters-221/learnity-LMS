@@ -19,7 +19,6 @@ import {
 } from '@/lib/core/lesson-workspace';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
-  ensureDemoLearner,
   getSessionUser,
   serializeClientState,
 } from '@/lib/server/session';
@@ -135,10 +134,10 @@ export async function POST(req: NextRequest) {
   const action = typeof body.action === 'string' ? body.action : '';
   const store = await loadStoreAsync();
   const sessionUser = await getSessionUser(store);
-  if (!sessionUser && isConvexAuthConfigured()) {
+  if (!sessionUser) {
     return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
   }
-  const user = ensureDemoLearner(store, sessionUser);
+  const user = sessionUser;
 
   if (action === 'save_draft') {
     const targetId = typeof body.targetId === 'string' ? body.targetId : '';

@@ -41,22 +41,6 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
-  if (action === 'demo_login') {
-    if (body.role === 'admin') {
-      return NextResponse.json(
-        { error: 'Utilise le mot de passe administrateur sur /admin.' },
-        { status: 403 }
-      );
-    }
-    const user =
-      store.users.find((u) => u.id === 'user_aminata') ??
-      store.users.find((u) => !isStaffRole(u.role)) ??
-      store.users[0];
-    const res = NextResponse.json(serializeClientState(store, user));
-    setSessionCookie(res, req, user.id);
-    return res;
-  }
-
   if (action === 'admin_claim') {
     const envPasscode = process.env.ADMIN_ACCESS_PASSCODE?.trim();
     if (envPasscode || store.adminAccessHash) {
@@ -155,12 +139,7 @@ export async function POST(req: NextRequest) {
 
     if (!passwordValid) {
       return NextResponse.json(
-        {
-          error:
-            existing.id === 'user_aminata' && !store.passwordHashes[existing.id]
-              ? 'Utilise le bouton Accès rapide · Aminata pour ce compte de démonstration.'
-              : 'E-mail ou mot de passe incorrect.',
-        },
+        { error: 'E-mail ou mot de passe incorrect.' },
         { status: 401 }
       );
     }
@@ -263,13 +242,10 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === 'google') {
-    const user =
-      store.users.find((u) => u.id === 'user_aminata') ??
-      store.users.find((u) => !isStaffRole(u.role)) ??
-      store.users[0];
-    const res = NextResponse.json(serializeClientState(store, user));
-    setSessionCookie(res, req, user.id);
-    return res;
+    return NextResponse.json(
+      { error: 'Connexion Google non configurée sur cette route.' },
+      { status: 501 }
+    );
   }
 
   if (action === 'reset_request') {

@@ -581,7 +581,7 @@ function AdminGestionInner({
     if (convexAuth) {
       if (userId.startsWith('user_')) {
         toast.error(
-          'Cet utilisateur provient des données de démo locales et ne peut pas être modifié dans Convex.'
+          'Cet utilisateur local ne peut pas être modifié dans Convex.'
         );
         return;
       }
@@ -637,7 +637,7 @@ function AdminGestionInner({
     }
     if (userId.startsWith('user_')) {
       toast.error(
-        'Cet utilisateur provient des données de démo locales et ne peut pas être supprimé dans Convex.'
+        'Cet utilisateur local ne peut pas être supprimé dans Convex.'
       );
       return;
     }

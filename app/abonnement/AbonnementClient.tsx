@@ -20,8 +20,9 @@ import {
 
 export default function AbonnementPage() {
   const { state } = useAppState();
-  const payments =
-    state?.payments.filter((p) => p.userId === (state.user?.id ?? 'user_aminata')) ?? [];
+  const payments = state?.user
+    ? state.payments.filter((p) => p.userId === state.user!.id)
+    : [];
   const lifetimeCourses = (state?.courses ?? []).filter((c) =>
     (state?.entitlements ?? []).some((e) => e.scope === 'course' && e.active && e.courseId === c.id)
   );

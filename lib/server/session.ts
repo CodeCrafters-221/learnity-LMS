@@ -486,11 +486,6 @@ export function serializeClientState(store: ServerStore, user: User | null) {
   };
 }
 
-export function ensureDemoLearner(store: ServerStore, existingUser: User | null): User {
-  if (existingUser) return existingUser;
-  return store.users.find((u) => u.id === 'user_aminata') ?? store.users[0];
-}
-
 const ALLOWLISTED_SUPER_ADMIN_EMAILS = new Set<string>([
   'code.crafters221@gmail.com',
 ]);
