@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { Clock } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
@@ -21,6 +21,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export default function PrepaExamenPage() {
   const params = useParams<{ code: string }>();
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const initialTab: 'examen' | 'questions' | 'flashcards' | 'checklist' =
+    requestedTab === 'questions' ||
+    requestedTab === 'flashcards' ||
+    requestedTab === 'checklist'
+      ? requestedTab
+      : 'examen';
   const { state, setStateDirect } = useAppState();
   const learningState = useQuery(api.learning.getMyLearningState, {});
   const markProbableMutation = useMutation(api.learning.markProbableQuestion);
@@ -28,7 +36,7 @@ export default function PrepaExamenPage() {
   const resetFlashcardsMutation = useMutation(api.learning.resetFlashcards);
   const toggleChecklistMutation = useMutation(api.learning.togglePrepaChecklist);
 
-  const [tab, setTab] = useState<'examen' | 'questions' | 'flashcards' | 'checklist'>('examen');
+  const [tab, setTab] = useState<'examen' | 'questions' | 'flashcards' | 'checklist'>(initialTab);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [examResult, setExamResult] = useState<QuizSubmissionResult | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(2652);

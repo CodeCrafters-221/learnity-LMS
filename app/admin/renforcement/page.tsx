@@ -108,6 +108,7 @@ export default function AdminRenforcementPage() {
   const [pqQuestion, setPqQuestion] = useState('');
   const [pqAnswer, setPqAnswer] = useState('');
 
+  const [fcFilterUe, setFcFilterUe] = useState('Tous');
   const [addFcOpen, setAddFcOpen] = useState(false);
   const [editFc, setEditFc] = useState<Flashcard | null>(null);
   const [fcUe, setFcUe] = useState('INF351');
@@ -130,6 +131,9 @@ export default function AdminRenforcementPage() {
   const renforcementCourses = state?.renforcementCourses ?? [];
   const filteredPqs = (state?.probableQuestions ?? []).filter((pq) =>
     pqFilterUe === 'Tous' ? true : pq.ueCode === pqFilterUe
+  );
+  const filteredFcs = (state?.flashcards ?? []).filter((fc) =>
+    fcFilterUe === 'Tous' ? true : fc.ueCode === fcFilterUe
   );
 
   const handleCreateUe = async (e: React.FormEvent) => {
@@ -939,7 +943,11 @@ export default function AdminRenforcementPage() {
                   </div>
                 ) : (
                   <div className="divide-y divide-[#F1EFEA]">
-                    {renforcementCourses.map((rc) => (
+                    {renforcementCourses.map((rc) => {
+                      const ueFcCount = (state?.flashcards ?? []).filter(
+                        (fc) => fc.ueCode === rc.ueCode
+                      ).length;
+                      return (
                       <div key={rc.id} className="py-4 flex flex-wrap items-center justify-between gap-4">
                         <div className="space-y-1.5 min-w-0 max-w-xl">
                           <div className="flex flex-wrap items-center gap-2">
@@ -977,11 +985,24 @@ export default function AdminRenforcementPage() {
                             {rc.subtitle}
                           </p>
                           <p className="text-[11px] text-[#8C887E]">
-                            {rc.chapters.length} chapitres · {rc.lessonCount} leçons · {rc.quizCount} quiz · Durée totale : {rc.totalDuration}
+                            {rc.chapters.length} chapitres · {rc.lessonCount} leçons · {rc.quizCount} quiz · {ueFcCount} flashcard{ueFcCount > 1 ? 's' : ''} · Durée totale : {rc.totalDuration}
                           </p>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => {
+                              if (rc.ueCode) setFcUe(rc.ueCode);
+                              setAddFcOpen(true);
+                            }}
+                            className="px-2.5 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold text-[#141413] hover:border-[#FF5218] hover:text-[#FF5218] cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5 mr-1" />
+                            Flashcard ({ueFcCount})
+                          </Button>
                           <Button
                             type="button"
                             variant="outline"
@@ -1023,7 +1044,8 @@ export default function AdminRenforcementPage() {
                           </Button>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </CardContent>
@@ -1116,25 +1138,51 @@ export default function AdminRenforcementPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base font-extrabold text-[#141413]">
-                      Flashcards de révision ({(state?.flashcards ?? []).length})
+                      Flashcards de révision ({filteredFcs.length})
                     </h2>
                     <p className="text-xs text-[#6E6B65]">
                       Cartes recto / verso pour la mémorisation rapide avant partiels.
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setAddFcOpen(true)}
-                    className="px-3.5 h-9 rounded-xl border-[#D8D4CC] text-xs font-bold gap-1.5 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Nouvelle flashcard</span>
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select
+                      value={fcFilterUe}
+                      onValueChange={(v) => {
+                        if (v !== null) setFcFilterUe(v);
+                      }}
+                    >
+                      <SelectTrigger className="w-32 !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                        <SelectValue>{fcFilterUe}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                        <SelectItem value="Tous" className="text-xs">Toutes UE</SelectItem>
+                        {ueCodes.map((c) => (
+                          <SelectItem key={c} value={c} className="text-xs">{c}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        if (fcFilterUe !== 'Tous') setFcUe(fcFilterUe);
+                        setAddFcOpen(true);
+                      }}
+                      className="px-3.5 h-9 rounded-xl border-[#D8D4CC] text-xs font-bold gap-1.5 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Nouvelle flashcard</span>
+                    </Button>
+                  </div>
                 </div>
 
+                {filteredFcs.length === 0 ? (
+                  <p className="text-xs text-[#6E6B65] py-4 text-center border border-dashed border-[#E8E5DE] rounded-xl bg-[#FAF8F5]">
+                    Aucune flashcard pour ce filtre.
+                  </p>
+                ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {(state?.flashcards ?? []).map((fc) => (
+                  {filteredFcs.map((fc) => (
                     <div
                       key={fc.id}
                       className="p-4 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] flex items-start justify-between gap-3"
@@ -1174,6 +1222,7 @@ export default function AdminRenforcementPage() {
                     </div>
                   ))}
                 </div>
+                )}
               </CardContent>
             </Card>
           </TabsContent>
