@@ -348,6 +348,26 @@ test('isLessonEligibleForBrowserIde gates HTML/CSS/JS/TS lessons and excludes no
     isLessonEligibleForBrowserIde({ technology: 'HTML & CSS' }, { ...baseLesson, type: 'Quiz' }),
     false
   );
+  // Lesson with codeLanguage set but NO actual code must NOT expose the editor
+  assert.equal(
+    isLessonEligibleForBrowserIde(
+      { technology: 'HTML & CSS' },
+      { ...baseLesson, codeSnippet: '', contentBlocks: [], contentMarkdown: '' }
+    ),
+    false
+  );
+  // Lesson with empty exercise (no solutionCode) must NOT expose the editor
+  assert.equal(
+    isLessonEligibleForBrowserIde(
+      { technology: 'JavaScript' },
+      {
+        ...baseLesson,
+        codeSnippet: '',
+        exercise: { prompt: 'Réponds à l’oral', hint: '', solutionCode: '   ' },
+      }
+    ),
+    false
+  );
   // Explicit live_coding_atelier overrides stack restriction
   assert.equal(
     isLessonEligibleForBrowserIde(

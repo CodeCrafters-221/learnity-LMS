@@ -1322,7 +1322,6 @@ export function isLessonEligibleForBrowserIde(
     Boolean(lesson.codeSnippet?.trim()) ||
     hasCodeBlock ||
     hasMarkdownCode ||
-    hasBrowserCodeLang ||
-    Boolean(lesson.exercise)
+    Boolean(lesson.exercise?.solutionCode?.trim())
   );
 }

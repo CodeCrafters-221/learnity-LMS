@@ -8,6 +8,7 @@ import { CoursePracticeStudio } from '@/components/lab/CoursePracticeStudio';
 import { useAppState } from '@/components/providers/AppProvider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { isLessonEligibleForBrowserIde } from '@/lib/core/lesson-workspace';
 
 export default function LessonExerciseStudioPage() {
   const params = useParams<{ slug: string; lessonId: string }>();
@@ -73,6 +74,32 @@ export default function LessonExerciseStudioPage() {
             <h1 className="text-xl font-extrabold">{currentLesson.title}</h1>
             <p className="text-xs text-[#8B92A7]">
               Cet atelier pratique est réservé aux membres disposant d&apos;un accès actif.
+            </p>
+            <Button
+              nativeButton={false}
+              render={
+                <Link
+                  href={`/cours/${course.slug}/lecons/${currentLesson.id}`}
+                  className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
+                />
+              }
+            >
+              Retour à la leçon
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (!isLessonEligibleForBrowserIde(course, currentLesson)) {
+    return (
+      <div className="min-h-screen bg-[#0B0D12] flex items-center justify-center p-6">
+        <Card className="max-w-md w-full rounded-3xl bg-[#13151B] text-white border border-[#232632] ring-0 py-0 shadow-none">
+          <CardContent className="p-8 text-center space-y-4">
+            <h1 className="text-xl font-extrabold">{currentLesson.title}</h1>
+            <p className="text-xs text-[#8B92A7]">
+              Cette leçon ne contient pas d&apos;exercice de code interactif dans le navigateur.
             </p>
             <Button
               nativeButton={false}

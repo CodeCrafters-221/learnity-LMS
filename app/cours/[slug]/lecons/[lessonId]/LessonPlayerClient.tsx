@@ -783,7 +783,11 @@ export default function LessonPlayerPage() {
                     <LessonBlocksRenderer
                       blocks={currentLesson.contentBlocks}
                       lessonId={currentLesson.id}
-                      exerciseHref={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
+                      exerciseHref={
+                        showCodingLab
+                          ? `/cours/${course.slug}/lecons/${currentLesson.id}/exercice`
+                          : undefined
+                      }
                     />
                   ) : (
                     currentLesson.contentMarkdown && (
@@ -795,16 +799,18 @@ export default function LessonPlayerPage() {
 
                   {currentLesson.codeSnippet && (
                     <div className="space-y-2">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Link
-                          href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-white text-[11px] font-bold transition-colors"
-                        >
-                          <Code2 className="w-3.5 h-3.5 text-[#FF5218]" />
-                          <span>Essayer dans le Lab</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </Link>
-                      </div>
+                      {showCodingLab && (
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Link
+                            href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-white text-[11px] font-bold transition-colors"
+                          >
+                            <Code2 className="w-3.5 h-3.5 text-[#FF5218]" />
+                            <span>Essayer dans le Lab</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </Link>
+                        </div>
+                      )}
                       <CodeBlock
                         language={currentLesson.codeLanguage ?? 'Code'}
                         code={currentLesson.codeSnippet}
