@@ -23,7 +23,10 @@ import {
   resolveLocalResourceFile,
   saveUploadedResource,
 } from '@/lib/server/resource-storage';
-import { persistCourseToConvex } from '@/lib/server/course-catalog-sync';
+import {
+  persistCatalogEntityToConvex,
+  persistCourseToConvex,
+} from '@/lib/server/course-catalog-sync';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
@@ -366,7 +369,10 @@ export async function POST(req: NextRequest) {
       });
 
       await saveStoreAsync(store);
-      const convexSync = await persistCourseToConvex(existingCourse);
+      const [convexSync] = await Promise.all([
+        persistCourseToConvex(existingCourse),
+        ...createdQuizzes.map((q) => persistCatalogEntityToConvex('quiz', q.id, q)),
+      ]);
 
       return NextResponse.json({
         createdCourseId: existingCourse.id,
@@ -440,7 +446,10 @@ export async function POST(req: NextRequest) {
     });
 
     await saveStoreAsync(store);
-    const convexSync = await persistCourseToConvex(newCourse);
+    const [convexSync] = await Promise.all([
+      persistCourseToConvex(newCourse),
+      ...createdQuizzes.map((q) => persistCatalogEntityToConvex('quiz', q.id, q)),
+    ]);
 
     return NextResponse.json({
       createdCourseId: newCourse.id,

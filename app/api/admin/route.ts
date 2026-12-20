@@ -36,7 +36,10 @@ import {
   saveStoreAsync,
 } from '@/lib/server/store';
 import {
+  deleteCatalogEntityFromConvex,
   deleteCourseFromConvex,
+  persistCatalogEntitiesBulkToConvex,
+  persistCatalogEntityToConvex,
   persistCourseToConvex,
   persistCoursesBulkToConvex,
 } from '@/lib/server/course-catalog-sync';
@@ -97,17 +100,24 @@ export async function POST(req: NextRequest) {
 
   if (action === 'sync_courses_to_convex') {
     const allCourses = [...(store.courses ?? []), ...(store.renforcementCourses ?? [])];
-    const result = await persistCoursesBulkToConvex(allCourses);
-    if (!result.ok) {
+    const [courseResult, entityResult] = await Promise.all([
+      persistCoursesBulkToConvex(allCourses),
+      persistCatalogEntitiesBulkToConvex(store),
+    ]);
+    if (!courseResult.ok) {
       return NextResponse.json(
-        { error: result.error ?? 'Échec de synchronisation avec Convex.' },
+        { error: courseResult.error ?? 'Échec de synchronisation avec Convex.' },
         { status: 500 }
       );
     }
-    logAudit('Synchronisation catalogue Convex', `${result.count} cours synchronisés`);
+    logAudit(
+      'Synchronisation catalogue Convex',
+      `${courseResult.count} cours et ${entityResult.count} entités synchronisés`
+    );
     await saveStoreAsync(store);
     return NextResponse.json({
-      syncedCount: result.count,
+      syncedCount: courseResult.count,
+      syncedEntitiesCount: entityResult.count,
       state: serializeClientState(store, actor),
     });
   }
@@ -261,14 +271,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Cours introuvable.' }, { status: 404 });
     }
     const removedLessonIds = removed.chapters.flatMap((ch) => ch.lessons.map((l) => l.id));
+    const removedQuizIds = (store.quizzes ?? [])
+      .filter((q) => q.courseId === courseId)
+      .map((q) => q.id);
     purgeDeletedCourseArtifacts(store, courseId, removedLessonIds);
     logAudit('Suppression cours', removed.title);
     await saveStoreAsync(store);
-    await deleteCourseFromConvex({
-      courseId: removed.id,
-      slug: removed.slug,
-      kind: removed.kind,
-    });
+    await Promise.all([
+      deleteCourseFromConvex({
+        courseId: removed.id,
+        slug: removed.slug,
+        kind: removed.kind,
+      }),
+      ...removedQuizIds.map((qId) => deleteCatalogEntityFromConvex('quiz', qId)),
+    ]);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -855,6 +871,7 @@ export async function POST(req: NextRequest) {
     store.quizzes.push(newQuiz);
     logAudit('Création quiz', `${newQuiz.courseLabel} · ${title}`);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('quiz', newQuiz.id, newQuiz);
     return NextResponse.json({
       createdQuizId: newQuiz.id,
       state: serializeClientState(store, actor),
@@ -911,6 +928,7 @@ export async function POST(req: NextRequest) {
     quiz.questions.push(...added);
     logAudit('Ajout lot questions quiz', `${quiz.title} (+${added.length})`);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('quiz', quiz.id, quiz);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -970,6 +988,7 @@ export async function POST(req: NextRequest) {
     }
     logAudit('Modification quiz', quiz.title);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('quiz', quiz.id, quiz);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1017,6 +1036,7 @@ export async function POST(req: NextRequest) {
     });
     logAudit('Ajout question quiz', quiz.title);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('quiz', quiz.id, quiz);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1051,6 +1071,7 @@ export async function POST(req: NextRequest) {
 
     logAudit('Modification question quiz', quiz.title);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('quiz', quiz.id, quiz);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1064,6 +1085,7 @@ export async function POST(req: NextRequest) {
     quiz.questions = quiz.questions.filter((q) => q.id !== questionId);
     logAudit('Suppression question quiz', quiz.title);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('quiz', quiz.id, quiz);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1094,6 +1116,7 @@ export async function POST(req: NextRequest) {
     }
     logAudit('Suppression quiz', removed.title);
     await saveStoreAsync(store);
+    await deleteCatalogEntityFromConvex('quiz', quizId);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1344,17 +1367,19 @@ export async function POST(req: NextRequest) {
     if (!name || !code) {
       return NextResponse.json({ error: 'Nom et code de la filière requis.' }, { status: 400 });
     }
-    store.filieres = store.filieres ?? [];
-    store.filieres.push({
+    const newFiliere = {
       id: `fil_${Date.now()}`,
       code,
       name,
       university: 'UNCHK — Université numérique Cheikh Hamidou Kane',
-      status,
+      status: status as 'Ouverte' | 'Bientôt',
       semesters: ['S1 · L1', 'S2 · L1'],
-    });
+    };
+    store.filieres = store.filieres ?? [];
+    store.filieres.push(newFiliere);
     logAudit('Création filière UNCHK', `${code} · ${name}`);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('filiere', newFiliere.id, newFiliere);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1372,6 +1397,7 @@ export async function POST(req: NextRequest) {
     }
     logAudit('Modification filière UNCHK', fil.name);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('filiere', fil.id, fil);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1384,6 +1410,7 @@ export async function POST(req: NextRequest) {
     const [removed] = store.filieres.splice(idx, 1);
     logAudit('Suppression filière UNCHK', `${removed.code} · ${removed.name}`);
     await saveStoreAsync(store);
+    await deleteCatalogEntityFromConvex('filiere', filiereId);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1419,6 +1446,7 @@ export async function POST(req: NextRequest) {
     store.ueDirectory.push(newUe);
     logAudit('Création UE', `${code} · ${title}`);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('ue', newUe.code, newUe);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1442,6 +1470,7 @@ export async function POST(req: NextRequest) {
     }
     logAudit('Modification UE', `${ue.code} · ${ue.title}`);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('ue', ue.code, ue);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1454,6 +1483,7 @@ export async function POST(req: NextRequest) {
     const [removed] = store.ueDirectory.splice(idx, 1);
     logAudit('Suppression UE', `${removed.code} · ${removed.title}`);
     await saveStoreAsync(store);
+    await deleteCatalogEntityFromConvex('ue', code);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1543,7 +1573,10 @@ export async function POST(req: NextRequest) {
 
     logAudit('Création cours renforcement', `${ueCode} · ${title}`);
     await saveStoreAsync(store);
-    await persistCourseToConvex(newCourse);
+    await Promise.all([
+      persistCourseToConvex(newCourse),
+      ue ? persistCatalogEntityToConvex('ue', ue.code, ue) : Promise.resolve({ ok: true }),
+    ]);
     return NextResponse.json({
       createdCourseId: newCourse.id,
       state: serializeClientState(store, actor),
@@ -1557,14 +1590,16 @@ export async function POST(req: NextRequest) {
     if (!question || !modelAnswer) {
       return NextResponse.json({ error: 'Question et réponse type requises.' }, { status: 400 });
     }
-    store.probableQuestions.push({
+    const newPq = {
       id: `pq_${Date.now()}`,
       ueCode,
       question,
       modelAnswer,
-    });
+    };
+    store.probableQuestions.push(newPq);
     logAudit('Ajout question examen', ueCode);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('probable_question', newPq.id, newPq);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1579,6 +1614,7 @@ export async function POST(req: NextRequest) {
     if (body.modelAnswer) pq.modelAnswer = String(body.modelAnswer).trim();
     logAudit('Modification question examen', `${pq.ueCode} · ${pq.question.slice(0, 30)}`);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('probable_question', pq.id, pq);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1587,6 +1623,7 @@ export async function POST(req: NextRequest) {
     store.probableQuestions = store.probableQuestions.filter((p) => p.id !== id);
     logAudit('Suppression question examen', id);
     await saveStoreAsync(store);
+    await deleteCatalogEntityFromConvex('probable_question', id);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1597,14 +1634,16 @@ export async function POST(req: NextRequest) {
     if (!front || !back) {
       return NextResponse.json({ error: 'Recto et verso requis.' }, { status: 400 });
     }
-    store.flashcards.push({
+    const newFc = {
       id: `fc_${Date.now()}`,
       ueCode,
       front,
       back,
-    });
+    };
+    store.flashcards.push(newFc);
     logAudit('Ajout flashcard', ueCode);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('flashcard', newFc.id, newFc);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1619,6 +1658,7 @@ export async function POST(req: NextRequest) {
     if (body.back) fc.back = String(body.back).trim();
     logAudit('Modification flashcard', `${fc.ueCode} · ${fc.front.slice(0, 30)}`);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('flashcard', fc.id, fc);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1627,6 +1667,7 @@ export async function POST(req: NextRequest) {
     store.flashcards = store.flashcards.filter((f) => f.id !== id);
     logAudit('Suppression flashcard', id);
     await saveStoreAsync(store);
+    await deleteCatalogEntityFromConvex('flashcard', id);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1645,19 +1686,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    store.liveSessions.unshift({
+    const newSession = {
       id: `live_${Date.now()}`,
       ueCode,
       ueTitle: ue?.title ?? 'Renforcement UNCHK',
       title,
       dateLabel,
       timeLabel,
-      platform: 'Google Meet',
+      platform: 'Google Meet' as const,
       meetUrl: safeMeet,
-      status: 'upcoming',
-    });
+      status: 'upcoming' as const,
+    };
+    store.liveSessions.unshift(newSession);
     logAudit('Planification live', `${ueCode} · ${title}`);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('live_session', newSession.id, newSession);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1700,6 +1743,7 @@ export async function POST(req: NextRequest) {
     }
     logAudit('Mise à jour séance live', `${session.ueCode} · ${session.status}`);
     await saveStoreAsync(store);
+    await persistCatalogEntityToConvex('live_session', session.id, session);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1708,6 +1752,7 @@ export async function POST(req: NextRequest) {
     store.liveSessions = store.liveSessions.filter((s) => s.id !== id);
     logAudit('Suppression séance live', id);
     await saveStoreAsync(store);
+    await deleteCatalogEntityFromConvex('live_session', id);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 

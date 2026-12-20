@@ -1134,4 +1134,22 @@ export default defineSchema({
     status: v.union(v.literal('En attente'), v.literal('Répondu')),
     createdAt: v.number(),
   }).index('by_lesson_key', ['lessonKey']),
+
+  // 43. catalogEntities (Persistent JSON mirror for quizzes, UNCHK filieres/UEs, exam prep & live sessions)
+  catalogEntities: defineTable({
+    entityType: v.union(
+      v.literal('quiz'),
+      v.literal('filiere'),
+      v.literal('ue'),
+      v.literal('probable_question'),
+      v.literal('flashcard'),
+      v.literal('live_session')
+    ),
+    entityId: v.string(),
+    isDeleted: v.boolean(),
+    payloadJson: v.string(),
+    updatedAt: v.number(),
+  })
+    .index('by_type_and_id', ['entityType', 'entityId'])
+    .index('by_type', ['entityType']),
 });
