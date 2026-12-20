@@ -141,7 +141,17 @@ export function CoursePracticeStudio({
   // Pedagogical AI tutor
   const [aiFeedback, setAiFeedback] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const [hintLevel, setHintLevel] = useState<1 | 2 | 3>(1);
+  const [unlockedHints, setUnlockedHints] = useState<
+    Partial<Record<1 | 2 | 3, string>>
+  >({});
   const [completing, setCompleting] = useState(false);
+
+  useEffect(() => {
+    setHintLevel(1);
+    setUnlockedHints({});
+    setAiFeedback(null);
+  }, [currentLesson.id]);
 
   const channelId = useMemo(
     () => `learnity-course-studio-${course.slug}`,
@@ -262,7 +272,12 @@ export function CoursePracticeStudio({
   }, [restorePreviousSnapshot]);
 
   const handleAskAi = useCallback(
-    async (action: AiCodeAction, errorMessage?: string) => {
+    async (
+      action: AiCodeAction,
+      errorMessage?: string,
+      requestedHintLevel?: 1 | 2 | 3
+    ) => {
+      const effectiveHintLevel: 1 | 2 | 3 = requestedHintLevel ?? hintLevel;
       setAiLoading(true);
       setDrawerOpen(true);
       setDrawerTab('ai');
@@ -277,7 +292,7 @@ export function CoursePracticeStudio({
             targetTitle: `${course.title} — ${currentLesson.title}`,
             code: activeFile.content,
             errorMessage,
-            hintLevel: 1,
+            hintLevel: effectiveHintLevel,
           }),
         });
         const data = await res.json().catch(() => null);
@@ -286,12 +301,31 @@ export function CoursePracticeStudio({
           return;
         }
         if (data.state) setStateDirect(data.state);
-        setAiFeedback(data.feedback ?? null);
+        const feedback = typeof data.feedback === 'string' ? data.feedback : null;
+        if (action === 'hint' && feedback) {
+          setUnlockedHints((prev) => ({
+            ...prev,
+            [effectiveHintLevel]: feedback,
+          }));
+          setAiFeedback(null);
+          if (effectiveHintLevel < 3) {
+            setHintLevel((effectiveHintLevel + 1) as 1 | 2 | 3);
+          }
+        } else {
+          setAiFeedback(feedback);
+        }
       } finally {
         setAiLoading(false);
       }
     },
-    [activeFile, course.slug, course.title, currentLesson.title, setStateDirect]
+    [
+      activeFile,
+      course.slug,
+      course.title,
+      currentLesson.title,
+      hintLevel,
+      setStateDirect,
+    ]
   );
 
   const isExerciseDone = (
@@ -680,15 +714,61 @@ export function CoursePracticeStudio({
 
               {drawerTab === 'ai' && (
                 <div className="space-y-3">
+                  {/* Progressive hint level selector */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-[#9C968B]">
+                      <span className="font-semibold uppercase tracking-wider">
+                        Indices progressifs
+                      </span>
+                      <span className="font-mono">
+                        {Object.keys(unlockedHints).length}/3
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-[#161513] border border-[#2F2D28]">
+                      {(
+                        [
+                          { level: 1 as const, label: '1 · Piste' },
+                          { level: 2 as const, label: '2 · Zone' },
+                          { level: 3 as const, label: '3 · Guide' },
+                        ]
+                      ).map(({ level, label }) => {
+                        const unlocked = Boolean(unlockedHints[level]);
+                        const selected = hintLevel === level;
+                        return (
+                          <button
+                            key={level}
+                            type="button"
+                            disabled={aiLoading}
+                            onClick={() => {
+                              setHintLevel(level);
+                              if (!unlocked) {
+                                void handleAskAi('hint', undefined, level);
+                              }
+                            }}
+                            className={`h-7 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                              unlocked
+                                ? 'bg-[#FBBF24]/15 text-[#FCD34D]'
+                                : selected
+                                  ? 'bg-[#2A2824] text-white'
+                                  : 'text-[#8C877E] hover:text-white'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2">
                     <Button
                       type="button"
                       disabled={aiLoading}
-                      onClick={() => void handleAskAi('hint')}
+                      onClick={() => void handleAskAi('hint', undefined, hintLevel)}
                       className="h-9 rounded-xl bg-[#2A2824] hover:bg-[#36332E] text-[#FAF8F5] border border-[#3B3832] text-xs font-semibold"
                     >
                       <Lightbulb className="w-3.5 h-3.5 mr-1.5 text-[#FBBF24]" />
-                      Indice
+                      Indice {hintLevel}/3
                     </Button>
                     <Button
                       type="button"
@@ -714,7 +794,11 @@ export function CoursePracticeStudio({
                   )}
 
                   {aiFeedback && !aiLoading && (
-                    <div className="p-3.5 rounded-xl bg-[#22201D] border border-[#2F2D28]">
+                    <div className="p-3.5 rounded-xl bg-[#22201D] border border-[#FF5218]/35 space-y-2">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#FF9B76]">
+                        <Sparkles className="w-3 h-3" />
+                        Explication
+                      </span>
                       <AiRichResponse
                         variant="dark"
                         content={aiFeedback}
@@ -722,6 +806,34 @@ export function CoursePracticeStudio({
                       />
                     </div>
                   )}
+
+                  {([1, 2, 3] as const)
+                    .filter((lvl) => Boolean(unlockedHints[lvl]))
+                    .map((lvl) => (
+                      <div
+                        key={lvl}
+                        className="p-3.5 rounded-xl bg-[#22201D] border border-[#2F2D28] space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#FCD34D]">
+                            <Lightbulb className="w-3 h-3" />
+                            Indice {lvl}/3
+                          </span>
+                          <span className="text-[10px] text-[#8C877E]">
+                            {lvl === 1
+                              ? 'Piste'
+                              : lvl === 2
+                                ? 'Zone ciblée'
+                                : 'Guidage'}
+                          </span>
+                        </div>
+                        <AiRichResponse
+                          variant="dark"
+                          content={unlockedHints[lvl] ?? ''}
+                          className="text-xs sm:text-[12.5px]"
+                        />
+                      </div>
+                    ))}
                 </div>
               )}
             </div>
