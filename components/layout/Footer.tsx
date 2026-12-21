@@ -64,11 +64,11 @@ export function Footer() {
                   Contact
                 </Link>
               </li>
-              <li>
+              {/* <li>
                 <Link href="/admin" className="hover:text-white transition-colors">
                   Espace équipe
                 </Link>
-              </li>
+              </li> */}
             </ul>
           </div>
 
