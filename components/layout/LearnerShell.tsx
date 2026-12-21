@@ -18,6 +18,7 @@ import {
   GraduationCap,
   Home,
   LayoutGrid,
+  Loader2,
   LogOut,
   Menu,
   Sparkles,
@@ -89,6 +90,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     try {
@@ -118,21 +120,27 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
   const initials = user?.initials ?? user?.name?.slice(0, 2).toUpperCase() ?? 'LN';
 
   const handleLogout = async () => {
-    if (convexAuth) {
-      await authClient.signOut().catch(() => null);
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      if (convexAuth) {
+        await authClient.signOut().catch(() => null);
+      }
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+      }).catch(() => null);
+      if (res?.ok) {
+        const data = await res.json().catch(() => null);
+        if (data) setStateDirect(data);
+      }
+      toast.success('Déconnexion effectuée.');
+      router.push('/');
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
     }
-    const res = await fetch('/api/auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'logout' }),
-    }).catch(() => null);
-    if (res?.ok) {
-      const data = await res.json().catch(() => null);
-      if (data) setStateDirect(data);
-    }
-    toast.success('Déconnexion effectuée.');
-    router.push('/');
-    router.refresh();
   };
 
   const isRouteActive = (href: string) =>
@@ -283,17 +291,23 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
         </Link>
         <button
           type="button"
+          disabled={loggingOut}
+          aria-busy={loggingOut || undefined}
           onClick={() => {
             onNavigate?.();
             void handleLogout();
           }}
           title={isCompact ? 'Déconnexion' : undefined}
-          className={`w-full flex items-center rounded-xl text-xs font-semibold text-[#C93B10] hover:bg-[#FFF0EB] cursor-pointer transition-colors ${
+          className={`w-full flex items-center rounded-xl text-xs font-semibold text-[#C93B10] hover:bg-[#FFF0EB] cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-wait ${
             isCompact ? 'justify-center h-9 w-9 mx-auto' : 'gap-2.5 px-3 py-1.5'
           }`}
         >
-          <LogOut className="w-3.5 h-3.5 shrink-0" />
-          {!isCompact && <span>Déconnexion</span>}
+          {loggingOut ? (
+            <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />
+          ) : (
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
+          )}
+          {!isCompact && <span>{loggingOut ? 'Déconnexion...' : 'Déconnexion'}</span>}
         </button>
       </div>
     </div>

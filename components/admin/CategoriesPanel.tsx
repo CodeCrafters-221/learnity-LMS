@@ -36,6 +36,8 @@ export function CategoriesPanel() {
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<Id<'categories'> | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<Id<'categories'> | null>(null);
+  const [deletingId, setDeletingId] = useState<Id<'categories'> | null>(null);
+  const [togglingId, setTogglingId] = useState<Id<'categories'> | null>(null);
 
   const [domain, setDomain] = useState('');
   const [description, setDescription] = useState('');
@@ -138,16 +140,20 @@ export function CategoriesPanel() {
   };
 
   const handleDelete = async (categoryId: Id<'categories'>) => {
+    setDeletingId(categoryId);
     try {
       await removeCategory({ categoryId });
       setConfirmDeleteId(null);
       toast.success('Catégorie supprimée.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Suppression impossible.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
   const handleToggleActive = async (cat: (typeof list)[number]) => {
+    setTogglingId(cat._id);
     try {
       await updateCategory({
         categoryId: cat._id,
@@ -156,6 +162,8 @@ export function CategoriesPanel() {
       toast.success(cat.isActive ? 'Catégorie désactivée.' : 'Catégorie réactivée.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Impossible de modifier le statut.');
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -266,6 +274,7 @@ export function CategoriesPanel() {
                   <div className="flex items-center gap-1 shrink-0">
                     <Switch
                       checked={cat.isActive}
+                      disabled={togglingId === cat._id}
                       onCheckedChange={() => void handleToggleActive(cat)}
                       aria-label={`Activer ou désactiver ${cat.domain}`}
                       className="mr-1 data-checked:bg-[#1D9A56] data-unchecked:bg-[#D8D4CC]"
@@ -285,6 +294,7 @@ export function CategoriesPanel() {
                         <Button
                           type="button"
                           size="sm"
+                          loading={deletingId === cat._id}
                           onClick={() => void handleDelete(cat._id)}
                           className="h-7 px-2 rounded-lg bg-[#D9383A] hover:bg-[#B91C1C] text-white text-[10px] font-bold cursor-pointer"
                         >
@@ -294,6 +304,7 @@ export function CategoriesPanel() {
                           type="button"
                           variant="outline"
                           size="sm"
+                          disabled={deletingId === cat._id}
                           onClick={() => setConfirmDeleteId(null)}
                           className="h-7 px-2 rounded-lg border-[#D8D4CC] text-[10px] font-bold cursor-pointer"
                         >
