@@ -70,7 +70,40 @@ const DEFAULT_SEMESTERS: Array<{ semCode: 'S1' | 'S2' | 'S3' | 'S4' | 'S5'; leve
 
 const SEMESTER_OPTIONS = DEFAULT_SEMESTERS.map((s) => `IDA · ${s.semCode} · ${s.level}`).reverse();
 
-const YEAR_OPTIONS = ['2026-2027', '2025-2026'];
+const DEFAULT_ACADEMIC_YEARS = (() => {
+  const startYear = new Date().getFullYear();
+  return Array.from({ length: 7 }, (_, i) => {
+    const y = startYear - 1 + i;
+    return `${y}-${y + 1}`;
+  });
+})();
+
+function normalizeAcademicYear(raw: string): string | null {
+  const trimmed = raw.trim().replace(/\s+/g, '');
+  const rangeMatch = trimmed.match(/^(\d{4})[-/](\d{4})$/);
+  if (rangeMatch) {
+    return `${rangeMatch[1]}-${rangeMatch[2]}`;
+  }
+  const singleMatch = trimmed.match(/^(\d{4})$/);
+  if (singleMatch) {
+    const y = Number(singleMatch[1]);
+    return `${y}-${y + 1}`;
+  }
+  return null;
+}
+
+function suggestUeCode(semLabel: string, ues: UeDirectoryItem[]): string {
+  const filCode = (semLabel.split('·')[0] ?? 'IDA').trim().toUpperCase();
+  const semMatch = semLabel.match(/S([1-6])/);
+  const semDigit = semMatch?.[1] ?? '1';
+  const prefix = filCode === 'IDA' ? 'INF' : filCode;
+  const existing = new Set(ues.map((u) => u.code.toUpperCase()));
+  for (let i = 1; i <= 99; i++) {
+    const candidate = `${prefix}${semDigit}${String(i).padStart(2, '0')}`;
+    if (!existing.has(candidate)) return candidate;
+  }
+  return `${prefix}${semDigit}99`;
+}
 
 function ueBelongsToFiliere(ue: UeDirectoryItem, fil: FiliereItem): boolean {
   const ueFil = (ue.filiere ?? '').trim().toLowerCase();
@@ -118,7 +151,10 @@ export default function AdminRenforcementPage() {
   const [semester, setSemester] = useState('IDA · S5 · L3');
   const [code, setCode] = useState('INF355');
   const [title, setTitle] = useState('');
-  const [academicYear, setAcademicYear] = useState('2026-2027');
+  const [academicYear, setAcademicYear] = useState(`${new Date().getFullYear()}-${new Date().getFullYear() + 1}`);
+  const [customYears, setCustomYears] = useState<string[]>([]);
+  const [addingYear, setAddingYear] = useState(false);
+  const [newYearInput, setNewYearInput] = useState('');
   const [notice, setNotice] = useState('');
   const [lastCreatedUe, setLastCreatedUe] = useState<{ code: string; title: string; semester: string } | null>(null);
 
@@ -240,6 +276,26 @@ export default function AdminRenforcementPage() {
   const activeSemester = semesterOptions.includes(semester)
     ? semester
     : semesterOptions[0] ?? 'IDA · S5 · L3';
+  const yearOptions = Array.from(
+    new Set([
+      ...DEFAULT_ACADEMIC_YEARS,
+      ...ues.map((u) => u.academicYear).filter(Boolean),
+      ...customYears,
+      academicYear,
+    ])
+  ).sort();
+  const handleAddCustomYear = () => {
+    const normalized = normalizeAcademicYear(newYearInput);
+    if (!normalized) {
+      toast.error('Indique une année (ex. 2032 ou 2032-2033).');
+      return;
+    }
+    setCustomYears((prev) => (prev.includes(normalized) ? prev : [...prev, normalized]));
+    setAcademicYear(normalized);
+    setNewYearInput('');
+    setAddingYear(false);
+    toast.success(`Année académique ${normalized} ajoutée.`);
+  };
   const ueCodes = Array.from(new Set(ues.map((u) => u.code)));
   const ueByCode = new Map(ues.map((u) => [u.code, u]));
   const formatUeLabel = (ueCode: string) => {
@@ -308,7 +364,7 @@ export default function AdminRenforcementPage() {
       const msg = `UE ${createdCode} créée dans le référentiel.`;
       setLastCreatedUe({ code: createdCode, title: createdTitle, semester: createdSem });
       setTitle('');
-      setCode(`INF${356 + ues.length}`);
+      setCode(suggestUeCode(activeSemester, data.state?.ueDirectory ?? ues));
       setNotice(msg);
       toast.success(msg);
     } else {
@@ -1038,7 +1094,7 @@ export default function AdminRenforcementPage() {
                                 type="button"
                                 onClick={() => {
                                   setSemester(semLabel);
-                                  setCode(`${fil.code}${semCode.replace('S', '')}0${semUes.length + 1}`);
+                                  setCode(suggestUeCode(semLabel, ues));
                                   setTimeout(() => document.getElementById('ue-title-input')?.focus(), 50);
                                 }}
                                 className="text-[11px] font-bold text-[#FF5218] hover:underline cursor-pointer"
@@ -1158,7 +1214,10 @@ export default function AdminRenforcementPage() {
                       <Select
                         value={activeSemester}
                         onValueChange={(value) => {
-                          if (value !== null) setSemester(value);
+                          if (value !== null) {
+                            setSemester(value);
+                            setCode(suggestUeCode(value, ues));
+                          }
                         }}
                       >
                         <SelectTrigger
@@ -1209,10 +1268,19 @@ export default function AdminRenforcementPage() {
                       />
                     </div>
 
-                    <div className="space-y-1">
-                      <Label htmlFor="ue-year" className="text-xs font-semibold text-[#141413]">
-                        Année académique
-                      </Label>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor="ue-year" className="text-xs font-semibold text-[#141413]">
+                          Année académique
+                        </Label>
+                        <button
+                          type="button"
+                          onClick={() => setAddingYear((prev) => !prev)}
+                          className="text-[11px] font-bold text-[#FF5218] hover:underline cursor-pointer"
+                        >
+                          {addingYear ? 'Annuler' : '+ Ajouter une année'}
+                        </button>
+                      </div>
                       <Select
                         value={academicYear}
                         onValueChange={(value) => {
@@ -1226,13 +1294,38 @@ export default function AdminRenforcementPage() {
                           <SelectValue>{academicYear}</SelectValue>
                         </SelectTrigger>
                         <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                          {YEAR_OPTIONS.map((yr) => (
+                          {yearOptions.map((yr) => (
                             <SelectItem key={yr} value={yr} className="text-xs">
                               {yr}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
+                      {addingYear && (
+                        <div className="flex items-center gap-2 pt-1">
+                          <Input
+                            type="text"
+                            value={newYearInput}
+                            onChange={(e) => setNewYearInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddCustomYear();
+                              }
+                            }}
+                            placeholder="Ex. 2032 ou 2032-2033"
+                            className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                          />
+                          <Button
+                            type="button"
+                            size="xs"
+                            onClick={handleAddCustomYear}
+                            className="h-9 px-3 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold shrink-0 cursor-pointer"
+                          >
+                            OK
+                          </Button>
+                        </div>
+                      )}
                     </div>
 
                     <Button
