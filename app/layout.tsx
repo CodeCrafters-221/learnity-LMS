@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
@@ -5,6 +6,7 @@ import { AppProvider } from '@/components/providers/AppProvider';
 import { ConvexAppProvider } from '@/components/providers/ConvexAppProvider';
 import { ConvexClientProvider } from '@/components/providers/ConvexClientProvider';
 import { JsonLd } from '@/components/seo/JsonLd';
+import { NavigationProgress } from '@/components/shared/NavigationProgress';
 import { Toaster } from '@/components/ui/sonner';
 import { isConvexConfigured } from '@/lib/convex/config';
 import { getConvexAuthNextServer } from '@/lib/convex/server';
@@ -109,6 +111,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="fr" data-scroll-behavior="smooth" className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}>
       <body suppressHydrationWarning className="min-h-screen bg-background text-foreground font-sans antialiased">
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
         <JsonLd data={[buildOrganizationJsonLd(), buildWebsiteJsonLd()]} />
         <ConvexClientProvider initialToken={initialToken}>
           {convexReady ? (

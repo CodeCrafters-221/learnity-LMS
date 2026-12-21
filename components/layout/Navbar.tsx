@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LogOut, Menu } from 'lucide-react';
+import { Loader2, LogOut, Menu } from 'lucide-react';
 import { toast } from 'sonner';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { NotificationsBell } from '@/components/shared/NotificationsBell';
@@ -42,24 +42,31 @@ export function Navbar() {
   const router = useRouter();
   const { state, setStateDirect } = useAppState();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const handleLogout = async () => {
-    if (isConvexAuthConfigured()) {
-      await authClient.signOut().catch(() => null);
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      if (isConvexAuthConfigured()) {
+        await authClient.signOut().catch(() => null);
+      }
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+      }).catch(() => null);
+      if (res?.ok) {
+        const data = await res.json().catch(() => null);
+        if (data) setStateDirect(data);
+      }
+      setMobileOpen(false);
+      toast.success('Déconnexion effectuée.');
+      router.push('/');
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
     }
-    const res = await fetch('/api/auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'logout' }),
-    }).catch(() => null);
-    if (res?.ok) {
-      const data = await res.json().catch(() => null);
-      if (data) setStateDirect(data);
-    }
-    setMobileOpen(false);
-    toast.success('Déconnexion effectuée.');
-    router.push('/');
-    router.refresh();
   };
   const scrolled = useSyncExternalStore(
     subscribeScroll,
@@ -187,12 +194,18 @@ export function Navbar() {
                 type="button"
                 variant="ghost"
                 size="icon"
+                disabled={loggingOut}
                 onClick={handleLogout}
                 title="Se déconnecter"
                 aria-label="Se déconnecter"
+                aria-busy={loggingOut || undefined}
                 className="w-9 h-9 rounded-xl text-[#6E6B65] hover:text-[#C93B10] hover:bg-[#FFF0EB] cursor-pointer"
               >
-                <LogOut className="w-4 h-4" />
+                {loggingOut ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <LogOut className="w-4 h-4" />
+                )}
               </Button>
             </>
           ) : (
@@ -315,11 +328,17 @@ export function Navbar() {
                   <Button
                     type="button"
                     variant="outline"
+                    disabled={loggingOut}
                     onClick={handleLogout}
+                    aria-busy={loggingOut || undefined}
                     className="h-10 px-3 rounded-xl border-[#E8E5DE] bg-white text-sm font-semibold text-[#C93B10] cursor-pointer"
                   >
-                    <LogOut className="w-4 h-4 mr-1.5" />
-                    Quitter
+                    {loggingOut ? (
+                      <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                    ) : (
+                      <LogOut className="w-4 h-4 mr-1.5" />
+                    )}
+                    {loggingOut ? 'Sortie...' : 'Quitter'}
                   </Button>
                 </>
               ) : (

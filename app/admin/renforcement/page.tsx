@@ -7,6 +7,8 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Edit,
   Eye,
@@ -20,6 +22,7 @@ import {
 import { AdminShell } from '@/components/layout/AdminShell';
 import { PdfCourseImportModal } from '@/components/admin/PdfCourseImportModal';
 import { VideoSourceInput } from '@/components/admin/VideoSourceInput';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useAppState } from '@/components/providers/AppProvider';
 import {
   computeSessionPhase,
@@ -60,15 +63,88 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 
-const SEMESTER_OPTIONS = [
-  'IDA · S5 · L3',
-  'IDA · S4 · L2',
-  'IDA · S3 · L2',
-  'IDA · S2 · L1',
-  'IDA · S1 · L1',
+const DEFAULT_SEMESTERS: Array<{ semCode: 'S1' | 'S2' | 'S3' | 'S4' | 'S5'; level: 'L1' | 'L2' | 'L3' }> = [
+  { semCode: 'S1', level: 'L1' },
+  { semCode: 'S2', level: 'L1' },
+  { semCode: 'S3', level: 'L2' },
+  { semCode: 'S4', level: 'L2' },
+  { semCode: 'S5', level: 'L3' },
 ];
 
-const YEAR_OPTIONS = ['2026-2027', '2025-2026'];
+const SEMESTER_OPTIONS = DEFAULT_SEMESTERS.map((s) => `IDA · ${s.semCode} · ${s.level}`).reverse();
+
+const DEFAULT_ACADEMIC_YEARS = (() => {
+  const startYear = new Date().getFullYear();
+  return Array.from({ length: 7 }, (_, i) => {
+    const y = startYear - 1 + i;
+    return `${y}-${y + 1}`;
+  });
+})();
+
+function normalizeAcademicYear(raw: string): string | null {
+  const trimmed = raw.trim().replace(/\s+/g, '');
+  const rangeMatch = trimmed.match(/^(\d{4})[-/](\d{4})$/);
+  if (rangeMatch) {
+    return `${rangeMatch[1]}-${rangeMatch[2]}`;
+  }
+  const singleMatch = trimmed.match(/^(\d{4})$/);
+  if (singleMatch) {
+    const y = Number(singleMatch[1]);
+    return `${y}-${y + 1}`;
+  }
+  return null;
+}
+
+function suggestUeCode(semLabel: string, ues: UeDirectoryItem[]): string {
+  const filCode = (semLabel.split('·')[0] ?? 'IDA').trim().toUpperCase();
+  const semMatch = semLabel.match(/S([1-6])/);
+  const semDigit = semMatch?.[1] ?? '1';
+  const prefix = filCode === 'IDA' ? 'INF' : filCode;
+  const existing = new Set(ues.map((u) => u.code.toUpperCase()));
+  for (let i = 1; i <= 99; i++) {
+    const candidate = `${prefix}${semDigit}${String(i).padStart(2, '0')}`;
+    if (!existing.has(candidate)) return candidate;
+  }
+  return `${prefix}${semDigit}99`;
+}
+
+function ueBelongsToFiliere(ue: UeDirectoryItem, fil: FiliereItem): boolean {
+  const ueFil = (ue.filiere ?? '').trim().toLowerCase();
+  const filCode = fil.code.trim().toLowerCase();
+  const filName = fil.name.trim().toLowerCase();
+  if (!ueFil) return filCode === 'ida';
+  if (ueFil === filCode || ueFil === filName) return true;
+  if (ueFil.includes(`(${filCode})`)) return true;
+  if (filName && ueFil.includes(filName)) return true;
+  return false;
+}
+
+function getFiliereSemesters(fil: FiliereItem) {
+  const parsed: Array<{ semCode: 'S1' | 'S2' | 'S3' | 'S4' | 'S5'; level: 'L1' | 'L2' | 'L3' }> = [];
+  for (const raw of fil.semesters ?? []) {
+    const semMatch = raw.match(/S([1-5])/);
+    if (!semMatch) continue;
+    const semCode = `S${semMatch[1]}` as 'S1' | 'S2' | 'S3' | 'S4' | 'S5';
+    const lvlMatch = raw.match(/L([1-3])/);
+    const level = (
+      lvlMatch
+        ? `L${lvlMatch[1]}`
+        : semCode === 'S1' || semCode === 'S2'
+          ? 'L1'
+          : semCode === 'S3' || semCode === 'S4'
+            ? 'L2'
+            : 'L3'
+    ) as 'L1' | 'L2' | 'L3';
+    if (!parsed.some((p) => p.semCode === semCode)) {
+      parsed.push({ semCode, level });
+    }
+  }
+  const byCode = new Map(DEFAULT_SEMESTERS.map((s) => [s.semCode, s]));
+  for (const p of parsed) {
+    byCode.set(p.semCode, p);
+  }
+  return Array.from(byCode.values()).sort((a, b) => a.semCode.localeCompare(b.semCode));
+}
 
 export default function AdminRenforcementPage() {
   const { state, setStateDirect } = useAppState();
@@ -78,8 +154,23 @@ export default function AdminRenforcementPage() {
   const [semester, setSemester] = useState('IDA · S5 · L3');
   const [code, setCode] = useState('INF355');
   const [title, setTitle] = useState('');
-  const [academicYear, setAcademicYear] = useState('2026-2027');
+  const [academicYear, setAcademicYear] = useState(`${new Date().getFullYear()}-${new Date().getFullYear() + 1}`);
+  const [customYears, setCustomYears] = useState<string[]>([]);
+  const [addingYear, setAddingYear] = useState(false);
+  const [newYearInput, setNewYearInput] = useState('');
   const [notice, setNotice] = useState('');
+
+  // Soft confirmation modal state (replaces native window.confirm)
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
+  const [lastCreatedUe, setLastCreatedUe] = useState<{ code: string; title: string; semester: string } | null>(null);
+  const [expandedFilieres, setExpandedFilieres] = useState<Record<string, boolean>>({});
+  const [expandedSemesters, setExpandedSemesters] = useState<Record<string, boolean>>({});
 
   // Filière modals
   const [addFiliereOpen, setAddFiliereOpen] = useState(false);
@@ -187,6 +278,38 @@ export default function AdminRenforcementPage() {
 
   const ues = state?.ueDirectory ?? [];
   const filieres = state?.filieres ?? [];
+  const semesterOptions =
+    filieres.length > 0
+      ? filieres.flatMap((fil) =>
+          getFiliereSemesters(fil)
+            .slice()
+            .reverse()
+            .map((s) => `${fil.code} · ${s.semCode} · ${s.level}`)
+        )
+      : SEMESTER_OPTIONS;
+  const activeSemester = semesterOptions.includes(semester)
+    ? semester
+    : semesterOptions[0] ?? 'IDA · S5 · L3';
+  const yearOptions = Array.from(
+    new Set([
+      ...DEFAULT_ACADEMIC_YEARS,
+      ...ues.map((u) => u.academicYear).filter(Boolean),
+      ...customYears,
+      academicYear,
+    ])
+  ).sort();
+  const handleAddCustomYear = () => {
+    const normalized = normalizeAcademicYear(newYearInput);
+    if (!normalized) {
+      toast.error('Indique une année (ex. 2032 ou 2032-2033).');
+      return;
+    }
+    setCustomYears((prev) => (prev.includes(normalized) ? prev : [...prev, normalized]));
+    setAcademicYear(normalized);
+    setNewYearInput('');
+    setAddingYear(false);
+    toast.success(`Année académique ${normalized} ajoutée.`);
+  };
   const ueCodes = Array.from(new Set(ues.map((u) => u.code)));
   const ueByCode = new Map(ues.map((u) => [u.code, u]));
   const formatUeLabel = (ueCode: string) => {
@@ -208,6 +331,19 @@ export default function AdminRenforcementPage() {
     );
   };
   const renforcementCourses = state?.renforcementCourses ?? [];
+  const courseByUeCode = new Map(
+    renforcementCourses
+      .filter((c) => Boolean(c.ueCode))
+      .map((c) => [c.ueCode!.toUpperCase(), c])
+  );
+  const openCreateCourseForUe = (ue: { code: string; title: string; semester: string }) => {
+    setNewCourseUe(ue.code);
+    setNewCourseSemester(ue.semester);
+    setNewCourseTitle(ue.title);
+    setNewCourseSubtitle(`Cours complet et préparation aux examens pour l'UE ${ue.code}.`);
+    setNewCourseLessonTitle(`Introduction à ${ue.title}`);
+    setAddCourseOpen(true);
+  };
   const filteredPqs = (state?.probableQuestions ?? []).filter((pq) =>
     pqFilterUe === 'Tous' ? true : pq.ueCode === pqFilterUe
   );
@@ -218,12 +354,15 @@ export default function AdminRenforcementPage() {
   const handleCreateUe = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!code.trim() || !title.trim()) return;
+    const selectedFilCode = activeSemester.split('·')[0]?.trim().toUpperCase();
+    const selectedFil = filieres.find((f) => f.code.toUpperCase() === selectedFilCode);
     const res = await fetch('/api/admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action: 'add_ue',
-        semester,
+        semester: activeSemester,
+        filiere: selectedFil?.name ?? undefined,
         code,
         title,
         academicYear,
@@ -232,9 +371,18 @@ export default function AdminRenforcementPage() {
     if (res.ok) {
       const data = await res.json();
       setStateDirect(data.state);
-      const msg = `UE ${code.toUpperCase()} créée dans le référentiel.`;
+      const createdCode = code.trim().toUpperCase();
+      const createdTitle = title.trim();
+      const semMatch = activeSemester.match(/S[1-6]/);
+      const createdSem = semMatch?.[0] ?? 'S5';
+      const msg = `UE ${createdCode} créée dans le référentiel.`;
+      setLastCreatedUe({ code: createdCode, title: createdTitle, semester: createdSem });
+      if (selectedFil) {
+        setExpandedFilieres((prev) => ({ ...prev, [selectedFil.id]: true }));
+        setExpandedSemesters((prev) => ({ ...prev, [`${selectedFil.id}-${createdSem}`]: true }));
+      }
       setTitle('');
-      setCode(`INF${356 + ues.length}`);
+      setCode(suggestUeCode(activeSemester, data.state?.ueDirectory ?? ues));
       setNotice(msg);
       toast.success(msg);
     } else {
@@ -290,20 +438,26 @@ export default function AdminRenforcementPage() {
     }
   };
 
-  const handleDeleteFiliere = async (filiereId: string, name: string) => {
-    if (!window.confirm(`Supprimer la filière "${name}" ?`)) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete_filiere', filiereId }),
+  const handleDeleteFiliere = (filiereId: string, name: string) => {
+    setConfirmState({
+      title: `Supprimer la filière « ${name} » ?`,
+      description: 'Cette action retirera la filière du référentiel de renforcement.',
+      confirmLabel: 'Supprimer',
+      onConfirm: async () => {
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete_filiere', filiereId }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setStateDirect(data.state);
+          toast.success('Filière supprimée.');
+        } else {
+          toast.error('Impossible de supprimer cette filière.');
+        }
+      },
     });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      toast.success('Filière supprimée.');
-    } else {
-      toast.error('Impossible de supprimer cette filière.');
-    }
   };
 
   const handleUpdateUe = async (e: React.FormEvent) => {
@@ -331,20 +485,26 @@ export default function AdminRenforcementPage() {
     }
   };
 
-  const handleDeleteUe = async (ueCode: string, ueTitle: string) => {
-    if (!window.confirm(`Supprimer l'UE "${ueCode} · ${ueTitle}" du référentiel ?`)) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete_ue', code: ueCode }),
+  const handleDeleteUe = (ueCode: string, ueTitle: string) => {
+    setConfirmState({
+      title: `Supprimer l’UE ${ueCode} ?`,
+      description: `« ${ueTitle} » sera retirée du référentiel.`,
+      confirmLabel: 'Supprimer',
+      onConfirm: async () => {
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete_ue', code: ueCode }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setStateDirect(data.state);
+          toast.success(`UE ${ueCode} supprimée.`);
+        } else {
+          toast.error("Impossible de supprimer cette UE.");
+        }
+      },
     });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      toast.success(`UE ${ueCode} supprimée.`);
-    } else {
-      toast.error("Impossible de supprimer cette UE.");
-    }
   };
 
   const handleCreateRenforcementCourse = async (e: React.FormEvent) => {
@@ -432,20 +592,26 @@ export default function AdminRenforcementPage() {
     }
   };
 
-  const handleDeleteCourse = async (courseId: string, courseTitle: string) => {
-    if (!window.confirm(`Supprimer définitivement le cours de renforcement "${courseTitle}" ?`)) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete_course', courseId }),
+  const handleDeleteCourse = (courseId: string, courseTitle: string) => {
+    setConfirmState({
+      title: 'Supprimer ce cours de renforcement ?',
+      description: `Le cours « ${courseTitle} » sera supprimé définitivement.`,
+      confirmLabel: 'Supprimer',
+      onConfirm: async () => {
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete_course', courseId }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setStateDirect(data.state);
+          toast.success('Cours de renforcement supprimé.');
+        } else {
+          toast.error('Impossible de supprimer ce cours.');
+        }
+      },
     });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      toast.success('Cours de renforcement supprimé.');
-    } else {
-      toast.error('Impossible de supprimer ce cours.');
-    }
   };
 
   const handleAddProbableQuestion = async (e: React.FormEvent) => {
@@ -731,9 +897,14 @@ export default function AdminRenforcementPage() {
     <AdminShell>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">
-            Renforcement UNCHK
-          </h1>
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">
+              Renforcement UNCHK
+            </h1>
+            <p className="text-xs text-[#6E6B65] mt-1">
+              Suis les étapes dans l&apos;ordre : crée tes UE, puis ajoute leurs cours en un clic.
+            </p>
+          </div>
           <div className="flex items-center gap-2.5">
             <Button
               type="button"
@@ -741,7 +912,7 @@ export default function AdminRenforcementPage() {
               onClick={() => setAddFiliereOpen(true)}
               className="px-4 h-10 rounded-xl border-[#D8D4CC] bg-white hover:border-[#141413] text-xs font-bold text-[#141413] cursor-pointer"
             >
-              + Ajouter une filière
+              + Filière
             </Button>
             <Button
               type="button"
@@ -751,9 +922,69 @@ export default function AdminRenforcementPage() {
               }}
               className="px-4 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
             >
-              + Ajouter une UE
+              + Nouvelle UE
             </Button>
           </div>
+        </div>
+
+        {/* Guide rapide en 4 étapes */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {[
+            {
+              step: '1',
+              key: 'referentiel' as const,
+              title: 'Référentiel (Filière & UE)',
+              desc: 'Liste des matières par semestre',
+            },
+            {
+              step: '2',
+              key: 'contenus' as const,
+              title: 'Cours par UE',
+              desc: 'Vidéos, chapitres & PDF',
+            },
+            {
+              step: '3',
+              key: 'questions' as const,
+              title: 'Questions & Flashcards',
+              desc: 'Prépa examen & génération IA',
+            },
+            {
+              step: '4',
+              key: 'lives' as const,
+              title: 'Séances live',
+              desc: 'Sessions Google Meet',
+            },
+          ].map((item) => {
+            const active = tab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setTab(item.key)}
+                className={`text-left px-3.5 py-2.5 rounded-xl border transition-colors cursor-pointer flex items-center gap-3 ${
+                  active
+                    ? 'bg-white border-[#141413] shadow-xs'
+                    : 'bg-[#FAF8F5] border-[#E8E5DE] hover:border-[#BDB8AF]'
+                }`}
+              >
+                <span
+                  className={`w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center shrink-0 ${
+                    active ? 'bg-[#FF5218] text-white' : 'bg-[#EFECE6] text-[#141413]'
+                  }`}
+                >
+                  {item.step}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-xs font-bold text-[#141413] truncate">
+                    {item.title}
+                  </span>
+                  <span className="block text-[11px] text-[#6E6B65] truncate">
+                    {item.desc}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         <Tabs
@@ -798,9 +1029,19 @@ export default function AdminRenforcementPage() {
           </TabsList>
 
           {notice && (
-            <p className="text-xs font-bold text-[#1D9A56] bg-[#EAF7EF] px-4 py-2.5 rounded-xl">
-              {notice}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-[#1D9A56] bg-[#EAF7EF] px-4 py-2.5 rounded-xl">
+              <span>{notice}</span>
+              {lastCreatedUe && !courseByUeCode.has(lastCreatedUe.code) && (
+                <Button
+                  type="button"
+                  size="xs"
+                  onClick={() => openCreateCourseForUe(lastCreatedUe)}
+                  className="h-7 px-3 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-bold cursor-pointer"
+                >
+                  + Ajouter le cours de {lastCreatedUe.code}
+                </Button>
+              )}
+            </div>
           )}
 
           {/* TAB 1: Référentiel */}
@@ -808,26 +1049,82 @@ export default function AdminRenforcementPage() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Hierarchical Tree */}
               <Card className="lg:col-span-8 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none divide-y divide-[#F1EFEA] overflow-hidden">
-                <div className="px-5 py-4 flex items-center justify-between gap-2 bg-[#FAF8F5]">
+                <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-2 bg-[#FAF8F5]">
                   <div className="flex items-center gap-2 text-sm font-extrabold text-[#141413]">
                     <GripVertical className="w-4 h-4 text-[#BDB8AF]" />
                     <span>UNCHK — Université numérique Cheikh Hamidou Kane</span>
                   </div>
-                  <Badge className="px-2.5 py-0.5 rounded bg-[#FCE068] text-[#141413] text-[10px] font-bold h-auto">
-                    {filieres.length} filière(s)
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextF: Record<string, boolean> = {};
+                        const nextS: Record<string, boolean> = {};
+                        for (const f of filieres) {
+                          nextF[f.id] = true;
+                          for (const s of getFiliereSemesters(f)) {
+                            nextS[`${f.id}-${s.semCode}`] = true;
+                          }
+                        }
+                        setExpandedFilieres(nextF);
+                        setExpandedSemesters(nextS);
+                      }}
+                      className="text-[11px] font-bold text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+                    >
+                      Tout déplier
+                    </button>
+                    <span className="text-[#D8D4CC]">·</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextF: Record<string, boolean> = {};
+                        for (const f of filieres) nextF[f.id] = false;
+                        setExpandedFilieres(nextF);
+                        setExpandedSemesters({});
+                      }}
+                      className="text-[11px] font-bold text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+                    >
+                      Tout replier
+                    </button>
+                    <Badge className="px-2.5 py-0.5 rounded bg-[#FCE068] text-[#141413] text-[10px] font-bold h-auto">
+                      {filieres.length} filière(s)
+                    </Badge>
+                  </div>
                 </div>
 
-                {/* Filières dynamiques */}
-                {filieres.map((fil) => (
+                {/* Filières dynamiques (repliables) */}
+                {filieres.map((fil) => {
+                  const filUeCount = ues.filter((u) => ueBelongsToFiliere(u, fil)).length;
+                  const isFilOpen = Boolean(expandedFilieres[fil.id]);
+                  const toggleFil = () =>
+                    setExpandedFilieres((prev) => ({ ...prev, [fil.id]: !prev[fil.id] }));
+
+                  return (
                   <div key={fil.id} className="divide-y divide-[#F1EFEA]">
-                    <div className="px-7 py-3.5 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-sm font-bold text-[#141413] min-w-0">
-                        <GripVertical className="w-4 h-4 text-[#BDB8AF] shrink-0" />
+                    <div className="px-5 sm:px-7 py-3.5 flex items-center justify-between gap-2 hover:bg-[#FAF8F5]/80 transition-colors">
+                      <button
+                        type="button"
+                        onClick={toggleFil}
+                        aria-expanded={isFilOpen}
+                        className="flex items-center gap-2 text-sm font-bold text-[#141413] min-w-0 text-left flex-1 cursor-pointer"
+                      >
+                        {isFilOpen ? (
+                          <ChevronDown className="w-4 h-4 text-[#6E6B65] shrink-0" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-[#6E6B65] shrink-0" />
+                        )}
                         <span className="truncate">
-                          {fil.name} ({fil.code})
+                          {fil.name.includes(`(${fil.code})`)
+                            ? fil.name
+                            : `${fil.name} (${fil.code})`}
                         </span>
-                      </div>
+                        <Badge
+                          variant="secondary"
+                          className="px-2 py-0.5 rounded bg-[#F1EFEA] text-[#6E6B65] text-[10px] font-bold h-auto shrink-0"
+                        >
+                          {filUeCount} UE
+                        </Badge>
+                      </button>
                       <div className="flex items-center gap-3 shrink-0">
                         <Badge
                           variant="secondary"
@@ -860,126 +1157,189 @@ export default function AdminRenforcementPage() {
                       </div>
                     </div>
 
-                    {fil.code === 'IDA' && (
-                      <>
-                        {(['S1', 'S2', 'S3', 'S4', 'S5'] as const).map((semCode) => {
-                          const semUes = ues.filter((u) => u.semester === semCode);
-                          const lvl = semCode === 'S1' || semCode === 'S2' ? 'L1' : semCode === 'S3' || semCode === 'S4' ? 'L2' : 'L3';
-                          return (
-                            <div key={semCode} className="divide-y divide-[#F1EFEA]">
-                              <div className="px-11 py-2.5 flex items-center justify-between text-xs bg-[#FAF8F5]/70">
-                                <span className="flex items-center gap-2 font-bold text-[#141413]">
-                                  <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF]" />
-                                  {semCode} · {lvl}
-                                </span>
-                                <Badge
-                                  variant="secondary"
-                                  className={`px-2 py-0.5 rounded font-bold text-[10px] h-auto ${
-                                    semUes.length > 0
-                                      ? 'bg-[#FFEFE8] text-[#D94312]'
-                                      : 'bg-[#F1EFEA] text-[#6E6B65]'
-                                  }`}
-                                >
-                                  {semUes.length > 0 ? `${semUes.length} UE` : '4 UE (tronc commun)'}
-                                </Badge>
-                              </div>
-                              {semUes.map((ue) => (
-                                <div
-                                  key={ue.code}
-                                  className="px-14 py-3 flex items-center justify-between gap-3 text-xs"
-                                >
-                                  <span className="flex items-center gap-2 text-[#141413] font-medium min-w-0">
-                                    <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF] shrink-0" />
-                                    <span className="truncate">
-                                      <strong className="font-mono">{ue.code}</strong> · {ue.title}
-                                    </span>
-                                  </span>
-                                  <div className="flex items-center gap-2.5 shrink-0">
-                                    <span className="text-[11px] font-mono text-[#6E6B65]">
-                                      {ue.credits} cr.
-                                    </span>
-                                    <Badge
-                                      variant="secondary"
-                                      className={`px-2 py-0.5 rounded text-[10px] font-bold h-auto ${
-                                        ue.status === 'Publiée'
-                                          ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                                          : 'bg-[#F1EFEA] text-[#6E6B65]'
-                                      }`}
-                                    >
-                                      {ue.status}
-                                    </Badge>
-                                    <Button
-                                      type="button"
-                                      variant="link"
-                                      onClick={() => setEditUe({ ...ue })}
-                                      className="h-auto p-0 text-xs font-bold text-[#D94312] cursor-pointer"
-                                    >
-                                      Modifier
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon-xs"
-                                      onClick={() => void handleDeleteUe(ue.code, ue.title)}
-                                      aria-label={`Supprimer ${ue.code}`}
-                                      className="h-7 w-7 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </Button>
-                                    <Link
-                                      href={`/renforcement/ue/${ue.code}`}
-                                      className="text-xs font-semibold text-[#141413] hover:text-[#FF5218]"
-                                    >
-                                      Voir ↗
-                                    </Link>
-                                  </div>
-                                </div>
-                              ))}
+                    {isFilOpen && getFiliereSemesters(fil).map(({ semCode, level: lvl }) => {
+                      const semUes = ues.filter(
+                        (u) => u.semester === semCode && ueBelongsToFiliere(u, fil)
+                      );
+                      const semKey = `${fil.id}-${semCode}`;
+                      const isSemOpen =
+                        expandedSemesters[semKey] !== undefined
+                          ? expandedSemesters[semKey]
+                          : semUes.length > 0;
+                      const semLabel = `${fil.code} · ${semCode} · ${lvl}`;
+                      return (
+                        <div key={semKey} className="divide-y divide-[#F1EFEA]">
+                          <div className="px-7 sm:px-11 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-[#FAF8F5]/70 hover:bg-[#F5F2EC] transition-colors">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedSemesters((prev) => ({
+                                  ...prev,
+                                  [semKey]: !isSemOpen,
+                                }))
+                              }
+                              aria-expanded={isSemOpen}
+                              className="flex items-center gap-2 font-bold text-[#141413] cursor-pointer"
+                            >
+                              {isSemOpen ? (
+                                <ChevronDown className="w-3.5 h-3.5 text-[#6E6B65]" />
+                              ) : (
+                                <ChevronRight className="w-3.5 h-3.5 text-[#6E6B65]" />
+                              )}
+                              {semCode} · {lvl}
+                            </button>
+                            <div className="flex items-center gap-2">
+                              <Badge
+                                variant="secondary"
+                                className={`px-2 py-0.5 rounded font-bold text-[10px] h-auto ${
+                                  semUes.length > 0
+                                    ? 'bg-[#FFEFE8] text-[#D94312]'
+                                    : 'bg-[#F1EFEA] text-[#6E6B65]'
+                                }`}
+                              >
+                                {semUes.length > 0 ? `${semUes.length} UE` : '0 UE'}
+                              </Badge>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSemester(semLabel);
+                                  setCode(suggestUeCode(semLabel, ues));
+                                  setExpandedFilieres((prev) => ({ ...prev, [fil.id]: true }));
+                                  setExpandedSemesters((prev) => ({ ...prev, [semKey]: true }));
+                                  setTimeout(() => document.getElementById('ue-title-input')?.focus(), 50);
+                                }}
+                                className="text-[11px] font-bold text-[#FF5218] hover:underline cursor-pointer"
+                              >
+                                + UE ici
+                              </button>
                             </div>
-                          );
-                        })}
-                        <div className="px-11 py-3 flex items-center justify-between text-xs text-[#6E6B65]">
-                          <span className="flex items-center gap-2">
-                            <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF]" />
-                            S6 · L3 — projet tuteuré, sans examen écrit
-                          </span>
-                          <Badge
-                            variant="secondary"
-                            className="px-2 py-0.5 rounded bg-[#F1EFEA] text-[#6E6B65] text-[10px] font-bold h-auto"
-                          >
-                            Non couvert
-                          </Badge>
+                          </div>
+                          {isSemOpen && semUes.map((ue) => {
+                            const linkedCourse = courseByUeCode.get(ue.code.toUpperCase());
+                            return (
+                              <div
+                                key={`${fil.id}-${ue.code}`}
+                                className="px-10 sm:px-14 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                              >
+                                <span className="flex items-center gap-2 text-[#141413] font-medium min-w-0">
+                                  <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF] shrink-0" />
+                                  <span className="truncate">
+                                    <strong className="font-mono">{ue.code}</strong> · {ue.title}
+                                  </span>
+                                </span>
+                                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                  <span className="text-[11px] font-mono text-[#6E6B65]">
+                                    {ue.credits} cr.
+                                  </span>
+                                  <Badge
+                                    variant="secondary"
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold h-auto ${
+                                      ue.status === 'Publiée'
+                                        ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                                        : 'bg-[#F1EFEA] text-[#6E6B65]'
+                                    }`}
+                                  >
+                                    {ue.status}
+                                  </Badge>
+                                  {linkedCourse ? (
+                                    <Link
+                                      href={`/admin/cours/${linkedCourse.id}`}
+                                      className="px-2.5 py-1 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-[11px] font-bold"
+                                    >
+                                      Ouvrir le cours ({linkedCourse.lessonCount})
+                                    </Link>
+                                  ) : (
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      onClick={() => openCreateCourseForUe(ue)}
+                                      className="h-6 px-2.5 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-bold cursor-pointer"
+                                    >
+                                      + Créer le cours
+                                    </Button>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    variant="link"
+                                    onClick={() => setEditUe({ ...ue })}
+                                    className="h-auto p-0 text-xs font-bold text-[#D94312] cursor-pointer"
+                                  >
+                                    Modifier
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    onClick={() => void handleDeleteUe(ue.code, ue.title)}
+                                    aria-label={`Supprimer ${ue.code}`}
+                                    className="h-7 w-7 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </Button>
+                                  <Link
+                                    href={`/renforcement/ue/${ue.code}`}
+                                    className="text-xs font-semibold text-[#141413] hover:text-[#FF5218]"
+                                  >
+                                    Voir ↗
+                                  </Link>
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
-                      </>
+                      );
+                    })}
+                    {isFilOpen && fil.code.toUpperCase() === 'IDA' && (
+                      <div className="px-11 py-3 flex items-center justify-between text-xs text-[#6E6B65]">
+                        <span className="flex items-center gap-2">
+                          <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF]" />
+                          S6 · L3 — projet tuteuré, sans examen écrit
+                        </span>
+                        <Badge
+                          variant="secondary"
+                          className="px-2 py-0.5 rounded bg-[#F1EFEA] text-[#6E6B65] text-[10px] font-bold h-auto"
+                        >
+                          Non couvert
+                        </Badge>
+                      </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </Card>
 
               {/* Right Nouvelle UE Form */}
               <Card className="lg:col-span-4 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
                 <CardContent className="p-6">
                   <form onSubmit={handleCreateUe} className="space-y-4">
-                    <h2 className="text-base font-extrabold text-[#141413]">Nouvelle UE</h2>
+                    <div>
+                      <h2 className="text-base font-extrabold text-[#141413]">Nouvelle UE</h2>
+                      <p className="text-[11px] text-[#6E6B65] mt-0.5">
+                        Crée la matière ici, puis clique sur <strong className="text-[#141413]">+ Créer le cours</strong> à côté d&apos;elle pour ajouter vidéos et PDF.
+                      </p>
+                    </div>
 
                     <div className="space-y-1">
                       <Label htmlFor="ue-sem" className="text-xs font-semibold text-[#141413]">
                         Semestre
                       </Label>
                       <Select
-                        value={semester}
+                        value={activeSemester}
                         onValueChange={(value) => {
-                          if (value !== null) setSemester(value);
+                          if (value !== null) {
+                            setSemester(value);
+                            setCode(suggestUeCode(value, ues));
+                          }
                         }}
                       >
                         <SelectTrigger
                           id="ue-sem"
                           className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
                         >
-                          <SelectValue>{semester}</SelectValue>
+                          <SelectValue>{activeSemester}</SelectValue>
                         </SelectTrigger>
                         <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                          {SEMESTER_OPTIONS.map((sem) => (
+                          {semesterOptions.map((sem) => (
                             <SelectItem key={sem} value={sem} className="text-xs">
                               {sem}
                             </SelectItem>
@@ -1020,10 +1380,19 @@ export default function AdminRenforcementPage() {
                       />
                     </div>
 
-                    <div className="space-y-1">
-                      <Label htmlFor="ue-year" className="text-xs font-semibold text-[#141413]">
-                        Année académique
-                      </Label>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor="ue-year" className="text-xs font-semibold text-[#141413]">
+                          Année académique
+                        </Label>
+                        <button
+                          type="button"
+                          onClick={() => setAddingYear((prev) => !prev)}
+                          className="text-[11px] font-bold text-[#FF5218] hover:underline cursor-pointer"
+                        >
+                          {addingYear ? 'Annuler' : '+ Ajouter une année'}
+                        </button>
+                      </div>
                       <Select
                         value={academicYear}
                         onValueChange={(value) => {
@@ -1037,13 +1406,38 @@ export default function AdminRenforcementPage() {
                           <SelectValue>{academicYear}</SelectValue>
                         </SelectTrigger>
                         <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                          {YEAR_OPTIONS.map((yr) => (
+                          {yearOptions.map((yr) => (
                             <SelectItem key={yr} value={yr} className="text-xs">
                               {yr}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
+                      {addingYear && (
+                        <div className="flex items-center gap-2 pt-1">
+                          <Input
+                            type="text"
+                            value={newYearInput}
+                            onChange={(e) => setNewYearInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddCustomYear();
+                              }
+                            }}
+                            placeholder="Ex. 2032 ou 2032-2033"
+                            className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                          />
+                          <Button
+                            type="button"
+                            size="xs"
+                            onClick={handleAddCustomYear}
+                            className="h-9 px-3 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold shrink-0 cursor-pointer"
+                          >
+                            OK
+                          </Button>
+                        </div>
+                      )}
                     </div>
 
                     <Button
@@ -2989,6 +3383,27 @@ export default function AdminRenforcementPage() {
           })()}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={confirmState !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmState(null);
+        }}
+        title={confirmState?.title ?? ''}
+        description={confirmState?.description}
+        confirmLabel={confirmState?.confirmLabel ?? 'Supprimer'}
+        loading={confirmLoading}
+        onConfirm={async () => {
+          if (!confirmState) return;
+          setConfirmLoading(true);
+          try {
+            await confirmState.onConfirm();
+            setConfirmState(null);
+          } finally {
+            setConfirmLoading(false);
+          }
+        }}
+      />
     </AdminShell>
   );
 }

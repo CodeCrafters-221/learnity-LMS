@@ -18,6 +18,7 @@ import {
   GraduationCap,
   HelpCircle,
   LayoutDashboard,
+  Loader2,
   Lock,
   LogOut,
   Mail,
@@ -183,6 +184,7 @@ function AdminShellInner({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [navQuery, setNavQuery] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     try {
@@ -219,21 +221,27 @@ function AdminShellInner({
   const totalAlertCount = pendingModerationCount + pendingPaymentsCount;
 
   const handleLogout = async () => {
-    if (convexAuth) {
-      await authClient.signOut().catch(() => null);
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      if (convexAuth) {
+        await authClient.signOut().catch(() => null);
+      }
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+      }).catch(() => null);
+      if (res?.ok) {
+        const data = await res.json().catch(() => null);
+        if (data) setStateDirect(data);
+      }
+      toast.success('Déconnexion administrateur effectuée.');
+      router.push('/');
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
     }
-    const res = await fetch('/api/auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'logout' }),
-    }).catch(() => null);
-    if (res?.ok) {
-      const data = await res.json().catch(() => null);
-      if (data) setStateDirect(data);
-    }
-    toast.success('Déconnexion administrateur effectuée.');
-    router.push('/');
-    router.refresh();
   };
 
   const handleAdminAuth = async (e: React.FormEvent) => {
@@ -584,17 +592,23 @@ function AdminShellInner({
           {isAdmin && (
             <button
               type="button"
+              disabled={loggingOut}
+              aria-busy={loggingOut || undefined}
               onClick={() => {
                 onNavigate?.();
                 void handleLogout();
               }}
               title={isCompact ? 'Déconnexion' : undefined}
-              className={`w-full flex items-center rounded-xl text-xs font-semibold text-[#FF8C66] hover:bg-[#2A2825] cursor-pointer transition-colors ${
+              className={`w-full flex items-center rounded-xl text-xs font-semibold text-[#FF8C66] hover:bg-[#2A2825] cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-wait ${
                 isCompact ? 'justify-center h-9 w-9 mx-auto' : 'gap-2 px-3 py-1.5'
               }`}
             >
-              <LogOut className="w-3.5 h-3.5" />
-              {!isCompact && <span>Déconnexion</span>}
+              {loggingOut ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LogOut className="w-3.5 h-3.5" />
+              )}
+              {!isCompact && <span>{loggingOut ? 'Déconnexion...' : 'Déconnexion'}</span>}
             </button>
           )}
         </div>
