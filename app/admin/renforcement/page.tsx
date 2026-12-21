@@ -22,6 +22,7 @@ import {
 import { AdminShell } from '@/components/layout/AdminShell';
 import { PdfCourseImportModal } from '@/components/admin/PdfCourseImportModal';
 import { VideoSourceInput } from '@/components/admin/VideoSourceInput';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useAppState } from '@/components/providers/AppProvider';
 import {
   computeSessionPhase,
@@ -158,6 +159,15 @@ export default function AdminRenforcementPage() {
   const [addingYear, setAddingYear] = useState(false);
   const [newYearInput, setNewYearInput] = useState('');
   const [notice, setNotice] = useState('');
+
+  // Soft confirmation modal state (replaces native window.confirm)
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
   const [lastCreatedUe, setLastCreatedUe] = useState<{ code: string; title: string; semester: string } | null>(null);
   const [expandedFilieres, setExpandedFilieres] = useState<Record<string, boolean>>({});
   const [expandedSemesters, setExpandedSemesters] = useState<Record<string, boolean>>({});
@@ -428,20 +438,26 @@ export default function AdminRenforcementPage() {
     }
   };
 
-  const handleDeleteFiliere = async (filiereId: string, name: string) => {
-    if (!window.confirm(`Supprimer la filière "${name}" ?`)) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete_filiere', filiereId }),
+  const handleDeleteFiliere = (filiereId: string, name: string) => {
+    setConfirmState({
+      title: `Supprimer la filière « ${name} » ?`,
+      description: 'Cette action retirera la filière du référentiel de renforcement.',
+      confirmLabel: 'Supprimer',
+      onConfirm: async () => {
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete_filiere', filiereId }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setStateDirect(data.state);
+          toast.success('Filière supprimée.');
+        } else {
+          toast.error('Impossible de supprimer cette filière.');
+        }
+      },
     });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      toast.success('Filière supprimée.');
-    } else {
-      toast.error('Impossible de supprimer cette filière.');
-    }
   };
 
   const handleUpdateUe = async (e: React.FormEvent) => {
@@ -469,20 +485,26 @@ export default function AdminRenforcementPage() {
     }
   };
 
-  const handleDeleteUe = async (ueCode: string, ueTitle: string) => {
-    if (!window.confirm(`Supprimer l'UE "${ueCode} · ${ueTitle}" du référentiel ?`)) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete_ue', code: ueCode }),
+  const handleDeleteUe = (ueCode: string, ueTitle: string) => {
+    setConfirmState({
+      title: `Supprimer l’UE ${ueCode} ?`,
+      description: `« ${ueTitle} » sera retirée du référentiel.`,
+      confirmLabel: 'Supprimer',
+      onConfirm: async () => {
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete_ue', code: ueCode }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setStateDirect(data.state);
+          toast.success(`UE ${ueCode} supprimée.`);
+        } else {
+          toast.error("Impossible de supprimer cette UE.");
+        }
+      },
     });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      toast.success(`UE ${ueCode} supprimée.`);
-    } else {
-      toast.error("Impossible de supprimer cette UE.");
-    }
   };
 
   const handleCreateRenforcementCourse = async (e: React.FormEvent) => {
@@ -570,20 +592,26 @@ export default function AdminRenforcementPage() {
     }
   };
 
-  const handleDeleteCourse = async (courseId: string, courseTitle: string) => {
-    if (!window.confirm(`Supprimer définitivement le cours de renforcement "${courseTitle}" ?`)) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete_course', courseId }),
+  const handleDeleteCourse = (courseId: string, courseTitle: string) => {
+    setConfirmState({
+      title: 'Supprimer ce cours de renforcement ?',
+      description: `Le cours « ${courseTitle} » sera supprimé définitivement.`,
+      confirmLabel: 'Supprimer',
+      onConfirm: async () => {
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete_course', courseId }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setStateDirect(data.state);
+          toast.success('Cours de renforcement supprimé.');
+        } else {
+          toast.error('Impossible de supprimer ce cours.');
+        }
+      },
     });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      toast.success('Cours de renforcement supprimé.');
-    } else {
-      toast.error('Impossible de supprimer ce cours.');
-    }
   };
 
   const handleAddProbableQuestion = async (e: React.FormEvent) => {
@@ -3355,6 +3383,27 @@ export default function AdminRenforcementPage() {
           })()}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={confirmState !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmState(null);
+        }}
+        title={confirmState?.title ?? ''}
+        description={confirmState?.description}
+        confirmLabel={confirmState?.confirmLabel ?? 'Supprimer'}
+        loading={confirmLoading}
+        onConfirm={async () => {
+          if (!confirmState) return;
+          setConfirmLoading(true);
+          try {
+            await confirmState.onConfirm();
+            setConfirmState(null);
+          } finally {
+            setConfirmLoading(false);
+          }
+        }}
+      />
     </AdminShell>
   );
 }
