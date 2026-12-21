@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -82,35 +82,44 @@ const LEARNER_NAV_GROUPS: NavGroup[] = [
 
 const STORAGE_KEY = 'learnity:learner-sidebar-collapsed';
 
+function subscribeCollapsed(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener('learnity-sidebar-change', callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener('learnity-sidebar-change', callback);
+  };
+}
+
+function getCollapsedSnapshot() {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export function LearnerShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { state, setStateDirect } = useAppState();
   const convexAuth = isConvexAuthConfigured();
 
-  const [collapsed, setCollapsed] = useState(false);
+  const collapsed = useSyncExternalStore(
+    subscribeCollapsed,
+    getCollapsedSnapshot,
+    () => false
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  useEffect(() => {
+  const toggleCollapsed = () => {
     try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved === 'true') setCollapsed(true);
+      window.localStorage.setItem(STORAGE_KEY, String(!collapsed));
+      window.dispatchEvent(new Event('learnity-sidebar-change'));
     } catch {
       // Ignore storage errors
     }
-  }, []);
-
-  const toggleCollapsed = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(STORAGE_KEY, String(next));
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
   };
 
   const user = state?.user;
@@ -153,7 +162,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
       {LEARNER_NAV_GROUPS.map((group, groupIdx) => (
         <div key={group.title} className="space-y-1.5">
           {!isCompact ? (
-            <p className="px-3 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8E8A82]">
+            <p className="px-3 text-[11px] font-bold uppercase tracking-[0.1em] text-[#6E6B65]">
               {group.title}
             </p>
           ) : groupIdx > 0 ? (
@@ -169,6 +178,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   onClick={onNavigate}
+                  aria-current={active ? 'page' : undefined}
                   title={isCompact ? item.label : undefined}
                   className={`group relative flex items-center rounded-xl text-[13px] transition-all duration-150 ${
                     isCompact
@@ -198,9 +208,9 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
                   </span>
                   {!isCompact && item.badge && (
                     <span
-                      className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold tracking-wide leading-none ${
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tracking-wide leading-none ${
                         active
-                          ? 'bg-[#FF5218] text-white'
+                          ? 'bg-[#FF5218] text-[#141413]'
                           : 'bg-[#141413] text-[#FCE068]'
                       }`}
                     >
@@ -314,11 +324,11 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] flex flex-col md:flex-row">
+    <div className="min-h-screen bg-[#FAF8F5] flex flex-col lg:flex-row">
       {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`hidden md:flex md:shrink-0 md:flex-col md:justify-between bg-[#F7F4EE] border-r border-[#E8E5DE] sticky top-0 h-screen transition-[width] duration-200 ease-out relative ${
-          collapsed ? 'md:w-[78px] px-2.5 py-5' : 'md:w-[252px] p-4'
+        className={`hidden lg:flex lg:shrink-0 lg:flex-col lg:justify-between bg-[#F7F4EE] border-r border-[#E8E5DE] sticky top-0 h-screen transition-[width] duration-200 ease-out relative ${
+          collapsed ? 'lg:w-[78px] px-2.5 py-5' : 'lg:w-[252px] p-4'
         }`}
       >
         {/* Floating Collapse Toggle */}
@@ -327,7 +337,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
           onClick={toggleCollapsed}
           aria-label={collapsed ? 'Déplier la navigation' : 'Réduire la navigation'}
           title={collapsed ? 'Déplier le menu' : 'Réduire le menu'}
-          className="absolute -right-3 top-6 z-20 w-6 h-6 rounded-full bg-white border border-[#DED9CE] text-[#6E6B65] hover:text-[#141413] hover:border-[#141413] shadow-xs flex items-center justify-center cursor-pointer transition-colors"
+          className="absolute -right-4 top-6 z-20 w-8 h-8 rounded-full bg-white border border-[#DED9CE] text-[#6E6B65] hover:text-[#141413] hover:border-[#141413] shadow-xs flex items-center justify-center cursor-pointer transition-colors"
         >
           {collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
         </button>
@@ -365,14 +375,20 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
         <div className="pt-3 border-t border-[#E8E5DE]/80">{renderFooter(collapsed)}</div>
       </aside>
 
+      {/* Mobile & Tablet Top Header (exposes Brand + NotificationsBell) */}
+      <header className="lg:hidden sticky top-0 z-30 bg-[#FAF8F5]/95 backdrop-blur-md border-b border-[#E8E5DE] px-4 h-14 flex items-center justify-between gap-3">
+        <BrandLogo href="/tableau-de-bord" />
+        <NotificationsBell align="right" />
+      </header>
+
       {/* Main Content */}
-      <main className="flex-1 min-w-0 pb-24 md:pb-12">
+      <main className="flex-1 min-w-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-12">
         <div className="max-w-[1040px] mx-auto px-4 sm:px-8 py-6 sm:py-8">{children}</div>
       </main>
 
       {/* Mobile Bottom Tab Bar + Full Menu Drawer */}
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E8E5DE] grid grid-cols-5 h-16 px-1"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E8E5DE] grid grid-cols-5 min-h-16 px-1 pb-[env(safe-area-inset-bottom)]"
         aria-label="Navigation mobile"
       >
         <Link

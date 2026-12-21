@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQuery } from 'convex/react';
@@ -56,6 +56,23 @@ type AdminNavItem = {
 };
 
 const ADMIN_SIDEBAR_STORAGE_KEY = 'learnity:admin-sidebar-collapsed';
+
+function subscribeAdminCollapsed(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener('learnity-admin-sidebar-change', callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener('learnity-admin-sidebar-change', callback);
+  };
+}
+
+function getAdminCollapsedSnapshot() {
+  try {
+    return window.localStorage.getItem(ADMIN_SIDEBAR_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 const ADMIN_NAV_GROUPS: { title: string; items: AdminNavItem[] }[] = [
   {
@@ -182,29 +199,21 @@ function AdminShellInner({
   const [authError, setAuthError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const collapsed = useSyncExternalStore(
+    subscribeAdminCollapsed,
+    getAdminCollapsedSnapshot,
+    () => false
+  );
   const [navQuery, setNavQuery] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
 
-  useEffect(() => {
+  const toggleCollapsed = () => {
     try {
-      const saved = window.localStorage.getItem(ADMIN_SIDEBAR_STORAGE_KEY);
-      if (saved === 'true') setCollapsed(true);
+      window.localStorage.setItem(ADMIN_SIDEBAR_STORAGE_KEY, String(!collapsed));
+      window.dispatchEvent(new Event('learnity-admin-sidebar-change'));
     } catch {
       // Ignore storage errors
     }
-  }, []);
-
-  const toggleCollapsed = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(ADMIN_SIDEBAR_STORAGE_KEY, String(next));
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
   };
 
   const isAdmin = isStaffRole(state?.user?.role);
@@ -401,13 +410,13 @@ function AdminShellInner({
         {!isCompact && (
           <div className="relative px-1">
             <Search className="w-3.5 h-3.5 text-[#7D7870] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
+            <Input
               type="text"
               value={navQuery}
               onChange={(e) => setNavQuery(e.target.value)}
               placeholder="Filtrer un module..."
               aria-label="Filtrer les modules d'administration"
-              className="w-full h-9 pl-8 pr-3 rounded-xl bg-[#1E1D1B] border border-[#2C2A27] text-xs text-white placeholder:text-[#7D7870] focus:outline-none focus:border-[#FF5218]/60 transition-colors"
+              className="w-full h-9 pl-8 pr-3 rounded-xl bg-[#1E1D1B] border-[#2C2A27] text-xs text-white placeholder:text-[#9C978F] focus-visible:border-[#FF5218]/60 focus-visible:ring-[#FF5218]/20 transition-colors"
             />
           </div>
         )}
@@ -471,6 +480,7 @@ function AdminShellInner({
                       key={link.label}
                       href={link.href}
                       onClick={onNavigate}
+                      aria-current={isCurrent ? 'page' : undefined}
                       title={isCompact ? link.label : undefined}
                       className={`group relative flex items-center rounded-xl text-[13px] transition-all duration-150 ${
                         isCompact
@@ -617,7 +627,7 @@ function AdminShellInner({
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F5F0] flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#FAF8F5] flex flex-col lg:flex-row">
       {/* Mobile Header */}
       <header className="lg:hidden sticky top-0 z-30 bg-[#141413] text-white px-4 py-3 flex items-center justify-between border-b border-[#262522]">
         <BrandLogo theme="dark" badge="ADMIN" href="/admin" />
@@ -668,7 +678,7 @@ function AdminShellInner({
           onClick={toggleCollapsed}
           aria-label={collapsed ? 'Déplier la navigation admin' : 'Réduire la navigation admin'}
           title={collapsed ? 'Déplier le menu' : 'Réduire le menu'}
-          className="absolute -right-3 top-6 z-20 w-6 h-6 rounded-full bg-[#1E1D1B] border border-[#36332E] text-[#B5B0A8] hover:text-white hover:border-[#FF5218] shadow-sm flex items-center justify-center cursor-pointer transition-colors"
+          className="absolute -right-4 top-6 z-20 w-8 h-8 rounded-full bg-[#1E1D1B] border border-[#36332E] text-[#B5B0A8] hover:text-white hover:border-[#FF5218] shadow-sm flex items-center justify-center cursor-pointer transition-colors"
         >
           {collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
         </button>
@@ -702,8 +712,18 @@ function AdminShellInner({
       <main className="flex-1 min-w-0">
         <div className="max-w-[1380px] mx-auto px-4 sm:px-8 lg:px-10 py-6 sm:py-8">
           {loading ? (
-            <div className="py-16 text-center text-sm text-[#6E6B65]">
-              Vérification de la session administrateur…
+            <div
+              className="space-y-6 animate-pulse"
+              role="status"
+              aria-label="Vérification de la session administrateur"
+            >
+              <div className="h-8 w-56 rounded-xl bg-[#E8E5DE]" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="h-24 rounded-2xl bg-white border border-[#E8E5DE]" />
+                ))}
+              </div>
+              <div className="h-64 rounded-2xl bg-white border border-[#E8E5DE]" />
             </div>
           ) : !isAdmin ? (
             <div className="min-h-[70vh] flex items-center justify-center">

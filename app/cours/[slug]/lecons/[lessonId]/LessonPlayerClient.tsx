@@ -57,7 +57,17 @@ export default function LessonPlayerPage() {
   const [aiExerciseLoading, setAiExerciseLoading] = useState(false);
 
   if (!state) {
-    return <div className="p-8 text-sm text-[#6E6B65]">Chargement de la leçon…</div>;
+    return (
+      <div
+        className="min-h-screen bg-[#FAF8F5] p-6 sm:p-10 space-y-6 animate-pulse max-w-[1200px] mx-auto"
+        role="status"
+        aria-label="Chargement de la leçon"
+      >
+        <div className="h-8 w-64 rounded-xl bg-[#E8E5DE]" />
+        <div className="aspect-video w-full rounded-2xl bg-[#E8E5DE]" />
+        <div className="h-32 rounded-2xl bg-white border border-[#E8E5DE]" />
+      </div>
+    );
   }
 
   const allCourses = [...state.courses, ...state.renforcementCourses];

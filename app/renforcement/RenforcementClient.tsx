@@ -171,7 +171,7 @@ export default function RenforcementPage() {
 
             {/* Right Interactive Semester Selector Card */}
             <div className="lg:col-span-6">
-              <Card className="rounded-3xl border-2 border-[#141413] ring-0 py-0 shadow-xs">
+              <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-sm">
                 <CardContent className="p-6 sm:p-7 space-y-5">
                   <h2 className="text-lg font-extrabold text-[#141413]">Trouve ton semestre</h2>
 

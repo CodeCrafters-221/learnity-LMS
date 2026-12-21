@@ -169,7 +169,7 @@ function NotificationsBellInner({
                       <p className="text-[11px] text-[#6E6B65] leading-relaxed">
                         {notif.message}
                       </p>
-                      <p className="text-[10px] font-medium text-[#8E8A82] pt-0.5">
+                      <p className="text-[11px] font-medium text-[#6E6B65] pt-0.5">
                         {formatRelativeDate(notif.createdAt)}
                       </p>
                     </div>

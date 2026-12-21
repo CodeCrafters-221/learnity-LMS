@@ -147,7 +147,7 @@ export default function PremiumPage() {
                   <TableHead className="py-4 px-5 text-center text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
                     ACHAT À VIE
                   </TableHead>
-                  <TableHead className="py-4 px-5 text-center text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
+                  <TableHead className="py-4 px-5 text-center text-[11px] font-bold uppercase tracking-wider text-[#C93B10]">
                     PREMIUM
                   </TableHead>
                 </TableRow>
@@ -156,11 +156,23 @@ export default function PremiumPage() {
                 {COMPARISON_ROWS.map((row) => (
                   <TableRow key={row.label} className="hover:bg-[#FAF8F5]/60">
                     <TableCell className="py-3.5 px-5 font-medium text-[#141413]">{row.label}</TableCell>
-                    <TableCell className="py-3.5 px-5 text-center text-[#6E6B65]">{row.free}</TableCell>
-                    <TableCell className="py-3.5 px-5 text-center text-[#6E6B65]">{row.lifetime}</TableCell>
+                    <TableCell className="py-3.5 px-5 text-center text-[#6E6B65]">
+                      {row.free === '✓' ? (
+                        <Check className="w-4 h-4 text-[#1D9A56] mx-auto" aria-label="Inclus" />
+                      ) : (
+                        row.free
+                      )}
+                    </TableCell>
+                    <TableCell className="py-3.5 px-5 text-center text-[#6E6B65]">
+                      {row.lifetime === '✓' ? (
+                        <Check className="w-4 h-4 text-[#1D9A56] mx-auto" aria-label="Inclus" />
+                      ) : (
+                        row.lifetime
+                      )}
+                    </TableCell>
                     <TableCell className="py-3.5 px-5 text-center font-bold text-[#141413]">
                       {row.premium === '✓' ? (
-                        <Check className="w-4 h-4 text-[#1D9A56] mx-auto" />
+                        <Check className="w-4 h-4 text-[#1D9A56] mx-auto" aria-label="Inclus" />
                       ) : (
                         row.premium
                       )}

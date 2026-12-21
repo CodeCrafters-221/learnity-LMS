@@ -7,6 +7,7 @@ import { api } from '@/convex/_generated/api';
 import { LearnerShell } from '@/components/layout/LearnerShell';
 import { useAppState } from '@/components/providers/AppProvider';
 import { calculateCourseProgress } from '@/lib/core/xp';
+import { getContrastTextColor } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,8 @@ export default function TableauDeBordPage() {
   const user = state?.user;
   const firstName = user?.name.split(' ')[0] ?? 'Apprenant';
   const avatarColor = user?.avatarColor || '#141413';
+  const bannerTextColor = getContrastTextColor(avatarColor);
+  const bannerIsLightText = bannerTextColor === '#FFFFFF';
   const initials = user?.initials ?? firstName.slice(0, 2).toUpperCase();
   const totalXp = state?.totalXp ?? 0;
   const subStatus = state?.trainingSubStatus;
@@ -107,11 +110,15 @@ export default function TableauDeBordPage() {
       <div className="space-y-6">
         {/* Top Greeting Row */}
         <div
-          className="rounded-2xl px-5 py-5 sm:px-6 sm:py-6 flex flex-wrap items-center justify-between gap-4 text-white transition-colors duration-300"
-          style={{ backgroundColor: avatarColor }}
+          className="rounded-2xl px-5 py-5 sm:px-6 sm:py-6 flex flex-wrap items-center justify-between gap-4 transition-colors duration-300"
+          style={{ backgroundColor: avatarColor, color: bannerTextColor }}
         >
           <div className="flex items-center gap-3.5 min-w-0">
-            <Avatar className="w-11 h-11 sm:w-12 sm:h-12 border border-white/25 shrink-0">
+            <Avatar
+              className={`w-11 h-11 sm:w-12 sm:h-12 border shrink-0 ${
+                bannerIsLightText ? 'border-white/25' : 'border-black/15'
+              }`}
+            >
               {user?.avatarUrl && (
                 <AvatarImage
                   src={user.avatarUrl}
@@ -119,15 +126,23 @@ export default function TableauDeBordPage() {
                   referrerPolicy="no-referrer"
                 />
               )}
-              <AvatarFallback className="bg-white/20 text-white font-extrabold text-sm sm:text-base">
+              <AvatarFallback
+                className={`font-extrabold text-sm sm:text-base ${
+                  bannerIsLightText ? 'bg-white/20 text-white' : 'bg-black/10 text-[#141413]'
+                }`}
+              >
                 {initials}
               </AvatarFallback>
             </Avatar>
             <div className="min-w-0">
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white truncate">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight truncate">
                 Bonjour {firstName}
               </h1>
-              <p className="text-xs sm:text-sm text-white/80 mt-0.5 truncate">
+              <p
+                className={`text-xs sm:text-sm mt-0.5 truncate ${
+                  bannerIsLightText ? 'text-white/85' : 'text-[#141413]/85'
+                }`}
+              >
                 Objectif : {user?.goal?.toLowerCase() ?? 'explorer la tech'}
               </p>
             </div>
@@ -135,9 +150,16 @@ export default function TableauDeBordPage() {
 
           <Badge
             variant="secondary"
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 border border-white/25 text-white text-xs font-extrabold tabular-nums h-auto shrink-0"
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-extrabold tabular-nums h-auto shrink-0 ${
+              bannerIsLightText
+                ? 'bg-white/15 border border-white/25 text-white'
+                : 'bg-black/10 border border-black/15 text-[#141413]'
+            }`}
           >
-            <span className="w-2 h-2 rounded-full bg-white" aria-hidden="true" />
+            <span
+              className={`w-2 h-2 rounded-full ${bannerIsLightText ? 'bg-white' : 'bg-[#141413]'}`}
+              aria-hidden="true"
+            />
             {totalXp.toLocaleString('fr-FR')} XP
           </Badge>
         </div>
