@@ -360,6 +360,63 @@ export async function hydrateStoreCoursesFromConvex(
   }
 }
 
+export async function uploadPdfToConvexStorage(
+  buffer: Buffer,
+  contentType = 'application/pdf'
+): Promise<{ ok: true; storageId: string; fileUrl: string } | { ok: false; error: string }> {
+  if (!isConvexAuthConfigured()) {
+    return { ok: false, error: 'Convex Auth non configuré.' };
+  }
+  const convexServer = getConvexAuthNextServer();
+  if (!convexServer) {
+    return { ok: false, error: 'Serveur Convex indisponible.' };
+  }
+
+  try {
+    const uploadUrl = (await convexServer.fetchAuthMutation(
+      api.lessons.generateMediaUploadUrl,
+      {}
+    )) as string;
+    if (!uploadUrl) {
+      return { ok: false, error: 'URL d’upload Convex invalide.' };
+    }
+
+    const uploadRes = await fetch(uploadUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': contentType },
+      body: new Uint8Array(buffer),
+    });
+
+    if (!uploadRes.ok) {
+      return {
+        ok: false,
+        error: `Échec upload Convex (${uploadRes.status}).`,
+      };
+    }
+
+    const uploaded = (await uploadRes.json()) as { storageId?: string };
+    const storageId = uploaded?.storageId;
+    if (!storageId) {
+      return { ok: false, error: 'storageId manquant après upload Convex.' };
+    }
+
+    const fileUrl = (await convexServer.fetchAuthQuery(
+      api.lessons.getMediaFileUrl,
+      { storageId: storageId as never }
+    )) as string | null;
+
+    if (!fileUrl) {
+      return { ok: false, error: 'URL publique Convex introuvable pour le PDF.' };
+    }
+
+    return { ok: true, storageId, fileUrl };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn('[course-catalog-sync] Échec uploadPdfToConvexStorage:', message);
+    return { ok: false, error: message };
+  }
+}
+
 export async function persistCourseToConvex(
   course: Course
 ): Promise<{ ok: boolean; error?: string }> {

@@ -52,11 +52,14 @@ export interface ExtractedPdfCourseResult {
   modelUsed: string;
 }
 
-const PDF_GEMINI_MODELS = [
-  'gemini-3.8-flash',
-  FREE_GEMINI_MODEL,
-  'gemini-2.5-flash',
-] as const;
+const PDF_GEMINI_MODELS = Array.from(
+  new Set([
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash',
+    FREE_GEMINI_MODEL,
+  ])
+);
 
 function stripJsonCodeFences(raw: string): string {
   const trimmed = raw.trim();
@@ -78,99 +81,251 @@ function parseJsonSafe<T>(raw: string): T {
   }
 }
 
-async function callGeminiWithPdf(params: {
-  pdfBase64: string;
+async function extractPdfTextPages(
+  pdfBuffer: Buffer
+): Promise<{ totalPages: number; pages: string[] }> {
+  const { extractText, getDocumentProxy } = await import('unpdf');
+  const uint8 = new Uint8Array(pdfBuffer);
+  const pdf = await getDocumentProxy(uint8);
+  const { totalPages, text } = await extractText(pdf, { mergePages: false });
+  const pages = Array.isArray(text) ? text : [String(text ?? '')];
+  return { totalPages: totalPages || pages.length, pages };
+}
+
+function buildTextExcerptForPlan(pages: string[], maxChars = 42000): string {
+  const formatted = pages.map((p, idx) => `--- PAGE ${idx + 1} ---\n${p.trim()}`);
+  const full = formatted.join('\n\n');
+  if (full.length <= maxChars) return full;
+  // Keep beginning (table of contents + first chapters) and end (quiz + corrigés)
+  const headLen = Math.floor(maxChars * 0.72);
+  const tailLen = maxChars - headLen - 80;
+  return `${full.slice(0, headLen)}\n\n[... pages intermédiaires tronquées pour le mode secours ...]\n\n${full.slice(-tailLen)}`;
+}
+
+function buildTextExcerptForBatch(
+  pages: string[],
+  pageRanges: Array<{ start: number; end: number }>,
+  maxChars = 36000
+): string {
+  const included = new Set<number>();
+  for (const r of pageRanges) {
+    const start = Math.max(1, r.start);
+    const end = Math.min(pages.length, Math.max(start, r.end));
+    for (let p = start; p <= end; p++) included.add(p);
+  }
+  // Always include trailing pages if they look like answer keys / corrigés / quiz
+  pages.forEach((txt, idx) => {
+    const lower = txt.toLowerCase();
+    if (
+      idx >= Math.max(0, pages.length - 4) &&
+      (lower.includes('corrig') || lower.includes('quiz') || lower.includes('bilan') || lower.includes('solution'))
+    ) {
+      included.add(idx + 1);
+    }
+  });
+
+  const sorted = Array.from(included).sort((a, b) => a - b);
+  const combined = sorted
+    .map((pNum) => `--- PAGE ${pNum} ---\n${(pages[pNum - 1] ?? '').trim()}`)
+    .join('\n\n');
+  return combined.length <= maxChars ? combined : combined.slice(0, maxChars);
+}
+
+async function callGroqJson(params: {
   systemInstruction: string;
   userPrompt: string;
   temperature?: number;
 }): Promise<{ text: string; model: string }> {
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  if (!groqKey || groqKey === 'MY_GROQ_API_KEY') {
+    throw new Error('GROQ_API_KEY non configurée.');
+  }
+
+  const candidateModels = [
+    'openai/gpt-oss-120b',
+    'llama-3.3-70b-versatile',
+    'qwen/qwen3-32b',
+    'llama-3.1-8b-instant',
+  ];
+
+  const messages = [
+    {
+      role: 'system',
+      content: `${params.systemInstruction}\n\nIMPORTANT : Réponds uniquement avec un objet JSON valide, sans texte avant ni après.`,
+    },
+    { role: 'user', content: params.userPrompt },
+  ];
+
+  const groqErrors: string[] = [];
+
+  for (const model of candidateModels) {
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${groqKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: params.temperature ?? 0.2,
+          response_format: { type: 'json_object' },
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const content = data?.choices?.[0]?.message?.content?.trim();
+        if (content) {
+          return { text: content, model: `groq/${model}` };
+        }
+      } else {
+        const errData = await res.json().catch(() => null);
+        groqErrors.push(`[groq/${model} ${res.status}] ${JSON.stringify(errData) || res.statusText}`);
+      }
+    } catch (err) {
+      groqErrors.push(`[groq/${model}] ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  throw new Error(
+    `Échec du secours Groq : ${groqErrors[0]?.slice(0, 180) ?? 'Erreur inconnue'}`
+  );
+}
+
+async function callGeminiWithPdf(params: {
+  pdfBuffer: Buffer;
+  pdfBase64: string;
+  systemInstruction: string;
+  userPrompt: string;
+  temperature?: number;
+  buildGroqTextContext?: (pages: string[]) => string;
+}): Promise<{ text: string; model: string }> {
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!geminiKey || geminiKey === 'MY_GEMINI_API_KEY') {
+  const hasGemini = Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY');
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  const hasGroq = Boolean(groqKey && groqKey !== 'MY_GROQ_API_KEY');
+
+  if (!hasGemini && !hasGroq) {
     throw new GeminiConfigError(
-      "Clé GEMINI_API_KEY requise côté serveur pour analyser les PDF de cours en mode multimodal.",
+      'Clé GEMINI_API_KEY (ou GROQ_API_KEY en secours texte) requise côté serveur pour analyser les PDF de cours.',
       503
     );
   }
 
-  const ai = new GoogleGenAI({
-    apiKey: geminiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
-
   const errors: string[] = [];
 
-  for (const model of PDF_GEMINI_MODELS) {
-    // 1. Prefer Interactions API (recommended by @google/genai v2+)
-    try {
-      const interaction = await ai.interactions.create({
-        model,
-        system_instruction: params.systemInstruction,
-        input: [
-          {
-            type: 'document',
-            mime_type: 'application/pdf',
-            data: params.pdfBase64,
-          },
-          {
-            type: 'text',
-            text: params.userPrompt,
-          },
-        ],
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-        },
-        store: false,
-      } as never);
+  // 1. Primary: Gemini multimodal directly on the PDF bytes
+  if (hasGemini) {
+    const ai = new GoogleGenAI({
+      apiKey: geminiKey!,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
 
-      const text = interaction.output_text?.trim();
-      if (text) {
-        return { text, model };
-      }
-    } catch (err) {
-      errors.push(
-        `[interactions/${model}] ${err instanceof Error ? err.message : String(err)}`
-      );
-    }
-
-    // 2. Fallback to standard generateContent with inlineData PDF
-    try {
-      const res = await ai.models.generateContent({
-        model,
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                inlineData: {
-                  mimeType: 'application/pdf',
-                  data: params.pdfBase64,
+    for (const model of PDF_GEMINI_MODELS) {
+      // 1a. Standard generateContent with inlineData PDF (most reliable in production)
+      try {
+        const res = await ai.models.generateContent({
+          model,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: 'application/pdf',
+                    data: params.pdfBase64,
+                  },
                 },
-              },
-              { text: params.userPrompt },
-            ],
+                { text: params.userPrompt },
+              ],
+            },
+          ],
+          config: {
+            systemInstruction: params.systemInstruction,
+            temperature: params.temperature ?? 0.2,
+            responseMimeType: 'application/json',
           },
-        ],
-        config: {
-          systemInstruction: params.systemInstruction,
-          temperature: params.temperature ?? 0.2,
-          responseMimeType: 'application/json',
-        },
-      });
+        });
 
-      const text = res.text?.trim();
-      if (text) {
-        return { text, model };
+        const text = res.text?.trim();
+        if (text) {
+          return { text, model };
+        }
+        errors.push(`[generateContent/${model}] Réponse vide`);
+      } catch (err) {
+        errors.push(
+          `[generateContent/${model}] ${err instanceof Error ? err.message : String(err)}`
+        );
       }
-    } catch (err) {
-      errors.push(
-        `[generateContent/${model}] ${err instanceof Error ? err.message : String(err)}`
-      );
+
+      // 1b. Secondary fallback: Interactions API (@google/genai v2+)
+      try {
+        const interaction = await ai.interactions.create({
+          model,
+          system_instruction: params.systemInstruction,
+          input: [
+            {
+              type: 'document',
+              mime_type: 'application/pdf',
+              data: params.pdfBase64,
+            },
+            {
+              type: 'text',
+              text: params.userPrompt,
+            },
+          ],
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+          },
+          store: false,
+        } as never);
+
+        const text = interaction.output_text?.trim();
+        if (text) {
+          return { text, model };
+        }
+        errors.push(`[interactions/${model}] Réponse vide`);
+      } catch (err) {
+        errors.push(
+          `[interactions/${model}] ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+    }
+  } else {
+    errors.push('GEMINI_API_KEY absente côté serveur');
+  }
+
+  // 2. Failover: Extract raw text from PDF via unpdf -> structure via Groq JSON API
+  if (hasGroq) {
+    try {
+      const { pages } = await extractPdfTextPages(params.pdfBuffer);
+      const excerpt = params.buildGroqTextContext
+        ? params.buildGroqTextContext(pages)
+        : buildTextExcerptForPlan(pages);
+      if (excerpt.trim().length > 40) {
+        return await callGroqJson({
+          systemInstruction: params.systemInstruction,
+          userPrompt: `${params.userPrompt}\n\n=== TEXTE EXTRAIT DU PDF (MODE SECOURS GROQ) ===\n${excerpt}`,
+          temperature: params.temperature ?? 0.2,
+        });
+      }
+      errors.push('[unpdf/groq] Aucun texte exploitable extrait du PDF (PDF scanné ?)');
+    } catch (groqErr) {
+      errors.push(groqErr instanceof Error ? groqErr.message : String(groqErr));
     }
   }
 
+  const conciseErrors = errors
+    .slice(0, 4)
+    .map((e) => (e.length > 180 ? `${e.slice(0, 180)}…` : e))
+    .join(' | ');
+
   throw new GeminiConfigError(
-    `L'analyse IA du PDF a échoué : ${errors[0] ?? 'Erreur Gemini inconnue'}`,
+    `L'analyse IA du PDF a échoué (Gemini & secours Groq) : ${conciseErrors || 'Erreur IA inconnue'}`,
     502
   );
 }
@@ -362,6 +517,21 @@ function sanitizeContentBlocks(rawBlocks: unknown): LessonContentBlock[] {
         title: String(b.title ?? 'Plan de répétition espacée').trim(),
         rows,
       });
+    } else if (type === 'image') {
+      const url = String(b.url ?? '').trim();
+      if (!url) continue;
+      const layout =
+        b.layout === 'compact' || b.layout === 'centered' || b.layout === 'full'
+          ? b.layout
+          : 'full';
+      result.push({
+        type: 'image',
+        title: typeof b.title === 'string' && b.title.trim() ? b.title.trim() : undefined,
+        url,
+        alt: typeof b.alt === 'string' && b.alt.trim() ? b.alt.trim() : undefined,
+        caption: typeof b.caption === 'string' && b.caption.trim() ? b.caption.trim() : undefined,
+        layout,
+      });
     }
   }
 
@@ -421,6 +591,11 @@ function blocksToFallbackMarkdown(blocks: LessonContentBlock[]): string {
             b.rows.map((r) => `- **${r.due}** (${r.duration}) : ${r.challenge}`).join('\n')
         );
         break;
+      case 'image':
+        parts.push(
+          `![${b.alt || b.title || 'Illustration'}](${b.url})${b.caption ? `\n*${b.caption}*` : ''}`
+        );
+        break;
     }
   }
   return parts.join('\n\n').trim();
@@ -473,10 +648,12 @@ Règles :
 }`;
 
   const { text, model } = await callGeminiWithPdf({
+    pdfBuffer: params.pdfBuffer,
     pdfBase64,
     systemInstruction,
     userPrompt,
     temperature: 0.15,
+    buildGroqTextContext: (pages) => buildTextExcerptForPlan(pages),
   });
 
   const parsed = parseJsonSafe<Partial<PdfCoursePlan>>(text);
@@ -631,10 +808,16 @@ Renvoie un JSON strict de la forme :
 }`;
 
     const { text, model } = await callGeminiWithPdf({
+      pdfBuffer: params.pdfBuffer,
       pdfBase64,
       systemInstruction,
       userPrompt,
       temperature: 0.2,
+      buildGroqTextContext: (pages) =>
+        buildTextExcerptForBatch(
+          pages,
+          batch.map((ch) => ({ start: ch.pageStart, end: ch.pageEnd }))
+        ),
     });
     modelUsed = model;
 
