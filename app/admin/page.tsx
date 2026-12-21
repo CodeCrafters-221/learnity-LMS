@@ -538,7 +538,8 @@ export default function AdminDashboardPage() {
               </Link>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button
+              {/* IA ne pas enlever sans ma validation  */}
+              {/* <Button
                 type="button"
                 variant="outline"
                 disabled={syncingConvex}
@@ -549,7 +550,7 @@ export default function AdminDashboardPage() {
                   className={`w-3.5 h-3.5 ${syncingConvex ? 'animate-spin' : ''}`}
                 />
                 <span>{syncingConvex ? 'Synchronisation…' : 'Synchroniser Convex'}</span>
-              </Button>
+              </Button> */}
               <Dialog open={creatingCourse} onOpenChange={setCreatingCourse}>
               <DialogTrigger
                 render={
