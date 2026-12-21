@@ -7,6 +7,8 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Edit,
   Eye,
@@ -157,6 +159,8 @@ export default function AdminRenforcementPage() {
   const [newYearInput, setNewYearInput] = useState('');
   const [notice, setNotice] = useState('');
   const [lastCreatedUe, setLastCreatedUe] = useState<{ code: string; title: string; semester: string } | null>(null);
+  const [expandedFilieres, setExpandedFilieres] = useState<Record<string, boolean>>({});
+  const [expandedSemesters, setExpandedSemesters] = useState<Record<string, boolean>>({});
 
   // Filière modals
   const [addFiliereOpen, setAddFiliereOpen] = useState(false);
@@ -363,6 +367,10 @@ export default function AdminRenforcementPage() {
       const createdSem = semMatch?.[0] ?? 'S5';
       const msg = `UE ${createdCode} créée dans le référentiel.`;
       setLastCreatedUe({ code: createdCode, title: createdTitle, semester: createdSem });
+      if (selectedFil) {
+        setExpandedFilieres((prev) => ({ ...prev, [selectedFil.id]: true }));
+        setExpandedSemesters((prev) => ({ ...prev, [`${selectedFil.id}-${createdSem}`]: true }));
+      }
       setTitle('');
       setCode(suggestUeCode(activeSemester, data.state?.ueDirectory ?? ues));
       setNotice(msg);
@@ -1013,28 +1021,82 @@ export default function AdminRenforcementPage() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Hierarchical Tree */}
               <Card className="lg:col-span-8 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none divide-y divide-[#F1EFEA] overflow-hidden">
-                <div className="px-5 py-4 flex items-center justify-between gap-2 bg-[#FAF8F5]">
+                <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-2 bg-[#FAF8F5]">
                   <div className="flex items-center gap-2 text-sm font-extrabold text-[#141413]">
                     <GripVertical className="w-4 h-4 text-[#BDB8AF]" />
                     <span>UNCHK — Université numérique Cheikh Hamidou Kane</span>
                   </div>
-                  <Badge className="px-2.5 py-0.5 rounded bg-[#FCE068] text-[#141413] text-[10px] font-bold h-auto">
-                    {filieres.length} filière(s)
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextF: Record<string, boolean> = {};
+                        const nextS: Record<string, boolean> = {};
+                        for (const f of filieres) {
+                          nextF[f.id] = true;
+                          for (const s of getFiliereSemesters(f)) {
+                            nextS[`${f.id}-${s.semCode}`] = true;
+                          }
+                        }
+                        setExpandedFilieres(nextF);
+                        setExpandedSemesters(nextS);
+                      }}
+                      className="text-[11px] font-bold text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+                    >
+                      Tout déplier
+                    </button>
+                    <span className="text-[#D8D4CC]">·</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextF: Record<string, boolean> = {};
+                        for (const f of filieres) nextF[f.id] = false;
+                        setExpandedFilieres(nextF);
+                        setExpandedSemesters({});
+                      }}
+                      className="text-[11px] font-bold text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+                    >
+                      Tout replier
+                    </button>
+                    <Badge className="px-2.5 py-0.5 rounded bg-[#FCE068] text-[#141413] text-[10px] font-bold h-auto">
+                      {filieres.length} filière(s)
+                    </Badge>
+                  </div>
                 </div>
 
-                {/* Filières dynamiques */}
-                {filieres.map((fil) => (
+                {/* Filières dynamiques (repliables) */}
+                {filieres.map((fil) => {
+                  const filUeCount = ues.filter((u) => ueBelongsToFiliere(u, fil)).length;
+                  const isFilOpen = Boolean(expandedFilieres[fil.id]);
+                  const toggleFil = () =>
+                    setExpandedFilieres((prev) => ({ ...prev, [fil.id]: !prev[fil.id] }));
+
+                  return (
                   <div key={fil.id} className="divide-y divide-[#F1EFEA]">
-                    <div className="px-7 py-3.5 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-sm font-bold text-[#141413] min-w-0">
-                        <GripVertical className="w-4 h-4 text-[#BDB8AF] shrink-0" />
+                    <div className="px-5 sm:px-7 py-3.5 flex items-center justify-between gap-2 hover:bg-[#FAF8F5]/80 transition-colors">
+                      <button
+                        type="button"
+                        onClick={toggleFil}
+                        aria-expanded={isFilOpen}
+                        className="flex items-center gap-2 text-sm font-bold text-[#141413] min-w-0 text-left flex-1 cursor-pointer"
+                      >
+                        {isFilOpen ? (
+                          <ChevronDown className="w-4 h-4 text-[#6E6B65] shrink-0" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-[#6E6B65] shrink-0" />
+                        )}
                         <span className="truncate">
                           {fil.name.includes(`(${fil.code})`)
                             ? fil.name
                             : `${fil.name} (${fil.code})`}
                         </span>
-                      </div>
+                        <Badge
+                          variant="secondary"
+                          className="px-2 py-0.5 rounded bg-[#F1EFEA] text-[#6E6B65] text-[10px] font-bold h-auto shrink-0"
+                        >
+                          {filUeCount} UE
+                        </Badge>
+                      </button>
                       <div className="flex items-center gap-3 shrink-0">
                         <Badge
                           variant="secondary"
@@ -1067,18 +1129,37 @@ export default function AdminRenforcementPage() {
                       </div>
                     </div>
 
-                    {getFiliereSemesters(fil).map(({ semCode, level: lvl }) => {
+                    {isFilOpen && getFiliereSemesters(fil).map(({ semCode, level: lvl }) => {
                       const semUes = ues.filter(
                         (u) => u.semester === semCode && ueBelongsToFiliere(u, fil)
                       );
+                      const semKey = `${fil.id}-${semCode}`;
+                      const isSemOpen =
+                        expandedSemesters[semKey] !== undefined
+                          ? expandedSemesters[semKey]
+                          : semUes.length > 0;
                       const semLabel = `${fil.code} · ${semCode} · ${lvl}`;
                       return (
-                        <div key={`${fil.id}-${semCode}`} className="divide-y divide-[#F1EFEA]">
-                          <div className="px-7 sm:px-11 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-[#FAF8F5]/70">
-                            <span className="flex items-center gap-2 font-bold text-[#141413]">
-                              <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF]" />
+                        <div key={semKey} className="divide-y divide-[#F1EFEA]">
+                          <div className="px-7 sm:px-11 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-[#FAF8F5]/70 hover:bg-[#F5F2EC] transition-colors">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedSemesters((prev) => ({
+                                  ...prev,
+                                  [semKey]: !isSemOpen,
+                                }))
+                              }
+                              aria-expanded={isSemOpen}
+                              className="flex items-center gap-2 font-bold text-[#141413] cursor-pointer"
+                            >
+                              {isSemOpen ? (
+                                <ChevronDown className="w-3.5 h-3.5 text-[#6E6B65]" />
+                              ) : (
+                                <ChevronRight className="w-3.5 h-3.5 text-[#6E6B65]" />
+                              )}
                               {semCode} · {lvl}
-                            </span>
+                            </button>
                             <div className="flex items-center gap-2">
                               <Badge
                                 variant="secondary"
@@ -1095,6 +1176,8 @@ export default function AdminRenforcementPage() {
                                 onClick={() => {
                                   setSemester(semLabel);
                                   setCode(suggestUeCode(semLabel, ues));
+                                  setExpandedFilieres((prev) => ({ ...prev, [fil.id]: true }));
+                                  setExpandedSemesters((prev) => ({ ...prev, [semKey]: true }));
                                   setTimeout(() => document.getElementById('ue-title-input')?.focus(), 50);
                                 }}
                                 className="text-[11px] font-bold text-[#FF5218] hover:underline cursor-pointer"
@@ -1103,7 +1186,7 @@ export default function AdminRenforcementPage() {
                               </button>
                             </div>
                           </div>
-                          {semUes.map((ue) => {
+                          {isSemOpen && semUes.map((ue) => {
                             const linkedCourse = courseByUeCode.get(ue.code.toUpperCase());
                             return (
                               <div
@@ -1178,7 +1261,7 @@ export default function AdminRenforcementPage() {
                         </div>
                       );
                     })}
-                    {fil.code.toUpperCase() === 'IDA' && (
+                    {isFilOpen && fil.code.toUpperCase() === 'IDA' && (
                       <div className="px-11 py-3 flex items-center justify-between text-xs text-[#6E6B65]">
                         <span className="flex items-center gap-2">
                           <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF]" />
@@ -1193,7 +1276,8 @@ export default function AdminRenforcementPage() {
                       </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </Card>
 
               {/* Right Nouvelle UE Form */}
