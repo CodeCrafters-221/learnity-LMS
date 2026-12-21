@@ -11,6 +11,7 @@ import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { isStaffRole } from '@/lib/core/rbac';
+import { getContrastTextColor } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -95,23 +96,25 @@ export function Navbar() {
           : 'bg-[#FAF8F5]/95 border-[#E8E5DE]'
       }`}
     >
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-[68px] flex items-center justify-between gap-8">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-[68px] flex items-center justify-between gap-4 lg:gap-8">
         <BrandLogo scrolled={scrolled} scrollTransition />
 
         {/* Desktop Nav Links */}
-        <nav className="hidden md:flex items-center gap-7 text-sm font-medium" aria-label="Navigation principale">
+        <nav className="hidden lg:flex items-center gap-7 text-sm font-medium" aria-label="Navigation principale">
           <Link
             href="/formations"
+            aria-current={isActive('/formations') ? 'page' : undefined}
             className={`whitespace-nowrap shrink-0 transition-colors ${
-              isActive('/formations') ? 'text-[#FF5218] font-semibold' : 'text-[#3D3B37] hover:text-[#141413]'
+              isActive('/formations') ? 'text-[#C93B10] font-semibold' : 'text-[#3D3B37] hover:text-[#141413]'
             }`}
           >
             Formations
           </Link>
           <Link
             href="/renforcement"
+            aria-current={isActive('/renforcement') ? 'page' : undefined}
             className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-              isActive('/renforcement') ? 'text-[#FF5218] font-semibold' : 'text-[#3D3B37] hover:text-[#141413]'
+              isActive('/renforcement') ? 'text-[#C93B10] font-semibold' : 'text-[#3D3B37] hover:text-[#141413]'
             }`}
           >
             <span>Renforcement</span>
@@ -121,9 +124,14 @@ export function Navbar() {
           </Link>
           <Link
             href="/pratique"
+            aria-current={
+              isActive('/pratique') || isActive('/projets') || isActive('/portfolio')
+                ? 'page'
+                : undefined
+            }
             className={`whitespace-nowrap shrink-0 transition-colors ${
               isActive('/pratique') || isActive('/projets') || isActive('/portfolio')
-                ? 'text-[#FF5218] font-semibold'
+                ? 'text-[#C93B10] font-semibold'
                 : 'text-[#3D3B37] hover:text-[#141413]'
             }`}
           >
@@ -131,16 +139,18 @@ export function Navbar() {
           </Link>
           <Link
             href="/blog"
+            aria-current={isActive('/blog') ? 'page' : undefined}
             className={`whitespace-nowrap shrink-0 transition-colors ${
-              isActive('/blog') ? 'text-[#FF5218] font-semibold' : 'text-[#3D3B37] hover:text-[#141413]'
+              isActive('/blog') ? 'text-[#C93B10] font-semibold' : 'text-[#3D3B37] hover:text-[#141413]'
             }`}
           >
             Blog
           </Link>
           <Link
             href="/premium"
+            aria-current={isActive('/premium') ? 'page' : undefined}
             className={`whitespace-nowrap shrink-0 transition-colors ${
-              isActive('/premium') ? 'text-[#FF5218] font-semibold' : 'text-[#3D3B37] hover:text-[#141413]'
+              isActive('/premium') ? 'text-[#C93B10] font-semibold' : 'text-[#3D3B37] hover:text-[#141413]'
             }`}
           >
             Premium
@@ -148,27 +158,32 @@ export function Navbar() {
         </nav>
 
         {/* Desktop Auth / User Action */}
-        <div className="hidden md:flex items-center gap-3 shrink-0">
+        <div className="hidden lg:flex items-center gap-3 shrink-0">
           {user ? (
             <>
               <NotificationsBell align="right" />
-              <Button
-                nativeButton={false}
-                variant="ghost"
-                render={<Link href="/tableau-de-bord" />}
-                className="text-sm font-medium text-[#3D3B37] hover:text-[#141413] hover:bg-transparent px-2 whitespace-nowrap shrink-0"
-              >
-                Mon espace
-              </Button>
+              {isStaffRole(user.role) && (
+                <Button
+                  nativeButton={false}
+                  variant="ghost"
+                  render={<Link href="/tableau-de-bord" />}
+                  className="text-sm font-medium text-[#3D3B37] hover:text-[#141413] hover:bg-transparent px-2 whitespace-nowrap shrink-0"
+                >
+                  Mon espace
+                </Button>
+              )}
               <Button
                 nativeButton={false}
                 render={<Link href={isStaffRole(user.role) ? '/admin' : '/tableau-de-bord'} />}
-                style={{ backgroundColor: user.avatarColor || '#141413' }}
-                className="h-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-white text-xs font-semibold hover:opacity-90 transition-all duration-300 whitespace-nowrap shrink-0"
+                style={{
+                  backgroundColor: user.avatarColor || '#141413',
+                  color: getContrastTextColor(user.avatarColor || '#141413'),
+                }}
+                className="h-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold hover:opacity-90 transition-all duration-300 whitespace-nowrap shrink-0"
               >
                 <Avatar
                   style={{ backgroundColor: user.avatarColor || '#FF5218' }}
-                  className="size-5 ring-1 ring-white/25 transition-colors duration-300"
+                  className="size-5 ring-1 ring-current/25 transition-colors duration-300"
                 >
                   {user.avatarUrl && (
                     <AvatarImage
@@ -178,8 +193,11 @@ export function Navbar() {
                     />
                   )}
                   <AvatarFallback
-                    style={{ backgroundColor: user.avatarColor || '#FF5218' }}
-                    className="text-white text-[10px] font-bold"
+                    style={{
+                      backgroundColor: user.avatarColor || '#FF5218',
+                      color: getContrastTextColor(user.avatarColor || '#FF5218'),
+                    }}
+                    className="text-[10px] font-bold"
                   >
                     {user.initials}
                   </AvatarFallback>
@@ -238,7 +256,7 @@ export function Navbar() {
                 variant="outline"
                 size="icon"
                 aria-label="Ouvrir le menu"
-                className="md:hidden w-10 h-10 rounded-xl border-[#E8E5DE] bg-white text-[#141413] cursor-pointer"
+                className="lg:hidden w-10 h-10 rounded-xl border-[#E8E5DE] bg-white text-[#141413] cursor-pointer"
               />
             }
           >
@@ -250,67 +268,42 @@ export function Navbar() {
                 Navigation Learnity
               </SheetTitle>
             </SheetHeader>
-            <div className="flex flex-col gap-1.5">
-              <Link
-                href="/formations"
-                onClick={() => setMobileOpen(false)}
-                className="px-3 py-2.5 rounded-xl text-sm font-semibold text-[#141413] hover:bg-[#F1EFEA]"
-              >
-                Formations
-              </Link>
-              <Link
-                href="/renforcement"
-                onClick={() => setMobileOpen(false)}
-                className="px-3 py-2.5 rounded-xl text-sm font-semibold text-[#141413] hover:bg-[#F1EFEA] flex items-center justify-between"
-              >
-                <span>Renforcement</span>
-                <Badge className="h-auto px-1.5 py-0.5 rounded bg-[#141413] text-[10px] font-bold uppercase text-white">
-                  UNCHK
-                </Badge>
-              </Link>
-              <Link
-                href="/pratique"
-                onClick={() => setMobileOpen(false)}
-                className="px-3 py-2.5 rounded-xl text-sm font-semibold text-[#141413] hover:bg-[#F1EFEA]"
-              >
-                Pratique & Défis
-              </Link>
-              <Link
-                href="/projets"
-                onClick={() => setMobileOpen(false)}
-                className="px-3 py-2.5 rounded-xl text-sm font-semibold text-[#141413] hover:bg-[#F1EFEA]"
-              >
-                Projets guidés
-              </Link>
-              <Link
-                href="/portfolio"
-                onClick={() => setMobileOpen(false)}
-                className="px-3 py-2.5 rounded-xl text-sm font-semibold text-[#141413] hover:bg-[#F1EFEA]"
-              >
-                Mon portfolio
-              </Link>
-              <Link
-                href="/blog"
-                onClick={() => setMobileOpen(false)}
-                className="px-3 py-2.5 rounded-xl text-sm font-semibold text-[#141413] hover:bg-[#F1EFEA]"
-              >
-                Blog
-              </Link>
-              <Link
-                href="/premium"
-                onClick={() => setMobileOpen(false)}
-                className="px-3 py-2.5 rounded-xl text-sm font-semibold text-[#141413] hover:bg-[#F1EFEA]"
-              >
-                Premium
-              </Link>
-              <Link
-                href="/tableau-de-bord"
-                onClick={() => setMobileOpen(false)}
-                className="px-3 py-2.5 rounded-xl text-sm font-semibold text-[#141413] hover:bg-[#F1EFEA]"
-              >
-                Tableau de bord
-              </Link>
-            </div>
+            <nav className="flex flex-col gap-1.5" aria-label="Navigation mobile">
+              {[
+                { href: '/formations', label: 'Formations', active: isActive('/formations') },
+                {
+                  href: '/renforcement',
+                  label: 'Renforcement',
+                  active: isActive('/renforcement'),
+                  badge: 'UNCHK',
+                },
+                { href: '/pratique', label: 'Pratique & Défis', active: pathname.startsWith('/pratique') },
+                { href: '/projets', label: 'Projets guidés', active: pathname.startsWith('/projets') },
+                { href: '/portfolio', label: 'Mon portfolio', active: pathname.startsWith('/portfolio') },
+                { href: '/blog', label: 'Blog', active: isActive('/blog') },
+                { href: '/premium', label: 'Premium', active: isActive('/premium') },
+                { href: '/tableau-de-bord', label: 'Tableau de bord', active: pathname.startsWith('/tableau-de-bord') },
+              ].map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  aria-current={item.active ? 'page' : undefined}
+                  className={`px-3 py-2.5 rounded-xl text-sm flex items-center justify-between transition-colors ${
+                    item.active
+                      ? 'bg-[#FFEFE8] text-[#C93B10] font-bold'
+                      : 'font-semibold text-[#141413] hover:bg-[#F1EFEA]'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {item.badge && (
+                    <Badge className="h-auto px-1.5 py-0.5 rounded bg-[#141413] text-[10px] font-bold uppercase text-white">
+                      {item.badge}
+                    </Badge>
+                  )}
+                </Link>
+              ))}
+            </nav>
 
             <Separator className="my-4 bg-[#E8E5DE]" />
 

@@ -131,20 +131,28 @@ export default async function CourseDetailPage({ params }: PageProps) {
         {/* Dark Hero Header Band */}
         <section className="bg-[#141413] text-white py-10 sm:py-14">
           <div className="max-w-[1140px] mx-auto px-4 sm:px-6 space-y-5">
-            <div className="text-xs text-[#9C978F] flex items-center gap-1.5">
-              <Link href="/formations" className="hover:text-white">
-                Cours
-              </Link>
-              <span>›</span>
-              <Link
-                href={`/formations?domaine=${encodeURIComponent(course.domain)}`}
-                className="hover:text-white"
-              >
-                {course.domain}
-              </Link>
-              <span>›</span>
-              <span className="text-white">{course.technology}</span>
-            </div>
+            <nav aria-label="Fil d'Ariane" className="text-xs text-[#9C978F]">
+              <ol className="flex flex-wrap items-center gap-1.5">
+                <li>
+                  <Link href="/formations" className="hover:text-white">
+                    Cours
+                  </Link>
+                </li>
+                <li aria-hidden="true">›</li>
+                <li>
+                  <Link
+                    href={`/formations?domaine=${encodeURIComponent(course.domain)}`}
+                    className="hover:text-white"
+                  >
+                    {course.domain}
+                  </Link>
+                </li>
+                <li aria-hidden="true">›</li>
+                <li aria-current="page" className="text-white">
+                  {course.technology}
+                </li>
+              </ol>
+            </nav>
 
             <div className="flex flex-wrap items-center gap-2">
               <Badge className="h-auto px-2.5 py-1 rounded bg-[#FF5218] text-white text-[10px] font-bold uppercase tracking-wider">

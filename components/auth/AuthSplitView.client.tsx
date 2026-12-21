@@ -173,7 +173,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
   const [filiere, setFiliere] = useState<string>(DEFAULT_FILIERE);
   const [level, setLevel] = useState<'L1' | 'L2' | 'L3'>('L3');
   const [semester, setSemester] = useState<'S1' | 'S2' | 'S3' | 'S4' | 'S5'>('S5');
-  const [acceptTerms, setAcceptTerms] = useState(true);
+  const [acceptTerms, setAcceptTerms] = useState(false);
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState('');

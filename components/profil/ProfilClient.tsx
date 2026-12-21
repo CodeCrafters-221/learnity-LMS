@@ -81,7 +81,15 @@ function ProfilWithPreloaded({
   if (!user) {
     return (
       <LearnerShell>
-        <div className="p-8 text-sm text-[#6E6B65]">Chargement du profil…</div>
+        <div
+          className="space-y-6 animate-pulse"
+          role="status"
+          aria-label="Chargement du profil"
+        >
+          <div className="h-20 rounded-2xl bg-white border border-[#E8E5DE]" />
+          <div className="h-10 w-72 rounded-xl bg-[#E8E5DE]" />
+          <div className="h-64 rounded-2xl bg-white border border-[#E8E5DE]" />
+        </div>
       </LearnerShell>
     );
   }
@@ -114,7 +122,15 @@ export function ProfilClient({
   if (!user) {
     return (
       <LearnerShell>
-        <div className="p-8 text-sm text-[#6E6B65]">Chargement du profil…</div>
+        <div
+          className="space-y-6 animate-pulse"
+          role="status"
+          aria-label="Chargement du profil"
+        >
+          <div className="h-20 rounded-2xl bg-white border border-[#E8E5DE]" />
+          <div className="h-10 w-72 rounded-xl bg-[#E8E5DE]" />
+          <div className="h-64 rounded-2xl bg-white border border-[#E8E5DE]" />
+        </div>
       </LearnerShell>
     );
   }

@@ -91,7 +91,7 @@ export function Footer() {
 
         <Separator className="bg-[#262522]" />
 
-        <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#7D7971]">
+        <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#9C978F]">
           <p>© 2026 Learnity · Dakar, Sénégal</p>
           <p>Paiement : Wave · Orange Money · Visa</p>
         </div>

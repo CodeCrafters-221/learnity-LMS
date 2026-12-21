@@ -3,7 +3,7 @@
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Search } from 'lucide-react';
+import { Search, SlidersHorizontal } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { CourseArtwork } from '@/components/shared/CourseArtwork';
@@ -24,6 +24,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet';
 
 const DEFAULT_DOMAINS = [
   'Développement web',
@@ -105,6 +112,14 @@ function FormationsInner({
   const [onlyFreePreview, setOnlyFreePreview] = useState(false);
   const [onlyNew, setOnlyNew] = useState(false);
   const [sortBy, setSortBy] = useState<'recommended' | 'level' | 'price_asc'>('recommended');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const activeFiltersCount =
+    selectedTechs.length +
+    selectedLevels.length +
+    selectedFormats.length +
+    (onlyFreePreview ? 1 : 0) +
+    (onlyNew ? 1 : 0);
 
   const domainPills = [
     'Tous',
@@ -184,15 +199,148 @@ function FormationsInner({
         ? 'Niveau croissant'
         : 'Prix croissant';
 
+  const renderFilterSections = (idPrefix: string) => (
+    <>
+      <div className="space-y-2.5">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+          TECHNOLOGIE
+        </h2>
+        <div className="space-y-2 max-h-56 overflow-y-auto no-scrollbar pr-1">
+          {techFilters.map((tech) => {
+            const id = `${idPrefix}-tech-${tech}`;
+            return (
+              <div key={tech} className="flex items-center gap-2.5">
+                <Checkbox
+                  id={id}
+                  checked={selectedTechs.includes(tech)}
+                  onCheckedChange={(checked) =>
+                    setCheckedItem(selectedTechs, setSelectedTechs, tech, Boolean(checked))
+                  }
+                  className="cursor-pointer"
+                />
+                <Label
+                  htmlFor={id}
+                  className="text-sm font-normal text-[#3D3B37] cursor-pointer select-none"
+                >
+                  {tech}
+                </Label>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="space-y-2.5">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+          NIVEAU
+        </h2>
+        <div className="space-y-2">
+          {LEVEL_FILTERS.map((lvl) => {
+            const id = `${idPrefix}-lvl-${lvl}`;
+            return (
+              <div key={lvl} className="flex items-center gap-2.5">
+                <Checkbox
+                  id={id}
+                  checked={selectedLevels.includes(lvl)}
+                  onCheckedChange={(checked) =>
+                    setCheckedItem(selectedLevels, setSelectedLevels, lvl, Boolean(checked))
+                  }
+                  className="cursor-pointer"
+                />
+                <Label
+                  htmlFor={id}
+                  className="text-sm font-normal text-[#3D3B37] cursor-pointer select-none"
+                >
+                  {lvl}
+                </Label>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="space-y-2.5">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+          FORMAT
+        </h2>
+        <div className="space-y-2">
+          {FORMAT_FILTERS.map((fmt) => {
+            const id = `${idPrefix}-fmt-${fmt}`;
+            return (
+              <div key={fmt} className="flex items-center gap-2.5">
+                <Checkbox
+                  id={id}
+                  checked={selectedFormats.includes(fmt)}
+                  onCheckedChange={(checked) =>
+                    setCheckedItem(selectedFormats, setSelectedFormats, fmt, Boolean(checked))
+                  }
+                  className="cursor-pointer"
+                />
+                <Label
+                  htmlFor={id}
+                  className="text-sm font-normal text-[#3D3B37] cursor-pointer select-none"
+                >
+                  {fmt}
+                </Label>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="space-y-2.5">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+          ACCÈS
+        </h2>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2.5">
+            <Checkbox
+              id={`${idPrefix}-acc-free`}
+              checked={onlyFreePreview}
+              onCheckedChange={(checked) => setOnlyFreePreview(Boolean(checked))}
+              className="cursor-pointer"
+            />
+            <Label
+              htmlFor={`${idPrefix}-acc-free`}
+              className="text-sm font-normal text-[#3D3B37] cursor-pointer select-none"
+            >
+              Avec aperçu gratuit
+            </Label>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <Checkbox
+              id={`${idPrefix}-acc-new`}
+              checked={onlyNew}
+              onCheckedChange={(checked) => setOnlyNew(Boolean(checked))}
+              className="cursor-pointer"
+            />
+            <Label
+              htmlFor={`${idPrefix}-acc-new`}
+              className="text-sm font-normal text-[#3D3B37] cursor-pointer select-none"
+            >
+              Nouveautés
+            </Label>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
-      <div className="text-xs text-[#6E6B65] mb-3 flex items-center gap-1.5">
-        <Link href="/" className="hover:text-[#141413]">
-          Accueil
-        </Link>
-        <span>›</span>
-        <span className="text-[#141413] font-medium">Formations</span>
-      </div>
+      <nav aria-label="Fil d'Ariane" className="text-xs text-[#6E6B65] mb-3">
+        <ol className="flex items-center gap-1.5">
+          <li>
+            <Link href="/" className="hover:text-[#141413]">
+              Accueil
+            </Link>
+          </li>
+          <li aria-hidden="true">›</li>
+          <li aria-current="page" className="text-[#141413] font-medium">
+            Formations
+          </li>
+        </ol>
+      </nav>
 
       <h1 className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-[#141413] mb-6">
         Toutes les formations
@@ -231,137 +379,16 @@ function FormationsInner({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Rechercher un cours, tag, techno…"
             aria-label="Rechercher un cours ou une technologie"
-            className="w-full h-10 pl-10 pr-4 rounded-full bg-white border-[#D8D4CC] text-xs sm:text-sm text-[#141413] placeholder:text-[#8D8982] focus-visible:border-[#141413]"
+            className="w-full h-10 pl-10 pr-4 rounded-full bg-white border-[#D8D4CC] text-xs sm:text-sm text-[#141413] placeholder:text-[#6E6B65] focus-visible:border-[#141413]"
           />
         </div>
       </div>
 
       {/* Main Content Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-8">
-        {/* Left Sidebar Filters */}
-        <aside className="lg:col-span-3 space-y-6">
-          <div className="space-y-2.5">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
-              TECHNOLOGIE
-            </h2>
-            <div className="space-y-2 max-h-56 overflow-y-auto no-scrollbar pr-1">
-              {techFilters.map((tech) => {
-                const id = `tech-${tech}`;
-                return (
-                  <div key={tech} className="flex items-center gap-2.5">
-                    <Checkbox
-                      id={id}
-                      checked={selectedTechs.includes(tech)}
-                      onCheckedChange={(checked) =>
-                        setCheckedItem(selectedTechs, setSelectedTechs, tech, Boolean(checked))
-                      }
-                      className="cursor-pointer"
-                    />
-                    <Label
-                      htmlFor={id}
-                      className="text-sm font-normal text-[#3D3B37] cursor-pointer select-none"
-                    >
-                      {tech}
-                    </Label>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
-              NIVEAU
-            </h2>
-            <div className="space-y-2">
-              {LEVEL_FILTERS.map((lvl) => {
-                const id = `lvl-${lvl}`;
-                return (
-                  <div key={lvl} className="flex items-center gap-2.5">
-                    <Checkbox
-                      id={id}
-                      checked={selectedLevels.includes(lvl)}
-                      onCheckedChange={(checked) =>
-                        setCheckedItem(selectedLevels, setSelectedLevels, lvl, Boolean(checked))
-                      }
-                      className="cursor-pointer"
-                    />
-                    <Label
-                      htmlFor={id}
-                      className="text-sm font-normal text-[#3D3B37] cursor-pointer select-none"
-                    >
-                      {lvl}
-                    </Label>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
-              FORMAT
-            </h2>
-            <div className="space-y-2">
-              {FORMAT_FILTERS.map((fmt) => {
-                const id = `fmt-${fmt}`;
-                return (
-                  <div key={fmt} className="flex items-center gap-2.5">
-                    <Checkbox
-                      id={id}
-                      checked={selectedFormats.includes(fmt)}
-                      onCheckedChange={(checked) =>
-                        setCheckedItem(selectedFormats, setSelectedFormats, fmt, Boolean(checked))
-                      }
-                      className="cursor-pointer"
-                    />
-                    <Label
-                      htmlFor={id}
-                      className="text-sm font-normal text-[#3D3B37] cursor-pointer select-none"
-                    >
-                      {fmt}
-                    </Label>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
-              ACCÈS
-            </h2>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2.5">
-                <Checkbox
-                  id="acc-free"
-                  checked={onlyFreePreview}
-                  onCheckedChange={(checked) => setOnlyFreePreview(Boolean(checked))}
-                  className="cursor-pointer"
-                />
-                <Label
-                  htmlFor="acc-free"
-                  className="text-sm font-normal text-[#3D3B37] cursor-pointer select-none"
-                >
-                  Avec aperçu gratuit
-                </Label>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <Checkbox
-                  id="acc-new"
-                  checked={onlyNew}
-                  onCheckedChange={(checked) => setOnlyNew(Boolean(checked))}
-                  className="cursor-pointer"
-                />
-                <Label
-                  htmlFor="acc-new"
-                  className="text-sm font-normal text-[#3D3B37] cursor-pointer select-none"
-                >
-                  Nouveautés
-                </Label>
-              </div>
-            </div>
-          </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-6 lg:pt-8">
+        {/* Left Sidebar Filters (Desktop >= 1024px) */}
+        <aside className="hidden lg:block lg:col-span-3 space-y-6">
+          {renderFilterSections('desktop')}
 
           {/* Dark Premium Promo Card */}
           <Card className="rounded-2xl bg-[#141413] text-white border-0 ring-0 p-5 gap-3 shadow-none">
@@ -383,7 +410,62 @@ function FormationsInner({
         {/* Course Grid */}
         <div className="lg:col-span-9 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+              {/* Mobile / Tablet Filter Drawer Trigger */}
+              <Sheet open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+                <SheetTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="lg:hidden h-9 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-[#141413] text-xs font-semibold gap-1.5 cursor-pointer"
+                    />
+                  }
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>Filtres</span>
+                  {activeFiltersCount > 0 && (
+                    <Badge className="ml-0.5 h-4.5 min-w-4.5 px-1 rounded-full bg-[#141413] text-white text-[10px] font-bold leading-none tabular-nums">
+                      {activeFiltersCount}
+                    </Badge>
+                  )}
+                </SheetTrigger>
+                <SheetContent
+                  side="left"
+                  className="bg-[#FAF8F5] border-r border-[#E8E5DE] w-[min(320px,88vw)] p-0 flex flex-col"
+                >
+                  <SheetHeader className="p-5 pb-3 border-b border-[#E8E5DE] text-left">
+                    <SheetTitle className="text-base font-extrabold text-[#141413]">
+                      Filtrer les formations
+                    </SheetTitle>
+                  </SheetHeader>
+                  <div className="flex-1 overflow-y-auto p-5 space-y-6">
+                    {renderFilterSections('mobile')}
+                  </div>
+                  <div className="p-4 border-t border-[#E8E5DE] bg-white flex items-center gap-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        resetAllFilters();
+                        setMobileFiltersOpen(false);
+                      }}
+                      className="flex-1 h-10 rounded-xl border-[#D8D4CC] text-xs font-semibold text-[#141413] cursor-pointer"
+                    >
+                      Réinitialiser
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={() => setMobileFiltersOpen(false)}
+                      className="flex-1 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                    >
+                      Voir {courses.length} cours
+                    </Button>
+                  </div>
+                </SheetContent>
+              </Sheet>
+
               <p className="text-xs font-medium text-[#6E6B65] tabular-nums">
                 {courses.length} cours
               </p>

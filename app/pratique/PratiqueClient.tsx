@@ -18,6 +18,13 @@ import type { CodeLanguage, LabDifficulty } from '@/lib/core/lab-types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export default function PratiquePage() {
@@ -178,30 +185,58 @@ export default function PratiquePage() {
           </Tabs>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Filtrer par langage"
+            <Select
               value={langFilter}
-              onChange={(e) => setLangFilter(e.target.value as 'tous' | CodeLanguage)}
-              className="h-9 px-3 rounded-xl border border-[#E8E5DE] bg-white text-xs font-semibold text-[#141413]"
+              onValueChange={(value) => {
+                if (value !== null) setLangFilter(value as 'tous' | CodeLanguage);
+              }}
             >
-              <option value="tous">Tous les langages</option>
-              <option value="html">HTML5</option>
-              <option value="css">CSS3</option>
-              <option value="javascript">JavaScript</option>
-              <option value="typescript">TypeScript</option>
-            </select>
+              <SelectTrigger
+                aria-label="Filtrer par langage"
+                className="w-40 !h-9 px-3 rounded-xl border-[#E8E5DE] bg-white text-xs font-semibold text-[#141413]"
+              >
+                <SelectValue>
+                  {langFilter === 'tous'
+                    ? 'Tous les langages'
+                    : langFilter === 'html'
+                      ? 'HTML5'
+                      : langFilter === 'css'
+                        ? 'CSS3'
+                        : langFilter === 'javascript'
+                          ? 'JavaScript'
+                          : 'TypeScript'}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                <SelectItem value="tous" className="text-xs">Tous les langages</SelectItem>
+                <SelectItem value="html" className="text-xs">HTML5</SelectItem>
+                <SelectItem value="css" className="text-xs">CSS3</SelectItem>
+                <SelectItem value="javascript" className="text-xs">JavaScript</SelectItem>
+                <SelectItem value="typescript" className="text-xs">TypeScript</SelectItem>
+              </SelectContent>
+            </Select>
 
-            <select
-              aria-label="Filtrer par difficulté"
+            <Select
               value={diffFilter}
-              onChange={(e) => setDiffFilter(e.target.value as 'tous' | LabDifficulty)}
-              className="h-9 px-3 rounded-xl border border-[#E8E5DE] bg-white text-xs font-semibold text-[#141413]"
+              onValueChange={(value) => {
+                if (value !== null) setDiffFilter(value as 'tous' | LabDifficulty);
+              }}
             >
-              <option value="tous">Tous niveaux</option>
-              <option value="Débutant">Débutant</option>
-              <option value="Intermédiaire">Intermédiaire</option>
-              <option value="Avancé">Avancé</option>
-            </select>
+              <SelectTrigger
+                aria-label="Filtrer par difficulté"
+                className="w-36 !h-9 px-3 rounded-xl border-[#E8E5DE] bg-white text-xs font-semibold text-[#141413]"
+              >
+                <SelectValue>
+                  {diffFilter === 'tous' ? 'Tous niveaux' : diffFilter}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                <SelectItem value="tous" className="text-xs">Tous niveaux</SelectItem>
+                <SelectItem value="Débutant" className="text-xs">Débutant</SelectItem>
+                <SelectItem value="Intermédiaire" className="text-xs">Intermédiaire</SelectItem>
+                <SelectItem value="Avancé" className="text-xs">Avancé</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 

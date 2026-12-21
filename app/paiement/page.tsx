@@ -205,7 +205,7 @@ function PaiementInner({
                       href={request.whatsappUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-5 h-11 rounded-xl bg-[#25D366] hover:bg-[#1EBE5A] text-white text-sm font-bold inline-flex items-center gap-2"
+                      className="px-5 h-11 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-[#141413] text-sm font-bold inline-flex items-center gap-2"
                     />
                   }
                 >

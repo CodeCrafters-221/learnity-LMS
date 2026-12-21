@@ -31,7 +31,17 @@ export default function QuizRunnerPage() {
   const { state, loading, setStateDirect } = useAppState();
 
   if (loading && !state) {
-    return <div className="p-8 text-sm text-[#6E6B65]">Chargement du quiz…</div>;
+    return (
+      <div
+        className="min-h-screen bg-[#FAF8F5] p-6 sm:p-10 space-y-6 animate-pulse max-w-[760px] mx-auto"
+        role="status"
+        aria-label="Chargement du quiz"
+      >
+        <div className="h-6 w-40 rounded-lg bg-[#E8E5DE]" />
+        <div className="h-2 w-full rounded-full bg-[#E8E5DE]" />
+        <div className="h-64 rounded-2xl bg-white border border-[#E8E5DE]" />
+      </div>
+    );
   }
 
   const quiz = state?.quizzes.find((q) => q.id === params.quizId);
@@ -49,7 +59,7 @@ export default function QuizRunnerPage() {
               nativeButton={false}
               render={
                 <Link
-                  href="/catalogue"
+                  href="/formations"
                   className="px-5 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
                 />
               }
@@ -86,7 +96,7 @@ export default function QuizRunnerPage() {
         ? `/renforcement/ue/${course.ueCode}`
         : course
           ? `/cours/${course.slug}`
-          : '/catalogue';
+          : '/formations';
     const pricingHref =
       course?.kind === 'reinforcement'
         ? '/renforcement#tarifs'

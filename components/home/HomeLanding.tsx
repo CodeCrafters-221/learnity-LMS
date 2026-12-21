@@ -282,9 +282,9 @@ export function HomeLanding() {
           Que veux-tu apprendre ?
         </h2>
 
-        {/* Mobile Stacked List matching Page 26 */}
+        {/* Mobile Stacked List (all 5 domains accessible) */}
         <div className="md:hidden space-y-3">
-          {DOMAINS.slice(0, 3).map((d) => (
+          {DOMAINS.map((d) => (
             <Link
               key={d.id}
               href={d.href}
@@ -297,7 +297,9 @@ export function HomeLanding() {
                       ? 'bg-[#FF5218] text-[#141413]'
                       : d.variant === 'dark'
                         ? 'bg-[#141413] text-[#FF5218]'
-                        : 'bg-[#FCE068] text-[#141413]'
+                        : d.variant === 'yellow'
+                          ? 'bg-[#FCE068] text-[#141413]'
+                          : 'bg-[#F1EFEA] text-[#141413] border border-[#E8E5DE]'
                   }`}
                 >
                   {d.iconText}
@@ -322,8 +324,8 @@ export function HomeLanding() {
           ))}
         </div>
 
-        {/* Desktop 5-Card Grid matching Page 1 */}
-        <div className="hidden md:grid grid-cols-5 gap-4">
+        {/* Tablet 3-col / Desktop 5-col Grid */}
+        <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-5 gap-4">
           {DOMAINS.map((d) => (
             <Link
               key={d.id}
