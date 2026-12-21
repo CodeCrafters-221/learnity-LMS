@@ -1384,13 +1384,17 @@ export async function POST(req: NextRequest) {
     if (!name || !code) {
       return NextResponse.json({ error: 'Nom et code de la filière requis.' }, { status: 400 });
     }
+    const defaultSemesters = ['S1 · L1', 'S2 · L1', 'S3 · L2', 'S4 · L2', 'S5 · L3'];
+    const rawSemesters = Array.isArray(body.semesters)
+      ? body.semesters.map((s: unknown) => String(s).trim()).filter(Boolean)
+      : defaultSemesters;
     const newFiliere = {
       id: `fil_${Date.now()}`,
       code,
       name,
       university: 'UNCHK — Université numérique Cheikh Hamidou Kane',
       status: status as 'Ouverte' | 'Bientôt',
-      semesters: ['S1 · L1', 'S2 · L1'],
+      semesters: rawSemesters.length > 0 ? rawSemesters : defaultSemesters,
     };
     store.filieres = store.filieres ?? [];
     store.filieres.push(newFiliere);
@@ -1447,6 +1451,19 @@ export async function POST(req: NextRequest) {
     const level = (levelMatch?.[0] ?? 'L3') as 'L1' | 'L2' | 'L3';
     const semester = (semMatch?.[0] ?? 'S5') as 'S1' | 'S2' | 'S3' | 'S4' | 'S5';
 
+    const filCodeFromSem = semesterRaw.split('·')[0]?.trim().toUpperCase();
+    const filArg = String(body.filiere ?? '').trim();
+    const matchedFiliere = (store.filieres ?? []).find(
+      (f) =>
+        (filArg && (f.name.toLowerCase() === filArg.toLowerCase() || f.code.toUpperCase() === filArg.toUpperCase())) ||
+        (filCodeFromSem && f.code.toUpperCase() === filCodeFromSem)
+    );
+    const filiereLabel = matchedFiliere
+      ? matchedFiliere.name.includes(`(${matchedFiliere.code})`)
+        ? matchedFiliere.name
+        : `${matchedFiliere.name} (${matchedFiliere.code})`
+      : filArg || "Informatique, Développement d'Applications (IDA)";
+
     const existingCourse = (store.renforcementCourses ?? []).find(
       (c) => c.ueCode?.toUpperCase() === code
     );
@@ -1454,7 +1471,7 @@ export async function POST(req: NextRequest) {
       code,
       title,
       university: 'UNCHK',
-      filiere: "Informatique, Développement d'Applications (IDA)",
+      filiere: filiereLabel,
       level,
       semester,
       credits: Math.max(1, Number(body.credits ?? 5) || 5),

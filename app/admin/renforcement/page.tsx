@@ -60,15 +60,55 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 
-const SEMESTER_OPTIONS = [
-  'IDA · S5 · L3',
-  'IDA · S4 · L2',
-  'IDA · S3 · L2',
-  'IDA · S2 · L1',
-  'IDA · S1 · L1',
+const DEFAULT_SEMESTERS: Array<{ semCode: 'S1' | 'S2' | 'S3' | 'S4' | 'S5'; level: 'L1' | 'L2' | 'L3' }> = [
+  { semCode: 'S1', level: 'L1' },
+  { semCode: 'S2', level: 'L1' },
+  { semCode: 'S3', level: 'L2' },
+  { semCode: 'S4', level: 'L2' },
+  { semCode: 'S5', level: 'L3' },
 ];
 
+const SEMESTER_OPTIONS = DEFAULT_SEMESTERS.map((s) => `IDA · ${s.semCode} · ${s.level}`).reverse();
+
 const YEAR_OPTIONS = ['2026-2027', '2025-2026'];
+
+function ueBelongsToFiliere(ue: UeDirectoryItem, fil: FiliereItem): boolean {
+  const ueFil = (ue.filiere ?? '').trim().toLowerCase();
+  const filCode = fil.code.trim().toLowerCase();
+  const filName = fil.name.trim().toLowerCase();
+  if (!ueFil) return filCode === 'ida';
+  if (ueFil === filCode || ueFil === filName) return true;
+  if (ueFil.includes(`(${filCode})`)) return true;
+  if (filName && ueFil.includes(filName)) return true;
+  return false;
+}
+
+function getFiliereSemesters(fil: FiliereItem) {
+  const parsed: Array<{ semCode: 'S1' | 'S2' | 'S3' | 'S4' | 'S5'; level: 'L1' | 'L2' | 'L3' }> = [];
+  for (const raw of fil.semesters ?? []) {
+    const semMatch = raw.match(/S([1-5])/);
+    if (!semMatch) continue;
+    const semCode = `S${semMatch[1]}` as 'S1' | 'S2' | 'S3' | 'S4' | 'S5';
+    const lvlMatch = raw.match(/L([1-3])/);
+    const level = (
+      lvlMatch
+        ? `L${lvlMatch[1]}`
+        : semCode === 'S1' || semCode === 'S2'
+          ? 'L1'
+          : semCode === 'S3' || semCode === 'S4'
+            ? 'L2'
+            : 'L3'
+    ) as 'L1' | 'L2' | 'L3';
+    if (!parsed.some((p) => p.semCode === semCode)) {
+      parsed.push({ semCode, level });
+    }
+  }
+  const byCode = new Map(DEFAULT_SEMESTERS.map((s) => [s.semCode, s]));
+  for (const p of parsed) {
+    byCode.set(p.semCode, p);
+  }
+  return Array.from(byCode.values()).sort((a, b) => a.semCode.localeCompare(b.semCode));
+}
 
 export default function AdminRenforcementPage() {
   const { state, setStateDirect } = useAppState();
@@ -188,6 +228,18 @@ export default function AdminRenforcementPage() {
 
   const ues = state?.ueDirectory ?? [];
   const filieres = state?.filieres ?? [];
+  const semesterOptions =
+    filieres.length > 0
+      ? filieres.flatMap((fil) =>
+          getFiliereSemesters(fil)
+            .slice()
+            .reverse()
+            .map((s) => `${fil.code} · ${s.semCode} · ${s.level}`)
+        )
+      : SEMESTER_OPTIONS;
+  const activeSemester = semesterOptions.includes(semester)
+    ? semester
+    : semesterOptions[0] ?? 'IDA · S5 · L3';
   const ueCodes = Array.from(new Set(ues.map((u) => u.code)));
   const ueByCode = new Map(ues.map((u) => [u.code, u]));
   const formatUeLabel = (ueCode: string) => {
@@ -232,12 +284,15 @@ export default function AdminRenforcementPage() {
   const handleCreateUe = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!code.trim() || !title.trim()) return;
+    const selectedFilCode = activeSemester.split('·')[0]?.trim().toUpperCase();
+    const selectedFil = filieres.find((f) => f.code.toUpperCase() === selectedFilCode);
     const res = await fetch('/api/admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action: 'add_ue',
-        semester,
+        semester: activeSemester,
+        filiere: selectedFil?.name ?? undefined,
         code,
         title,
         academicYear,
@@ -248,7 +303,7 @@ export default function AdminRenforcementPage() {
       setStateDirect(data.state);
       const createdCode = code.trim().toUpperCase();
       const createdTitle = title.trim();
-      const semMatch = semester.match(/S[1-6]/);
+      const semMatch = activeSemester.match(/S[1-6]/);
       const createdSem = semMatch?.[0] ?? 'S5';
       const msg = `UE ${createdCode} créée dans le référentiel.`;
       setLastCreatedUe({ code: createdCode, title: createdTitle, semester: createdSem });
@@ -956,117 +1011,130 @@ export default function AdminRenforcementPage() {
                       </div>
                     </div>
 
-                    {fil.code === 'IDA' && (
-                      <>
-                        {(['S1', 'S2', 'S3', 'S4', 'S5'] as const).map((semCode) => {
-                          const semUes = ues.filter((u) => u.semester === semCode);
-                          const lvl = semCode === 'S1' || semCode === 'S2' ? 'L1' : semCode === 'S3' || semCode === 'S4' ? 'L2' : 'L3';
-                          return (
-                            <div key={semCode} className="divide-y divide-[#F1EFEA]">
-                              <div className="px-11 py-2.5 flex items-center justify-between text-xs bg-[#FAF8F5]/70">
-                                <span className="flex items-center gap-2 font-bold text-[#141413]">
-                                  <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF]" />
-                                  {semCode} · {lvl}
-                                </span>
-                                <Badge
-                                  variant="secondary"
-                                  className={`px-2 py-0.5 rounded font-bold text-[10px] h-auto ${
-                                    semUes.length > 0
-                                      ? 'bg-[#FFEFE8] text-[#D94312]'
-                                      : 'bg-[#F1EFEA] text-[#6E6B65]'
-                                  }`}
-                                >
-                                  {semUes.length > 0 ? `${semUes.length} UE` : '4 UE (tronc commun)'}
-                                </Badge>
-                              </div>
-                              {semUes.map((ue) => {
-                                const linkedCourse = courseByUeCode.get(ue.code.toUpperCase());
-                                return (
-                                  <div
-                                    key={ue.code}
-                                    className="px-10 sm:px-14 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
-                                  >
-                                    <span className="flex items-center gap-2 text-[#141413] font-medium min-w-0">
-                                      <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF] shrink-0" />
-                                      <span className="truncate">
-                                        <strong className="font-mono">{ue.code}</strong> · {ue.title}
-                                      </span>
-                                    </span>
-                                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                      <span className="text-[11px] font-mono text-[#6E6B65]">
-                                        {ue.credits} cr.
-                                      </span>
-                                      <Badge
-                                        variant="secondary"
-                                        className={`px-2 py-0.5 rounded text-[10px] font-bold h-auto ${
-                                          ue.status === 'Publiée'
-                                            ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                                            : 'bg-[#F1EFEA] text-[#6E6B65]'
-                                        }`}
-                                      >
-                                        {ue.status}
-                                      </Badge>
-                                      {linkedCourse ? (
-                                        <Link
-                                          href={`/admin/cours/${linkedCourse.id}`}
-                                          className="px-2.5 py-1 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-[11px] font-bold"
-                                        >
-                                          Ouvrir le cours ({linkedCourse.lessonCount})
-                                        </Link>
-                                      ) : (
-                                        <Button
-                                          type="button"
-                                          size="xs"
-                                          onClick={() => openCreateCourseForUe(ue)}
-                                          className="h-6 px-2.5 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-bold cursor-pointer"
-                                        >
-                                          + Créer le cours
-                                        </Button>
-                                      )}
-                                      <Button
-                                        type="button"
-                                        variant="link"
-                                        onClick={() => setEditUe({ ...ue })}
-                                        className="h-auto p-0 text-xs font-bold text-[#D94312] cursor-pointer"
-                                      >
-                                        Modifier
-                                      </Button>
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-xs"
-                                        onClick={() => void handleDeleteUe(ue.code, ue.title)}
-                                        aria-label={`Supprimer ${ue.code}`}
-                                        className="h-7 w-7 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </Button>
-                                      <Link
-                                        href={`/renforcement/ue/${ue.code}`}
-                                        className="text-xs font-semibold text-[#141413] hover:text-[#FF5218]"
-                                      >
-                                        Voir ↗
-                                      </Link>
-                                    </div>
-                                  </div>
-                                );
-                              })}
+                    {getFiliereSemesters(fil).map(({ semCode, level: lvl }) => {
+                      const semUes = ues.filter(
+                        (u) => u.semester === semCode && ueBelongsToFiliere(u, fil)
+                      );
+                      const semLabel = `${fil.code} · ${semCode} · ${lvl}`;
+                      return (
+                        <div key={`${fil.id}-${semCode}`} className="divide-y divide-[#F1EFEA]">
+                          <div className="px-7 sm:px-11 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-[#FAF8F5]/70">
+                            <span className="flex items-center gap-2 font-bold text-[#141413]">
+                              <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF]" />
+                              {semCode} · {lvl}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <Badge
+                                variant="secondary"
+                                className={`px-2 py-0.5 rounded font-bold text-[10px] h-auto ${
+                                  semUes.length > 0
+                                    ? 'bg-[#FFEFE8] text-[#D94312]'
+                                    : 'bg-[#F1EFEA] text-[#6E6B65]'
+                                }`}
+                              >
+                                {semUes.length > 0 ? `${semUes.length} UE` : '0 UE'}
+                              </Badge>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSemester(semLabel);
+                                  setCode(`${fil.code}${semCode.replace('S', '')}0${semUes.length + 1}`);
+                                  setTimeout(() => document.getElementById('ue-title-input')?.focus(), 50);
+                                }}
+                                className="text-[11px] font-bold text-[#FF5218] hover:underline cursor-pointer"
+                              >
+                                + UE ici
+                              </button>
                             </div>
-                          );
-                        })}
-                        <div className="px-11 py-3 flex items-center justify-between text-xs text-[#6E6B65]">
-                          <span className="flex items-center gap-2">
-                            <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF]" />
-                            S6 · L3 — projet tuteuré, sans examen écrit
-                          </span>
-                          <Badge
-                            variant="secondary"
-                            className="px-2 py-0.5 rounded bg-[#F1EFEA] text-[#6E6B65] text-[10px] font-bold h-auto"
-                          >
-                            Non couvert
-                          </Badge>
+                          </div>
+                          {semUes.map((ue) => {
+                            const linkedCourse = courseByUeCode.get(ue.code.toUpperCase());
+                            return (
+                              <div
+                                key={`${fil.id}-${ue.code}`}
+                                className="px-10 sm:px-14 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                              >
+                                <span className="flex items-center gap-2 text-[#141413] font-medium min-w-0">
+                                  <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF] shrink-0" />
+                                  <span className="truncate">
+                                    <strong className="font-mono">{ue.code}</strong> · {ue.title}
+                                  </span>
+                                </span>
+                                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                  <span className="text-[11px] font-mono text-[#6E6B65]">
+                                    {ue.credits} cr.
+                                  </span>
+                                  <Badge
+                                    variant="secondary"
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold h-auto ${
+                                      ue.status === 'Publiée'
+                                        ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                                        : 'bg-[#F1EFEA] text-[#6E6B65]'
+                                    }`}
+                                  >
+                                    {ue.status}
+                                  </Badge>
+                                  {linkedCourse ? (
+                                    <Link
+                                      href={`/admin/cours/${linkedCourse.id}`}
+                                      className="px-2.5 py-1 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-[11px] font-bold"
+                                    >
+                                      Ouvrir le cours ({linkedCourse.lessonCount})
+                                    </Link>
+                                  ) : (
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      onClick={() => openCreateCourseForUe(ue)}
+                                      className="h-6 px-2.5 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-bold cursor-pointer"
+                                    >
+                                      + Créer le cours
+                                    </Button>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    variant="link"
+                                    onClick={() => setEditUe({ ...ue })}
+                                    className="h-auto p-0 text-xs font-bold text-[#D94312] cursor-pointer"
+                                  >
+                                    Modifier
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    onClick={() => void handleDeleteUe(ue.code, ue.title)}
+                                    aria-label={`Supprimer ${ue.code}`}
+                                    className="h-7 w-7 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </Button>
+                                  <Link
+                                    href={`/renforcement/ue/${ue.code}`}
+                                    className="text-xs font-semibold text-[#141413] hover:text-[#FF5218]"
+                                  >
+                                    Voir ↗
+                                  </Link>
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
-                      </>
+                      );
+                    })}
+                    {fil.code.toUpperCase() === 'IDA' && (
+                      <div className="px-11 py-3 flex items-center justify-between text-xs text-[#6E6B65]">
+                        <span className="flex items-center gap-2">
+                          <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF]" />
+                          S6 · L3 — projet tuteuré, sans examen écrit
+                        </span>
+                        <Badge
+                          variant="secondary"
+                          className="px-2 py-0.5 rounded bg-[#F1EFEA] text-[#6E6B65] text-[10px] font-bold h-auto"
+                        >
+                          Non couvert
+                        </Badge>
+                      </div>
                     )}
                   </div>
                 ))}
@@ -1088,7 +1156,7 @@ export default function AdminRenforcementPage() {
                         Semestre
                       </Label>
                       <Select
-                        value={semester}
+                        value={activeSemester}
                         onValueChange={(value) => {
                           if (value !== null) setSemester(value);
                         }}
@@ -1097,10 +1165,10 @@ export default function AdminRenforcementPage() {
                           id="ue-sem"
                           className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
                         >
-                          <SelectValue>{semester}</SelectValue>
+                          <SelectValue>{activeSemester}</SelectValue>
                         </SelectTrigger>
                         <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                          {SEMESTER_OPTIONS.map((sem) => (
+                          {semesterOptions.map((sem) => (
                             <SelectItem key={sem} value={sem} className="text-xs">
                               {sem}
                             </SelectItem>
