@@ -40,6 +40,64 @@ export const maxDuration = 120;
 
 const MAX_PDF_IMPORT_BYTES = 25 * 1024 * 1024; // 25 MB
 
+function isAllowedConvexStorageUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return host.endsWith('.convex.cloud') || host.endsWith('.convex.site');
+  } catch {
+    return false;
+  }
+}
+
+async function fetchStoredPdfBuffer(
+  rawUrl: string,
+  fileName: string
+): Promise<{ buffer: Buffer; isConvex: boolean }> {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    throw new Error('URL du PDF stocké manquante.');
+  }
+
+  // Case 1: Stored on Convex _storage (HTTPS *.convex.cloud / *.convex.site)
+  if (isAllowedConvexStorageUrl(trimmed)) {
+    const res = await fetch(trimmed);
+    if (!res.ok) {
+      throw new Error(`Impossible de télécharger le PDF depuis Convex (${res.status}).`);
+    }
+    const arrayBuffer = await res.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    if (buffer.length === 0) {
+      throw new Error('Le fichier PDF stocké dans Convex est vide.');
+    }
+    if (buffer.length > MAX_PDF_IMPORT_BYTES) {
+      throw new Error('Le fichier PDF dépasse la limite maximale de 25 Mo.');
+    }
+    const detected = detectResourceFormat(buffer, fileName || 'support.pdf', 'application/pdf');
+    if (!detected || detected.type !== 'pdf') {
+      throw new Error('Le fichier stocké n’est pas un document PDF valide.');
+    }
+    return { buffer, isConvex: true };
+  }
+
+  // Case 2: Local fallback resource route (/api/resources/files/...)
+  if (trimmed.startsWith('/api/resources/files/')) {
+    const storedName = trimmed.split('/').pop() ?? '';
+    const resolved = await resolveLocalResourceFile(storedName);
+    if (!resolved) {
+      throw new Error('Le fichier PDF local est introuvable sur cette instance serveur.');
+    }
+    const buffer = await fs.promises.readFile(resolved.filePath);
+    if (buffer.length === 0) {
+      throw new Error('Le fichier PDF local est vide.');
+    }
+    return { buffer, isConvex: false };
+  }
+
+  throw new Error('URL de PDF non autorisée (seul le stockage Convex ou local est accepté).');
+}
+
 function pickAccentVariant(domain: string): Course['accentVariant'] {
   if (domain === 'IA' || domain === 'Data & IA') return 'dark';
   if (domain === 'Web design') return 'yellow';
@@ -753,6 +811,107 @@ export async function POST(req: NextRequest) {
       : undefined;
   const semester =
     typeof body.semester === 'string' && body.semester.trim() ? body.semester.trim() : undefined;
+
+  if (body.sourceAction === 'analyze_url') {
+    const sourcePdfUrl = String(body.sourcePdfUrl ?? '').trim();
+    const sourcePdfName = String(body.sourcePdfName ?? 'support-cours.pdf').trim();
+    const sourcePdfSizeLabel = String(body.sourcePdfSizeLabel ?? '').trim();
+
+    try {
+      const { buffer, isConvex } = await fetchStoredPdfBuffer(sourcePdfUrl, sourcePdfName);
+      const { plan, modelUsed } = await analyzePdfCoursePlan({
+        pdfBuffer: buffer,
+        originalFileName: sourcePdfName,
+      });
+
+      return NextResponse.json({
+        plan,
+        modelUsed,
+        sourcePdfUrl,
+        sourcePdfName,
+        sourcePdfSizeLabel:
+          sourcePdfSizeLabel || `${(buffer.length / (1024 * 1024)).toFixed(2)} Mo`,
+        pdfStoredInConvex: isConvex,
+      });
+    } catch (err) {
+      if (err instanceof GeminiConfigError) {
+        return NextResponse.json({ error: err.message }, { status: err.status });
+      }
+      return NextResponse.json(
+        {
+          error:
+            err instanceof Error
+              ? err.message
+              : "Impossible d'analyser le PDF stocké.",
+        },
+        { status: 500 }
+      );
+    }
+  }
+
+  if (body.sourceAction === 'extract_url') {
+    const sourcePdfUrl = String(body.sourcePdfUrl ?? '').trim();
+    const sourcePdfName = String(body.sourcePdfName ?? 'support-cours.pdf').trim();
+    const sourcePdfSizeLabel = String(body.sourcePdfSizeLabel ?? '1 Mo').trim();
+    const plan = body.plan as PdfCoursePlan | undefined;
+
+    if (!plan || !Array.isArray(plan.chapters) || plan.chapters.length === 0) {
+      return NextResponse.json(
+        { error: 'Plan de cours invalide ou sans chapitre.' },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const { buffer, isConvex } = await fetchStoredPdfBuffer(sourcePdfUrl, sourcePdfName);
+      const extracted = await extractPdfCourseContent({
+        pdfBuffer: buffer,
+        plan,
+        splitMode,
+      });
+
+      const originalPdfResource: LessonResource = {
+        id: `res_pdf_${Date.now()}`,
+        title: `Support complet PDF — ${plan.title}`,
+        fileName: sourcePdfName,
+        type: 'pdf',
+        size: sourcePdfSizeLabel || `${(buffer.length / (1024 * 1024)).toFixed(2)} Mo`,
+        fileUrl: sourcePdfUrl,
+        sourceType: 'upload',
+      };
+
+      return commitImportedChapters({
+        store,
+        sessionUser,
+        extractedChapters: extracted.chapters,
+        plan,
+        kind,
+        targetCourseId,
+        lifetimePriceFcfa,
+        ueCode,
+        semester,
+        modelUsed: extracted.modelUsed,
+        auditActionLabel: targetCourseId
+          ? 'Ajout tome depuis PDF Convex (IA)'
+          : 'Import cours depuis PDF Convex (IA)',
+        originalPdfResource,
+        pdfStoredInConvex: isConvex,
+      });
+    } catch (err) {
+      if (err instanceof GeminiConfigError) {
+        return NextResponse.json({ error: err.message }, { status: err.status });
+      }
+      return NextResponse.json(
+        {
+          error:
+            err instanceof Error
+              ? err.message
+              : "Erreur lors de la génération du cours depuis le PDF stocké.",
+        },
+        { status: 500 }
+      );
+    }
+  }
 
   if (body.manualMode === true) {
     const plan = body.plan as PdfCoursePlan | undefined;
