@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-const BLOG_FILTERS = ['Tous', 'Tutoriels', 'JavaScript', 'React', 'Mobile', 'IA', 'Carrière'];
+const BLOG_FILTERS_FALLBACK = ['Tous', 'Tutoriels', 'JavaScript', 'React', 'Mobile', 'IA', 'Carrière'];
 
 export default function BlogPage() {
   const { state } = useAppState();
@@ -40,6 +40,11 @@ export default function BlogPage() {
           sections: p.sections,
         }))
       : (state?.blogPosts ?? []);
+
+  // Build category filters from real post data; keep 'Tous' first
+  const blogFilters = posts.length > 0
+    ? ['Tous', ...Array.from(new Set(posts.map((p) => p.category).filter(Boolean))).sort()]
+    : BLOG_FILTERS_FALLBACK;
   const featured = posts.find((p) => p.featured) ?? posts[0];
   const filtered = posts.filter(
     (p) => activeCategory === 'Tous' || p.category === activeCategory
@@ -84,7 +89,7 @@ export default function BlogPage() {
 
         {/* Category Filters */}
         <div className="flex items-center gap-2 flex-wrap">
-          {BLOG_FILTERS.map((cat) => {
+          {blogFilters.map((cat) => {
             const active = activeCategory === cat;
             return (
               <Button

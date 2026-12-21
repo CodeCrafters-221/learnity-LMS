@@ -3,8 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useQuery } from 'convex/react';
 import { motion } from 'motion/react';
 import { Check, ChevronRight, X } from 'lucide-react';
+import { api } from '@/convex/_generated/api';
 import { CourseArtwork } from '@/components/shared/CourseArtwork';
 import { useAppState } from '@/components/providers/AppProvider';
 import { computeCourseRealStats, formatCourseMetaLine } from '@/lib/core/course-stats';
@@ -27,13 +29,29 @@ const SEMESTERS_BY_LEVEL: Record<'L1' | 'L2' | 'L3', ('S1' | 'S2' | 'S3' | 'S4' 
   L3: ['S5'],
 };
 
-const DOMAINS = [
+// Variants assignés par index lorsque les domaines viennent de Convex
+const DOMAIN_VARIANTS = ['orange', 'dark', 'yellow', 'cream', 'cream'] as const;
+type DomainVariant = (typeof DOMAIN_VARIANTS)[number];
+
+// Icon hints basés sur des mots-clés du domaine
+function guessIconText(domain: string): string {
+  const d = domain.toLowerCase();
+  if (d.includes('web') && !d.includes('design')) return '</>';
+  if (d.includes('mobile')) return '▢';
+  if (d.includes('ia') || d.includes('intelligence') || d.includes('ai')) return 'AI';
+  if (d.includes('design')) return 'Aa';
+  if (d.includes('commerce') || d.includes('shop')) return '₣';
+  return domain.slice(0, 2).toUpperCase();
+}
+
+// Données de fallback utilisées si Convex n'est pas encore peuplé
+const FALLBACK_DOMAINS = [
   {
     id: 'web',
     title: 'Développement web',
     shortDesc: 'HTML, CSS, JavaScript, React',
     desc: "HTML, CSS, JavaScript, React, Next.js, Node.js : du premier site à l'app complète.",
-    variant: 'orange' as const,
+    variant: 'orange' as DomainVariant,
     iconText: '</>',
     soon: false,
     href: `/formations?domaine=${encodeURIComponent('Développement web')}`,
@@ -43,7 +61,7 @@ const DOMAINS = [
     title: 'Développement mobile',
     shortDesc: 'Flutter, React Native',
     desc: 'Flutter et React Native : publie ta première app sur ton téléphone.',
-    variant: 'dark' as const,
+    variant: 'dark' as DomainVariant,
     iconText: '▢',
     soon: false,
     href: `/formations?domaine=${encodeURIComponent('Développement mobile')}`,
@@ -53,7 +71,7 @@ const DOMAINS = [
     title: 'IA',
     shortDesc: "Coder plus vite avec l'IA",
     desc: "Coder plus vite avec l'IA, sans perdre en compétences.",
-    variant: 'yellow' as const,
+    variant: 'yellow' as DomainVariant,
     iconText: 'AI',
     soon: false,
     href: '/formations?domaine=IA',
@@ -63,7 +81,7 @@ const DOMAINS = [
     title: 'Web design',
     shortDesc: 'Figma, UI et UX',
     desc: 'Figma, UI et UX : des interfaces claires et belles.',
-    variant: 'cream' as const,
+    variant: 'cream' as DomainVariant,
     iconText: 'Aa',
     soon: false,
     href: `/formations?domaine=${encodeURIComponent('Web design')}`,
@@ -73,7 +91,7 @@ const DOMAINS = [
     title: 'E-commerce',
     shortDesc: 'Boutique en ligne',
     desc: 'Lancer et faire tourner ta boutique en ligne.',
-    variant: 'cream' as const,
+    variant: 'cream' as DomainVariant,
     iconText: '₣',
     soon: false,
     href: '/formations?domaine=E-commerce',
@@ -83,6 +101,27 @@ const DOMAINS = [
 export function HomeLanding() {
   const router = useRouter();
   const { state } = useAppState();
+
+  const liveCategories = useQuery(api.categories.list, {});
+
+  // Build domain list from Convex categories, falling back to static data
+  const domains =
+    liveCategories && liveCategories.length > 0
+      ? liveCategories.map((cat, idx) => ({
+          id: cat.slug,
+          title: cat.domain,
+          shortDesc: cat.technologies.slice(0, 3).join(', ') || cat.domain,
+          desc:
+            cat.description ||
+            (cat.technologies.length > 0
+              ? `${cat.technologies.slice(0, 4).join(', ')} et plus encore.`
+              : cat.domain),
+          variant: DOMAIN_VARIANTS[idx % DOMAIN_VARIANTS.length],
+          iconText: guessIconText(cat.domain),
+          soon: false,
+          href: `/formations?domaine=${encodeURIComponent(cat.domain)}`,
+        }))
+      : FALLBACK_DOMAINS;
 
   const [heroChoice, setHeroChoice] = useState<'B' | 'C'>('B');
   const [demoQuizChoice, setDemoQuizChoice] = useState<'A' | 'B'>('A');
@@ -284,7 +323,7 @@ export function HomeLanding() {
 
         {/* Mobile Stacked List (all 5 domains accessible) */}
         <div className="md:hidden space-y-3">
-          {DOMAINS.map((d) => (
+          {domains.map((d) => (
             <Link
               key={d.id}
               href={d.href}
@@ -326,7 +365,7 @@ export function HomeLanding() {
 
         {/* Tablet 3-col / Desktop 5-col Grid */}
         <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-5 gap-4">
-          {DOMAINS.map((d) => (
+          {domains.map((d) => (
             <Link
               key={d.id}
               href={d.href}

@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { useQuery } from 'convex/react';
 import { Check } from 'lucide-react';
+import { api } from '@/convex/_generated/api';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import {
@@ -21,6 +23,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+
+// ─── Données statiques (non gérées par l'admin) ──────────────────────────────
 
 const COMPARISON_ROWS = [
   { label: 'Les 3 premières leçons de chaque cours', free: '✓', lifetime: '✓', premium: '✓' },
@@ -44,7 +48,7 @@ const FAQS = [
   },
   {
     q: 'Que se passe-t-il à la fin de mon abonnement ?',
-    a: 'Tu conserves toute ta progression, tes XP et les cours achetés à vie. Seuls les contenus réservés à Premium se verrouillent jusqu’au renouvellement.',
+    a: "Tu conserves toute ta progression, tes XP et les cours achetés à vie. Seuls les contenus réservés à Premium se verrouillent jusqu'au renouvellement.",
   },
   {
     q: "Quelle différence entre Premium et l'achat d'un cours ?",
@@ -52,7 +56,64 @@ const FAQS = [
   },
 ];
 
+// Plans affichés quand Convex n'est pas encore peuplé
+const FALLBACK_PLANS = [
+  {
+    planId: 'free',
+    name: 'Gratuit',
+    priceFcfa: 0,
+    periodLabel: '',
+    description: 'Pour découvrir les cours.',
+    highlighted: false,
+    discountBadge: undefined as string | undefined,
+  },
+  {
+    planId: 'premium_monthly',
+    name: 'Premium mensuel',
+    priceFcfa: 3500,
+    periodLabel: '/ mois',
+    description: "30 jours d'accès à toutes les formations.",
+    highlighted: false,
+    discountBadge: undefined as string | undefined,
+  },
+  {
+    planId: 'premium_annual',
+    name: 'Premium annuel',
+    priceFcfa: 29000,
+    periodLabel: '/ an',
+    description: 'Soit 2 417 FCFA par mois.',
+    highlighted: true,
+    discountBadge: '−31 %',
+  },
+];
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function formatPrice(fcfa: number): string {
+  return fcfa === 0 ? '0 FCFA' : `${fcfa.toLocaleString('fr-FR')} FCFA`;
+}
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
 export default function PremiumPage() {
+  const livePlans = useQuery(api.plans.listAll, {});
+
+  // Filter to public-facing plans only, ordered by price
+  const rawPlans = livePlans && livePlans.length > 0
+    ? livePlans.filter((p) => p.displayOn === 'public').sort((a, b) => a.priceFcfa - b.priceFcfa)
+    : null;
+
+  // Use Convex plans if available, otherwise fall back to hardcoded values
+  const plans = rawPlans ?? FALLBACK_PLANS;
+
+  // Find specific plans for card rendering
+  const freePlan = plans.find((p) => p.planId === 'free') ?? plans[0];
+  const monthlyPlan = plans.find((p) => p.planId === 'premium_monthly') ?? plans[1];
+  const annualPlan =
+    plans.find((p) => p.planId === 'premium_annual') ??
+    plans.find((p) => p.highlighted) ??
+    plans[plans.length - 1];
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
       <Navbar />
@@ -71,13 +132,16 @@ export default function PremiumPage() {
           </p>
         </section>
 
-        {/* 3 Pricing Cards matching Page 6 */}
+        {/* 3 Pricing Cards */}
         <section className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+          {/* Free */}
           <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-8 shadow-none">
             <div>
-              <h2 className="text-sm font-bold text-[#141413]">Gratuit</h2>
-              <p className="text-3xl font-extrabold text-[#141413] mt-2 tabular-nums">0 FCFA</p>
-              <p className="text-xs text-[#6E6B65] mt-2">Pour découvrir les cours.</p>
+              <h2 className="text-sm font-bold text-[#141413]">{freePlan.name}</h2>
+              <p className="text-3xl font-extrabold text-[#141413] mt-2 tabular-nums">
+                {formatPrice(freePlan.priceFcfa)}
+              </p>
+              <p className="text-xs text-[#6E6B65] mt-2">{freePlan.description}</p>
             </div>
             <Button
               nativeButton={false}
@@ -89,47 +153,55 @@ export default function PremiumPage() {
             </Button>
           </Card>
 
+          {/* Monthly */}
           <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-8 shadow-none">
             <div>
-              <h2 className="text-sm font-bold text-[#141413]">Premium mensuel</h2>
+              <h2 className="text-sm font-bold text-[#141413]">{monthlyPlan.name}</h2>
               <p className="text-3xl font-extrabold text-[#141413] mt-2 tabular-nums">
-                3 500 FCFA <span className="text-xs font-medium text-[#6E6B65]">/ mois</span>
+                {formatPrice(monthlyPlan.priceFcfa)}{' '}
+                {monthlyPlan.periodLabel && (
+                  <span className="text-xs font-medium text-[#6E6B65]">{monthlyPlan.periodLabel}</span>
+                )}
               </p>
-              <p className="text-xs text-[#6E6B65] mt-2">
-                30 jours d&apos;accès à toutes les formations.
-              </p>
+              <p className="text-xs text-[#6E6B65] mt-2">{monthlyPlan.description}</p>
             </div>
             <Button
               nativeButton={false}
-              render={<Link href="/paiement?plan=premium_monthly" />}
+              render={<Link href={`/paiement?plan=${monthlyPlan.planId}`} />}
               className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-sm font-bold text-white"
             >
               Choisir le mensuel
             </Button>
           </Card>
 
+          {/* Annual (highlighted) */}
           <Card className="relative rounded-2xl bg-[#141413] text-white border-0 ring-0 p-7 flex flex-col justify-between gap-8 shadow-none overflow-visible">
-            <Badge className="absolute -top-3 right-5 h-auto px-3 py-1 rounded-full bg-[#FF5218] text-white text-[10px] font-bold uppercase tracking-wider">
-              −31 %
-            </Badge>
+            {annualPlan.discountBadge && (
+              <Badge className="absolute -top-3 right-5 h-auto px-3 py-1 rounded-full bg-[#FF5218] text-white text-[10px] font-bold uppercase tracking-wider">
+                {annualPlan.discountBadge}
+              </Badge>
+            )}
             <div>
-              <h2 className="text-sm font-bold text-white">Premium annuel</h2>
+              <h2 className="text-sm font-bold text-white">{annualPlan.name}</h2>
               <p className="text-3xl font-extrabold text-white mt-2 tabular-nums">
-                29 000 FCFA <span className="text-xs font-medium text-[#A6A199]">/ an</span>
+                {formatPrice(annualPlan.priceFcfa)}{' '}
+                {annualPlan.periodLabel && (
+                  <span className="text-xs font-medium text-[#A6A199]">{annualPlan.periodLabel}</span>
+                )}
               </p>
-              <p className="text-xs text-[#A6A199] mt-2">Soit 2 417 FCFA par mois.</p>
+              <p className="text-xs text-[#A6A199] mt-2">{annualPlan.description}</p>
             </div>
             <Button
               nativeButton={false}
-              render={<Link href="/paiement?plan=premium_annual" />}
+              render={<Link href={`/paiement?plan=${annualPlan.planId}`} />}
               className="w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-sm font-bold text-white"
             >
-              Choisir l&apos;annuel
+              {annualPlan.priceFcfa === 0 ? "S'inscrire" : "Choisir l'annuel"}
             </Button>
           </Card>
         </section>
 
-        {/* Comparer les accès table */}
+        {/* Comparer les accès */}
         <section className="space-y-5">
           <h2 className="text-2xl font-extrabold tracking-tight text-[#141413]">
             Comparer les accès
