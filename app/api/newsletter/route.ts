@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import { verifySameOriginRequest } from '@/lib/server/security';
+import {
+  syncNewsletterSubscribeToConvex,
+  syncContactMessageToConvex,
+} from '@/lib/server/convex-sync';
 
 export async function POST(req: NextRequest) {
   if (!verifySameOriginRequest(req)) {
@@ -24,13 +28,17 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+    // Write to local store (fallback / quick read for admin panel)
     if (!store.newsletterEmails.includes(email)) {
       store.newsletterEmails.push(email);
       await saveStoreAsync(store);
     }
+    // Persist to Convex (best-effort — never blocks the response)
+    void syncNewsletterSubscribeToConvex({ email, source: 'newsletter_form' });
+
     return NextResponse.json({
       ok: true,
-      message: 'Inscription confirmée ! Tu recevras ton prochain tutoriel dimanche soir.',
+      message: "Inscription confirmée ! Tu recevras ton prochain tutoriel dimanche soir.",
     });
   }
 
@@ -46,8 +54,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const localId = `msg_${Date.now()}`;
     const entry = {
-      id: `msg_${Date.now()}`,
+      id: localId,
       name: name.slice(0, 120),
       email,
       subject: subject.slice(0, 160),
@@ -56,13 +65,23 @@ export async function POST(req: NextRequest) {
       status: 'Nouveau' as const,
     };
 
+    // Write to local store (fallback / quick read for admin panel)
     store.contactMessages = store.contactMessages ?? [];
     store.contactMessages.unshift(entry);
     await saveStoreAsync(store);
 
+    // Persist to Convex (best-effort — never blocks the response)
+    void syncContactMessageToConvex({
+      localId,
+      name: entry.name,
+      email: entry.email,
+      subject: entry.subject,
+      message: entry.message,
+    });
+
     return NextResponse.json({
       ok: true,
-      message: 'Message envoyé à l’équipe Learnity. Réponse sous 24h.',
+      message: "Message envoyé à l'équipe Learnity. Réponse sous 24h.",
     });
   }
 

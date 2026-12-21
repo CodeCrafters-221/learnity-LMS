@@ -1154,4 +1154,57 @@ export default defineSchema({
   })
     .index('by_type_and_id', ['entityType', 'entityId'])
     .index('by_type', ['entityType']),
+
+  // 44. plans (Subscription & course offers editable by admins)
+  plans: defineTable({
+    planId: v.string(), // e.g. 'free' | 'premium_monthly' | 'premium_annual'
+    name: v.string(),
+    priceFcfa: v.number(),
+    originalPriceFcfa: v.optional(v.number()),
+    discountBadge: v.optional(v.string()),
+    durationDays: v.number(),
+    periodLabel: v.string(),
+    monthlyEquivalent: v.optional(v.string()),
+    description: v.string(),
+    features: v.array(v.string()),
+    scopes: v.array(v.union(v.literal('all_courses'), v.literal('reinforcement'))),
+    displayOn: v.union(v.literal('public'), v.literal('reinforcement')),
+    highlighted: v.optional(v.boolean()),
+    updatedAt: v.number(),
+    updatedBy: v.optional(v.string()),
+  }).index('by_plan_id', ['planId']),
+
+  // 45. newsletterSubscribers (Email addresses collected via the public newsletter form)
+  newsletterSubscribers: defineTable({
+    email: v.string(),
+    subscribedAt: v.number(),
+    source: v.optional(v.string()), // 'homepage' | 'footer' etc.
+  })
+    .index('by_email', ['email'])
+    .index('by_subscribed_at', ['subscribedAt']),
+
+  // 46. contactMessages (Messages sent via the public contact form)
+  contactMessages: defineTable({
+    localId: v.optional(v.string()), // legacy store id for deduplication
+    name: v.string(),
+    email: v.string(),
+    subject: v.string(),
+    message: v.string(),
+    status: v.union(v.literal('Nouveau'), v.literal('Traité')),
+    createdAt: v.number(),
+    treatedBy: v.optional(v.string()),
+    treatedAt: v.optional(v.number()),
+  })
+    .index('by_status', ['status'])
+    .index('by_created_at', ['createdAt']),
+
+  // 47. auditLogs (Admin action trail)
+  auditLogs: defineTable({
+    actor: v.string(),
+    action: v.string(),
+    target: v.string(),
+    createdAt: v.number(),
+  })
+    .index('by_created_at', ['createdAt'])
+    .index('by_actor', ['actor']),
 });
