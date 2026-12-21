@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Check, Clock, Code2, FileCode2, Maximize2, Sparkles } from 'lucide-react';
+import { Check, Clock, Code2, FileCode2, Maximize2, Sparkles, X, ZoomIn } from 'lucide-react';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import type {
@@ -165,6 +165,7 @@ export function LessonBlocksRenderer({
   onOpenInIde,
 }: LessonBlocksRendererProps) {
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+  const [zoomedImage, setZoomedImage] = useState<{ url: string; alt: string; caption?: string } | null>(null);
 
   const toggleCheck = (key: string) => {
     setCheckedItems((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -585,8 +586,90 @@ export function LessonBlocksRenderer({
           );
         }
 
+        if (block.type === 'image') {
+          const layoutClass =
+            block.layout === 'compact'
+              ? 'max-w-md mx-auto'
+              : block.layout === 'centered'
+                ? 'max-w-2xl mx-auto'
+                : 'w-full';
+          return (
+            <figure
+              key={blockKey}
+              className={`rounded-2xl bg-white border border-[#E8E5DE] p-3 sm:p-4 space-y-2.5 ${layoutClass}`}
+            >
+              {block.title && (
+                <h3 className="text-sm sm:text-base font-extrabold text-[#141413] px-1">
+                  {block.title}
+                </h3>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setZoomedImage({
+                    url: block.url,
+                    alt: block.alt || block.title || 'Illustration de la leçon',
+                    caption: block.caption,
+                  })
+                }
+                className="group relative block w-full overflow-hidden rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] cursor-zoom-in text-left"
+                aria-label="Agrandir l'illustration"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={block.url}
+                  alt={block.alt || block.title || 'Illustration de la leçon'}
+                  className="w-full h-auto max-h-[540px] object-contain mx-auto"
+                />
+                <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#141413]/85 text-white text-[11px] font-bold opacity-0 group-hover:opacity-100 transition-opacity">
+                  <ZoomIn className="w-3.5 h-3.5" />
+                  Agrandir
+                </span>
+              </button>
+              {block.caption && (
+                <figcaption className="text-xs text-[#6E6B65] leading-relaxed px-1">
+                  {renderInlineText(block.caption, `${blockKey}-cap`)}
+                </figcaption>
+              )}
+            </figure>
+          );
+        }
+
         return null;
       })}
+
+      {zoomedImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setZoomedImage(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Illustration agrandie"
+        >
+          <div
+            className="relative max-w-5xl max-h-[90vh] bg-white rounded-2xl p-3 sm:p-4 space-y-2 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setZoomedImage(null)}
+              className="absolute top-3 right-3 w-8 h-8 rounded-full bg-[#141413] text-white flex items-center justify-center hover:bg-[#FF5218] transition-colors cursor-pointer z-10"
+              aria-label="Fermer l'image"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={zoomedImage.url}
+              alt={zoomedImage.alt}
+              className="max-h-[78vh] w-auto object-contain rounded-xl mx-auto"
+            />
+            {zoomedImage.caption && (
+              <p className="text-xs text-[#6E6B65] text-center px-2">{zoomedImage.caption}</p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

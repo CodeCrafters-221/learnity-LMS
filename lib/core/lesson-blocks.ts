@@ -93,6 +93,15 @@ export interface SpacedRepetitionBlock {
   rows: SpacedRepetitionRow[];
 }
 
+export interface ImageContentBlock {
+  type: 'image';
+  title?: string;
+  url: string;
+  alt?: string;
+  caption?: string;
+  layout?: 'full' | 'centered' | 'compact';
+}
+
 export type LessonContentBlock =
   | MarkdownBlock
   | CodeContentBlock
@@ -102,7 +111,8 @@ export type LessonContentBlock =
   | CalloutContentBlock
   | LiveCodingAtelierBlock
   | ChecklistContentBlock
-  | SpacedRepetitionBlock;
+  | SpacedRepetitionBlock
+  | ImageContentBlock;
 
 export interface PdfPlanChapter {
   order: number;
