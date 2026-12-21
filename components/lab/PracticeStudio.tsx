@@ -9,6 +9,7 @@ import {
   Bot,
   Check,
   CheckCircle2,
+  ChevronRight,
   Code2,
   Eye,
   Lightbulb,
@@ -26,9 +27,17 @@ import {
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { CheckpointTimeline } from '@/components/lab/CheckpointTimeline';
+import { LabAiTutorPanel } from '@/components/lab/LabAiTutorPanel';
 import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
+import {
+  LabLayoutSwitcher,
+  readStoredLabLayout,
+  writeStoredLabLayout,
+  type LabLayoutPreset,
+} from '@/components/lab/LabLayoutSwitcher';
+import { LabMissionModal } from '@/components/lab/LabMissionModal';
+import { LabMissionStrip } from '@/components/lab/LabMissionStrip';
 import {
   ALL_FILE_TABS,
   areFilesEqual,
@@ -116,7 +125,6 @@ function buildSandboxedSrcDoc(files: WorkspaceFiles, transpiledJs?: string): str
 }
 
 type OutputTab = 'preview' | 'console' | 'tests';
-type DrawerTab = 'guide' | 'ai' | 'solution';
 
 export function PracticeStudio(props: CodeWorkspaceProps) {
   const { state, setStateDirect } = useAppState();
@@ -161,9 +169,28 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
     'desktop'
   );
 
-  // Slide-over drawer for instructions / AI tutor / solution
+  // Mission modal, docked AI tutor panel, and layout preset (shared with CoursePracticeStudio)
+  const [guideModalOpen, setGuideModalOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<DrawerTab>('guide');
+  const [showSolutionInModal, setShowSolutionInModal] = useState(false);
+  const [layoutPreset, setLayoutPreset] = useState<LabLayoutPreset>('guided');
+
+  useEffect(() => {
+    const saved = readStoredLabLayout();
+    if (saved) setLayoutPreset(saved);
+  }, []);
+
+  const applyLayoutPreset = useCallback((preset: LabLayoutPreset) => {
+    setLayoutPreset(preset);
+    if (preset === 'focus') {
+      setDrawerOpen(false);
+      setMobilePane('code');
+    } else if (preset === 'result') {
+      setDrawerOpen(false);
+      setMobilePane('output');
+    }
+    writeStoredLabLayout(preset);
+  }, []);
 
   // Checkpoint timeline (Scrimba-inspired soft innovation)
   const checkpoints = useMemo(
@@ -201,6 +228,16 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
   const [aiActionLoading, setAiActionLoading] = useState(false);
   const [aiFeedback, setAiFeedback] = useState<string | null>(null);
   const [aiHintLevel, setAiHintLevel] = useState<1 | 2 | 3>(1);
+  const [unlockedHints, setUnlockedHints] = useState<
+    Partial<Record<1 | 2 | 3, string>>
+  >({});
+
+  useEffect(() => {
+    setAiHintLevel(1);
+    setUnlockedHints({});
+    setAiFeedback(null);
+    setShowSolutionInModal(false);
+  }, [props.targetId]);
 
   // Live debounced preview for HTML/CSS
   const isWebPreview =
@@ -462,10 +499,18 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
   ]);
 
   const handleAskCodeAssistant = useCallback(
-    async (action: AiCodeAction) => {
+    async (
+      action: AiCodeAction,
+      explicitError?: string,
+      requestedHintLevel?: 1 | 2 | 3
+    ) => {
+      const effectiveHintLevel: 1 | 2 | 3 = requestedHintLevel ?? aiHintLevel;
       setAiActionLoading(true);
+      setGuideModalOpen(false);
       setDrawerOpen(true);
-      setDrawerTab('ai');
+      if (layoutPreset === 'result') {
+        setLayoutPreset('guided');
+      }
       try {
         const effectiveLanguage =
           props.primaryLanguage === 'typescript' || files.ts.trim().length > 0
@@ -481,7 +526,11 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
           ?.filter((t) => !t.passed)
           .map((t) => `${t.label}: ${t.message}`)
           .join(' | ');
-        const errorContext = [execution?.errorMessage, failedTests]
+        const errorContext = [
+          explicitError,
+          execution?.errorMessage,
+          failedTests,
+        ]
           .filter(Boolean)
           .join('\n');
 
@@ -495,7 +544,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
             targetTitle: props.title,
             code: activeCode,
             errorMessage: errorContext || undefined,
-            hintLevel: aiHintLevel,
+            hintLevel: effectiveHintLevel,
           }),
         });
         const data = await res.json().catch(() => null);
@@ -504,7 +553,19 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
           return;
         }
         if (data.state) setStateDirect(data.state);
-        setAiFeedback(data.feedback ?? null);
+        const feedback = typeof data.feedback === 'string' ? data.feedback : null;
+        if (action === 'hint' && feedback) {
+          setUnlockedHints((prev) => ({
+            ...prev,
+            [effectiveHintLevel]: feedback,
+          }));
+          setAiFeedback(null);
+          if (effectiveHintLevel < 3) {
+            setAiHintLevel((effectiveHintLevel + 1) as 1 | 2 | 3);
+          }
+        } else {
+          setAiFeedback(feedback);
+        }
       } finally {
         setAiActionLoading(false);
       }
@@ -517,6 +578,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
       activeTab,
       execution,
       aiHintLevel,
+      layoutPreset,
       setStateDirect,
     ]
   );
@@ -541,17 +603,41 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [saving, running, handleSaveDraft, runInSandbox]);
 
-  const openDrawer = (tab: DrawerTab) => {
-    if (drawerOpen && drawerTab === tab) {
-      setDrawerOpen(false);
-    } else {
-      setDrawerTab(tab);
-      setDrawerOpen(true);
-    }
+  const toggleAiPanel = () => {
+    setDrawerOpen((prev) => {
+      const next = !prev;
+      if (next && layoutPreset === 'result') {
+        setLayoutPreset('guided');
+      }
+      return next;
+    });
   };
+
+  const missionSummaryLine = useMemo(() => {
+    const raw = props.instructions[0] || props.description || props.title;
+    return raw
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/[`*_#>]+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }, [props.instructions, props.description, props.title]);
+
+  const errorCount = useMemo(() => {
+    if (!execution) return 0;
+    const consoleErrors = execution.consoleLines.filter(
+      (l) => l.level === 'error'
+    ).length;
+    return consoleErrors + (execution.errorMessage ? 1 : 0);
+  }, [execution]);
 
   const passedCount = execution?.passedCount ?? 0;
   const totalTests = execution?.totalTests ?? props.tests.length;
+  const modeLabel =
+    props.mode === 'project'
+      ? 'Projet'
+      : props.mode === 'challenge'
+        ? 'Défi'
+        : 'Mission';
 
   return (
     <div className="h-screen bg-[#141413] text-[#FAF8F5] flex flex-col overflow-hidden">
@@ -597,18 +683,44 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Drawer toggle: Consigne / Indice */}
+          {/* Desktop Layout Preset Switcher */}
+          <LabLayoutSwitcher
+            value={layoutPreset}
+            onChange={applyLayoutPreset}
+          />
+
+          {/* Large Mission / Consigne Modal Trigger */}
           <button
             type="button"
-            onClick={() => openDrawer('guide')}
+            onClick={() => setGuideModalOpen(true)}
             className={`px-2.5 h-8 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
-              drawerOpen && drawerTab === 'guide'
+              guideModalOpen
                 ? 'bg-[#2B2925] text-white border-[#FF5218]/60'
                 : 'bg-[#1F1E1B] text-[#C7C2B8] border-[#2F2D28] hover:text-white'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Consigne</span>
+            {totalTests > 0 && (
+              <span className="text-[10px] font-mono text-[#9C968B]">
+                {passedCount}/{totalTests}
+              </span>
+            )}
+          </button>
+
+          {/* Docked AI Tutor Toggle */}
+          <button
+            type="button"
+            onClick={toggleAiPanel}
+            className={`px-2.5 h-8 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+              drawerOpen
+                ? 'bg-[#FF5218]/20 text-[#FF9B76] border-[#FF5218]/50'
+                : 'bg-[#1F1E1B] text-[#C7C2B8] border-[#2F2D28] hover:text-white'
+            }`}
+            title="Ouvrir le Tuteur IA"
+          >
+            <Bot className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Tuteur IA</span>
           </button>
 
           {/* Save indicator */}
@@ -705,220 +817,262 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         </button>
       </div>
 
-      {/* Main 2-Pane Workspace */}
+      {/* Main 2- or 3-Pane Workspace */}
       <div className="relative flex-1 min-h-0 flex overflow-hidden">
-        {/* Slide-over Drawer: Consigne / IA / Solution */}
-        {drawerOpen && (
-          <aside className="absolute inset-y-0 left-0 z-20 w-full max-w-[380px] bg-[#FAF8F5] text-[#141413] border-r border-[#E8E5DE] shadow-2xl flex flex-col">
-            <div className="px-4 py-2.5 border-b border-[#E8E5DE] flex items-center justify-between gap-2 bg-white">
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setDrawerTab('guide')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                    drawerTab === 'guide'
-                      ? 'bg-[#141413] text-white'
-                      : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
-                  }`}
-                >
-                  Consigne
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDrawerTab('ai')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                    drawerTab === 'ai'
-                      ? 'bg-[#FF5218] text-white'
-                      : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
-                  }`}
-                >
-                  <Bot className="w-3.5 h-3.5" />
-                  Tuteur IA
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDrawerTab('solution')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                    drawerTab === 'solution'
-                      ? 'bg-[#141413] text-white'
-                      : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
-                  }`}
-                >
-                  Solution
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                className="w-7 h-7 rounded-lg text-[#6E6B65] hover:bg-[#F3F0EA] inline-flex items-center justify-center cursor-pointer"
-                aria-label="Fermer le panneau"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4 text-xs leading-relaxed">
-              {drawerTab === 'guide' && (
-                <>
-                  <p className="text-[#4F4C46]">{props.description}</p>
-
-                  {props.objectives.length > 0 && (
-                    <div className="space-y-1.5">
-                      <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#8C877E]">
-                        Objectifs
-                      </h2>
-                      <ul className="space-y-1.5">
-                        {props.objectives.map((obj, idx) => (
-                          <li key={idx} className="flex items-start gap-2 text-[#141413]">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-[#FF5218] shrink-0 mt-0.5" />
-                            <span>{obj}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {props.instructions.length > 0 && (
-                    <div className="space-y-1.5">
-                      <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#8C877E]">
-                        Étapes
-                      </h2>
-                      <ol className="space-y-2 list-decimal list-inside text-[#141413]">
-                        {props.instructions.map((step, idx) => (
-                          <li key={idx} className="bg-white rounded-xl border border-[#E8E5DE] p-2.5">
-                            {step}
-                          </li>
-                        ))}
-                      </ol>
-                    </div>
-                  )}
-
-                  {props.validationCriteria.length > 0 && (
-                    <div className="space-y-1.5">
-                      <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#8C877E]">
-                        Critères de réussite
-                      </h2>
-                      <ul className="space-y-1 text-[#4F4C46]">
-                        {props.validationCriteria.map((c, idx) => (
-                          <li key={idx} className="flex items-start gap-2">
-                            <span className="text-[#FF5218]">•</span>
-                            <span>{c}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {drawerTab === 'ai' && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#8C877E]">
-                      Niveau d’indice
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {([1, 2, 3] as const).map((lvl) => (
-                        <button
-                          key={lvl}
-                          type="button"
-                          onClick={() => setAiHintLevel(lvl)}
-                          className={`w-6 h-6 rounded-md text-[11px] font-bold cursor-pointer ${
-                            aiHintLevel === lvl
-                              ? 'bg-[#FF5218] text-white'
-                              : 'bg-white border border-[#E8E5DE] text-[#6E6B65]'
-                          }`}
-                        >
-                          {lvl}
-                        </button>
+        {/* Large Mission / Consigne Modal */}
+        <LabMissionModal
+          open={guideModalOpen}
+          onClose={() => setGuideModalOpen(false)}
+          onOpenAiTutor={() => {
+            setDrawerOpen(true);
+            if (layoutPreset === 'result') setLayoutPreset('guided');
+          }}
+          badgeLabel={modeLabel}
+          subtitle={`${props.difficulty} · ${props.durationLabel} · +${props.xpReward} XP`}
+          title={props.title}
+          progressLabel={
+            totalTests > 0 ? `${passedCount}/${totalTests} tests` : undefined
+          }
+          progressDone={Boolean(execution?.allPassed && totalTests > 0)}
+          leftContent={
+            <>
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#201F1C] border border-[#2F2D28] space-y-3">
+                <p className="text-sm leading-relaxed text-[#EAE5DC]">
+                  {props.description}
+                </p>
+                {props.objectives.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-[#2F2D28]">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9C968B]">
+                      Objectifs
+                    </h3>
+                    <ul className="space-y-1.5 text-xs">
+                      {props.objectives.map((obj, idx) => (
+                        <li key={idx} className="flex items-start gap-2 text-[#EAE5DC]">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#FF5218] shrink-0 mt-0.5" />
+                          <span>{obj}</span>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   </div>
+                )}
+              </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      type="button"
-                      disabled={aiActionLoading}
-                      onClick={() => void handleAskCodeAssistant('hint')}
-                      className="h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-semibold"
-                    >
-                      <Lightbulb className="w-3.5 h-3.5 mr-1.5" />
-                      Indice
-                    </Button>
-                    <Button
-                      type="button"
-                      disabled={aiActionLoading}
-                      onClick={() => void handleAskCodeAssistant('explain_error')}
-                      className="h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-semibold"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 mr-1.5" />
-                      Déboguer
-                    </Button>
-                  </div>
-
-                  {aiActionLoading && (
-                    <div className="p-4 rounded-xl bg-white border border-[#E8E5DE] flex items-center gap-2 text-[#6E6B65]">
-                      <Loader2 className="w-4 h-4 animate-spin text-[#FF5218]" />
-                      Analyse de ton code…
-                    </div>
-                  )}
-
-                  {aiFeedback && !aiActionLoading && (
-                    <div className="p-3.5 rounded-xl bg-white border border-[#E8E5DE]">
-                      <AiRichResponse content={aiFeedback} />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {drawerTab === 'solution' && (
-                <div className="space-y-3">
-                  {!solutionUnlocked ? (
-                    <div className="rounded-xl bg-white border border-[#E8E5DE] p-4 text-center space-y-3">
-                      <p className="text-[#4F4C46]">
-                        Essaie d’abord par toi-même. Tu peux aussi débloquer la solution directement sur la timeline en bas.
-                      </p>
-                      <Button
-                        type="button"
-                        onClick={() => {
-                          setSolutionUnlocked(true);
-                          const solIdx = checkpoints.findIndex(
-                            (c) => c.kind === 'solution'
-                          );
-                          if (solIdx >= 0) handleSelectCheckpoint(solIdx);
-                        }}
-                        className="h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-semibold"
+              {props.instructions.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9C968B]">
+                    Étapes à suivre
+                  </h3>
+                  <ol className="space-y-2">
+                    {props.instructions.map((step, idx) => (
+                      <li
+                        key={idx}
+                        className="rounded-xl bg-[#201F1C] border border-[#2F2D28] p-3 flex items-start gap-2.5 text-xs text-[#EAE5DC]"
                       >
-                        Révéler et charger la solution
-                      </Button>
-                    </div>
-                  ) : (
-                    <>
-                      <p className="text-[#4F4C46]">
-                        {props.solutionExplanation}
-                      </p>
-                      <CodeBlock
-                        language={props.primaryLanguage}
-                        code={
-                          props.solutionFiles[languageToTab(props.primaryLanguage)] ||
-                          props.solutionFiles.js ||
-                          props.solutionFiles.html
-                        }
-                      />
-                    </>
-                  )}
+                        <span className="mt-0.5 w-5 h-5 rounded-md bg-[#181715] border border-[#3B3832] text-[#9C968B] text-[10px] font-mono font-bold inline-flex items-center justify-center shrink-0">
+                          {idx + 1}
+                        </span>
+                        <span className="leading-relaxed">{step}</span>
+                      </li>
+                    ))}
+                  </ol>
                 </div>
               )}
-            </div>
-          </aside>
-        )}
+
+              {/* Optional expandable Solution section (clean separation from Tuteur IA) */}
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSolutionInModal((v) => !v)}
+                  className="w-full px-4 py-2.5 rounded-xl bg-[#201F1C] border border-[#2F2D28] hover:border-[#FBBF24]/50 text-left text-xs font-semibold text-[#FCD34D] inline-flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Lightbulb className="w-4 h-4" />
+                    {showSolutionInModal
+                      ? 'Masquer la solution'
+                      : 'Voir la solution guidée'}
+                  </span>
+                  <ChevronRight
+                    className={`w-4 h-4 transition-transform ${
+                      showSolutionInModal ? 'rotate-90' : ''
+                    }`}
+                  />
+                </button>
+                {showSolutionInModal && (
+                  <div className="p-4 rounded-xl bg-[#141413] border border-[#2F2D28] space-y-3 text-xs">
+                    {!solutionUnlocked ? (
+                      <div className="text-center space-y-2.5 py-1">
+                        <p className="text-[#B8B3AA]">
+                          Essaie d’abord par toi-même. Tu peux aussi débloquer la solution directement sur la timeline en bas.
+                        </p>
+                        <Button
+                          type="button"
+                          onClick={() => {
+                            setSolutionUnlocked(true);
+                            const solIdx = checkpoints.findIndex(
+                              (c) => c.kind === 'solution'
+                            );
+                            if (solIdx >= 0) handleSelectCheckpoint(solIdx);
+                            setGuideModalOpen(false);
+                          }}
+                          className="h-8 px-3.5 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-semibold"
+                        >
+                          Révéler et charger la solution
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        {props.solutionExplanation && (
+                          <p className="text-[#D8D3C9] leading-relaxed">
+                            {props.solutionExplanation}
+                          </p>
+                        )}
+                        <CodeBlock
+                          language={props.primaryLanguage}
+                          code={
+                            props.solutionFiles[
+                              languageToTab(props.primaryLanguage)
+                            ] ||
+                            props.solutionFiles.js ||
+                            props.solutionFiles.html
+                          }
+                        />
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
+          }
+          rightContent={
+            <>
+              <div className="p-4 rounded-2xl bg-[#141413] border border-[#2F2D28] space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9C968B]">
+                    Vérifications en direct
+                  </h3>
+                  {execution?.allPassed ? (
+                    <span className="text-[11px] font-semibold text-emerald-400">
+                      OK
+                    </span>
+                  ) : errorCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGuideModalOpen(false);
+                        setOutputTab('console');
+                        setMobilePane('output');
+                      }}
+                      className="text-[11px] font-semibold text-red-400 hover:underline cursor-pointer"
+                    >
+                      Voir console
+                    </button>
+                  ) : null}
+                </div>
+                <ul className="space-y-2 text-xs">
+                  <li className="flex items-center gap-2.5">
+                    <span
+                      className={`w-4.5 h-4.5 rounded-full inline-flex items-center justify-center shrink-0 ${
+                        errorCount === 0
+                          ? 'bg-emerald-500/20 text-emerald-400'
+                          : 'bg-red-500/20 text-red-400'
+                      }`}
+                    >
+                      {errorCount === 0 ? (
+                        <Check className="w-3 h-3" />
+                      ) : (
+                        <X className="w-3 h-3" />
+                      )}
+                    </span>
+                    <span
+                      className={
+                        errorCount === 0 ? 'text-[#EAE5DC]' : 'text-red-300'
+                      }
+                    >
+                      {errorCount === 0
+                        ? 'Aucune erreur console'
+                        : `${errorCount} erreur${errorCount > 1 ? 's' : ''} détectée${errorCount > 1 ? 's' : ''}`}
+                    </span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <span
+                      className={`w-4.5 h-4.5 rounded-full inline-flex items-center justify-center shrink-0 ${
+                        execution?.allPassed
+                          ? 'bg-emerald-500/20 text-emerald-400'
+                          : 'bg-[#2A2824] text-[#8C877E]'
+                      }`}
+                    >
+                      <Check className="w-3 h-3" />
+                    </span>
+                    <span
+                      className={
+                        execution?.allPassed
+                          ? 'text-emerald-200'
+                          : 'text-[#C7C2B8]'
+                      }
+                    >
+                      Tests : {passedCount}/{totalTests} validé(s)
+                    </span>
+                  </li>
+                </ul>
+              </div>
+
+              {props.validationCriteria.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#9C968B]">
+                    Critères de réussite
+                  </h3>
+                  <ul className="space-y-2">
+                    {props.validationCriteria.map((c, idx) => (
+                      <li
+                        key={idx}
+                        className="rounded-xl bg-[#201F1C] border border-[#2F2D28] p-3 flex items-start gap-2 text-xs text-[#D8D3C9]"
+                      >
+                        <span className="text-[#FF5218] shrink-0">•</span>
+                        <span>{c}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          }
+        />
+
+        {/* Docked Side Panel (overlay on mobile): Tuteur IA */}
+        <LabAiTutorPanel
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          loading={aiActionLoading}
+          hintLevel={aiHintLevel}
+          onSelectHintLevel={setAiHintLevel}
+          unlockedHints={unlockedHints}
+          feedback={aiFeedback}
+          onRequestHint={(lvl) =>
+            void handleAskCodeAssistant('hint', undefined, lvl)
+          }
+          onExplainError={() =>
+            void handleAskCodeAssistant(
+              'explain_error',
+              execution?.consoleLines.findLast((l) => l.level === 'error')?.text
+            )
+          }
+        />
 
         {/* Left Pane: Minimal Code Editor */}
         <section
-          className={`flex-1 min-w-0 flex flex-col bg-[#141413] lg:border-r lg:border-[#262522] ${
-            mobilePane === 'output' ? 'hidden lg:flex' : 'flex'
+          className={`flex-1 min-w-0 flex-col bg-[#141413] ${
+            layoutPreset === 'guided' ? 'lg:border-r lg:border-[#262522]' : ''
+          } ${
+            mobilePane === 'output' ? 'hidden' : 'flex'
+          } ${
+            layoutPreset === 'result' ? 'lg:hidden' : 'lg:flex'
           }`}
         >
+          {/* Compact 1-line mission reminder strip */}
+          <LabMissionStrip
+            summary={missionSummaryLine}
+            onClick={() => setGuideModalOpen(true)}
+          />
           {/* Clean file tabs bar */}
           <div className="shrink-0 h-10 bg-[#1A1916] border-b border-[#262522] px-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
@@ -984,7 +1138,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                onClick={() => openDrawer('ai')}
+                onClick={() => void handleAskCodeAssistant('hint')}
                 className="h-7 px-2 rounded-lg text-[11px] font-semibold text-[#FF9B76] hover:bg-[#FF5218]/15 inline-flex items-center gap-1 cursor-pointer transition-colors"
                 title="Demander un indice au Tuteur IA"
               >
@@ -1017,8 +1171,12 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
 
         {/* Right Pane: Single Unified Output Panel (Aperçu / Console / Tests) */}
         <section
-          className={`flex-1 lg:max-w-[46%] min-w-0 flex flex-col bg-[#FAF8F5] text-[#141413] ${
-            mobilePane === 'code' ? 'hidden lg:flex' : 'flex'
+          className={`flex-1 min-w-0 flex-col bg-[#FAF8F5] text-[#141413] ${
+            layoutPreset === 'result' ? 'lg:max-w-none' : 'lg:max-w-[46%]'
+          } ${
+            mobilePane === 'code' ? 'hidden' : 'flex'
+          } ${
+            layoutPreset === 'focus' ? 'lg:hidden' : 'lg:flex'
           }`}
         >
           {/* Output Tabs */}
@@ -1145,15 +1303,34 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
                       execution.consoleLines.map((line, i) => (
                         <div
                           key={i}
-                          className={`px-2.5 py-1.5 rounded-md ${
+                          className={`px-2.5 py-2 rounded-md flex items-start justify-between gap-2 ${
                             line.level === 'error'
-                              ? 'bg-red-500/15 text-red-300'
+                              ? 'bg-red-500/15 text-red-300 border border-red-500/25'
                               : line.level === 'warn'
                                 ? 'bg-amber-500/15 text-amber-200'
                                 : 'bg-[#23221F] text-[#FAF8F5]'
                           }`}
                         >
-                          {line.text}
+                          <span className="min-w-0 break-words flex-1">
+                            {line.text}
+                          </span>
+                          {line.level === 'error' && (
+                            <button
+                              type="button"
+                              disabled={aiActionLoading}
+                              onClick={() =>
+                                void handleAskCodeAssistant(
+                                  'explain_error',
+                                  line.text
+                                )
+                              }
+                              className="shrink-0 px-2 py-0.5 rounded-md bg-red-500/20 hover:bg-red-500/35 text-red-100 text-[10px] font-sans font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                              title="Expliquer cette erreur avec le Tuteur IA"
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              Expliquer
+                            </button>
+                          )}
                         </div>
                       ))
                     )}

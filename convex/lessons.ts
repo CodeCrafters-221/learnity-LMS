@@ -102,6 +102,15 @@ export const generateMediaUploadUrl = mutation({
   },
 });
 
+export const getMediaFileUrl = query({
+  args: { storageId: v.id('_storage') },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, 'lesson:manage');
+    return await ctx.storage.getUrl(args.storageId);
+  },
+});
+
 /**
  * Called after the client POSTs a file to the Convex upload URL.
  * Saves the returned storageId to the lesson's videoStorageId field.

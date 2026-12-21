@@ -29,6 +29,7 @@ import {
 import {
   persistCatalogEntityToConvex,
   persistCourseToConvex,
+  uploadPdfToConvexStorage,
 } from '@/lib/server/course-catalog-sync';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
@@ -228,6 +229,7 @@ async function commitImportedChapters(params: {
   modelUsed: string;
   auditActionLabel: string;
   originalPdfResource?: LessonResource;
+  pdfStoredInConvex?: boolean;
 }): Promise<NextResponse> {
   const {
     store,
@@ -242,6 +244,7 @@ async function commitImportedChapters(params: {
     modelUsed,
     auditActionLabel,
     originalPdfResource,
+    pdfStoredInConvex,
   } = params;
 
   const existingCourse = targetCourseId
@@ -415,6 +418,7 @@ async function commitImportedChapters(params: {
       courseSlug: existingCourse.slug,
       convexSynced: convexSync.ok,
       convexError: convexSync.ok ? undefined : convexSync.error,
+      pdfStoredInConvex: Boolean(pdfStoredInConvex),
       appendedToExisting: true,
       summary: {
         chaptersCount: chapters.length,
@@ -497,6 +501,7 @@ async function commitImportedChapters(params: {
     courseSlug: newCourse.slug,
     convexSynced: convexSync.ok,
     convexError: convexSync.ok ? undefined : convexSync.error,
+    pdfStoredInConvex: Boolean(pdfStoredInConvex),
     appendedToExisting: false,
     summary: {
       chaptersCount: chapters.length,
@@ -599,20 +604,31 @@ export async function POST(req: NextRequest) {
         const ueCode = String(formData.get('ueCode') ?? '').trim().toUpperCase() || undefined;
         const semester = String(formData.get('semester') ?? '').trim() || undefined;
 
-        let savedMeta: { fileUrl: string; fileName: string; sizeLabel: string } | null = null;
-        try {
-          const saved = await saveUploadedResource({
-            buffer,
-            originalName: file.name,
-            mimeType: file.type || 'application/pdf',
-          });
-          savedMeta = {
-            fileUrl: saved.fileUrl,
-            fileName: saved.fileName,
-            sizeLabel: saved.sizeLabel,
-          };
-        } catch {
-          // Non-fatal in read-only/serverless environments
+        const sizeLabel = `${(file.size / (1024 * 1024)).toFixed(2)} Mo`;
+        let pdfFileUrl: string | null = null;
+        let pdfFileName = file.name;
+        let pdfSizeLabel = sizeLabel;
+        let pdfStoredInConvex = false;
+
+        // 1. Primary: Store PDF persistently in Convex _storage (works in serverless prod!)
+        const convexUpload = await uploadPdfToConvexStorage(buffer, file.type || 'application/pdf');
+        if (convexUpload.ok) {
+          pdfFileUrl = convexUpload.fileUrl;
+          pdfStoredInConvex = true;
+        } else {
+          // 2. Fallback: local disk (useful in local dev when Convex storage isn't pushed yet)
+          try {
+            const saved = await saveUploadedResource({
+              buffer,
+              originalName: file.name,
+              mimeType: file.type || 'application/pdf',
+            });
+            pdfFileUrl = saved.fileUrl;
+            pdfFileName = saved.fileName;
+            pdfSizeLabel = saved.sizeLabel;
+          } catch {
+            // Non-fatal in read-only/serverless environments
+          }
         }
 
         const extracted = await extractPdfCourseContent({
@@ -621,14 +637,14 @@ export async function POST(req: NextRequest) {
           splitMode,
         });
 
-        const originalPdfResource: LessonResource | undefined = savedMeta
+        const originalPdfResource: LessonResource | undefined = pdfFileUrl
           ? {
               id: `res_pdf_${Date.now()}`,
               title: `Support complet PDF — ${plan.title}`,
-              fileName: savedMeta.fileName,
+              fileName: pdfFileName,
               type: 'pdf',
-              size: savedMeta.sizeLabel,
-              fileUrl: savedMeta.fileUrl,
+              size: pdfSizeLabel,
+              fileUrl: pdfFileUrl,
               sourceType: 'upload',
             }
           : undefined;
@@ -648,6 +664,7 @@ export async function POST(req: NextRequest) {
             ? 'Ajout tome PDF dans un cours existant (IA)'
             : 'Import cours depuis PDF (IA)',
           originalPdfResource,
+          pdfStoredInConvex,
         });
       }
 

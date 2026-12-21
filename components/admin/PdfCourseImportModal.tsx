@@ -357,7 +357,11 @@ export function PdfCourseImportModal({
         | { chaptersCount?: number; lessonsCount?: number; quizzesCount?: number }
         | undefined;
       const syncNote =
-        data.convexSynced === false ? ' (Attention : non synchronisé sur Convex)' : '';
+        data.convexSynced === false
+          ? ' (Attention : non synchronisé sur Convex)'
+          : data.pdfStoredInConvex
+            ? ' · PDF stocké dans Convex'
+            : '';
 
       if (data.appendedToExisting) {
         toast.success(
