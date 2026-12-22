@@ -103,7 +103,7 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
       const candidateModels = [
         'llama-3.1-8b-instant',
         'openai/gpt-oss-120b',
-        'qwen/qwen3-32b',
+        'qwen/qwen3.8-27b',
       ];
 
       // Discover available Groq models if static candidates fail

@@ -91,7 +91,9 @@ async function runConvexAiWithFailover(params: {
       ? `${params.systemInstruction}\n\nRéponds uniquement avec un objet JSON valide.`
       : params.systemInstruction;
 
-    for (const model of ['llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'qwen/qwen3-32b']) {
+    const groqErrors: string[] = [];
+
+    for (const model of ['llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b']) {
       const body: Record<string, unknown> = {
         model,
         messages: [
@@ -104,31 +106,44 @@ async function runConvexAiWithFailover(params: {
         body.response_format = { type: 'json_object' };
       }
 
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${groqKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
-      });
+      try {
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${groqKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        });
 
-      if (res.ok) {
-        const data = (await res.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const content = data?.choices?.[0]?.message?.content?.trim();
-        if (content) {
-          return {
-            text: params.jsonSchema ? stripJsonCodeFences(content) : content,
-            model,
+        if (res.ok) {
+          const data = (await res.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
           };
+          const content = data?.choices?.[0]?.message?.content?.trim();
+          if (content) {
+            return {
+              text: params.jsonSchema ? stripJsonCodeFences(content) : content,
+              model,
+            };
+          }
+          groqErrors.push(`[${model}] Réponse vide`);
+        } else {
+          const errData = await res.json().catch(() => null);
+          groqErrors.push(`[${model} ${res.status}] ${JSON.stringify(errData) || res.statusText}`);
         }
+      } catch (err) {
+        groqErrors.push(`[${model}] ${err instanceof Error ? err.message : String(err)}`);
       }
     }
+
+    throwAppError(
+      'INTERNAL_ERROR',
+      `Échec des moteurs IA. Groq: ${groqErrors.slice(0, 2).join(' · ')}`
+    );
   }
 
-  throwAppError('INTERNAL_ERROR', 'Impossible d’obtenir une réponse du moteur IA.');
+  throwAppError('INTERNAL_ERROR', "Impossible d'obtenir une réponse du moteur IA.");
 }
 
 export const askAiTutor = action({
@@ -172,8 +187,8 @@ export const askAiTutor = action({
     const { text: reply, model } = await runConvexAiWithFailover({
       systemInstruction: [
         'Tu es le Tuteur IA de Learnity.',
-        'Explique clairement en français, simplifie les notions complexes, donne des exemples concrets et propose un mini-exercice de compréhension.',
-        'Ne fais jamais tout le devoir à la place de l’apprenant : guide-le étape par étape.',
+        "Explique clairement en français, simplifie les notions complexes, donne des exemples concrets et propose un mini-exercice de compréhension.",
+        "Ne fais jamais tout le devoir à la place de l'apprenant : guide-le étape par étape.",
         args.courseContext ? `Contexte autorisé :\n${args.courseContext}` : '',
       ]
         .filter(Boolean)
@@ -219,8 +234,8 @@ export const askCodeAssistant = action({
 
     const { text: feedback, model } = await runConvexAiWithFailover({
       systemInstruction: [
-        'Tu es l’assistant de code Learnity (niveau progressif).',
-        'Aide l’apprenant à comprendre ses erreurs, détecter les mauvaises pratiques et améliorer son code.',
+        "Tu es l'assistant de code Learnity (niveau progressif).",
+        "Aide l'apprenant à comprendre ses erreurs, détecter les mauvaises pratiques et améliorer son code.",
         `Niveau d'indice demandé : ${args.hintLevel ?? 1}/3. Ne donne pas toute la solution si niveau <= 2.`,
       ].join('\n'),
       userPrompt: [
