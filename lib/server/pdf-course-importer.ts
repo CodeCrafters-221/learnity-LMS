@@ -67,6 +67,88 @@ function stripJsonCodeFences(raw: string): string {
   return fenced ? fenced[1].trim() : trimmed;
 }
 
+/**
+ * Repairs common LLM JSON syntax mistakes outside string literals:
+ * - strips // and /* ... *\/ comments
+ * - escapes raw control characters (\n, \r, \t) inside double-quoted strings
+ * - removes trailing commas before } or ] (the most common cause of
+ *   "Expected double-quoted property name in JSON at position X (line Y column 1)")
+ */
+function repairJsonText(input: string): string {
+  let out = '';
+  let inString = false;
+  let escapeNext = false;
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    const next = input[i + 1];
+
+    if (inString) {
+      if (escapeNext) {
+        out += ch;
+        escapeNext = false;
+        continue;
+      }
+      if (ch === '\\') {
+        out += ch;
+        escapeNext = true;
+        continue;
+      }
+      if (ch === '"') {
+        out += ch;
+        inString = false;
+        continue;
+      }
+      if (ch === '\n') {
+        out += '\\n';
+        continue;
+      }
+      if (ch === '\r') {
+        out += '\\r';
+        continue;
+      }
+      if (ch === '\t') {
+        out += '\\t';
+        continue;
+      }
+      out += ch;
+      continue;
+    }
+
+    // Outside strings
+    if (ch === '"') {
+      out += ch;
+      inString = true;
+      continue;
+    }
+    // Strip single-line comments
+    if (ch === '/' && next === '/') {
+      i += 2;
+      while (i < input.length && input[i] !== '\n') i++;
+      out += '\n';
+      continue;
+    }
+    // Strip multi-line comments
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < input.length && !(input[i] === '*' && input[i + 1] === '/')) i++;
+      i++;
+      continue;
+    }
+    // Drop trailing commas before } or ]
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < input.length && /\s/.test(input[j])) j++;
+      if (input[j] === '}' || input[j] === ']') {
+        continue;
+      }
+    }
+    out += ch;
+  }
+
+  return out;
+}
+
 function parseJsonSafe<T>(raw: string): T {
   const cleaned = stripJsonCodeFences(raw);
   try {
@@ -74,10 +156,26 @@ function parseJsonSafe<T>(raw: string): T {
   } catch {
     const firstBrace = cleaned.indexOf('{');
     const lastBrace = cleaned.lastIndexOf('}');
-    if (firstBrace >= 0 && lastBrace > firstBrace) {
-      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as T;
+    const candidate =
+      firstBrace >= 0 && lastBrace > firstBrace
+        ? cleaned.slice(firstBrace, lastBrace + 1)
+        : cleaned;
+
+    try {
+      return JSON.parse(candidate) as T;
+    } catch {
+      const repaired = repairJsonText(candidate);
+      try {
+        return JSON.parse(repaired) as T;
+      } catch {
+        // Last resort: quote simple unquoted object keys (only if strict repair failed)
+        const quoted = repaired.replace(
+          /([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g,
+          '$1"$2":'
+        );
+        return JSON.parse(quoted) as T;
+      }
     }
-    throw new Error("Impossible d'analyser la réponse JSON structurée de l'IA.");
   }
 }
 
@@ -718,7 +816,7 @@ export async function extractPdfCourseContent(params: {
   splitMode: PdfSplitMode;
 }): Promise<ExtractedPdfCourseResult> {
   const pdfBase64 = params.pdfBuffer.toString('base64');
-  const BATCH_SIZE = 3;
+  const BATCH_SIZE = 2;
   const allChapters: ExtractedChapterPayload[] = [];
   let modelUsed: string = FREE_GEMINI_MODEL;
 
@@ -750,14 +848,21 @@ RÈGLES DE FIDÉLITÉ STRICTES :
    }
 5. Réponds UNIQUEMENT avec un objet JSON valide.`;
 
-  for (let start = 0; start < params.plan.chapters.length; start += BATCH_SIZE) {
-    const batch = params.plan.chapters.slice(start, start + BATCH_SIZE);
+  const extractBatch = async (
+    batch: PdfPlanChapter[],
+    attempt = 1
+  ): Promise<void> => {
     const batchSpec = batch
       .map(
         (ch) =>
           `- Chapitre ${ch.order} (${ch.code}) : "${ch.title}" (pages ${ch.pageStart} à ${ch.pageEnd}) | hasAtelier=${ch.hasAtelier} | hasAuditIa=${ch.hasAuditIa} | isQuizOrSummary=${ch.isQuizOrSummary}`
       )
       .join('\n');
+
+    const retryReminder =
+      attempt > 1
+        ? '\n\nATTENTION : La tentative précédente contenait un JSON invalide. Vérifie strictement : guillemets doubles partout, aucune virgule finale avant } ou ], aucun commentaire, retours à la ligne échappés (\\n) dans les chaînes.'
+        : '';
 
     const userPrompt = `Cours : "${params.plan.title}" (${params.plan.technology}, niveau ${params.plan.level}).
 Extrais UNIQUEMENT les chapitres suivants du PDF avec une fidélité maximale :
@@ -805,14 +910,14 @@ Renvoie un JSON strict de la forme :
       ]
     }
   ]
-}`;
+}${retryReminder}`;
 
     const { text, model } = await callGeminiWithPdf({
       pdfBuffer: params.pdfBuffer,
       pdfBase64,
       systemInstruction,
       userPrompt,
-      temperature: 0.2,
+      temperature: attempt > 1 ? 0.05 : 0.2,
       buildGroqTextContext: (pages) =>
         buildTextExcerptForBatch(
           pages,
@@ -821,7 +926,27 @@ Renvoie un JSON strict de la forme :
     });
     modelUsed = model;
 
-    const parsed = parseJsonSafe<{ chapters?: unknown[] }>(text);
+    let parsed: { chapters?: unknown[] };
+    try {
+      parsed = parseJsonSafe<{ chapters?: unknown[] }>(text);
+    } catch (parseErr) {
+      if (batch.length > 1) {
+        // Split the batch into single chapters and retry each independently
+        for (const singleCh of batch) {
+          await extractBatch([singleCh], 2);
+        }
+        return;
+      }
+      if (attempt < 2) {
+        await extractBatch(batch, attempt + 1);
+        return;
+      }
+      throw new Error(
+        `JSON IA invalide pour le chapitre "${batch[0]?.title ?? '?'}" : ${
+          parseErr instanceof Error ? parseErr.message : String(parseErr)
+        }`
+      );
+    }
     const extractedList = Array.isArray(parsed.chapters) ? parsed.chapters : [];
 
     for (let idx = 0; idx < batch.length; idx++) {
@@ -952,6 +1077,11 @@ Renvoie un JSON strict de la forme :
         quizQuestions: quizQuestions.length > 0 ? quizQuestions : undefined,
       });
     }
+  };
+
+  for (let start = 0; start < params.plan.chapters.length; start += BATCH_SIZE) {
+    const batch = params.plan.chapters.slice(start, start + BATCH_SIZE);
+    await extractBatch(batch);
   }
 
   return { chapters: allChapters, modelUsed };
