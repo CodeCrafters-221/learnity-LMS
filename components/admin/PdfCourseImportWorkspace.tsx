@@ -202,13 +202,16 @@ export function PdfCourseImportWorkspace({
   // Local /api/resources/files/… URLs are ephemeral (unavailable in serverless
   // production) and must not appear in this tab.
   const storedPdfs = useMemo<StoredPdfEntry[]>(() => {
-    const seen = new Set<string>();
+    // Track both storageId and fileUrl to catch all duplicate shapes.
+    const seenIds = new Set<string>();
+    const seenUrls = new Set<string>();
     const list: StoredPdfEntry[] = [];
 
     for (const p of convexPdfs ?? []) {
-      const key = p.storageId || p.fileUrl;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      if (p.storageId && seenIds.has(p.storageId)) continue;
+      if (seenUrls.has(p.fileUrl)) continue;
+      if (p.storageId) seenIds.add(p.storageId);
+      seenUrls.add(p.fileUrl);
       list.push({
         fileUrl: p.fileUrl,
         title: p.title,
@@ -220,11 +223,11 @@ export function PdfCourseImportWorkspace({
       });
     }
 
-    // Merge any PDFs present in _storage that are not yet linked to a lesson
     for (const raw of rawStoragePdfs ?? []) {
-      const key = raw.storageId || raw.fileUrl;
-      if (seen.has(key) || seen.has(raw.fileUrl)) continue;
-      seen.add(key);
+      if (raw.storageId && seenIds.has(raw.storageId)) continue;
+      if (seenUrls.has(raw.fileUrl)) continue;
+      if (raw.storageId) seenIds.add(raw.storageId);
+      seenUrls.add(raw.fileUrl);
       const displayName =
         raw.fileName?.trim() || `support-cours-${raw.storageId.slice(0, 8)}.pdf`;
       list.push({
@@ -804,7 +807,7 @@ export function PdfCourseImportWorkspace({
               </div>
             ) : (
               <div className="space-y-2.5">
-                {storedPdfs.map((entry) => {
+                {storedPdfs.map((entry, idx) => {
                   const busy = analyzingUrl === entry.fileUrl;
                   return (
                     <div
