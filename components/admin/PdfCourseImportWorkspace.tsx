@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -149,7 +149,7 @@ export function PdfCourseImportWorkspace({
   ueOptions = [],
 }: PdfCourseImportWorkspaceProps) {
   const router = useRouter();
-  const { state, setStateDirect } = useAppState();
+  const { state, setStateDirect, refreshState } = useAppState();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [kind, setKind] = useState<CourseKind>(initialKind);
@@ -168,6 +168,7 @@ export function PdfCourseImportWorkspace({
   const [analyzingUrl, setAnalyzingUrl] = useState<string | null>(null);
   const [manualSaving, setManualSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [storedRefreshing, setStoredRefreshing] = useState(false);
 
   // Active source (either uploaded File or Convex/stored PDF URL)
   const [storedPdfSource, setStoredPdfSource] = useState<{
@@ -203,6 +204,28 @@ export function PdfCourseImportWorkspace({
   const categories = state?.categories ?? [];
   const selectedTargetCourse =
     existingCourses.find((c) => c.id === targetCourseId) ?? existingCourses[0];
+
+  // Auto-refresh Convex PDFs when switching to the "stored" tab
+  useEffect(() => {
+    if (importMode !== 'stored') return;
+    let cancelled = false;
+    setStoredRefreshing(true);
+    refreshState({ force: true }).finally(() => {
+      if (!cancelled) setStoredRefreshing(false);
+    });
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [importMode]);
+
+  const handleRefreshStoredPdfs = async () => {
+    if (storedRefreshing) return;
+    setStoredRefreshing(true);
+    try {
+      await refreshState({ force: true });
+    } finally {
+      setStoredRefreshing(false);
+    }
+  };
 
   // Collect all PDFs already attached to existing courses (Convex & local)
   const storedPdfs = useMemo<StoredPdfEntry[]>(() => {
@@ -733,7 +756,7 @@ export function PdfCourseImportWorkspace({
             }`}
           >
             <Cloud className="w-4 h-4 text-[#1D9A56]" />
-            PDF dans Convex ({storedPdfs.length})
+            PDF dans Convex ({storedRefreshing ? <Loader2 className="w-3 h-3 animate-spin inline" /> : storedPdfs.length})
           </button>
           <button
             type="button"
@@ -772,17 +795,39 @@ export function PdfCourseImportWorkspace({
       {importMode === 'stored' && step !== 'importing' && (
         <Card className="rounded-2xl border border-[#E8E5DE] bg-white shadow-none ring-0 py-0">
           <CardContent className="p-6 space-y-4">
-            <div className="space-y-1">
-              <h2 className="text-base font-extrabold text-[#141413]">
-                Relancer l&apos;IA depuis un PDF déjà enregistré
-              </h2>
-              <p className="text-xs text-[#6E6B65]">
-                Sélectionne un PDF déjà présent dans tes cours (Convex `_storage` ou local) pour
-                analyser son sommaire et régénérer ou enrichir des chapitres sans le ré-uploader.
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2 className="text-base font-extrabold text-[#141413]">
+                  Relancer l&apos;IA depuis un PDF déjà enregistré
+                </h2>
+                <p className="text-xs text-[#6E6B65]">
+                  Sélectionne un PDF déjà présent dans tes cours (Convex `_storage` ou local) pour
+                  analyser son sommaire et régénérer ou enrichir des chapitres sans le ré-uploader.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={storedRefreshing}
+                onClick={handleRefreshStoredPdfs}
+                className="h-8 rounded-lg border-[#D8D4CC] bg-white text-[11px] font-bold text-[#141413] hover:bg-[#FAF8F5] gap-1.5 cursor-pointer shrink-0"
+              >
+                {storedRefreshing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                {storedRefreshing ? 'Actualisation…' : 'Actualiser'}
+              </Button>
             </div>
 
-            {storedPdfs.length === 0 ? (
+            {storedRefreshing && storedPdfs.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[#D8D4CC] bg-[#FAF8F5] p-10 text-center space-y-2">
+                <Loader2 className="w-8 h-8 text-[#B5B0A6] mx-auto animate-spin" />
+                <p className="text-sm font-bold text-[#141413]">Synchronisation avec Convex…</p>
+              </div>
+            ) : storedPdfs.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#D8D4CC] bg-[#FAF8F5] p-10 text-center space-y-2">
                 <Cloud className="w-8 h-8 text-[#B5B0A6] mx-auto" />
                 <p className="text-sm font-bold text-[#141413]">
