@@ -316,7 +316,8 @@ export async function hydrateStoreCoursesFromConvex(
     type ConvexCourseRow = {
       id: string; slug: string; kind: string; title: string; subtitle: string;
       domain: string; technology: string; level: string; format: string;
-      status: string; isNew?: boolean; lessonCount: number; quizCount: number;
+      status: string; isAvailable?: boolean; showOnLanding?: boolean;
+      isNew?: boolean; lessonCount: number; quizCount: number;
       hasFinalTest?: boolean; totalDuration: string; lifetimePriceFcfa: number;
       accentVariant: string; iconText: string; prerequisites: string;
       objectives: string[]; tags: string[]; ownerId: string;
@@ -339,43 +340,114 @@ export async function hydrateStoreCoursesFromConvex(
       }[];
     };
 
+    type ConvexRenfoPayload = {
+      filieres: Array<{
+        _id: string;
+        code: string;
+        name: string;
+        description: string;
+        semesters: string[];
+        isActive: boolean;
+      }>;
+      ues: Array<{
+        _id: string;
+        code: string;
+        title: string;
+        credits: number;
+        semester: string;
+        filiere: string;
+        academicYear?: string;
+        description: string;
+      }>;
+      probableQuestions: Array<{
+        _id: string;
+        ueCode: string;
+        chapterTitle: string;
+        question: string;
+        answerOutline: string;
+        frequency: 'Très fréquent' | 'Fréquent' | 'Classique';
+        difficulty: 'Débutant' | 'Intermédiaire' | 'Avancé';
+      }>;
+      flashcards: Array<{
+        _id: string;
+        ueCode: string;
+        front: string;
+        back: string;
+        topic: string;
+      }>;
+      liveSessions: Array<{
+        _id: string;
+        ueCode: string;
+        title: string;
+        description: string;
+        instructorName: string;
+        scheduledAt: string;
+        durationMinutes: number;
+        meetUrl?: string;
+        replayUrl?: string;
+        status: 'À venir' | 'En direct' | 'Replay disponible';
+      }>;
+    };
+
     let convexCourses: ConvexCourseRow[] | null = null;
+    let convexQuizzes: Quiz[] | null = null;
+    let convexCategories: ServerStore['categories'] | null = null;
+    let convexRenfo: ConvexRenfoPayload | null = null;
     let entities: RemoteCatalogEntityEntry[] | null = null;
     const convexServer = getConvexAuthNextServer();
 
     if (convexServer && (await convexServer.isAuthenticated().catch(() => false))) {
-      const [coursesRes, entitiesRes] = await Promise.all([
+      const [coursesRes, quizzesRes, categoriesRes, renfoRes, entitiesRes] = await Promise.all([
         convexServer
           .fetchAuthQuery(api.pdfImport.listCoursesForState, { isStaff: options?.isStaff ?? false })
+          .catch(() => null),
+        convexServer
+          .fetchAuthQuery(api.catalogSync.listQuizzesForState, { isStaff: options?.isStaff ?? false })
+          .catch(() => null),
+        convexServer
+          .fetchAuthQuery(api.catalogSync.listCategoriesForState, {})
+          .catch(() => null),
+        convexServer
+          .fetchAuthQuery(api.renforcement.listForState, {})
           .catch(() => null),
         convexServer
           .fetchAuthQuery(api.catalogEntities.listForServer, {})
           .catch(() => null),
       ]);
       convexCourses = coursesRes as ConvexCourseRow[] | null;
+      convexQuizzes = quizzesRes as Quiz[] | null;
+      convexCategories = categoriesRes as ServerStore['categories'] | null;
+      convexRenfo = renfoRes as ConvexRenfoPayload | null;
       entities = entitiesRes as RemoteCatalogEntityEntry[] | null;
     } else {
       const client = new ConvexHttpClient(convexUrl);
-      const [coursesRes, entitiesRes] = await Promise.all([
+      const [coursesRes, quizzesRes, categoriesRes, renfoRes, entitiesRes] = await Promise.all([
         client
           .query(api.pdfImport.listCoursesForState, { isStaff: options?.isStaff ?? false })
           .catch(() => null),
+        client
+          .query(api.catalogSync.listQuizzesForState, { isStaff: options?.isStaff ?? false })
+          .catch(() => null),
+        client.query(api.catalogSync.listCategoriesForState, {}).catch(() => null),
+        client.query(api.renforcement.listForState, {}).catch(() => null),
         client.query(api.catalogEntities.listForServer, {}).catch(() => null),
       ]);
       convexCourses = coursesRes as ConvexCourseRow[] | null;
+      convexQuizzes = quizzesRes as Quiz[] | null;
+      convexCategories = categoriesRes as ServerStore['categories'] | null;
+      convexRenfo = renfoRes as ConvexRenfoPayload | null;
       entities = entitiesRes as RemoteCatalogEntityEntry[] | null;
     }
 
     let changed = false;
 
-    // ── 2. Merge courses into store ────────────────────────────────────────
-    if (Array.isArray(convexCourses) && convexCourses.length > 0) {
-      const deletedSet = new Set(store.deletedCourseIds ?? []);
+    // ── 2. Replace courses from Convex native tables (single source of truth) ──
+    if (Array.isArray(convexCourses)) {
+      const nextTraining: Course[] = [];
+      const nextRenfo: Course[] = [];
 
       for (const row of convexCourses) {
-        if (!row.id || deletedSet.has(row.id)) continue;
-
-        // Map Convex row → store Course shape
+        if (!row.id) continue;
         const course: Course = {
           id: row.id,
           slug: row.slug,
@@ -387,6 +459,8 @@ export async function hydrateStoreCoursesFromConvex(
           level: row.level as Course['level'],
           format: row.format as Course['format'],
           status: row.status as Course['status'],
+          isAvailable: row.isAvailable ?? true,
+          showOnLanding: row.showOnLanding,
           isNew: row.isNew,
           lessonCount: row.lessonCount,
           quizCount: row.quizCount,
@@ -433,29 +507,125 @@ export async function hydrateStoreCoursesFromConvex(
           })),
         };
 
-        const isRenfo = course.kind === 'reinforcement';
-        const targetList = isRenfo ? store.renforcementCourses : store.courses;
-        const otherList = isRenfo ? store.courses : store.renforcementCourses;
-
-        // Remove from wrong list if misplaced
-        const otherIdx = otherList.findIndex((c) => c.id === course.id);
-        if (otherIdx >= 0) { otherList.splice(otherIdx, 1); changed = true; }
-
-        const idx = targetList.findIndex((c) => c.id === course.id);
-        if (idx >= 0) {
-          if (JSON.stringify(targetList[idx]) !== JSON.stringify(course)) {
-            targetList[idx] = course;
-            changed = true;
-          }
+        if (course.kind === 'reinforcement') {
+          nextRenfo.push(course);
         } else {
-          targetList.unshift(course);
-          changed = true;
+          nextTraining.push(course);
         }
+      }
+
+      if (JSON.stringify(store.courses) !== JSON.stringify(nextTraining)) {
+        store.courses = nextTraining;
+        changed = true;
+      }
+      if (JSON.stringify(store.renforcementCourses) !== JSON.stringify(nextRenfo)) {
+        store.renforcementCourses = nextRenfo;
+        changed = true;
       }
     }
 
-    // ── 3. Merge catalog entities (quizzes, filieres, UEs…) ───────────────
-    if (Array.isArray(entities)) {
+    // ── 3. Replace categories from Convex native table ─────────────────────
+    if (Array.isArray(convexCategories)) {
+      if (JSON.stringify(store.categories) !== JSON.stringify(convexCategories)) {
+        store.categories = convexCategories;
+        changed = true;
+      }
+    }
+
+    // ── 4. Replace quizzes from Convex native tables ───────────────────────
+    if (Array.isArray(convexQuizzes)) {
+      if (JSON.stringify(store.quizzes) !== JSON.stringify(convexQuizzes)) {
+        store.quizzes = convexQuizzes;
+        changed = true;
+      }
+    }
+
+    // ── 5. Replace UNCHK Renforcement entities from Convex native tables ──
+    if (convexRenfo) {
+      const nextFilieres: FiliereItem[] = (convexRenfo.filieres ?? []).map((f) => ({
+        id: f._id,
+        code: f.code,
+        name: f.name,
+        university: 'UNCHK — Université numérique Cheikh Hamidou Kane',
+        status: f.isActive ? 'Ouverte' : 'Bientôt',
+        semesters: f.semesters,
+      }));
+      const renfoCoursesByUe = new Map(
+        (store.renforcementCourses ?? [])
+          .filter((c) => c.ueCode)
+          .map((c) => [c.ueCode!.toUpperCase(), c])
+      );
+      const nextUes: UeDirectoryItem[] = (convexRenfo.ues ?? []).map((u) => {
+        const sem = (u.semester as UeDirectoryItem['semester']) || 'S1';
+        const level: UeDirectoryItem['level'] =
+          sem === 'S1' || sem === 'S2' ? 'L1' : sem === 'S3' || sem === 'S4' ? 'L2' : 'L3';
+        const matchedCourse = renfoCoursesByUe.get(u.code.toUpperCase());
+        return {
+          code: u.code,
+          title: u.title,
+          university: 'UNCHK',
+          filiere: u.filiere,
+          level,
+          semester: sem,
+          credits: u.credits,
+          academicYear: u.academicYear ?? '2026-2027',
+          status: 'Publiée',
+          examPrepReady: Boolean(matchedCourse?.examPrepReady ?? true),
+          courseSlug: matchedCourse?.slug ?? `${u.code.toLowerCase()}-cours`,
+        };
+      });
+      const nextPqs: ProbableQuestion[] = (convexRenfo.probableQuestions ?? []).map((p) => ({
+        id: p._id,
+        ueCode: p.ueCode,
+        question: p.question,
+        modelAnswer: p.answerOutline,
+      }));
+      const nextFcs: Flashcard[] = (convexRenfo.flashcards ?? []).map((f) => ({
+        id: f._id,
+        ueCode: f.ueCode,
+        front: f.front,
+        back: f.back,
+        hint: f.topic || undefined,
+      }));
+      const nextSessions: LiveSession[] = (convexRenfo.liveSessions ?? []).map((s) => ({
+        id: s._id,
+        ueCode: s.ueCode,
+        ueTitle: s.ueCode,
+        title: s.title,
+        dateLabel: s.scheduledAt.split('T')[0] ?? s.scheduledAt,
+        timeLabel: s.scheduledAt.split('T')[1]?.slice(0, 5) ?? '18:00',
+        startsAt: s.scheduledAt,
+        durationMinutes: s.durationMinutes,
+        platform: 'Google Meet',
+        meetUrl: s.meetUrl ?? '',
+        replayUrl: s.replayUrl,
+        status: s.status === 'Replay disponible' ? 'replay' : 'upcoming',
+      }));
+
+      if (JSON.stringify(store.filieres) !== JSON.stringify(nextFilieres)) {
+        store.filieres = nextFilieres;
+        changed = true;
+      }
+      if (JSON.stringify(store.ueDirectory) !== JSON.stringify(nextUes)) {
+        store.ueDirectory = nextUes;
+        changed = true;
+      }
+      if (JSON.stringify(store.probableQuestions) !== JSON.stringify(nextPqs)) {
+        store.probableQuestions = nextPqs;
+        changed = true;
+      }
+      if (JSON.stringify(store.flashcards) !== JSON.stringify(nextFcs)) {
+        store.flashcards = nextFcs;
+        changed = true;
+      }
+      if (JSON.stringify(store.liveSessions) !== JSON.stringify(nextSessions)) {
+        store.liveSessions = nextSessions;
+        changed = true;
+      }
+    }
+
+    // ── 6. Merge any legacy catalogEntities not yet in native tables ───────
+    if (Array.isArray(entities) && entities.length > 0) {
       if (mergeCatalogEntities(store, entities)) changed = true;
     }
 
@@ -552,7 +722,7 @@ export async function uploadPdfToConvexStorage(
 
 export async function persistCourseToConvex(
   course: Course
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; courseId?: string; slug?: string; error?: string }> {
   if (!isConvexAuthConfigured()) {
     return { ok: false, error: 'Convex Auth non configuré.' };
   }
@@ -562,16 +732,77 @@ export async function persistCourseToConvex(
   }
 
   try {
-    const payloadJson = JSON.stringify(course);
-    await convexServer.fetchAuthMutation(api.courseCatalog.upsert, {
-      courseId: course.id,
-      slug: course.slug,
-      kind: course.kind ?? 'training',
-      status: course.status,
-      payloadJson,
-    });
+    const result = (await convexServer.fetchAuthMutation(
+      api.catalogSync.upsertCourseFull,
+      {
+        courseId: course.id,
+        slug: course.slug,
+        kind: (course.kind ?? 'training') as 'training' | 'reinforcement',
+        title: course.title,
+        subtitle: course.subtitle,
+        domain: course.domain,
+        technology: course.technology,
+        level: course.level,
+        format: course.format,
+        status: course.status,
+        isAvailable: course.isAvailable,
+        showOnLanding: course.showOnLanding,
+        isNew: course.isNew,
+        lifetimePriceFcfa: course.lifetimePriceFcfa,
+        accentVariant: course.accentVariant,
+        iconText: course.iconText,
+        prerequisites: course.prerequisites,
+        prerequisiteCourseSlug: course.prerequisiteCourseSlug,
+        objectives: course.objectives,
+        tags: course.tags,
+        ueCode: course.ueCode,
+        semester: course.semester,
+        credits: course.credits,
+        examPrepReady: course.examPrepReady,
+        totalDuration: course.totalDuration,
+        chapters: (course.chapters ?? []).map((ch, chIdx) => ({
+          id: ch.id,
+          order: ch.order ?? chIdx + 1,
+          title: ch.title,
+          description: ch.description,
+          lessons: (ch.lessons ?? []).map((l, lIdx) => ({
+            id: l.id,
+            order: lIdx + 1,
+            title: l.title,
+            type: l.type,
+            duration: l.duration,
+            previewRank: l.previewRank ?? null,
+            xpReward: l.xpReward,
+            summary: l.summary,
+            contentMarkdown: l.contentMarkdown,
+            contentBlocksJson:
+              l.contentBlocks && l.contentBlocks.length > 0
+                ? JSON.stringify(l.contentBlocks)
+                : undefined,
+            videoFileName: l.videoFileName,
+            videoUrl: l.videoUrl,
+            videoSourceType: l.videoSourceType,
+            codeLanguage: l.codeLanguage,
+            codeSnippet: l.codeSnippet,
+            keyTakeaway: l.keyTakeaway,
+            exercise: l.exercise,
+            resources: l.resources?.map((r) => ({
+              id: r.id,
+              title: r.title,
+              fileName: r.fileName,
+              type: r.type,
+              size: r.size,
+              fileUrl: r.fileUrl,
+              sourceType: r.sourceType,
+            })),
+            quizId: l.quizId,
+          })),
+        })),
+      }
+    )) as { courseId: string; slug: string };
+
     invalidateCourseCatalogCache();
-    return { ok: true };
+    return { ok: true, courseId: result.courseId, slug: result.slug };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.warn('[course-catalog-sync] Échec persistCourseToConvex:', message);
@@ -593,10 +824,8 @@ export async function deleteCourseFromConvex(params: {
   }
 
   try {
-    await convexServer.fetchAuthMutation(api.courseCatalog.remove, {
+    await convexServer.fetchAuthMutation(api.catalogSync.deleteCourseFull, {
       courseId: params.courseId,
-      slug: params.slug,
-      kind: params.kind,
     });
     invalidateCourseCatalogCache();
     return { ok: true };
@@ -607,45 +836,11 @@ export async function deleteCourseFromConvex(params: {
   }
 }
 
-export async function persistCoursesBulkToConvex(
-  courses: Course[]
-): Promise<{ ok: boolean; count: number; error?: string }> {
-  if (!isConvexAuthConfigured()) {
-    return { ok: false, count: 0, error: 'Convex Auth non configuré.' };
-  }
-  const convexServer = getConvexAuthNextServer();
-  if (!convexServer) {
-    return { ok: false, count: 0, error: 'Serveur Convex indisponible.' };
-  }
-
-  try {
-    const items = courses.map((course) => ({
-      courseId: course.id,
-      slug: course.slug,
-      kind: (course.kind ?? 'training') as 'training' | 'reinforcement',
-      status: course.status,
-      payloadJson: JSON.stringify(course),
-    }));
-
-    const result = (await convexServer.fetchAuthMutation(
-      api.courseCatalog.upsertMany,
-      { items }
-    )) as { count: number };
-
-    invalidateCourseCatalogCache();
-    return { ok: true, count: result?.count ?? items.length };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.warn('[course-catalog-sync] Échec persistCoursesBulkToConvex:', message);
-    return { ok: false, count: 0, error: message };
-  }
-}
-
-export async function persistCatalogEntityToConvex(
-  entityType: CatalogEntityType,
-  entityId: string,
-  payload: unknown
-): Promise<{ ok: boolean; error?: string }> {
+export async function persistCategoryToConvex(params: {
+  domain: string;
+  technologies: string[];
+  description?: string;
+}): Promise<{ ok: boolean; categoryId?: string; error?: string }> {
   if (!isConvexAuthConfigured()) {
     return { ok: false, error: 'Convex Auth non configuré.' };
   }
@@ -655,13 +850,161 @@ export async function persistCatalogEntityToConvex(
   }
 
   try {
-    await convexServer.fetchAuthMutation(api.catalogEntities.upsert, {
-      entityType,
-      entityId,
-      payloadJson: JSON.stringify(payload),
-    });
+    const id = (await convexServer.fetchAuthMutation(api.categories.create, {
+      domain: params.domain,
+      technologies: params.technologies,
+      description: params.description,
+    })) as string;
     invalidateCourseCatalogCache();
-    return { ok: true };
+    return { ok: true, categoryId: id };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn('[course-catalog-sync] Échec persistCategoryToConvex:', message);
+    return { ok: false, error: message };
+  }
+}
+
+export async function persistCoursesBulkToConvex(
+  courses: Course[]
+): Promise<{ ok: boolean; count: number; error?: string }> {
+  let count = 0;
+  for (const course of courses) {
+    const res = await persistCourseToConvex(course);
+    if (res.ok) count += 1;
+  }
+  return { ok: true, count };
+}
+
+export async function persistCatalogEntityToConvex(
+  entityType: CatalogEntityType,
+  entityId: string,
+  payload: unknown
+): Promise<{ ok: boolean; id?: string; error?: string }> {
+  if (!isConvexAuthConfigured()) {
+    return { ok: false, error: 'Convex Auth non configuré.' };
+  }
+  const convexServer = getConvexAuthNextServer();
+  if (!convexServer) {
+    return { ok: false, error: 'Serveur Convex indisponible.' };
+  }
+
+  try {
+    let returnedId: string | undefined;
+    switch (entityType) {
+      case 'quiz': {
+        const q = payload as Quiz;
+        const res = (await convexServer.fetchAuthMutation(
+          api.catalogSync.upsertQuizFull,
+          {
+            quizId: q.id,
+            courseId: q.courseId,
+            chapterId: q.chapterId,
+            chapterTitle: q.chapterTitle,
+            title: q.title,
+            courseLabel: q.courseLabel,
+            durationSeconds: q.durationSeconds,
+            passScorePercent: q.passScorePercent,
+            xpReward: q.xpReward,
+            isFinalTest: Boolean(q.isFinalTest),
+            questions: (q.questions ?? []).map((qn) => ({
+              prompt: qn.prompt,
+              code: qn.code,
+              type: qn.type,
+              choices: qn.choices,
+              correctChoiceIds: qn.correctChoiceIds,
+              explanation: qn.explanation,
+              hint: qn.hint,
+              chapterTitle: qn.chapterTitle,
+            })),
+          }
+        )) as { quizId: string };
+        returnedId = res?.quizId;
+        break;
+      }
+      case 'filiere': {
+        const f = payload as FiliereItem;
+        returnedId = (await convexServer.fetchAuthMutation(
+          api.renforcement.upsertFiliere,
+          {
+            id: f.id,
+            code: f.code,
+            name: f.name,
+            description: f.university || f.name,
+            semesters: f.semesters,
+            isActive: f.status === 'Ouverte',
+          }
+        )) as string;
+        break;
+      }
+      case 'ue': {
+        const u = payload as UeDirectoryItem;
+        returnedId = (await convexServer.fetchAuthMutation(
+          api.renforcement.upsertUe,
+          {
+            code: u.code,
+            title: u.title,
+            credits: u.credits,
+            semester: u.semester,
+            filiere: u.filiere,
+            academicYear: u.academicYear,
+            description: u.title,
+            isPublished: u.status === 'Publiée',
+          }
+        )) as string;
+        break;
+      }
+      case 'probable_question': {
+        const p = payload as ProbableQuestion;
+        returnedId = (await convexServer.fetchAuthMutation(
+          api.renforcement.upsertProbableQuestion,
+          {
+            id: p.id,
+            ueCode: p.ueCode,
+            chapterTitle: 'Général',
+            question: p.question,
+            answerOutline: p.modelAnswer,
+            frequency: 'Fréquent',
+            difficulty: 'Intermédiaire',
+          }
+        )) as string;
+        break;
+      }
+      case 'flashcard': {
+        const fc = payload as Flashcard;
+        returnedId = (await convexServer.fetchAuthMutation(
+          api.renforcement.upsertFlashcard,
+          {
+            id: fc.id,
+            ueCode: fc.ueCode,
+            front: fc.front,
+            back: fc.back,
+            topic: fc.hint ?? 'Général',
+          }
+        )) as string;
+        break;
+      }
+      case 'live_session': {
+        const s = payload as LiveSession;
+        returnedId = (await convexServer.fetchAuthMutation(
+          api.renforcement.upsertLiveSession,
+          {
+            id: s.id,
+            ueCode: s.ueCode,
+            title: s.title,
+            description: s.ueTitle || s.title,
+            instructorName: 'Équipe Pédagogique UNCHK',
+            scheduledAt: s.startsAt ?? s.dateLabel,
+            durationMinutes: s.durationMinutes ?? 60,
+            meetUrl: s.meetUrl,
+            replayUrl: s.replayUrl,
+            status: s.status === 'replay' ? 'Replay disponible' : 'À venir',
+          }
+        )) as string;
+        break;
+      }
+    }
+    invalidateCourseCatalogCache();
+    return { ok: true, id: returnedId };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.warn(
@@ -685,10 +1028,38 @@ export async function deleteCatalogEntityFromConvex(
   }
 
   try {
-    await convexServer.fetchAuthMutation(api.catalogEntities.remove, {
-      entityType,
-      entityId,
-    });
+    switch (entityType) {
+      case 'quiz':
+        await convexServer.fetchAuthMutation(api.catalogSync.deleteQuizFull, {
+          quizId: entityId,
+        });
+        break;
+      case 'filiere':
+        await convexServer.fetchAuthMutation(api.renforcement.deleteFiliere, {
+          idOrCode: entityId,
+        });
+        break;
+      case 'ue':
+        await convexServer.fetchAuthMutation(api.renforcement.deleteUe, {
+          code: entityId,
+        });
+        break;
+      case 'probable_question':
+        await convexServer.fetchAuthMutation(api.renforcement.deleteProbableQuestion, {
+          id: entityId,
+        });
+        break;
+      case 'flashcard':
+        await convexServer.fetchAuthMutation(api.renforcement.deleteFlashcard, {
+          id: entityId,
+        });
+        break;
+      case 'live_session':
+        await convexServer.fetchAuthMutation(api.renforcement.deleteLiveSession, {
+          id: entityId,
+        });
+        break;
+    }
     invalidateCourseCatalogCache();
     return { ok: true };
   } catch (err) {

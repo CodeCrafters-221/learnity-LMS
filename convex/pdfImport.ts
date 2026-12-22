@@ -235,16 +235,31 @@ export const importCoursePublic = mutation({
           .replace(/^-|-$/g, '');
       slug = `${rawSlug}-${String(now).slice(-4)}`;
 
+      const domainName = (args.meta.domain ?? 'Développement web').trim();
+      const matchedCategory = await ctx.db
+        .query('categories')
+        .withIndex('by_domain', (q) => q.eq('domain', domainName))
+        .first();
+      const normalizedUe = args.meta.ueCode?.trim().toUpperCase();
+      const matchedUe = normalizedUe
+        ? await ctx.db
+            .query('ues')
+            .withIndex('by_code', (q) => q.eq('code', normalizedUe))
+            .unique()
+        : null;
+
       courseId = await ctx.db.insert('courses', {
         slug,
         kind: args.meta.kind ?? 'training',
         title: (args.meta.title ?? 'Cours PDF').trim(),
         subtitle: (args.meta.subtitle ?? 'Cours importé depuis un PDF.').trim(),
-        domain: (args.meta.domain ?? 'Développement web').trim(),
+        categoryId: matchedCategory?._id,
+        domain: domainName,
         technology: (args.meta.technology ?? 'HTML & CSS').trim(),
         level: args.meta.level ?? 'Débutant',
         format: args.meta.format ?? 'Texte',
         status: args.meta.status ?? 'Brouillon',
+        isAvailable: true,
         accessType: (args.meta.lifetimePriceFcfa ?? 0) === 0 ? 'free' : 'freemium',
         isNew: true,
         lifetimePriceFcfa: args.meta.lifetimePriceFcfa ?? 0,
@@ -254,7 +269,10 @@ export const importCoursePublic = mutation({
         objectives: args.meta.objectives ?? ['Maîtriser les notions clés du cours.'],
         tags: args.meta.tags ?? ['cours', 'pdf'],
         ownerId: args.meta.ownerId,
-        ueCode: args.meta.ueCode,
+        filiereId: matchedUe?.filiereId,
+        semesterId: matchedUe?.semesterId,
+        ueId: matchedUe?._id,
+        ueCode: normalizedUe,
         semester: args.meta.semester,
         credits: args.meta.credits,
         examPrepReady: args.meta.examPrepReady,
@@ -479,6 +497,8 @@ export const listCoursesForState = query({
           level: course.level,
           format: course.format,
           status: course.status,
+          isAvailable: course.isAvailable ?? true,
+          showOnLanding: course.showOnLanding,
           isNew: course.isNew,
           lessonCount: course.lessonCount,
           quizCount: course.quizCount,

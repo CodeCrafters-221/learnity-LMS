@@ -148,41 +148,18 @@ export function CoursePracticeStudio({
     setUnlockedHints({});
     setAiFeedback(null);
     setShowExerciseHint(false);
-    try {
-      const saved = window.localStorage.getItem(
-        `learnity-checkpoints-${currentLesson.id}`
-      );
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          setCheckedSteps(parsed.filter((n): n is number => typeof n === 'number'));
-          return;
-        }
-      }
-    } catch {
-      // Ignore storage errors
-    }
     setCheckedSteps([]);
   }, [currentLesson.id]);
 
   const toggleStepCheckpoint = useCallback(
     (stepNumber: number) => {
-      setCheckedSteps((prev) => {
-        const next = prev.includes(stepNumber)
+      setCheckedSteps((prev) =>
+        prev.includes(stepNumber)
           ? prev.filter((n) => n !== stepNumber)
-          : [...prev, stepNumber];
-        try {
-          window.localStorage.setItem(
-            `learnity-checkpoints-${currentLesson.id}`,
-            JSON.stringify(next)
-          );
-        } catch {
-          // Ignore storage errors
-        }
-        return next;
-      });
+          : [...prev, stepNumber]
+      );
     },
-    [currentLesson.id]
+    []
   );
 
   const errorCount = useMemo(

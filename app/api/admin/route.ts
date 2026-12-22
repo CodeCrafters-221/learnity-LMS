@@ -42,8 +42,10 @@ import {
 import {
   deleteCatalogEntityFromConvex,
   deleteCourseFromConvex,
+  hydrateStoreCoursesFromConvex,
   persistCatalogEntitiesBulkToConvex,
   persistCatalogEntityToConvex,
+  persistCategoryToConvex,
   persistCourseToConvex,
   persistCoursesBulkToConvex,
 } from '@/lib/server/course-catalog-sync';
@@ -96,6 +98,8 @@ export async function POST(req: NextRequest) {
 
   const actor = sessionUser;
   const actorRole = normalizeRole(actor.role);
+
+  await hydrateStoreCoursesFromConvex(store, { isStaff: true });
 
   const action = String(body.action ?? '');
 
@@ -232,10 +236,13 @@ export async function POST(req: NextRequest) {
     syncCourseCounts(newCourse);
     store.courses.push(newCourse);
     logAudit('Création cours', title);
+    const convexRes = await persistCourseToConvex(newCourse);
+    if (convexRes.ok && convexRes.courseId) {
+      await hydrateStoreCoursesFromConvex(store, { isStaff: true, force: true });
+    }
     await saveStoreAsync(store);
-    await persistCourseToConvex(newCourse);
     return NextResponse.json({
-      createdCourseId: newCourse.id,
+      createdCourseId: convexRes.courseId ?? newCourse.id,
       state: serializeClientState(store, actor),
     });
   }
@@ -273,10 +280,13 @@ export async function POST(req: NextRequest) {
     syncCourseCounts(duplicate);
     store.courses.push(duplicate);
     logAudit('Duplication cours', duplicate.title);
+    const convexRes = await persistCourseToConvex(duplicate);
+    if (convexRes.ok && convexRes.courseId) {
+      await hydrateStoreCoursesFromConvex(store, { isStaff: true, force: true });
+    }
     await saveStoreAsync(store);
-    await persistCourseToConvex(duplicate);
     return NextResponse.json({
-      createdCourseId: duplicate.id,
+      createdCourseId: convexRes.courseId ?? duplicate.id,
       state: serializeClientState(store, actor),
     });
   }
@@ -896,10 +906,13 @@ export async function POST(req: NextRequest) {
     };
     store.quizzes.push(newQuiz);
     logAudit('Création quiz', `${newQuiz.courseLabel} · ${title}`);
+    const convexRes = await persistCatalogEntityToConvex('quiz', newQuiz.id, newQuiz);
+    if (convexRes.ok && convexRes.id) {
+      await hydrateStoreCoursesFromConvex(store, { isStaff: true, force: true });
+    }
     await saveStoreAsync(store);
-    await persistCatalogEntityToConvex('quiz', newQuiz.id, newQuiz);
     return NextResponse.json({
-      createdQuizId: newQuiz.id,
+      createdQuizId: convexRes.id ?? newQuiz.id,
       state: serializeClientState(store, actor),
     });
   }
@@ -1409,6 +1422,8 @@ export async function POST(req: NextRequest) {
         });
       }
       logAudit('Ajout catégorie', `${domain} › ${tech}`);
+      await persistCategoryToConvex({ domain, technologies: [tech] });
+      await hydrateStoreCoursesFromConvex(store, { isStaff: true, force: true });
       await saveStoreAsync(store);
     }
     return NextResponse.json({ state: serializeClientState(store, actor) });
@@ -1705,13 +1720,16 @@ export async function POST(req: NextRequest) {
     }
 
     logAudit('Création cours renforcement', `${ueCode} · ${title}`);
-    await saveStoreAsync(store);
-    await Promise.all([
+    const [convexRes] = await Promise.all([
       persistCourseToConvex(newCourse),
       ue ? persistCatalogEntityToConvex('ue', ue.code, ue) : Promise.resolve({ ok: true }),
     ]);
+    if (convexRes.ok && convexRes.courseId) {
+      await hydrateStoreCoursesFromConvex(store, { isStaff: true, force: true });
+    }
+    await saveStoreAsync(store);
     return NextResponse.json({
-      createdCourseId: newCourse.id,
+      createdCourseId: convexRes.courseId ?? newCourse.id,
       state: serializeClientState(store, actor),
     });
   }

@@ -14,7 +14,10 @@ import {
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
-import { persistCatalogEntityToConvex } from '@/lib/server/course-catalog-sync';
+import {
+  hydrateStoreCoursesFromConvex,
+  persistCatalogEntityToConvex,
+} from '@/lib/server/course-catalog-sync';
 import { syncAuditLogToConvex } from '@/lib/server/convex-sync';
 
 export async function GET() {
@@ -26,6 +29,7 @@ export async function GET() {
       { status: actor ? 403 : 401 }
     );
   }
+  await hydrateStoreCoursesFromConvex(store, { isStaff: true });
 
   const validCourseIds = new Set(
     [...store.courses, ...store.renforcementCourses].map((c) => c.id)
@@ -55,6 +59,8 @@ export async function POST(req: NextRequest) {
       { status: actor ? 403 : 401 }
     );
   }
+  await hydrateStoreCoursesFromConvex(store, { isStaff: true });
+  await hydrateStoreCoursesFromConvex(store, { isStaff: true });
 
   const courseId = String(body.courseId ?? '').trim();
   const rawChapterId = String(body.chapterId ?? '').trim();
@@ -65,7 +71,9 @@ export async function POST(req: NextRequest) {
   const createQuizTitle =
     typeof body.createQuizTitle === 'string' ? body.createQuizTitle.trim() : '';
 
-  const course = [...store.courses, ...store.renforcementCourses].find((c) => c.id === courseId);
+  const course = [...store.courses, ...store.renforcementCourses].find(
+    (c) => c.id === courseId || c.slug === courseId
+  );
   if (!course) {
     return NextResponse.json({ error: 'Formation cible introuvable.' }, { status: 404 });
   }
@@ -185,6 +193,7 @@ export async function PATCH(req: NextRequest) {
       { status: actor ? 403 : 401 }
     );
   }
+  await hydrateStoreCoursesFromConvex(store, { isStaff: true });
 
   const action = typeof body.action === 'string' ? body.action : '';
   const draftId = String(body.draftId ?? '').trim();
@@ -343,10 +352,29 @@ export async function PATCH(req: NextRequest) {
       target: `${course.title} · ${draft.title} (${cleanQuestions.length} q. vérifiées)`,
       date: "Aujourd'hui",
     });
-    await saveStoreAsync(store);
     if (publishedQuizEntity) {
-      await persistCatalogEntityToConvex('quiz', publishedQuizEntity.id, publishedQuizEntity);
+      const convexRes = await persistCatalogEntityToConvex(
+        'quiz',
+        publishedQuizEntity.id,
+        publishedQuizEntity
+      );
+      if (!convexRes.ok) {
+        return NextResponse.json(
+          {
+            error:
+              convexRes.error ??
+              "Impossible d'enregistrer le quiz généré dans Convex. Réessaie.",
+          },
+          { status: 500 }
+        );
+      }
+      if (convexRes.id) {
+        draft.publishedQuizId = convexRes.id;
+        publishedQuizEntity.id = convexRes.id;
+      }
+      await hydrateStoreCoursesFromConvex(store, { isStaff: true, force: true });
     }
+    await saveStoreAsync(store);
     void syncAuditLogToConvex({
       actor: actor.name,
       action: 'Publication quiz IA vérifié',
