@@ -34,15 +34,11 @@ export function PdfCourseImportModal({
     <Button
       nativeButton={false}
       variant="outline"
-      render={
-        <Link
-          href={href}
-          className={
-            triggerClassName ??
-            'px-4 h-10 rounded-xl border-[#141413] bg-white hover:bg-[#FAF8F5] text-[#141413] text-xs font-bold gap-1.5 inline-flex items-center cursor-pointer'
-          }
-        />
+      className={
+        triggerClassName ??
+        'px-4 h-10 rounded-xl border-[#141413] bg-white hover:bg-[#FAF8F5] text-[#141413] hover:text-[#141413] text-xs font-bold gap-1.5 inline-flex items-center cursor-pointer'
       }
+      render={<Link href={href} />}
     >
       <FileUp className="w-4 h-4 text-[#FF5218]" />
       <span>{triggerLabel}</span>

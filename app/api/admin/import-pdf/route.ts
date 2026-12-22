@@ -24,6 +24,8 @@ import {
 } from '@/lib/server/resource-storage';
 import {
   importCourseToConvex,
+  resolveConvexCourseId,
+  resolveConvexOwnerId,
   uploadPdfToConvexStorage,
   type PdfImportChapter,
   type PdfImportCourseMeta,
@@ -393,10 +395,31 @@ async function commitImportedChapters(params: {
     };
   });
 
+  // ── Resolve target course ID (handles legacy IDs like "ue_inf355_...") ──
+  const localTarget = targetCourseId
+    ? [...store.renforcementCourses, ...store.courses].find(
+        (c) => c.id === targetCourseId
+      )
+    : undefined;
+  const resolvedExistingCourseId = await resolveConvexCourseId(targetCourseId, {
+    ueCode: ueCode ?? localTarget?.ueCode,
+    title: localTarget?.title ?? plan.title,
+    slug: localTarget?.slug,
+  });
+
+  // ── Resolve owner ID (handles legacy IDs like "user_admin") ───────────────
+  const ownerResolution = await resolveConvexOwnerId(sessionUser.id);
+  if (!ownerResolution.ok) {
+    return NextResponse.json(
+      { error: `Échec de l'écriture dans Convex : ${ownerResolution.error}` },
+      { status: 401 }
+    );
+  }
+
   // ── Build course meta ─────────────────────────────────────────────────────
   const meta: PdfImportCourseMeta = {
-    existingCourseId: targetCourseId as never, // Convex _id or undefined
-    title: plan.title.trim(),
+    existingCourseId: resolvedExistingCourseId as never, // Valid Convex _id or undefined
+    title: (localTarget?.title ?? plan.title).trim(),
     subtitle: plan.subtitle.trim(),
     kind,
     domain: plan.domain.trim() || 'Développement web',
@@ -417,9 +440,9 @@ async function commitImportedChapters(params: {
         ? plan.tags
         : [plan.technology, 'Cours structuré'],
     totalDuration: plan.totalDuration || '2 h 30',
-    ownerId: sessionUser.id, // This is the Convex users._id (string)
-    ueCode: kind === 'reinforcement' ? ueCode : undefined,
-    semester: kind === 'reinforcement' ? semester : undefined,
+    ownerId: ownerResolution.ownerId, // Valid Convex users._id
+    ueCode: kind === 'reinforcement' ? (ueCode ?? localTarget?.ueCode) : undefined,
+    semester: kind === 'reinforcement' ? (semester ?? localTarget?.semester) : undefined,
     credits: kind === 'reinforcement' ? 4 : undefined,
     examPrepReady: kind === 'reinforcement' ? true : undefined,
     slug: `${slugifyCourseTitle(plan.title) || 'cours-pdf'}-${nowTs.toString().slice(-4)}`,
