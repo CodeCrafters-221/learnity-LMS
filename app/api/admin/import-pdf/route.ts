@@ -25,6 +25,7 @@ import {
 import {
   importCourseToConvex,
   resolveConvexCourseId,
+  resolveConvexOwnerId,
   uploadPdfToConvexStorage,
   type PdfImportChapter,
   type PdfImportCourseMeta,
@@ -406,6 +407,15 @@ async function commitImportedChapters(params: {
     slug: localTarget?.slug,
   });
 
+  // ── Resolve owner ID (handles legacy IDs like "user_admin") ───────────────
+  const ownerResolution = await resolveConvexOwnerId(sessionUser.id);
+  if (!ownerResolution.ok) {
+    return NextResponse.json(
+      { error: `Échec de l'écriture dans Convex : ${ownerResolution.error}` },
+      { status: 401 }
+    );
+  }
+
   // ── Build course meta ─────────────────────────────────────────────────────
   const meta: PdfImportCourseMeta = {
     existingCourseId: resolvedExistingCourseId as never, // Valid Convex _id or undefined
@@ -430,7 +440,7 @@ async function commitImportedChapters(params: {
         ? plan.tags
         : [plan.technology, 'Cours structuré'],
     totalDuration: plan.totalDuration || '2 h 30',
-    ownerId: sessionUser.id, // This is the Convex users._id (string)
+    ownerId: ownerResolution.ownerId, // Valid Convex users._id
     ueCode: kind === 'reinforcement' ? (ueCode ?? localTarget?.ueCode) : undefined,
     semester: kind === 'reinforcement' ? (semester ?? localTarget?.semester) : undefined,
     credits: kind === 'reinforcement' ? 4 : undefined,

@@ -846,6 +846,55 @@ function looksLikeConvexId(value: string): boolean {
 }
 
 /**
+ * Resolves a session user identifier (which may be a legacy local store id like
+ * `user_admin`) to a valid Convex `users._id` matching `v.id("users")`.
+ */
+export async function resolveConvexOwnerId(
+  rawOwnerId: string | undefined
+): Promise<{ ok: true; ownerId: string } | { ok: false; error: string }> {
+  const candidate = (rawOwnerId ?? '').trim();
+
+  if (!isConvexAuthConfigured()) {
+    if (candidate && looksLikeConvexId(candidate)) {
+      return { ok: true, ownerId: candidate };
+    }
+    return { ok: false, error: 'Convex Auth non configuré.' };
+  }
+
+  const convexServer = getConvexAuthNextServer();
+  if (!convexServer) {
+    if (candidate && looksLikeConvexId(candidate)) {
+      return { ok: true, ownerId: candidate };
+    }
+    return { ok: false, error: 'Serveur Convex indisponible.' };
+  }
+
+  try {
+    const me = (await convexServer.fetchAuthQuery(api.users.me, {})) as {
+      _id?: string;
+    } | null;
+    if (me?._id) {
+      return { ok: true, ownerId: me._id };
+    }
+  } catch (err) {
+    console.warn(
+      '[course-catalog-sync] Échec api.users.me dans resolveConvexOwnerId:',
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+
+  if (candidate && looksLikeConvexId(candidate)) {
+    return { ok: true, ownerId: candidate };
+  }
+
+  return {
+    ok: false,
+    error:
+      "Impossible de résoudre l'utilisateur Convex courant (`ownerId`). Vérifie que ta session admin est bien connectée via Convex Auth.",
+  };
+}
+
+/**
  * Resolves a target course identifier (which may be a real Convex `_id` or a
  * legacy local store id like `ue_inf355_1797929457540`) to a valid Convex
  * `courses._id`, or returns `undefined` if no matching native course exists.
