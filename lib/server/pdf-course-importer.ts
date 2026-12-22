@@ -54,10 +54,8 @@ export interface ExtractedPdfCourseResult {
 
 const PDF_GEMINI_MODELS = Array.from(
   new Set([
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
+    FREE_GEMINI_MODEL,       // gemini-3.5-flash-lite (modèle actif recommandé)
     'gemini-2.0-flash',
-    FREE_GEMINI_MODEL,
   ])
 );
 
@@ -242,7 +240,7 @@ async function callGroqJson(params: {
   const candidateModels = [
     'openai/gpt-oss-120b',
     'llama-3.3-70b-versatile',
-    'qwen/qwen3-32b',
+    'qwen/qwen3.8-27b',
     'llama-3.1-8b-instant',
   ];
 
