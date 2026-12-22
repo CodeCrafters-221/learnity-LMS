@@ -171,18 +171,6 @@ export async function writeWorkspaceDraft(params: {
 
   const db = await openWorkspaceDb();
   if (!db) {
-    // Graceful fallback if IndexedDB is unavailable (e.g. restricted private mode)
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(
-          getLegacyLocalStorageKey(params.userId, params.courseSlug),
-          JSON.stringify(params.workspace)
-        );
-        return true;
-      } catch {
-        return false;
-      }
-    }
     return false;
   }
 

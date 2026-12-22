@@ -136,7 +136,7 @@ export interface ServerStore {
   deletedQuizIds?: string[];
 }
 
-const STORE_PATH = path.join(os.tmpdir(), 'learnity-v1-store.json');
+const STORE_PATH = path.join(os.tmpdir(), 'learnity-v2-store.json');
 
 function hydrateStoreMigrations(store: ServerStore): ServerStore {
   if (!store.passwordHashes || typeof store.passwordHashes !== 'object') {
@@ -148,32 +148,21 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
   if (store.adminAccessHash === undefined) {
     store.adminAccessHash = null;
   }
-  if (!Array.isArray(store.filieres)) {
-    store.filieres = FILIERES;
-  }
+  if (!Array.isArray(store.filieres)) store.filieres = [];
+  if (!Array.isArray(store.ueDirectory)) store.ueDirectory = [];
+  if (!Array.isArray(store.categories)) store.categories = [];
+  if (!Array.isArray(store.courses)) store.courses = [];
+  if (!Array.isArray(store.renforcementCourses)) store.renforcementCourses = [];
+  if (!Array.isArray(store.quizzes)) store.quizzes = [];
+  if (!Array.isArray(store.probableQuestions)) store.probableQuestions = [];
+  if (!Array.isArray(store.flashcards)) store.flashcards = [];
+  if (!Array.isArray(store.liveSessions)) store.liveSessions = [];
+  if (!Array.isArray(store.plans)) store.plans = [];
   if (!store.prepaChecklistIds || typeof store.prepaChecklistIds !== 'object') {
-    store.prepaChecklistIds = { user_aminata: ['INF351:c1', 'INF351:c2'] };
+    store.prepaChecklistIds = {};
   }
   if (!Array.isArray(store.contactMessages)) {
     store.contactMessages = [];
-  }
-  const LEGACY_SEED_REVIEW_IDS = new Set(['rev_1', 'rev_2', 'rev_3']);
-  const LEGACY_SEED_QUESTION_IDS = new Set(['lq_1']);
-  const LEGACY_SEED_PAYMENT_IDS = new Set(['pay_pending_admin']);
-  const LEGACY_SEED_AUDIT_IDS = new Set(['audit_1']);
-  if (Array.isArray(store.reviews)) {
-    store.reviews = store.reviews.filter((r) => !LEGACY_SEED_REVIEW_IDS.has(r.id));
-  }
-  if (Array.isArray(store.lessonQuestions)) {
-    store.lessonQuestions = store.lessonQuestions.filter(
-      (q) => !LEGACY_SEED_QUESTION_IDS.has(q.id)
-    );
-  }
-  if (Array.isArray(store.payments)) {
-    store.payments = store.payments.filter((p) => !LEGACY_SEED_PAYMENT_IDS.has(p.id));
-  }
-  if (Array.isArray(store.auditLogs)) {
-    store.auditLogs = store.auditLogs.filter((a) => !LEGACY_SEED_AUDIT_IDS.has(a.id));
   }
   if (!Array.isArray(store.deletedCourseIds)) {
     store.deletedCourseIds = [];
@@ -181,112 +170,9 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
   if (!Array.isArray(store.deletedQuizIds)) {
     store.deletedQuizIds = [];
   }
-  const deletedCourseSet = new Set(store.deletedCourseIds);
-  const deletedQuizSet = new Set(store.deletedQuizIds);
-
-  if (!store.courses.some((c) => c.id === 'course_ecommerce') && !deletedCourseSet.has('course_ecommerce')) {
-    const ecom = COURSES.find((c) => c.id === 'course_ecommerce');
-    if (ecom) store.courses.push(ecom);
-  }
-  const aiSeed = COURSES.find((c) => c.id === 'course_ai');
-  const aiCurrent = store.courses.find((c) => c.id === 'course_ai');
-  if (aiSeed && aiCurrent && aiCurrent.chapters.length === 0) {
-    Object.assign(aiCurrent, aiSeed);
-  }
-  const figmaSeed = COURSES.find((c) => c.id === 'course_figma');
-  const figmaCurrent = store.courses.find((c) => c.id === 'course_figma');
-  if (figmaSeed && figmaCurrent && figmaCurrent.chapters.length === 0) {
-    Object.assign(figmaCurrent, figmaSeed);
-  }
-  const demoRenfo = store.entitlements.find(
-    (e) => e.id === 'ent_renfo_1' && e.endsAt === '2026-11-23T23:59:59.000Z'
-  );
-  if (demoRenfo) {
-    demoRenfo.endsAt = new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString();
-  }
-
-  const validCourseIds = new Set(
-    [...(store.courses ?? []), ...(store.renforcementCourses ?? [])].map((c) => c.id)
-  );
-
-  // Backfill dedicated course/chapter quizzes (only when parent course still exists and quiz was not deleted)
-  for (const seedQuiz of QUIZZES) {
-    if (!validCourseIds.has(seedQuiz.courseId) || deletedQuizSet.has(seedQuiz.id)) {
-      continue;
-    }
-    const existing = store.quizzes.find((q) => q.id === seedQuiz.id);
-    if (!existing) {
-      store.quizzes.push(seedQuiz);
-    } else {
-      if (!existing.chapterId && seedQuiz.chapterId) existing.chapterId = seedQuiz.chapterId;
-      if (!existing.chapterTitle && seedQuiz.chapterTitle) existing.chapterTitle = seedQuiz.chapterTitle;
-      for (const sq of seedQuiz.questions) {
-        const eq = existing.questions.find((q) => q.id === sq.id);
-        if (eq && !eq.hint && sq.hint) eq.hint = sq.hint;
-        if (eq && !eq.code && sq.code) eq.code = sq.code;
-      }
-    }
-  }
-
-  const lessonQuizRepairs: Record<string, { oldIds: string[]; nextId: string }> = {
-    hc_l3: { oldIds: ['quiz_js_basics'], nextId: 'quiz_html_bases' },
-    react_l4: { oldIds: ['quiz_react_hooks'], nextId: 'quiz_react_bases' },
-    react_l11: { oldIds: ['quiz_react_hooks'], nextId: 'quiz_react_api' },
-    ai_l4: { oldIds: ['quiz_js_basics'], nextId: 'quiz_ai_practices' },
-    fg_l4: { oldIds: ['quiz_react_hooks'], nextId: 'quiz_figma_design' },
-    ec_l4: { oldIds: ['quiz_js_basics'], nextId: 'quiz_ecom_gestion' },
-  };
-  for (const course of store.courses) {
-    for (const ch of course.chapters) {
-      for (const lesson of ch.lessons) {
-        const repair = lessonQuizRepairs[lesson.id];
-        if (repair && lesson.quizId && repair.oldIds.includes(lesson.quizId)) {
-          lesson.quizId = repair.nextId;
-        }
-      }
-    }
-  }
-
-  if (!Array.isArray(store.codingExercises) || store.codingExercises.length === 0) {
-    store.codingExercises = CODING_EXERCISES;
-  } else {
-    const seedExBySlug = new Map(CODING_EXERCISES.map((e) => [e.slug, e]));
-    store.codingExercises = store.codingExercises.map((ex) => {
-      const seedEx = seedExBySlug.get(ex.slug);
-      if (!seedEx) return ex;
-      const courseSlug =
-        seedEx.courseSlug &&
-        (!ex.courseSlug || ex.courseSlug === 'javascript-moderne-es2024')
-          ? seedEx.courseSlug
-          : ex.courseSlug;
-      return {
-        ...ex,
-        courseSlug,
-        chapterId: ex.chapterId ?? seedEx.chapterId,
-        lessonId: ex.lessonId ?? seedEx.lessonId,
-        unlockAfterPercent: ex.unlockAfterPercent ?? seedEx.unlockAfterPercent,
-      };
-    });
-  }
-  if (!Array.isArray(store.codingChallenges) || store.codingChallenges.length === 0) {
-    store.codingChallenges = CODING_CHALLENGES;
-  }
-  if (!Array.isArray(store.guidedProjects) || store.guidedProjects.length === 0) {
-    store.guidedProjects = GUIDED_PROJECTS;
-  } else {
-    const seedProjBySlug = new Map(GUIDED_PROJECTS.map((p) => [p.slug, p]));
-    store.guidedProjects = store.guidedProjects.map((proj) => {
-      const seedProj = seedProjBySlug.get(proj.slug);
-      if (!seedProj) return proj;
-      return {
-        ...proj,
-        courseSlug: proj.courseSlug ?? seedProj.courseSlug,
-        chapterId: proj.chapterId ?? seedProj.chapterId,
-        lessonId: proj.lessonId ?? seedProj.lessonId,
-        unlockAfterPercent: proj.unlockAfterPercent ?? seedProj.unlockAfterPercent,
-      };
-    });
-  }
+  if (!Array.isArray(store.codingExercises)) store.codingExercises = [];
+  if (!Array.isArray(store.codingChallenges)) store.codingChallenges = [];
+  if (!Array.isArray(store.guidedProjects)) store.guidedProjects = [];
   if (!Array.isArray(store.exerciseSubmissions)) {
     store.exerciseSubmissions = [];
   }
@@ -300,7 +186,7 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
     store.projectSubmissions = [];
   }
   if (!store.portfolioProfiles || typeof store.portfolioProfiles !== 'object') {
-    store.portfolioProfiles = { user_aminata: DEFAULT_PORTFOLIO_PROFILE };
+    store.portfolioProfiles = {};
   }
   if (!store.aiPreferences || typeof store.aiPreferences !== 'object') {
     store.aiPreferences = {};
@@ -321,9 +207,7 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
     store.aiUsageQuotas = [];
   }
 
-  // Prune any orphaned quizzes, AI quiz drafts, reviews, or lesson questions referencing deleted courses
   pruneOrphanedCourseArtifacts(store);
-
   return store;
 }
 
@@ -414,71 +298,47 @@ export function pruneOrphanedCourseArtifacts(store: ServerStore): boolean {
 }
 
 function buildInitialStore(): ServerStore {
-  const adminUser: User = {
-    ...DEFAULT_USER,
-    id: 'user_admin',
-    name: 'Équipe Learnity',
-    initials: 'EL',
-    email: 'admin@learnity.sn',
-    role: 'admin',
-    goal: 'Administrer Learnity',
-  };
-
   return {
-    users: [DEFAULT_USER, adminUser],
+    users: [],
     passwordHashes: {},
     passwordResetTokens: [],
     adminAccessHash: null,
     currentUserId: null,
-    entitlements: createDefaultEntitlements(),
-    plans: PLANS,
-    categories: CATEGORIES,
-    courses: COURSES,
-    renforcementCourses: RENFORCEMENT_COURSES,
-    filieres: FILIERES,
-    ueDirectory: UE_DIRECTORY,
-    quizzes: QUIZZES,
-    quizAttempts: INITIAL_QUIZ_ATTEMPTS,
-    xpEvents: INITIAL_XP_EVENTS,
-    completedLessonIds: {
-      user_aminata: ['react_l1', 'react_l2', 'react_l3', 'react_l4', 'react_l5'],
-    },
-    completedExerciseIds: {
-      user_aminata: [],
-    },
-    favoriteCourseIds: {
-      user_aminata: ['course_react', 'course_js'],
-    },
-    knownQuestionIds: {
-      user_aminata: [],
-    },
-    reviewQuestionIds: {
-      user_aminata: [],
-    },
-    prepaChecklistIds: {
-      user_aminata: ['INF351:c1', 'INF351:c2'],
-    },
-    payments: INITIAL_PAYMENTS,
-    reviews: INITIAL_REVIEWS,
-    lessonQuestions: INITIAL_LESSON_QUESTIONS,
-    blogPosts: BLOG_POSTS,
-    liveSessions: LIVE_SESSIONS,
-    probableQuestions: PROBABLE_QUESTIONS,
-    flashcards: FLASHCARDS,
+    entitlements: [],
+    plans: [],
+    categories: [],
+    courses: [],
+    renforcementCourses: [],
+    filieres: [],
+    ueDirectory: [],
+    quizzes: [],
+    quizAttempts: [],
+    xpEvents: [],
+    completedLessonIds: {},
+    completedExerciseIds: {},
+    favoriteCourseIds: {},
+    knownQuestionIds: {},
+    reviewQuestionIds: {},
+    prepaChecklistIds: {},
+    payments: [],
+    reviews: [],
+    lessonQuestions: [],
+    blogPosts: [],
+    liveSessions: [],
+    probableQuestions: [],
+    flashcards: [],
     newsletterEmails: [],
     contactMessages: [],
     auditLogs: [],
-    leaderboardPeers: LEADERBOARD_PEERS,
-    codingExercises: CODING_EXERCISES,
-    codingChallenges: CODING_CHALLENGES,
-    guidedProjects: GUIDED_PROJECTS,
+    leaderboardPeers: [],
+    codingExercises: [],
+    codingChallenges: [],
+    guidedProjects: [],
     exerciseSubmissions: [],
     labDrafts: {},
     courseWorkspaces: {},
     projectSubmissions: [],
-    portfolioProfiles: {
-      user_aminata: DEFAULT_PORTFOLIO_PROFILE,
-    },
+    portfolioProfiles: {},
     aiPreferences: {},
     aiConversations: [],
     aiLearningPaths: {},

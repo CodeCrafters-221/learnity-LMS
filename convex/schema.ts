@@ -222,6 +222,7 @@ export default defineSchema({
 
   // 3. categories
   categories: defineTable({
+    seedKey: v.optional(v.string()),
     domain: v.string(),
     slug: v.string(),
     description: v.optional(v.string()),
@@ -234,10 +235,12 @@ export default defineSchema({
   })
     .index('by_slug', ['slug'])
     .index('by_domain', ['domain'])
-    .index('by_order', ['order']),
+    .index('by_order', ['order'])
+    .index('by_seed_key', ['seedKey']),
 
   // 4. courses
   courses: defineTable({
+    seedKey: v.optional(v.string()),
     slug: v.string(),
     kind: courseKindValidator,
     title: v.string(),
@@ -248,6 +251,8 @@ export default defineSchema({
     level: courseLevelValidator,
     format: courseFormatValidator,
     status: courseStatusValidator,
+    isAvailable: v.optional(v.boolean()),
+    showOnLanding: v.optional(v.boolean()),
     accessType: accessTypeValidator,
     isNew: v.optional(v.boolean()),
     lifetimePriceFcfa: v.number(),
@@ -264,6 +269,10 @@ export default defineSchema({
     objectives: v.array(v.string()),
     tags: v.array(v.string()),
     ownerId: v.id('users'),
+    filiereId: v.optional(v.id('filieres')),
+    semesterId: v.optional(v.id('semesters')),
+    ueId: v.optional(v.id('ues')),
+    matiereId: v.optional(v.id('matieres')),
     ueCode: v.optional(v.string()),
     semester: v.optional(v.string()),
     credits: v.optional(v.number()),
@@ -282,7 +291,9 @@ export default defineSchema({
     .index('by_status', ['status'])
     .index('by_kind_status', ['kind', 'status'])
     .index('by_category', ['categoryId'])
-    .index('by_owner', ['ownerId']),
+    .index('by_owner', ['ownerId'])
+    .index('by_ue', ['ueId'])
+    .index('by_seed_key', ['seedKey']),
 
   // 5. chapters
   chapters: defineTable({
@@ -388,6 +399,7 @@ export default defineSchema({
 
   // 9. quizzes
   quizzes: defineTable({
+    seedKey: v.optional(v.string()),
     courseId: v.id('courses'),
     chapterId: v.optional(v.id('chapters')),
     chapterTitle: v.optional(v.string()),
@@ -405,7 +417,8 @@ export default defineSchema({
   })
     .index('by_course', ['courseId'])
     .index('by_chapter', ['chapterId'])
-    .index('by_course_published', ['courseId', 'isPublished']),
+    .index('by_course_published', ['courseId', 'isPublished'])
+    .index('by_seed_key', ['seedKey']),
 
   // 10. questions
   questions: defineTable({
@@ -1232,4 +1245,146 @@ export default defineSchema({
   })
     .index('by_storage_id', ['storageId'])
     .index('by_created_at', ['createdAt']),
+
+  // 49. universities (UNCHK Renforcement hierarchy root)
+  universities: defineTable({
+    seedKey: v.optional(v.string()),
+    code: v.string(),
+    name: v.string(),
+    description: v.optional(v.string()),
+    isActive: v.boolean(),
+    order: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_code', ['code'])
+    .index('by_seed_key', ['seedKey']),
+
+  // 50. filieres (University academic tracks, e.g. IDA)
+  filieres: defineTable({
+    seedKey: v.optional(v.string()),
+    universityId: v.optional(v.id('universities')),
+    code: v.string(),
+    name: v.string(),
+    description: v.string(),
+    semesters: v.array(v.string()),
+    isActive: v.boolean(),
+    order: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_code', ['code'])
+    .index('by_university', ['universityId'])
+    .index('by_seed_key', ['seedKey']),
+
+  // 51. semesters (Academic semesters within a filiere)
+  semesters: defineTable({
+    seedKey: v.optional(v.string()),
+    universityId: v.optional(v.id('universities')),
+    filiereId: v.id('filieres'),
+    code: v.union(
+      v.literal('S1'),
+      v.literal('S2'),
+      v.literal('S3'),
+      v.literal('S4'),
+      v.literal('S5'),
+      v.literal('S6')
+    ),
+    level: v.union(v.literal('L1'), v.literal('L2'), v.literal('L3')),
+    label: v.string(),
+    order: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_filiere', ['filiereId'])
+    .index('by_filiere_code', ['filiereId', 'code'])
+    .index('by_seed_key', ['seedKey']),
+
+  // 52. ues (Unités d'enseignement UNCHK)
+  ues: defineTable({
+    seedKey: v.optional(v.string()),
+    universityId: v.optional(v.id('universities')),
+    filiereId: v.optional(v.id('filieres')),
+    semesterId: v.optional(v.id('semesters')),
+    code: v.string(),
+    title: v.string(),
+    credits: v.number(),
+    semester: v.string(),
+    filiere: v.string(),
+    academicYear: v.optional(v.string()),
+    description: v.string(),
+    isPublished: v.boolean(),
+    order: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_code', ['code'])
+    .index('by_filiere', ['filiereId'])
+    .index('by_semester', ['semesterId'])
+    .index('by_seed_key', ['seedKey']),
+
+  // 53. matieres (Subjects within a UE)
+  matieres: defineTable({
+    seedKey: v.optional(v.string()),
+    ueId: v.id('ues'),
+    code: v.string(),
+    title: v.string(),
+    description: v.optional(v.string()),
+    credits: v.optional(v.number()),
+    order: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_ue', ['ueId'])
+    .index('by_code', ['code'])
+    .index('by_seed_key', ['seedKey']),
+
+  // 54. probableQuestions (Exam prep questions per UE)
+  probableQuestions: defineTable({
+    seedKey: v.optional(v.string()),
+    ueId: v.optional(v.id('ues')),
+    ueCode: v.string(),
+    chapterTitle: v.string(),
+    question: v.string(),
+    answerOutline: v.string(),
+    frequency: v.union(v.literal('Très fréquent'), v.literal('Fréquent'), v.literal('Classique')),
+    difficulty: courseLevelValidator,
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_ue_code', ['ueCode'])
+    .index('by_seed_key', ['seedKey']),
+
+  // 55. flashcards (Exam prep flashcards per UE)
+  flashcards: defineTable({
+    seedKey: v.optional(v.string()),
+    ueId: v.optional(v.id('ues')),
+    ueCode: v.string(),
+    front: v.string(),
+    back: v.string(),
+    topic: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_ue_code', ['ueCode'])
+    .index('by_seed_key', ['seedKey']),
+
+  // 56. liveSessions (Renforcement live sessions)
+  liveSessions: defineTable({
+    seedKey: v.optional(v.string()),
+    ueId: v.optional(v.id('ues')),
+    ueCode: v.string(),
+    title: v.string(),
+    description: v.string(),
+    instructorName: v.string(),
+    scheduledAt: v.string(),
+    durationMinutes: v.number(),
+    meetUrl: v.optional(v.string()),
+    replayUrl: v.optional(v.string()),
+    status: v.union(v.literal('À venir'), v.literal('En direct'), v.literal('Replay disponible')),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_ue_code', ['ueCode'])
+    .index('by_seed_key', ['seedKey']),
 });

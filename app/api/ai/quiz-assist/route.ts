@@ -6,7 +6,9 @@ import {
   consumeAiQuotaUsage,
   estimateTokens,
 } from '@/lib/core/ai-quota';
+import { isStaffRole } from '@/lib/core/rbac';
 import { canAccessQuizForCourse, evaluateQuestion } from '@/lib/core/quiz';
+import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import {
   GeminiConfigError,
   generateExerciseHintWithAi,
@@ -31,6 +33,9 @@ export async function POST(req: NextRequest) {
 
   const store = await loadStoreAsync();
   const user = await getSessionUser(store);
+  await hydrateStoreCoursesFromConvex(store, {
+    isStaff: isStaffRole(user?.role),
+  });
   const allCourses = [...store.courses, ...store.renforcementCourses];
 
   const scope = body.scope === 'exercise' ? 'exercise' : 'quiz';

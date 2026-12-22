@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAccess } from '@/lib/core/access';
 import { canAccessQuizForCourse, evaluateQuestion, gradeQuiz } from '@/lib/core/quiz';
 import { awardXpEvent } from '@/lib/core/xp';
+import { isStaffRole } from '@/lib/core/rbac';
+import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import {
   syncPrepaChecklistToConvex,
@@ -27,6 +29,9 @@ export async function POST(req: NextRequest) {
 
   const store = await loadStoreAsync();
   const user = await getSessionUser(store);
+  await hydrateStoreCoursesFromConvex(store, {
+    isStaff: isStaffRole(user?.role),
+  });
 
   const action = String(body.action ?? '');
   const quizId = String(body.quizId ?? '');

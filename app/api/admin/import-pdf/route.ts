@@ -23,6 +23,7 @@ import {
   saveUploadedResource,
 } from '@/lib/server/resource-storage';
 import {
+  hydrateStoreCoursesFromConvex,
   importCourseToConvex,
   resolveConvexCourseId,
   resolveConvexOwnerId,
@@ -479,6 +480,13 @@ async function commitImportedChapters(params: {
       { status: 500 }
     );
   }
+
+  // Re-hydrate store from Convex so the returned client state immediately
+  // includes the newly created/updated course, chapters, lessons, and quizzes.
+  await hydrateStoreCoursesFromConvex(store, {
+    isStaff: true,
+    force: true,
+  });
 
   return NextResponse.json({
     createdCourseId: convexResult.courseId,
