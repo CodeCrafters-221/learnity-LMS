@@ -1,4 +1,5 @@
 import { v } from 'convex/values';
+import type { Id } from './_generated/dataModel';
 import { internalMutation, internalQuery, mutation, query } from './_generated/server';
 import { throwAppError } from './lib/errors';
 import { requireAuthUser } from './lib/rbac';
@@ -279,6 +280,90 @@ export const appendTurnInternal = internalMutation({
     }
 
     return { ok: true };
+  },
+});
+
+/**
+ * Upsert a conversation turn from the Next.js API route.
+ * Creates the conversation if it doesn't exist yet, then appends the turn.
+ * Called via fetchAuthMutation — user identity resolved from session.
+ */
+export const syncTurnFromServer = mutation({
+  args: {
+    legacyConvId: v.string(),
+    module: aiModuleValidator,
+    title: v.string(),
+    mode: aiModeValidator,
+    userContent: v.string(),
+    assistantContent: v.string(),
+    tokensEstimated: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const now = Date.now();
+
+    // Find conversation by legacyId index
+    const existing = await ctx.db
+      .query('aiConversations')
+      .withIndex('by_legacy_id', (q) => q.eq('legacyId', args.legacyConvId))
+      .unique();
+
+    let convId: Id<'aiConversations'>;
+    if (existing) {
+      convId = existing._id;
+      await ctx.db.patch(existing._id, { updatedAt: now, mode: args.mode });
+    } else {
+      convId = await ctx.db.insert('aiConversations', {
+        userId: auth.appUser._id,
+        module: args.module,
+        title: args.title.slice(0, 120),
+        mode: args.mode,
+        archived: false,
+        legacyId: args.legacyConvId,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    await ctx.db.insert('aiMessages', {
+      conversationId: convId,
+      userId: auth.appUser._id,
+      role: 'user',
+      content: args.userContent,
+      mode: args.mode,
+      tokensEstimated: Math.ceil(args.userContent.length / 4),
+      createdAt: now,
+    });
+    await ctx.db.insert('aiMessages', {
+      conversationId: convId,
+      userId: auth.appUser._id,
+      role: 'assistant',
+      content: args.assistantContent,
+      mode: args.mode,
+      tokensEstimated: args.tokensEstimated,
+      createdAt: now + 1,
+    });
+
+    return null;
+  },
+});
+
+/**
+ * Sync archive status of a conversation from the Next.js API route.
+ */
+export const syncArchiveFromServer = mutation({
+  args: { legacyConvId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query('aiConversations')
+      .withIndex('by_legacy_id', (q) => q.eq('legacyId', args.legacyConvId))
+      .unique();
+    if (existing) {
+      await ctx.db.patch(existing._id, { archived: true, updatedAt: Date.now() });
+    }
+    return null;
   },
 });
 

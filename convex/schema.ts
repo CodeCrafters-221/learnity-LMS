@@ -721,12 +721,14 @@ export default defineSchema({
       v.literal('socratic')
     ),
     archived: v.boolean(),
+    legacyId: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index('by_user', ['userId'])
     .index('by_user_updated', ['userId', 'updatedAt'])
-    .index('by_course', ['courseId']),
+    .index('by_course', ['courseId'])
+    .index('by_legacy_id', ['legacyId']),
 
   // 24. aiMessages (Phase 3)
   aiMessages: defineTable({

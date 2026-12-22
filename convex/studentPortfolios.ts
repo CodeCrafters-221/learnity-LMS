@@ -48,6 +48,55 @@ export const getMyPortfolio = query({
   },
 });
 
+
+/**
+ * Upsert a portfolio profile from the Next.js API route.
+ * Called via fetchAuthMutation — user identity resolved from session.
+ */
+export const syncFromServer = mutation({
+  args: {
+    headline: v.string(),
+    bio: v.string(),
+    location: v.string(),
+    githubUrl: v.optional(v.string()),
+    linkedinUrl: v.optional(v.string()),
+    websiteUrl: v.optional(v.string()),
+    availableForWork: v.boolean(),
+    customSkills: v.array(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const now = Date.now();
+    const existing = await ctx.db
+      .query('studentPortfolios')
+      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+      .unique();
+
+    const payload = {
+      headline: args.headline.trim().slice(0, 140),
+      bio: args.bio.trim().slice(0, 600),
+      location: args.location.trim().slice(0, 80),
+      githubUrl: (args.githubUrl ?? '').trim().slice(0, 200),
+      linkedinUrl: (args.linkedinUrl ?? '').trim().slice(0, 200),
+      websiteUrl: (args.websiteUrl ?? '').trim().slice(0, 200),
+      availableForWork: args.availableForWork,
+      customSkills: args.customSkills.map((s) => s.trim()).filter(Boolean).slice(0, 16),
+      updatedAt: now,
+    };
+
+    if (existing) {
+      await ctx.db.patch(existing._id, payload);
+    } else {
+      await ctx.db.insert('studentPortfolios', {
+        userId: auth.appUser._id,
+        ...payload,
+      });
+    }
+    return null;
+  },
+});
+
 export const updateMyPortfolio = mutation({
   args: {
     headline: v.string(),

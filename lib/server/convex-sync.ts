@@ -366,3 +366,99 @@ export async function syncAuditLogToConvex(params: {
     // Best-effort only — never block admin actions.
   }
 }
+
+// ─── AI Conversations (Tutor) ─────────────────────────────────────────────────
+
+export async function syncAiTurnToConvex(params: {
+  legacyConvId: string;
+  module: 'aiTutor' | 'aiCodeAssistant';
+  title: string;
+  mode: 'explain' | 'simplify' | 'example' | 'exercise' | 'socratic';
+  userContent: string;
+  assistantContent: string;
+  tokensEstimated: number;
+}): Promise<void> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return;
+    await convexServer.fetchAuthMutation(api.aiConversations.syncTurnFromServer, params);
+  } catch {
+    // best-effort
+  }
+}
+
+export async function syncAiConversationArchiveToConvex(legacyConvId: string): Promise<void> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return;
+    await convexServer.fetchAuthMutation(api.aiConversations.syncArchiveFromServer, { legacyConvId });
+  } catch {
+    // best-effort
+  }
+}
+
+// ─── AI Learning Paths ────────────────────────────────────────────────────────
+
+export async function syncLearningPathToConvex(params: {
+  goal: string;
+  currentLevel: 'Débutant' | 'Intermédiaire' | 'Avancé';
+  summary: string;
+  focusSkills: string[];
+  steps: Array<{
+    id: string;
+    order: number;
+    kind: 'course' | 'lesson' | 'quiz' | 'exercise' | 'project';
+    targetId: string;
+    targetSlug?: string;
+    title: string;
+    reason: string;
+    estimatedMinutes: number;
+    priority: 'critique' | 'recommandé' | 'consolidation';
+    status: 'todo' | 'in_progress' | 'done';
+    href: string;
+  }>;
+  generatedBy: 'ai_gemini' | 'adaptive_engine';
+}): Promise<void> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return;
+    await convexServer.fetchAuthMutation(api.aiLearningPaths.syncFromServer, params);
+  } catch {
+    // best-effort
+  }
+}
+
+// ─── AI Student Analysis ──────────────────────────────────────────────────────
+
+export async function syncStudentAnalysisSummaryToConvex(params: {
+  pedagogicalSummary?: string;
+}): Promise<void> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return;
+    await convexServer.fetchAuthMutation(api.aiStudentAnalysis.syncSummaryFromServer, params);
+  } catch {
+    // best-effort
+  }
+}
+
+// ─── Student Portfolio ────────────────────────────────────────────────────────
+
+export async function syncPortfolioToConvex(params: {
+  headline: string;
+  bio: string;
+  location: string;
+  githubUrl?: string;
+  linkedinUrl?: string;
+  websiteUrl?: string;
+  availableForWork: boolean;
+  customSkills: string[];
+}): Promise<void> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return;
+    await convexServer.fetchAuthMutation(api.studentPortfolios.syncFromServer, params);
+  } catch {
+    // best-effort
+  }
+}

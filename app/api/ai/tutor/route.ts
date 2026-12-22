@@ -12,6 +12,7 @@ import { GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
+import { syncAiConversationArchiveToConvex, syncAiTurnToConvex } from '@/lib/server/convex-sync';
 
 function getOrDefaultPreferences(userId: string, map: Record<string, AiPreferences>): AiPreferences {
   return (
@@ -131,6 +132,7 @@ export async function POST(req: NextRequest) {
     conv.archived = true;
     conv.updatedAt = new Date().toISOString();
     await saveStoreAsync(store);
+    void syncAiConversationArchiveToConvex(conversationId);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -346,6 +348,16 @@ export async function POST(req: NextRequest) {
       tokensUsed: userTokens + assistantTokens,
     });
     await saveStoreAsync(store);
+
+    void syncAiTurnToConvex({
+      legacyConvId: conv.id,
+      module: 'aiTutor',
+      title: conv.title,
+      mode,
+      userContent: message,
+      assistantContent: reply,
+      tokensEstimated: userTokens + assistantTokens,
+    });
 
     return NextResponse.json({
       conversation: conv,

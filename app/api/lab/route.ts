@@ -18,7 +18,7 @@ import {
   normalizeWorkspaceFilePath,
 } from '@/lib/core/lesson-workspace';
 import { verifySameOriginRequest } from '@/lib/server/security';
-import { syncProjectSubmissionToConvex } from '@/lib/server/convex-sync';
+import { syncProjectSubmissionToConvex, syncPortfolioToConvex } from '@/lib/server/convex-sync';
 import {
   getSessionUser,
   serializeClientState,
@@ -310,6 +310,17 @@ export async function POST(req: NextRequest) {
 
     store.portfolioProfiles[user.id] = updated;
     await saveStoreAsync(store);
+
+    void syncPortfolioToConvex({
+      headline: updated.headline,
+      bio: updated.bio,
+      location: updated.location,
+      githubUrl: updated.githubUrl || undefined,
+      linkedinUrl: updated.linkedinUrl || undefined,
+      websiteUrl: updated.websiteUrl || undefined,
+      availableForWork: updated.availableForWork,
+      customSkills: updated.customSkills,
+    });
 
     return NextResponse.json({
       message: 'Portfolio mis à jour.',

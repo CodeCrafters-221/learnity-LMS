@@ -12,6 +12,7 @@ import { GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
+import { syncStudentAnalysisSummaryToConvex } from '@/lib/server/convex-sync';
 
 function computeAnalysisForUser(
   store: Awaited<ReturnType<typeof loadStoreAsync>>,
@@ -90,6 +91,7 @@ export async function POST(req: NextRequest) {
     const saved = { ...analysis, pedagogicalSummary: existingSummary };
     store.aiStudentAnalyses[actor.id] = saved;
     await saveStoreAsync(store);
+    void syncStudentAnalysisSummaryToConvex({ pedagogicalSummary: existingSummary });
     return NextResponse.json({
       analysis: saved,
       state: serializeClientState(store, actor),
@@ -121,6 +123,8 @@ export async function POST(req: NextRequest) {
       tokensUsed: estimateTokens(summary) + 180,
     });
     await saveStoreAsync(store);
+
+    void syncStudentAnalysisSummaryToConvex({ pedagogicalSummary: summary });
 
     return NextResponse.json({
       analysis: saved,
