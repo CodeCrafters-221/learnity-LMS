@@ -359,10 +359,11 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
           <div className="flex flex-wrap items-center gap-2">
             <Button
               nativeButton={false}
+              variant="outline"
               render={
                 <Link
                   href="/admin/pratique/nouveau?kind=challenge"
-                  className="h-9 px-3 rounded-xl bg-white border border-[#E8E5DE] hover:border-[#141413] text-[#141413] text-xs font-bold inline-flex items-center gap-1.5"
+                  className="h-9 px-3 rounded-xl bg-white hover:bg-[#FAF8F5] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-[#141413] text-xs font-bold inline-flex items-center gap-1.5"
                 />
               }
             >
@@ -371,10 +372,11 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
             </Button>
             <Button
               nativeButton={false}
+              variant="outline"
               render={
                 <Link
                   href="/admin/pratique/nouveau?kind=project"
-                  className="h-9 px-3 rounded-xl bg-white border border-[#E8E5DE] hover:border-[#141413] text-[#141413] text-xs font-bold inline-flex items-center gap-1.5"
+                  className="h-9 px-3 rounded-xl bg-white hover:bg-[#FAF8F5] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-[#141413] text-xs font-bold inline-flex items-center gap-1.5"
                 />
               }
             >

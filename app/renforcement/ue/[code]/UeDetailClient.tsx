@@ -470,7 +470,7 @@ function UeDetailContent({
                               ? `/renforcement/ue/${ueItem.code}/prepa?tab=flashcards`
                               : '/renforcement#tarifs'
                           }
-                          className="px-4 h-10 rounded-xl border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs font-bold whitespace-nowrap"
+                          className="px-4 h-10 rounded-xl border-white/20 bg-white/10 hover:bg-white/20 text-white hover:text-white text-xs font-bold whitespace-nowrap"
                         />
                       }
                     >

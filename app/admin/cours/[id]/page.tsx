@@ -445,7 +445,7 @@ function AdminCourseStudio({
             kind={course.kind}
             defaultTargetCourseId={course.id}
             triggerLabel="Importer un tome PDF"
-            triggerClassName="px-3 h-8 rounded-xl bg-[#262522] hover:bg-[#35332F] border-[#3B3934] text-white text-xs font-bold gap-1.5 cursor-pointer"
+            triggerClassName="px-3 h-8 rounded-xl bg-[#262522] hover:bg-[#35332F] border-[#3B3934] text-white hover:text-white text-xs font-bold gap-1.5 cursor-pointer"
           />
           <Button
             nativeButton={false}

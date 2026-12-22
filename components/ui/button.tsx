@@ -1,3 +1,4 @@
+import { cloneElement, isValidElement } from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { Loader2 } from "lucide-react"
@@ -53,15 +54,28 @@ function Button({
   loading = false,
   disabled,
   children,
+  render,
   ...props
 }: ButtonProps) {
+  const renderClassName =
+    isValidElement<{ className?: string }>(render) &&
+    typeof render.props.className === "string"
+      ? render.props.className
+      : undefined
+
+  const resolvedRender =
+    renderClassName !== undefined && isValidElement<{ className?: string }>(render)
+      ? cloneElement(render, { className: undefined })
+      : render
+
   return (
     <ButtonPrimitive
       data-slot="button"
       data-loading={loading ? "true" : undefined}
       aria-busy={loading || undefined}
       disabled={disabled || loading}
-      className={cn(buttonVariants({ variant, size, className }))}
+      render={resolvedRender}
+      className={cn(buttonVariants({ variant, size }), renderClassName, className)}
       {...props}
     >
       {loading && <Loader2 className="animate-spin" aria-hidden="true" />}
