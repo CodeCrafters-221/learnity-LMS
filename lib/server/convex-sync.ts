@@ -1,7 +1,18 @@
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
-import { isConvexAuthConfigured } from '@/lib/convex/config';
+import { ConvexHttpClient } from 'convex/browser';
+import { isConvexAuthConfigured, getConvexUrl } from '@/lib/convex/config';
 import { getConvexAuthNextServer } from '@/lib/convex/server';
+
+/**
+ * Returns an anonymous ConvexHttpClient for internal server→Convex calls that
+ * don't need a user session (newsletter, contact, audit, plans sync).
+ * Returns null when NEXT_PUBLIC_CONVEX_URL is not configured.
+ */
+function getAnonymousClient(): ConvexHttpClient | null {
+  const url = getConvexUrl();
+  return url ? new ConvexHttpClient(url) : null;
+}
 
 async function getAuthedServer() {
   if (!isConvexAuthConfigured()) return null;
@@ -224,5 +235,230 @@ export async function syncProjectSubmissionToConvex(params: {
       err instanceof Error ? err.message : String(err)
     );
     return false;
+  }
+}
+
+// ─── Plans ────────────────────────────────────────────────────────────────────
+
+export async function syncPlanToConvex(params: {
+  planId: string;
+  name: string;
+  priceFcfa: number;
+  originalPriceFcfa?: number;
+  discountBadge?: string;
+  durationDays: number;
+  periodLabel: string;
+  monthlyEquivalent?: string;
+  description: string;
+  features: string[];
+  scopes: ('all_courses' | 'reinforcement')[];
+  displayOn: 'public' | 'reinforcement';
+  highlighted?: boolean;
+  updatedBy?: string;
+}): Promise<boolean> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(api.plans.upsertPlan, params);
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncPlanToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+// ─── Newsletter ───────────────────────────────────────────────────────────────
+
+/**
+ * Subscribe an email to the newsletter in Convex.
+ * Uses an anonymous client because no user session is required.
+ */
+export async function syncNewsletterSubscribeToConvex(params: {
+  email: string;
+  source?: string;
+}): Promise<boolean> {
+  try {
+    const client = getAnonymousClient();
+    if (!client) return false;
+    await client.mutation(api.newsletter.subscribe, params);
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncNewsletterSubscribeToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+// ─── Contact messages ─────────────────────────────────────────────────────────
+
+/**
+ * Save a contact form submission to Convex.
+ * Uses an anonymous client (public route, no session required).
+ */
+export async function syncContactMessageToConvex(params: {
+  localId: string;
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+}): Promise<boolean> {
+  try {
+    const client = getAnonymousClient();
+    if (!client) return false;
+    await client.mutation(api.contactMessages.submit, params);
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncContactMessageToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+/**
+ * Update the status of a contact message in Convex by its legacy localId.
+ * Requires an authenticated admin server.
+ */
+export async function syncContactMessageStatusToConvex(params: {
+  localId: string;
+  status: 'Nouveau' | 'Traité';
+}): Promise<boolean> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(
+      api.contactMessages.updateStatusByLocalId,
+      params
+    );
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncContactMessageStatusToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+// ─── Audit logs ───────────────────────────────────────────────────────────────
+
+/**
+ * Write an audit log entry to Convex.
+ * Best-effort: failures are silently ignored so they never block admin actions.
+ * Uses the authenticated server so the admin session doubles as proof of identity.
+ */
+export async function syncAuditLogToConvex(params: {
+  actor: string;
+  action: string;
+  target: string;
+}): Promise<void> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return;
+    await convexServer.fetchAuthMutation(api.auditLogs.insertEntry, params);
+  } catch {
+    // Best-effort only — never block admin actions.
+  }
+}
+
+// ─── AI Conversations (Tutor) ─────────────────────────────────────────────────
+
+export async function syncAiTurnToConvex(params: {
+  legacyConvId: string;
+  module: 'aiTutor' | 'aiCodeAssistant';
+  title: string;
+  mode: 'explain' | 'simplify' | 'example' | 'exercise' | 'socratic';
+  userContent: string;
+  assistantContent: string;
+  tokensEstimated: number;
+}): Promise<void> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return;
+    await convexServer.fetchAuthMutation(api.aiConversations.syncTurnFromServer, params);
+  } catch {
+    // best-effort
+  }
+}
+
+export async function syncAiConversationArchiveToConvex(legacyConvId: string): Promise<void> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return;
+    await convexServer.fetchAuthMutation(api.aiConversations.syncArchiveFromServer, { legacyConvId });
+  } catch {
+    // best-effort
+  }
+}
+
+// ─── AI Learning Paths ────────────────────────────────────────────────────────
+
+export async function syncLearningPathToConvex(params: {
+  goal: string;
+  currentLevel: 'Débutant' | 'Intermédiaire' | 'Avancé';
+  summary: string;
+  focusSkills: string[];
+  steps: Array<{
+    id: string;
+    order: number;
+    kind: 'course' | 'lesson' | 'quiz' | 'exercise' | 'project';
+    targetId: string;
+    targetSlug?: string;
+    title: string;
+    reason: string;
+    estimatedMinutes: number;
+    priority: 'critique' | 'recommandé' | 'consolidation';
+    status: 'todo' | 'in_progress' | 'done';
+    href: string;
+  }>;
+  generatedBy: 'ai_gemini' | 'adaptive_engine';
+}): Promise<void> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return;
+    await convexServer.fetchAuthMutation(api.aiLearningPaths.syncFromServer, params);
+  } catch {
+    // best-effort
+  }
+}
+
+// ─── AI Student Analysis ──────────────────────────────────────────────────────
+
+export async function syncStudentAnalysisSummaryToConvex(params: {
+  pedagogicalSummary?: string;
+}): Promise<void> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return;
+    await convexServer.fetchAuthMutation(api.aiStudentAnalysis.syncSummaryFromServer, params);
+  } catch {
+    // best-effort
+  }
+}
+
+// ─── Student Portfolio ────────────────────────────────────────────────────────
+
+export async function syncPortfolioToConvex(params: {
+  headline: string;
+  bio: string;
+  location: string;
+  githubUrl?: string;
+  linkedinUrl?: string;
+  websiteUrl?: string;
+  availableForWork: boolean;
+  customSkills: string[];
+}): Promise<void> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return;
+    await convexServer.fetchAuthMutation(api.studentPortfolios.syncFromServer, params);
+  } catch {
+    // best-effort
   }
 }

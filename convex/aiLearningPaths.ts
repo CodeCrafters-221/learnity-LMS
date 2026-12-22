@@ -65,6 +65,43 @@ export const updateStepStatus = mutation({
   },
 });
 
+
+/**
+ * Upsert a learning path from the Next.js API route.
+ * Called via fetchAuthMutation.
+ */
+export const syncFromServer = mutation({
+  args: {
+    goal: v.string(),
+    currentLevel: courseLevelValidator,
+    summary: v.string(),
+    focusSkills: v.array(v.string()),
+    steps: v.array(stepValidator),
+    generatedBy: v.union(v.literal('ai_gemini'), v.literal('adaptive_engine')),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const now = Date.now();
+    const existing = await ctx.db
+      .query('aiLearningPaths')
+      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+      .unique();
+
+    if (existing) {
+      await ctx.db.patch(existing._id, { ...args, updatedAt: now });
+    } else {
+      await ctx.db.insert('aiLearningPaths', {
+        userId: auth.appUser._id,
+        ...args,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    return null;
+  },
+});
+
 export const upsertLearningPathInternal = internalMutation({
   args: {
     userId: v.id('users'),

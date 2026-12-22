@@ -52,6 +52,9 @@ import {
   syncPaymentRefundToConvex,
   syncPaymentRejectToConvex,
   syncReviewModerationToConvex,
+  syncPlanToConvex,
+  syncContactMessageStatusToConvex,
+  syncAuditLogToConvex,
 } from '@/lib/server/convex-sync';
 import {
   createMeetEvent,
@@ -97,6 +100,8 @@ export async function POST(req: NextRequest) {
       target,
       date: "Aujourd'hui",
     });
+    // Persist to Convex (best-effort, fire-and-forget)
+    void syncAuditLogToConvex({ actor: actor.name, action: act, target });
   };
 
   const syncCourseCounts = (course: Course) => {
@@ -1162,6 +1167,23 @@ export async function POST(req: NextRequest) {
     }
     logAudit('Modification offre', `${plan.name} · ${plan.priceFcfa} FCFA`);
     await saveStoreAsync(store);
+    // Persist to Convex (best-effort)
+    void syncPlanToConvex({
+      planId: plan.id,
+      name: plan.name,
+      priceFcfa: plan.priceFcfa,
+      originalPriceFcfa: plan.originalPriceFcfa,
+      discountBadge: plan.discountBadge,
+      durationDays: plan.durationDays,
+      periodLabel: plan.periodLabel,
+      monthlyEquivalent: plan.monthlyEquivalent,
+      description: plan.description,
+      features: plan.features,
+      scopes: plan.scopes,
+      displayOn: plan.displayOn,
+      highlighted: plan.highlighted,
+      updatedBy: actor.name,
+    });
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1349,6 +1371,8 @@ export async function POST(req: NextRequest) {
       msg.status = status;
       logAudit('Traitement message contact', `${msg.name} → ${status}`);
       await saveStoreAsync(store);
+      // Persist status change to Convex (best-effort)
+      void syncContactMessageStatusToConvex({ localId: messageId, status });
     }
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }

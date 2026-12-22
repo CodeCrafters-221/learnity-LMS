@@ -240,3 +240,49 @@ export const listAtRiskStudentsForStaff = query({
     return results.sort((a, b) => b.dropoutRiskScore - a.dropoutRiskScore);
   },
 });
+
+/**
+ * Persist the AI-generated pedagogical summary from the Next.js API route.
+ * Called via fetchAuthMutation.
+ */
+export const syncSummaryFromServer = mutation({
+  args: { pedagogicalSummary: v.optional(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const now = Date.now();
+    const existing = await ctx.db
+      .query('aiStudentAnalyses')
+      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+      .unique();
+
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        pedagogicalSummary: args.pedagogicalSummary,
+        computedAt: now,
+      });
+    } else {
+      await ctx.db.insert('aiStudentAnalyses', {
+        userId: auth.appUser._id,
+        masteredSkills: [],
+        recurringDifficulties: [],
+        uncomprehendedLessons: [],
+        nextRecommendedSteps: [],
+        dropoutRiskLevel: 'low',
+        dropoutRiskScore: 0,
+        dropoutSignals: [],
+        metrics: {
+          completedLessons: 0,
+          totalPublishedLessons: 0,
+          passedQuizzes: 0,
+          averageQuizScore: 0,
+          passedExercises: 0,
+          streakDays: 0,
+        },
+        pedagogicalSummary: args.pedagogicalSummary,
+        computedAt: now,
+      });
+    }
+    return null;
+  },
+});
