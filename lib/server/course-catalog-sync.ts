@@ -840,6 +840,86 @@ export type PdfImportChapter = {
   };
 };
 
+function looksLikeConvexId(value: string): boolean {
+  // Convex document IDs are opaque alphanumeric strings (never contain underscores or hyphens)
+  return /^[a-z0-9]{16,}$/i.test(value);
+}
+
+/**
+ * Resolves a target course identifier (which may be a real Convex `_id` or a
+ * legacy local store id like `ue_inf355_1797929457540`) to a valid Convex
+ * `courses._id`, or returns `undefined` if no matching native course exists.
+ */
+export async function resolveConvexCourseId(
+  rawCourseId: string | undefined,
+  hint?: { ueCode?: string; title?: string; slug?: string }
+): Promise<string | undefined> {
+  const candidate = (rawCourseId ?? '').trim();
+  if (!candidate) return undefined;
+
+  if (!isConvexAuthConfigured()) {
+    return looksLikeConvexId(candidate) ? candidate : undefined;
+  }
+  const convexServer = getConvexAuthNextServer();
+  if (!convexServer) {
+    return looksLikeConvexId(candidate) ? candidate : undefined;
+  }
+
+  try {
+    const courses = (await convexServer.fetchAuthQuery(
+      api.courses.listForStaff,
+      {}
+    )) as Array<{
+      _id: string;
+      slug?: string;
+      title?: string;
+      ueCode?: string;
+    }>;
+
+    // 1. Exact Convex _id match
+    const byId = courses.find((c) => c._id === candidate);
+    if (byId) return byId._id;
+
+    // 2. Slug match
+    const bySlug = courses.find(
+      (c) =>
+        c.slug === candidate ||
+        (hint?.slug && c.slug === hint.slug)
+    );
+    if (bySlug) return bySlug._id;
+
+    // 3. UE code match (from hint or extracted from legacy id like ue_inf355_...)
+    const extractedUe = candidate.match(/^ue_([a-z0-9]+)_/i)?.[1]?.toUpperCase();
+    const targetUe = (hint?.ueCode ?? extractedUe ?? '').trim().toUpperCase();
+    if (targetUe) {
+      const byUe = courses.find(
+        (c) => (c.ueCode ?? '').trim().toUpperCase() === targetUe
+      );
+      if (byUe) return byUe._id;
+    }
+
+    // 4. Case-insensitive title match
+    const targetTitle = (hint?.title ?? '').trim().toLowerCase();
+    if (targetTitle) {
+      const byTitle = courses.find(
+        (c) => (c.title ?? '').trim().toLowerCase() === targetTitle
+      );
+      if (byTitle) return byTitle._id;
+    }
+
+    console.warn(
+      `[course-catalog-sync] Cours cible "${candidate}" introuvable dans Convex (sera créé comme nouveau cours).`
+    );
+    return undefined;
+  } catch (err) {
+    console.warn(
+      '[course-catalog-sync] Échec resolveConvexCourseId:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return looksLikeConvexId(candidate) ? candidate : undefined;
+  }
+}
+
 /**
  * Writes a full PDF import directly into native Convex tables
  * (courses / chapters / lessons / quizzes / questions).
