@@ -54,10 +54,8 @@ export interface ExtractedPdfCourseResult {
 
 const PDF_GEMINI_MODELS = Array.from(
   new Set([
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
+    FREE_GEMINI_MODEL,       // gemini-3.5-flash-lite (modèle actif recommandé)
     'gemini-2.0-flash',
-    FREE_GEMINI_MODEL,
   ])
 );
 
