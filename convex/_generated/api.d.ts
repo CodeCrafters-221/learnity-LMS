@@ -48,6 +48,7 @@ import type * as lib_rbac from "../lib/rbac.js";
 import type * as newsletter from "../newsletter.js";
 import type * as notifications from "../notifications.js";
 import type * as payments from "../payments.js";
+import type * as pdfImport from "../pdfImport.js";
 import type * as plans from "../plans.js";
 import type * as progress from "../progress.js";
 import type * as projects from "../projects.js";
@@ -109,6 +110,7 @@ declare const fullApi: ApiFromModules<{
   newsletter: typeof newsletter;
   notifications: typeof notifications;
   payments: typeof payments;
+  pdfImport: typeof pdfImport;
   plans: typeof plans;
   progress: typeof progress;
   projects: typeof projects;

@@ -1,17 +1,13 @@
 import fs from 'node:fs';
 import { NextRequest, NextResponse } from 'next/server';
-import { recomputeCourseCounts, slugifyCourseTitle } from '@/lib/core/admin';
-import type { ImageContentBlock, LessonContentBlock, PdfCoursePlan } from '@/lib/core/lesson-blocks';
+import { slugifyCourseTitle } from '@/lib/core/admin';
+import type { LessonContentBlock, ImageContentBlock, PdfCoursePlan } from '@/lib/core/lesson-blocks';
 import { isStaffRole } from '@/lib/core/rbac';
 import type {
-  Chapter,
-  Course,
   CourseKind,
   CourseLevel,
-  Lesson,
   LessonExercise,
   LessonResource,
-  Quiz,
 } from '@/lib/core/types';
 import { GeminiConfigError } from '@/lib/server/gemini-quiz';
 import {
@@ -27,9 +23,11 @@ import {
   saveUploadedResource,
 } from '@/lib/server/resource-storage';
 import {
-  persistCatalogEntityToConvex,
-  persistCourseToConvex,
+  importCourseToConvex,
   uploadPdfToConvexStorage,
+  type PdfImportChapter,
+  type PdfImportCourseMeta,
+  type PdfImportLesson,
 } from '@/lib/server/course-catalog-sync';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
@@ -98,7 +96,7 @@ async function fetchStoredPdfBuffer(
   throw new Error('URL de PDF non autorisée (seul le stockage Convex ou local est accepté).');
 }
 
-function pickAccentVariant(domain: string): Course['accentVariant'] {
+function pickAccentVariant(domain: string): 'dark' | 'orange' | 'cream' | 'yellow' | 'peach' {
   if (domain === 'IA' || domain === 'Data & IA') return 'dark';
   if (domain === 'Web design') return 'yellow';
   if (domain === 'E-commerce') return 'peach';
@@ -305,205 +303,107 @@ async function commitImportedChapters(params: {
     pdfStoredInConvex,
   } = params;
 
-  const existingCourse = targetCourseId
-    ? [...store.courses, ...store.renforcementCourses].find((c) => c.id === targetCourseId)
-    : undefined;
-
-  if (targetCourseId && !existingCourse) {
-    return NextResponse.json(
-      { error: 'Le cours cible sélectionné est introuvable.' },
-      { status: 404 }
-    );
-  }
-
   const nowTs = Date.now();
-  const courseId = existingCourse
-    ? existingCourse.id
-    : kind === 'reinforcement'
-      ? `renfo_pdf_${nowTs}`
-      : `course_pdf_${nowTs}`;
-  const slug = existingCourse
-    ? existingCourse.slug
-    : `${slugifyCourseTitle(plan.title) || 'cours-pdf'}-${nowTs.toString().slice(-4)}`;
   const level: CourseLevel =
     plan.level === 'Avancé' || plan.level === 'Intermédiaire' ? plan.level : 'Débutant';
 
-  const chapterOrderOffset = existingCourse ? existingCourse.chapters.length : 0;
-  const existingLessonCount = existingCourse
-    ? existingCourse.chapters.reduce((sum, ch) => sum + ch.lessons.length, 0)
-    : 0;
-  const courseTitleForQuiz = existingCourse ? existingCourse.title : plan.title;
+  // ── Convert ExtractedChapterPayload[] → PdfImportChapter[] ────────────────
+  let globalLessonRank = 0;
+  let pdfAttached = false;
 
-  const createdQuizzes: Quiz[] = [];
-  const chapters: Chapter[] = [];
-  let globalLessonRank = existingLessonCount;
-  let attachedPdf = false;
+  const importChapters: PdfImportChapter[] = extractedChapters.map((extCh, chIdx) => {
+    const isLastChapter = chIdx === extractedChapters.length - 1;
+    const hasQuiz = extCh.quizQuestions && extCh.quizQuestions.length > 0;
 
-  for (let chIdx = 0; chIdx < extractedChapters.length; chIdx++) {
-    const extCh = extractedChapters[chIdx];
-    const chapterOrder = chapterOrderOffset + chIdx + 1;
-    const chapterId = `ch_pdf_${nowTs}_${chapterOrder}`;
-    const lessons: Lesson[] = [];
-
-    for (let lIdx = 0; lIdx < extCh.lessons.length; lIdx++) {
-      const extLesson = extCh.lessons[lIdx];
+    const lessons: PdfImportLesson[] = extCh.lessons.map((extLesson, lIdx) => {
       globalLessonRank += 1;
-      const lessonId = `les_pdf_${nowTs}_${chapterOrder}_${lIdx + 1}`;
+      const resources: LessonResource[] =
+        !pdfAttached && originalPdfResource ? [originalPdfResource] : [];
+      if (!pdfAttached && originalPdfResource) pdfAttached = true;
 
-      const lesson: Lesson = {
-        id: lessonId,
-        chapterId,
+      return {
+        tempId: `les_${chIdx}_${lIdx}`,
         title: extLesson.title,
-        type: 'Texte',
+        type: 'Texte' as const,
         duration: extLesson.duration || '12 min',
-        previewRank: !existingCourse && globalLessonRank <= 2 ? globalLessonRank : null,
+        previewRank: !targetCourseId && globalLessonRank <= 2 ? globalLessonRank : null,
         xpReward: extLesson.exercise ? 35 : 25,
         summary: extLesson.summary,
         contentMarkdown: extLesson.contentMarkdown,
-        contentBlocks:
-          extLesson.contentBlocks.length > 0 ? extLesson.contentBlocks : undefined,
+        contentBlocksJson:
+          extLesson.contentBlocks && extLesson.contentBlocks.length > 0
+            ? JSON.stringify(extLesson.contentBlocks)
+            : undefined,
         codeLanguage: extLesson.codeLanguage,
         codeSnippet: extLesson.codeSnippet,
         keyTakeaway: extLesson.keyTakeaway,
         exercise: extLesson.exercise,
-        resources: !attachedPdf && originalPdfResource ? [originalPdfResource] : undefined,
+        resources: resources.length > 0 ? resources : undefined,
+        isQuizLesson: false,
       };
-      if (!attachedPdf && originalPdfResource) attachedPdf = true;
-      lessons.push(lesson);
-    }
+    });
 
-    if (extCh.quizQuestions && extCh.quizQuestions.length > 0) {
-      const quizId = `quiz_pdf_${nowTs}_${chapterOrder}`;
-      const isLastChapter = chIdx === extractedChapters.length - 1;
-      const quiz: Quiz = {
-        id: quizId,
-        courseId,
-        chapterId,
-        chapterTitle: extCh.title,
-        title: extCh.quizTitle || `Quiz — ${extCh.title}`,
-        courseLabel: courseTitleForQuiz,
-        durationSeconds: Math.max(300, extCh.quizQuestions.length * 90),
-        passScorePercent: 70,
-        xpReward: isLastChapter ? 100 : 60,
-        isFinalTest: isLastChapter,
-        questions: extCh.quizQuestions.map((q, qIdx) => ({
-          id: `q_pdf_${nowTs}_${chapterOrder}_${qIdx + 1}`,
-          prompt: q.prompt,
-          code: q.code,
-          type: q.type,
-          choices: q.choices,
-          correctChoiceIds: q.correctChoiceIds,
-          explanation: q.explanation,
-          hint: q.hint,
-          chapterTitle: q.chapterTitle || extCh.title,
-        })),
-      };
-      createdQuizzes.push(quiz);
-
+    // Add quiz lesson if this chapter has quiz questions
+    if (hasQuiz) {
       globalLessonRank += 1;
+      const quizTitle = extCh.quizTitle || `Quiz — ${extCh.title}`;
+      const durationSeconds = Math.max(300, extCh.quizQuestions!.length * 90);
       lessons.push({
-        id: `les_pdf_quiz_${nowTs}_${chapterOrder}`,
-        chapterId,
-        title: quiz.title,
-        type: 'Quiz',
-        duration: `${Math.ceil(quiz.durationSeconds / 60)} min`,
+        tempId: `les_quiz_${chIdx}`,
+        title: quizTitle,
+        type: 'Quiz' as const,
+        duration: `${Math.ceil(durationSeconds / 60)} min`,
         previewRank: null,
-        xpReward: quiz.xpReward,
-        summary: `Vérifie tes acquis avec ${quiz.questions.length} questions issues du support PDF.`,
-        quizId,
-        questionCount: quiz.questions.length,
+        xpReward: isLastChapter ? 100 : 60,
+        summary: `Vérifie tes acquis avec ${extCh.quizQuestions!.length} questions issues du support PDF.`,
+        isQuizLesson: true,
       });
     }
 
-    chapters.push({
-      id: chapterId,
-      courseId,
-      order: chapterOrder,
+    const quiz: PdfImportChapter['quiz'] = hasQuiz
+      ? {
+          tempId: `quiz_${chIdx}`,
+          title: extCh.quizTitle || `Quiz — ${extCh.title}`,
+          isFinalTest: isLastChapter,
+          durationSeconds: Math.max(300, extCh.quizQuestions!.length * 90),
+          passScorePercent: 70,
+          xpReward: isLastChapter ? 100 : 60,
+          questions: extCh.quizQuestions!.map((q, qIdx) => ({
+            tempId: `q_${chIdx}_${qIdx}`,
+            order: qIdx + 1,
+            prompt: q.prompt,
+            code: q.code,
+            type: q.type,
+            choices: q.choices,
+            correctChoiceIds: q.correctChoiceIds,
+            explanation: q.explanation,
+            hint: q.hint,
+            chapterTitle: q.chapterTitle || extCh.title,
+          })),
+        }
+      : undefined;
+
+    return {
+      tempId: `ch_${chIdx}`,
+      order: chIdx + 1,
       title: extCh.title,
       description: extCh.description || undefined,
       lessons,
-    });
-  }
+      quiz,
+    };
+  });
 
-  const addedLessonsCount = chapters.reduce((sum, ch) => sum + ch.lessons.length, 0);
-
-  if (existingCourse) {
-    if (createdQuizzes.some((q) => q.isFinalTest)) {
-      for (const existingQuiz of store.quizzes) {
-        if (existingQuiz.courseId === existingCourse.id && existingQuiz.isFinalTest) {
-          existingQuiz.isFinalTest = false;
-        }
-      }
-    }
-
-    existingCourse.chapters.push(...chapters);
-    existingCourse.objectives = Array.from(
-      new Set([...existingCourse.objectives, ...(plan.objectives ?? [])])
-    ).slice(0, 12);
-    existingCourse.tags = Array.from(
-      new Set([...existingCourse.tags, ...(plan.tags ?? [])])
-    ).slice(0, 12);
-
-    const counts = recomputeCourseCounts(existingCourse);
-    existingCourse.lessonCount = counts.lessonCount;
-    existingCourse.quizCount = counts.quizCount;
-    existingCourse.hasFinalTest = counts.hasFinalTest;
-    existingCourse.format = counts.primaryFormat;
-    if (counts.totalDurationSeconds > 0) {
-      existingCourse.totalDuration = counts.totalDuration;
-    }
-
-    for (const quiz of createdQuizzes) {
-      store.quizzes.push(quiz);
-    }
-
-    store.auditLogs.unshift({
-      id: `audit_${nowTs}`,
-      actor: sessionUser.name,
-      action: auditActionLabel,
-      target: `${existingCourse.title} (+${chapters.length} chapitres, +${addedLessonsCount} leçons, +${createdQuizzes.length} quiz)`,
-      date: "Aujourd'hui",
-    });
-
-    await saveStoreAsync(store);
-    const [convexSync] = await Promise.all([
-      persistCourseToConvex(existingCourse),
-      ...createdQuizzes.map((q) => persistCatalogEntityToConvex('quiz', q.id, q)),
-    ]);
-
-    return NextResponse.json({
-      createdCourseId: existingCourse.id,
-      courseSlug: existingCourse.slug,
-      convexSynced: convexSync.ok,
-      convexError: convexSync.ok ? undefined : convexSync.error,
-      pdfStoredInConvex: Boolean(pdfStoredInConvex),
-      appendedToExisting: true,
-      summary: {
-        chaptersCount: chapters.length,
-        lessonsCount: addedLessonsCount,
-        quizzesCount: createdQuizzes.length,
-        modelUsed,
-      },
-      state: serializeClientState(store, sessionUser),
-    });
-  }
-
-  const newCourse: Course = {
-    id: courseId,
-    slug,
-    kind,
+  // ── Build course meta ─────────────────────────────────────────────────────
+  const meta: PdfImportCourseMeta = {
+    existingCourseId: targetCourseId as never, // Convex _id or undefined
     title: plan.title.trim(),
     subtitle: plan.subtitle.trim(),
+    kind,
     domain: plan.domain.trim() || 'Développement web',
     technology: plan.technology.trim() || 'HTML & CSS',
     level,
     format: 'Texte',
     status: 'Brouillon',
-    isNew: true,
-    lessonCount: 0,
-    quizCount: 0,
-    hasFinalTest: false,
-    totalDuration: plan.totalDuration || '2 h 30',
     lifetimePriceFcfa,
     accentVariant: pickAccentVariant(plan.domain),
     iconText: pickIconText(plan.technology, plan.domain),
@@ -512,61 +412,58 @@ async function commitImportedChapters(params: {
       plan.objectives && plan.objectives.length > 0
         ? plan.objectives
         : ['Maîtriser les notions clés du support de cours.'],
-    tags: plan.tags && plan.tags.length > 0 ? plan.tags : [plan.technology, 'Cours structuré'],
-    ownerId: sessionUser.id,
+    tags:
+      plan.tags && plan.tags.length > 0
+        ? plan.tags
+        : [plan.technology, 'Cours structuré'],
+    totalDuration: plan.totalDuration || '2 h 30',
+    ownerId: sessionUser.id, // This is the Convex users._id (string)
     ueCode: kind === 'reinforcement' ? ueCode : undefined,
     semester: kind === 'reinforcement' ? semester : undefined,
     credits: kind === 'reinforcement' ? 4 : undefined,
     examPrepReady: kind === 'reinforcement' ? true : undefined,
-    chapters,
+    slug: `${slugifyCourseTitle(plan.title) || 'cours-pdf'}-${nowTs.toString().slice(-4)}`,
   };
 
-  const counts = recomputeCourseCounts(newCourse);
-  newCourse.lessonCount = counts.lessonCount;
-  newCourse.quizCount = counts.quizCount;
-  newCourse.hasFinalTest = counts.hasFinalTest;
-  newCourse.format = counts.primaryFormat;
-  if (counts.totalDurationSeconds > 0) {
-    newCourse.totalDuration = counts.totalDuration;
-  }
+  // ── Write directly to Convex native tables ────────────────────────────────
+  const convexResult = await importCourseToConvex({ meta, chapters: importChapters });
 
-  if (kind === 'reinforcement') {
-    store.renforcementCourses.unshift(newCourse);
-  } else {
-    store.courses.unshift(newCourse);
-  }
-
-  for (const quiz of createdQuizzes) {
-    store.quizzes.push(quiz);
-  }
+  // ── Audit log in local store (best-effort) ────────────────────────────────
+  const summary = convexResult.ok
+    ? {
+        chaptersCount: convexResult.chaptersCount,
+        lessonsCount: convexResult.lessonsCount,
+        quizzesCount: convexResult.quizzesCount,
+      }
+    : {
+        chaptersCount: importChapters.length,
+        lessonsCount: globalLessonRank,
+        quizzesCount: 0,
+      };
 
   store.auditLogs.unshift({
     id: `audit_${nowTs}`,
     actor: sessionUser.name,
     action: auditActionLabel,
-    target: `${newCourse.title} (${chapters.length} chapitres, ${newCourse.lessonCount} leçons, ${createdQuizzes.length} quiz)`,
+    target: `${plan.title} (${summary.chaptersCount} ch., ${summary.lessonsCount} leçons, ${summary.quizzesCount} quiz)`,
     date: "Aujourd'hui",
   });
-
   await saveStoreAsync(store);
-  const [convexSync] = await Promise.all([
-    persistCourseToConvex(newCourse),
-    ...createdQuizzes.map((q) => persistCatalogEntityToConvex('quiz', q.id, q)),
-  ]);
+
+  if (!convexResult.ok) {
+    return NextResponse.json(
+      { error: `Échec de l'écriture dans Convex : ${convexResult.error}` },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json({
-    createdCourseId: newCourse.id,
-    courseSlug: newCourse.slug,
-    convexSynced: convexSync.ok,
-    convexError: convexSync.ok ? undefined : convexSync.error,
+    createdCourseId: convexResult.courseId,
+    courseSlug: convexResult.slug,
+    convexSynced: true,
     pdfStoredInConvex: Boolean(pdfStoredInConvex),
-    appendedToExisting: false,
-    summary: {
-      chaptersCount: chapters.length,
-      lessonsCount: newCourse.lessonCount,
-      quizzesCount: createdQuizzes.length,
-      modelUsed,
-    },
+    appendedToExisting: convexResult.appendedToExisting,
+    summary: { ...summary, modelUsed },
     state: serializeClientState(store, sessionUser),
   });
 }
@@ -669,7 +566,11 @@ export async function POST(req: NextRequest) {
         let pdfStoredInConvex = false;
 
         // 1. Primary: Store PDF persistently in Convex _storage (works in serverless prod!)
-        const convexUpload = await uploadPdfToConvexStorage(buffer, file.type || 'application/pdf');
+        const convexUpload = await uploadPdfToConvexStorage(
+          buffer,
+          file.type || 'application/pdf',
+          file.name
+        );
         if (convexUpload.ok) {
           pdfFileUrl = convexUpload.fileUrl;
           pdfStoredInConvex = true;
@@ -703,6 +604,8 @@ export async function POST(req: NextRequest) {
               type: 'pdf',
               size: pdfSizeLabel,
               fileUrl: pdfFileUrl,
+              storageId:
+                convexUpload.ok ? (convexUpload.storageId as never) : undefined,
               sourceType: 'upload',
             }
           : undefined;

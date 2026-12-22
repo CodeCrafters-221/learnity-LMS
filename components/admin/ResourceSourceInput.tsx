@@ -111,6 +111,7 @@ export function ResourceSourceInput({
 
   const generateUploadUrl = useMutation(api.lessons.generateMediaUploadUrl);
   const confirmResourceUpload = useMutation(api.lessons.confirmResourceUpload);
+  const recordStoredFile = useMutation(api.pdfImport.recordStoredFile);
 
   const handleFileSelected = async (file: File | undefined | null) => {
     if (!file) return;
@@ -132,6 +133,18 @@ export function ResourceSourceInput({
 
       // Step 2 — POST the file directly to Convex Storage
       const storageId = await uploadToConvex(uploadUrl, file, setUploadPercent);
+
+      // Step 2b — persist original filename in storedFiles metadata
+      try {
+        await recordStoredFile({
+          storageId,
+          originalFileName: file.name,
+          contentType: file.type || undefined,
+          sizeBytes: file.size,
+        });
+      } catch {
+        // Non-fatal: lesson resource still keeps file.name
+      }
 
       // Step 3 — persist the storageId in the lesson document if we have refs
       if (lessonId && resourceId) {

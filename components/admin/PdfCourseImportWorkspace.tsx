@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
@@ -10,7 +12,6 @@ import {
   CheckCircle2,
   Cloud,
   FileText,
-  HardDrive,
   ImagePlus,
   Layers,
   Loader2,
@@ -131,25 +132,13 @@ function compressImageToDataUrl(file: File, maxWidth = 1280, quality = 0.78): Pr
   });
 }
 
-function isConvexUrl(rawUrl: string): boolean {
-  try {
-    const u = new URL(rawUrl);
-    return (
-      u.protocol === 'https:' &&
-      (u.hostname.endsWith('.convex.cloud') || u.hostname.endsWith('.convex.site'))
-    );
-  } catch {
-    return false;
-  }
-}
-
 export function PdfCourseImportWorkspace({
   initialKind,
   defaultTargetCourseId,
   ueOptions = [],
 }: PdfCourseImportWorkspaceProps) {
   const router = useRouter();
-  const { state, setStateDirect, refreshState } = useAppState();
+  const { state, setStateDirect } = useAppState();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [kind, setKind] = useState<CourseKind>(initialKind);
@@ -168,7 +157,6 @@ export function PdfCourseImportWorkspace({
   const [analyzingUrl, setAnalyzingUrl] = useState<string | null>(null);
   const [manualSaving, setManualSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [storedRefreshing, setStoredRefreshing] = useState(false);
 
   // Active source (either uploaded File or Convex/stored PDF URL)
   const [storedPdfSource, setStoredPdfSource] = useState<{
@@ -205,60 +193,53 @@ export function PdfCourseImportWorkspace({
   const selectedTargetCourse =
     existingCourses.find((c) => c.id === targetCourseId) ?? existingCourses[0];
 
-  // Auto-refresh Convex PDFs when switching to the "stored" tab
-  useEffect(() => {
-    if (importMode !== 'stored') return;
-    let cancelled = false;
-    setStoredRefreshing(true);
-    refreshState({ force: true }).finally(() => {
-      if (!cancelled) setStoredRefreshing(false);
-    });
-    return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [importMode]);
+  // ── Live Convex queries — updated automatically after every import ──────────
+  const convexPdfs = useQuery(api.pdfImport.listStoredPdfsPublic, { isStaff: true });
+  // Fallback: read _storage directly when no lesson references a PDF yet
+  const rawStoragePdfs = useQuery(api.pdfImport.listRawStoragePdfs, { isStaff: true });
 
-  const handleRefreshStoredPdfs = async () => {
-    if (storedRefreshing) return;
-    setStoredRefreshing(true);
-    try {
-      await refreshState({ force: true });
-    } finally {
-      setStoredRefreshing(false);
-    }
-  };
-
-  // Collect all PDFs already attached to existing courses (Convex & local)
+  // Only expose PDFs confirmed to be in Convex _storage.
+  // Local /api/resources/files/… URLs are ephemeral (unavailable in serverless
+  // production) and must not appear in this tab.
   const storedPdfs = useMemo<StoredPdfEntry[]>(() => {
-    const allCourses = [
-      ...(state?.courses ?? []),
-      ...(state?.renforcementCourses ?? []),
-    ];
     const seen = new Set<string>();
     const list: StoredPdfEntry[] = [];
 
-    for (const course of allCourses) {
-      for (const ch of course.chapters ?? []) {
-        for (const les of ch.lessons ?? []) {
-          for (const res of les.resources ?? []) {
-            if (res.type === 'pdf' && res.fileUrl && !seen.has(res.fileUrl)) {
-              seen.add(res.fileUrl);
-              list.push({
-                fileUrl: res.fileUrl,
-                title: res.title,
-                fileName: res.fileName,
-                size: res.size,
-                courseTitle: course.title,
-                courseId: course.id,
-                isConvex: isConvexUrl(res.fileUrl),
-              });
-            }
-          }
-        }
-      }
+    for (const p of convexPdfs ?? []) {
+      const key = p.storageId || p.fileUrl;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push({
+        fileUrl: p.fileUrl,
+        title: p.title,
+        fileName: p.fileName,
+        size: p.size,
+        courseTitle: p.courseTitle,
+        courseId: p.courseId,
+        isConvex: true,
+      });
     }
 
-    return list.sort((a, b) => Number(b.isConvex) - Number(a.isConvex));
-  }, [state?.courses, state?.renforcementCourses]);
+    // Merge any PDFs present in _storage that are not yet linked to a lesson
+    for (const raw of rawStoragePdfs ?? []) {
+      const key = raw.storageId || raw.fileUrl;
+      if (seen.has(key) || seen.has(raw.fileUrl)) continue;
+      seen.add(key);
+      const displayName =
+        raw.fileName?.trim() || `support-cours-${raw.storageId.slice(0, 8)}.pdf`;
+      list.push({
+        fileUrl: raw.fileUrl,
+        title: raw.title?.trim() || displayName,
+        fileName: displayName,
+        size: raw.size,
+        courseTitle: raw.courseTitle?.trim() || '(non rattaché à un cours)',
+        courseId: '',
+        isConvex: true,
+      });
+    }
+
+    return list;
+  }, [convexPdfs, rawStoragePdfs]);
 
   const backHref = defaultTargetCourseId
     ? `/admin/cours/${defaultTargetCourseId}`
@@ -376,7 +357,7 @@ export function PdfCourseImportWorkspace({
       setImportMode('ai');
       setStep('review');
       toast.success(
-        `Sommaire extrait depuis ${entry.isConvex ? 'Convex' : 'le stockage local'} (${data.modelUsed ?? 'IA'}).`
+        `Sommaire extrait depuis Convex (${data.modelUsed ?? 'IA'}).`
       );
     } catch {
       setErrorMsg("Erreur réseau pendant l'analyse du PDF stocké.");
@@ -756,7 +737,7 @@ export function PdfCourseImportWorkspace({
             }`}
           >
             <Cloud className="w-4 h-4 text-[#1D9A56]" />
-            PDF dans Convex ({storedRefreshing ? <Loader2 className="w-3 h-3 animate-spin inline" /> : storedPdfs.length})
+            PDF dans Convex ({convexPdfs === undefined && rawStoragePdfs === undefined ? <Loader2 className="w-3 h-3 animate-spin inline" /> : storedPdfs.length})
           </button>
           <button
             type="button"
@@ -795,34 +776,17 @@ export function PdfCourseImportWorkspace({
       {importMode === 'stored' && step !== 'importing' && (
         <Card className="rounded-2xl border border-[#E8E5DE] bg-white shadow-none ring-0 py-0">
           <CardContent className="p-6 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1">
-                <h2 className="text-base font-extrabold text-[#141413]">
-                  Relancer l&apos;IA depuis un PDF déjà enregistré
-                </h2>
-                <p className="text-xs text-[#6E6B65]">
-                  Sélectionne un PDF déjà présent dans tes cours (Convex `_storage` ou local) pour
-                  analyser son sommaire et régénérer ou enrichir des chapitres sans le ré-uploader.
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={storedRefreshing}
-                onClick={handleRefreshStoredPdfs}
-                className="h-8 rounded-lg border-[#D8D4CC] bg-white text-[11px] font-bold text-[#141413] hover:bg-[#FAF8F5] gap-1.5 cursor-pointer shrink-0"
-              >
-                {storedRefreshing ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <RefreshCw className="w-3.5 h-3.5" />
-                )}
-                {storedRefreshing ? 'Actualisation…' : 'Actualiser'}
-              </Button>
+            <div className="space-y-1">
+              <h2 className="text-base font-extrabold text-[#141413]">
+                Relancer l&apos;IA depuis un PDF déjà enregistré
+              </h2>
+              <p className="text-xs text-[#6E6B65]">
+                Sélectionne un PDF déjà présent dans tes cours (Convex `_storage`) pour
+                analyser son sommaire et régénérer ou enrichir des chapitres sans le ré-uploader.
+              </p>
             </div>
 
-            {storedRefreshing && storedPdfs.length === 0 ? (
+            {convexPdfs === undefined && rawStoragePdfs === undefined ? (
               <div className="rounded-2xl border border-dashed border-[#D8D4CC] bg-[#FAF8F5] p-10 text-center space-y-2">
                 <Loader2 className="w-8 h-8 text-[#B5B0A6] mx-auto animate-spin" />
                 <p className="text-sm font-bold text-[#141413]">Synchronisation avec Convex…</p>
@@ -856,15 +820,10 @@ export function PdfCourseImportWorkspace({
                             <p className="text-sm font-bold text-[#141413] truncate">
                               {entry.fileName}
                             </p>
-                            {entry.isConvex ? (
+                            {entry.isConvex && (
                               <Badge className="bg-[#EAF7EF] text-[#15803D] border border-[#BBF7D0] text-[10px] font-bold gap-1">
                                 <Cloud className="w-3 h-3" />
                                 Convex
-                              </Badge>
-                            ) : (
-                              <Badge className="bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold gap-1">
-                                <HardDrive className="w-3 h-3" />
-                                Local
                               </Badge>
                             )}
                           </div>
