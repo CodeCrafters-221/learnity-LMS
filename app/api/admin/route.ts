@@ -55,6 +55,13 @@ import {
   syncPlanToConvex,
   syncContactMessageStatusToConvex,
   syncAuditLogToConvex,
+  syncAdminGrantSubscriptionToConvex,
+  syncAdminRevokeSubscriptionToConvex,
+  syncAssignUserRoleToConvex,
+  syncDeleteCodingExerciseToConvex,
+  syncDeleteCodingChallengeToConvex,
+  syncDeleteGuidedProjectToConvex,
+  syncAnswerLessonQuestionToConvex,
 } from '@/lib/server/convex-sync';
 import {
   createMeetEvent,
@@ -1293,6 +1300,7 @@ export async function POST(req: NextRequest) {
     });
     logAudit('Geste admin (+30j)', `${userId} · ${scope}`);
     await saveStoreAsync(store);
+    void syncAdminGrantSubscriptionToConvex({ userId, scope, durationDays: 30 });
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1306,6 +1314,7 @@ export async function POST(req: NextRequest) {
       ent.active = false;
       logAudit('Révocation accès', `${ent.userId} · ${ent.scope}`);
       await saveStoreAsync(store);
+      void syncAdminRevokeSubscriptionToConvex(entitlementId);
     }
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
@@ -1326,6 +1335,7 @@ export async function POST(req: NextRequest) {
     targetUser.role = nextRole;
     logAudit('Attribution rôle RBAC', `${targetUser.name} → ${nextRole}`);
     await saveStoreAsync(store);
+    void syncAssignUserRoleToConvex({ targetUserId, roleName: nextRole });
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1346,6 +1356,11 @@ export async function POST(req: NextRequest) {
       });
       logAudit('Réponse question', q.author);
       await saveStoreAsync(store);
+      void syncAnswerLessonQuestionToConvex({
+        questionId: qId,
+        reply,
+        authorName: actor.name,
+      });
     }
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
@@ -2193,6 +2208,7 @@ export async function POST(req: NextRequest) {
     store.codingExercises = store.codingExercises.filter((e) => e.slug !== slug);
     logAudit('Suppression exercice de code', slug);
     await saveStoreAsync(store);
+    void syncDeleteCodingExerciseToConvex(slug);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -2254,6 +2270,7 @@ export async function POST(req: NextRequest) {
     store.codingChallenges = store.codingChallenges.filter((c) => c.slug !== slug);
     logAudit('Suppression défi de code', slug);
     await saveStoreAsync(store);
+    void syncDeleteCodingChallengeToConvex(slug);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -2324,6 +2341,7 @@ export async function POST(req: NextRequest) {
     store.guidedProjects = store.guidedProjects.filter((p) => p.slug !== slug);
     logAudit('Suppression projet guidé', slug);
     await saveStoreAsync(store);
+    void syncDeleteGuidedProjectToConvex(slug);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 

@@ -1,6 +1,6 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { getOptionalAuthUser, requireAuthUser } from './lib/rbac';
+import { getOptionalAuthUser, requireAuthUser, requirePermission } from './lib/rbac';
 import { throwAppError } from './lib/errors';
 
 /**
@@ -550,5 +550,38 @@ export const askLessonQuestion = mutation({
     });
 
     return { id: String(id), status: 'En attente' as const };
+  },
+});
+
+export const answerLessonQuestion = mutation({
+  args: {
+    questionId: v.id('lessonQuestions'),
+    reply: v.string(),
+    authorName: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requirePermission(ctx, 'course:create');
+    const content = args.reply.trim();
+    if (!content) {
+      throwAppError('VALIDATION_ERROR', 'La réponse ne peut pas être vide.');
+    }
+    const question = await ctx.db.get(args.questionId);
+    if (!question) {
+      throwAppError('NOT_FOUND', 'Question introuvable.');
+    }
+    const now = Date.now();
+    const replies = [...(question.replies ?? [])];
+    replies.push({
+      id: `lqr_${now}`,
+      author: args.authorName?.trim() || auth.appUser.name || 'Équipe Learnity',
+      role: 'team',
+      content,
+      createdAt: now,
+    });
+    await ctx.db.patch(question._id, {
+      status: 'Répondu',
+      replies,
+    });
+    return { id: String(question._id), status: 'Répondu' as const };
   },
 });

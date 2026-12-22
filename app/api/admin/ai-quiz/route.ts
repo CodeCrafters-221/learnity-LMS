@@ -14,6 +14,8 @@ import {
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
+import { persistCatalogEntityToConvex } from '@/lib/server/course-catalog-sync';
+import { syncAuditLogToConvex } from '@/lib/server/convex-sync';
 
 export async function GET() {
   const store = await loadStoreAsync();
@@ -133,6 +135,11 @@ export async function POST(req: NextRequest) {
       date: "Aujourd'hui",
     });
     await saveStoreAsync(store);
+    void syncAuditLogToConvex({
+      actor: actor.name,
+      action: 'Brouillon quiz IA (à vérifier)',
+      target: `${course.title} · ${draft.title} (${draft.questions.length} q.)`,
+    });
 
     return NextResponse.json({
       draft,
@@ -196,6 +203,11 @@ export async function PATCH(req: NextRequest) {
       date: "Aujourd'hui",
     });
     await saveStoreAsync(store);
+    void syncAuditLogToConvex({
+      actor: actor.name,
+      action: 'Suppression brouillon quiz IA',
+      target: `${draft.courseTitle} · ${draft.title}`,
+    });
     return NextResponse.json({
       deletedDraftId: draftId,
       state: serializeClientState(store, actor),
@@ -290,12 +302,14 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Quiz cible introuvable.' }, { status: 404 });
     }
 
+    let publishedQuizEntity: (typeof store.quizzes)[number] | null = null;
     if (targetQuiz) {
       targetQuiz.questions.push(...cleanQuestions);
       draft.status = 'published';
       draft.approvedBy = actor.id;
       draft.publishedQuizId = targetQuiz.id;
       draft.updatedAt = nowIso;
+      publishedQuizEntity = targetQuiz;
     } else {
       const isFinalTest = !draft.chapterId;
       const newQuiz = {
@@ -319,6 +333,7 @@ export async function PATCH(req: NextRequest) {
       draft.approvedBy = actor.id;
       draft.publishedQuizId = newQuiz.id;
       draft.updatedAt = nowIso;
+      publishedQuizEntity = newQuiz;
     }
 
     store.auditLogs.unshift({
@@ -329,6 +344,14 @@ export async function PATCH(req: NextRequest) {
       date: "Aujourd'hui",
     });
     await saveStoreAsync(store);
+    if (publishedQuizEntity) {
+      await persistCatalogEntityToConvex('quiz', publishedQuizEntity.id, publishedQuizEntity);
+    }
+    void syncAuditLogToConvex({
+      actor: actor.name,
+      action: 'Publication quiz IA vérifié',
+      target: `${course.title} · ${draft.title} (${cleanQuestions.length} q. vérifiées)`,
+    });
 
     return NextResponse.json({
       draft,

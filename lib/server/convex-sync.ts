@@ -462,3 +462,146 @@ export async function syncPortfolioToConvex(params: {
     // best-effort
   }
 }
+
+// ─── Admin Subscriptions, Roles & Practice Lab Deletions ─────────────────────
+
+export async function syncAdminGrantSubscriptionToConvex(params: {
+  userId: string;
+  scope: 'all_courses' | 'reinforcement';
+  durationDays?: number;
+}): Promise<boolean> {
+  if (!params.userId || params.userId.startsWith('user_')) return false;
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(api.subscriptions.adminGrant, {
+      userId: params.userId as Id<'users'>,
+      scope: params.scope,
+      durationDays: params.durationDays ?? 30,
+    });
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncAdminGrantSubscriptionToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+export async function syncAdminRevokeSubscriptionToConvex(
+  subscriptionId: string
+): Promise<boolean> {
+  if (!subscriptionId || subscriptionId.startsWith('ent_') || subscriptionId.startsWith('sub_')) {
+    return false;
+  }
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(api.subscriptions.adminRevoke, {
+      subscriptionId: subscriptionId as Id<'subscriptions'>,
+    });
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncAdminRevokeSubscriptionToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+export async function syncAssignUserRoleToConvex(params: {
+  targetUserId: string;
+  roleName: 'Student' | 'Instructor' | 'Admin' | 'SuperAdmin';
+}): Promise<boolean> {
+  if (!params.targetUserId || params.targetUserId.startsWith('user_')) return false;
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(api.users.assignRole, {
+      targetUserId: params.targetUserId as Id<'users'>,
+      roleName: params.roleName,
+    });
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncAssignUserRoleToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+export async function syncDeleteCodingExerciseToConvex(slug: string): Promise<boolean> {
+  if (!slug) return false;
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(api.codingExercises.deleteExercise, { slug });
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncDeleteCodingExerciseToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+export async function syncDeleteCodingChallengeToConvex(slug: string): Promise<boolean> {
+  if (!slug) return false;
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(api.codingChallenges.deleteChallenge, { slug });
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncDeleteCodingChallengeToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+export async function syncDeleteGuidedProjectToConvex(slug: string): Promise<boolean> {
+  if (!slug) return false;
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(api.projects.deleteProject, { slug });
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncDeleteGuidedProjectToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+export async function syncAnswerLessonQuestionToConvex(params: {
+  questionId: string;
+  reply: string;
+  authorName?: string;
+}): Promise<boolean> {
+  // Skip legacy local IDs (e.g. lq_123456)
+  if (!params.questionId || params.questionId.startsWith('lq_')) return false;
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(api.learning.answerLessonQuestion, {
+      questionId: params.questionId as Id<'lessonQuestions'>,
+      reply: params.reply,
+      authorName: params.authorName,
+    });
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncAnswerLessonQuestionToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}

@@ -1136,6 +1136,17 @@ export default defineSchema({
     authorName: v.string(),
     content: v.string(),
     status: v.union(v.literal('En attente'), v.literal('Répondu')),
+    replies: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          author: v.string(),
+          role: v.union(v.literal('team'), v.literal('learner')),
+          content: v.string(),
+          createdAt: v.number(),
+        })
+      )
+    ),
     createdAt: v.number(),
   }).index('by_lesson_key', ['lessonKey']),
 
@@ -1209,4 +1220,16 @@ export default defineSchema({
   })
     .index('by_created_at', ['createdAt'])
     .index('by_actor', ['actor']),
+
+  // 48. storedFiles (Original filename metadata for files in Convex _storage)
+  storedFiles: defineTable({
+    storageId: v.id('_storage'),
+    originalFileName: v.string(),
+    contentType: v.optional(v.string()),
+    sizeBytes: v.optional(v.number()),
+    uploadedBy: v.optional(v.id('users')),
+    createdAt: v.number(),
+  })
+    .index('by_storage_id', ['storageId'])
+    .index('by_created_at', ['createdAt']),
 });

@@ -1,8 +1,24 @@
+'use client';
+
 import Link from 'next/link';
+import { useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { Separator } from '@/components/ui/separator';
 
+const FALLBACK_DOMAINS = [
+  'Développement web',
+  'Développement mobile',
+  'IA',
+];
+
 export function Footer() {
+  const liveCategories = useQuery(api.categories.list, {});
+  const domainLinks =
+    liveCategories && liveCategories.length > 0
+      ? liveCategories.slice(0, 5).map((cat) => cat.domain)
+      : FALLBACK_DOMAINS;
+
   return (
     <footer className="bg-[#141413] text-white mt-16">
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-14 pb-10">
@@ -17,27 +33,16 @@ export function Footer() {
           <div className="md:col-span-2 space-y-3">
             <h3 className="text-xs font-bold text-white tracking-wide">Apprendre</h3>
             <ul className="space-y-2.5 text-sm text-[#9C978F]">
-              <li>
-                <Link
-                  href={`/formations?domaine=${encodeURIComponent('Développement web')}`}
-                  className="hover:text-white transition-colors"
-                >
-                  Développement web
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href={`/formations?domaine=${encodeURIComponent('Développement mobile')}`}
-                  className="hover:text-white transition-colors"
-                >
-                  Développement mobile
-                </Link>
-              </li>
-              <li>
-                <Link href="/formations?domaine=IA" className="hover:text-white transition-colors">
-                  IA
-                </Link>
-              </li>
+              {domainLinks.map((domain) => (
+                <li key={domain}>
+                  <Link
+                    href={`/formations?domaine=${encodeURIComponent(domain)}`}
+                    className="hover:text-white transition-colors"
+                  >
+                    {domain}
+                  </Link>
+                </li>
+              ))}
               <li>
                 <Link href="/renforcement" className="hover:text-white transition-colors">
                   Renforcement UNCHK

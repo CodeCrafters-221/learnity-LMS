@@ -288,7 +288,9 @@ function mergeCatalogEntities(
 /**
  * Hydrates `store.courses`, `store.renforcementCourses`, and catalog entities
  * (quizzes, filieres, UEs, probableQuestions, flashcards, liveSessions) from Convex.
- * Falls back silently to the local store if Convex is unreachable or not yet deployed.
+ * Courses are now read from the native tables (courses/chapters/lessons) — not the
+ * courseCatalog blob-JSON bridge. Falls back silently to the local store if Convex
+ * is unreachable or not yet deployed.
  */
 export async function hydrateStoreCoursesFromConvex(
   store: ServerStore,
@@ -310,35 +312,149 @@ export async function hydrateStoreCoursesFromConvex(
   }
 
   try {
-    let entries: RemoteCourseCatalogEntry[] | null = null;
+    // ── 1. Load courses from native Convex tables ──────────────────────────
+    type ConvexCourseRow = {
+      id: string; slug: string; kind: string; title: string; subtitle: string;
+      domain: string; technology: string; level: string; format: string;
+      status: string; isNew?: boolean; lessonCount: number; quizCount: number;
+      hasFinalTest?: boolean; totalDuration: string; lifetimePriceFcfa: number;
+      accentVariant: string; iconText: string; prerequisites: string;
+      objectives: string[]; tags: string[]; ownerId: string;
+      ueCode?: string; semester?: string; credits?: number; examPrepReady?: boolean;
+      chapters: {
+        id: string; courseId: string; order: number; title: string; description?: string;
+        lessons: {
+          id: string; chapterId: string; order: number; title: string; type: string;
+          duration: string; previewRank: number | null; xpReward: number;
+          summary: string; contentMarkdown?: string; contentBlocksJson?: string;
+          codeLanguage?: string; codeSnippet?: string; keyTakeaway?: string;
+          exercise?: { prompt: string; hint: string; solutionCode: string };
+          resources?: {
+            id: string; title: string; fileName: string;
+            type: string; size: string; fileUrl?: string;
+            storageId?: string; sourceType?: string;
+          }[];
+          quizId?: string;
+        }[];
+      }[];
+    };
+
+    let convexCourses: ConvexCourseRow[] | null = null;
     let entities: RemoteCatalogEntityEntry[] | null = null;
     const convexServer = getConvexAuthNextServer();
 
     if (convexServer && (await convexServer.isAuthenticated().catch(() => false))) {
       const [coursesRes, entitiesRes] = await Promise.all([
         convexServer
-          .fetchAuthQuery(api.courseCatalog.listForServer, {})
+          .fetchAuthQuery(api.pdfImport.listCoursesForState, { isStaff: options?.isStaff ?? false })
           .catch(() => null),
         convexServer
           .fetchAuthQuery(api.catalogEntities.listForServer, {})
           .catch(() => null),
       ]);
-      entries = coursesRes as RemoteCourseCatalogEntry[] | null;
+      convexCourses = coursesRes as ConvexCourseRow[] | null;
       entities = entitiesRes as RemoteCatalogEntityEntry[] | null;
     } else {
       const client = new ConvexHttpClient(convexUrl);
       const [coursesRes, entitiesRes] = await Promise.all([
-        client.query(api.courseCatalog.listForServer, {}).catch(() => null),
+        client
+          .query(api.pdfImport.listCoursesForState, { isStaff: options?.isStaff ?? false })
+          .catch(() => null),
         client.query(api.catalogEntities.listForServer, {}).catch(() => null),
       ]);
-      entries = coursesRes as RemoteCourseCatalogEntry[] | null;
+      convexCourses = coursesRes as ConvexCourseRow[] | null;
       entities = entitiesRes as RemoteCatalogEntityEntry[] | null;
     }
 
     let changed = false;
-    if (Array.isArray(entries)) {
-      if (mergeCourseCatalogEntries(store, entries)) changed = true;
+
+    // ── 2. Merge courses into store ────────────────────────────────────────
+    if (Array.isArray(convexCourses) && convexCourses.length > 0) {
+      const deletedSet = new Set(store.deletedCourseIds ?? []);
+
+      for (const row of convexCourses) {
+        if (!row.id || deletedSet.has(row.id)) continue;
+
+        // Map Convex row → store Course shape
+        const course: Course = {
+          id: row.id,
+          slug: row.slug,
+          kind: (row.kind as Course['kind']) ?? 'training',
+          title: row.title,
+          subtitle: row.subtitle,
+          domain: row.domain,
+          technology: row.technology,
+          level: row.level as Course['level'],
+          format: row.format as Course['format'],
+          status: row.status as Course['status'],
+          isNew: row.isNew,
+          lessonCount: row.lessonCount,
+          quizCount: row.quizCount,
+          hasFinalTest: row.hasFinalTest,
+          totalDuration: row.totalDuration,
+          lifetimePriceFcfa: row.lifetimePriceFcfa,
+          accentVariant: row.accentVariant as Course['accentVariant'],
+          iconText: row.iconText,
+          prerequisites: row.prerequisites,
+          objectives: row.objectives,
+          tags: row.tags,
+          ownerId: row.ownerId,
+          ueCode: row.ueCode,
+          semester: row.semester,
+          credits: row.credits,
+          examPrepReady: row.examPrepReady,
+          chapters: (row.chapters ?? []).map((ch) => ({
+            id: ch.id,
+            courseId: ch.courseId,
+            order: ch.order,
+            title: ch.title,
+            description: ch.description,
+            lessons: (ch.lessons ?? []).map((l) => ({
+              id: l.id,
+              chapterId: l.chapterId,
+              order: l.order,
+              title: l.title,
+              type: l.type as 'Texte' | 'Vidéo' | 'Quiz',
+              duration: l.duration,
+              previewRank: l.previewRank,
+              xpReward: l.xpReward,
+              summary: l.summary,
+              contentMarkdown: l.contentMarkdown,
+              contentBlocks: l.contentBlocksJson
+                ? (() => { try { return JSON.parse(l.contentBlocksJson); } catch { return undefined; } })()
+                : undefined,
+              codeLanguage: l.codeLanguage,
+              codeSnippet: l.codeSnippet,
+              keyTakeaway: l.keyTakeaway,
+              exercise: l.exercise,
+              resources: l.resources as Course['chapters'][0]['lessons'][0]['resources'],
+              quizId: l.quizId,
+            })),
+          })),
+        };
+
+        const isRenfo = course.kind === 'reinforcement';
+        const targetList = isRenfo ? store.renforcementCourses : store.courses;
+        const otherList = isRenfo ? store.courses : store.renforcementCourses;
+
+        // Remove from wrong list if misplaced
+        const otherIdx = otherList.findIndex((c) => c.id === course.id);
+        if (otherIdx >= 0) { otherList.splice(otherIdx, 1); changed = true; }
+
+        const idx = targetList.findIndex((c) => c.id === course.id);
+        if (idx >= 0) {
+          if (JSON.stringify(targetList[idx]) !== JSON.stringify(course)) {
+            targetList[idx] = course;
+            changed = true;
+          }
+        } else {
+          targetList.unshift(course);
+          changed = true;
+        }
+      }
     }
+
+    // ── 3. Merge catalog entities (quizzes, filieres, UEs…) ───────────────
     if (Array.isArray(entities)) {
       if (mergeCatalogEntities(store, entities)) changed = true;
     }
@@ -351,7 +467,6 @@ export async function hydrateStoreCoursesFromConvex(
     }
     return changed;
   } catch (err) {
-    // Convex table may not be deployed yet — keep local store working smoothly.
     console.warn(
       '[course-catalog-sync] Impossible de lire le catalogue depuis Convex:',
       err instanceof Error ? err.message : String(err)
@@ -362,7 +477,8 @@ export async function hydrateStoreCoursesFromConvex(
 
 export async function uploadPdfToConvexStorage(
   buffer: Buffer,
-  contentType = 'application/pdf'
+  contentType = 'application/pdf',
+  originalFileName?: string
 ): Promise<{ ok: true; storageId: string; fileUrl: string } | { ok: false; error: string }> {
   if (!isConvexAuthConfigured()) {
     return { ok: false, error: 'Convex Auth non configuré.' };
@@ -398,6 +514,23 @@ export async function uploadPdfToConvexStorage(
     const storageId = uploaded?.storageId;
     if (!storageId) {
       return { ok: false, error: 'storageId manquant après upload Convex.' };
+    }
+
+    // Persist the original filename in Convex metadata (non-fatal if schema isn't pushed yet).
+    if (originalFileName && originalFileName.trim()) {
+      try {
+        await convexServer.fetchAuthMutation(api.pdfImport.recordStoredFile, {
+          storageId: storageId as never,
+          originalFileName: originalFileName.trim(),
+          contentType,
+          sizeBytes: buffer.length,
+        });
+      } catch (metaErr) {
+        console.warn(
+          '[course-catalog-sync] Impossible d’enregistrer le nom du PDF dans storedFiles:',
+          metaErr instanceof Error ? metaErr.message : String(metaErr)
+        );
+      }
     }
 
     const fileUrl = (await convexServer.fetchAuthQuery(
@@ -620,5 +753,168 @@ export async function persistCatalogEntitiesBulkToConvex(
     const message = err instanceof Error ? err.message : String(err);
     console.warn('[course-catalog-sync] Échec persistCatalogEntitiesBulkToConvex:', message);
     return { ok: false, count: 0, error: message };
+  }
+}
+
+// ─── PDF import — write directly into native Convex tables ───────────────────
+
+export type PdfImportCourseMeta = {
+  existingCourseId?: string; // Convex _id of an existing course to append to
+  title?: string;
+  subtitle?: string;
+  kind?: 'training' | 'reinforcement';
+  domain?: string;
+  technology?: string;
+  level?: 'Débutant' | 'Intermédiaire' | 'Avancé';
+  format?: 'Vidéo' | 'Texte';
+  status?: 'Publié' | 'Brouillon' | 'Bientôt' | 'Archivé';
+  lifetimePriceFcfa?: number;
+  accentVariant?: 'dark' | 'orange' | 'cream' | 'yellow' | 'peach';
+  iconText?: string;
+  prerequisites?: string;
+  objectives?: string[];
+  tags?: string[];
+  totalDuration?: string;
+  ownerId: string; // Convex users._id
+  ueCode?: string;
+  semester?: string;
+  credits?: number;
+  examPrepReady?: boolean;
+  slug?: string;
+};
+
+export type PdfImportQuizQuestion = {
+  tempId: string;
+  order: number;
+  prompt: string;
+  code?: string;
+  type: 'single' | 'multiple' | 'boolean';
+  choices: { id: string; label: string; text: string }[];
+  correctChoiceIds: string[];
+  explanation: string;
+  hint?: string;
+  chapterTitle?: string;
+};
+
+export type PdfImportLesson = {
+  tempId: string;
+  title: string;
+  type: 'Vidéo' | 'Texte' | 'Quiz';
+  duration: string;
+  previewRank: number | null;
+  xpReward: number;
+  summary: string;
+  contentMarkdown?: string;
+  contentBlocksJson?: string;
+  codeLanguage?: string;
+  codeSnippet?: string;
+  keyTakeaway?: string;
+  exercise?: { prompt: string; hint: string; solutionCode: string };
+  resources?: {
+    id: string;
+    title: string;
+    fileName: string;
+    type: 'pdf' | 'zip' | 'code';
+    size: string;
+    fileUrl?: string;
+    storageId?: string;
+    sourceType?: 'upload' | 'url';
+  }[];
+  isQuizLesson?: boolean;
+};
+
+export type PdfImportChapter = {
+  tempId: string;
+  order: number;
+  title: string;
+  description?: string;
+  lessons: PdfImportLesson[];
+  quiz?: {
+    tempId: string;
+    title: string;
+    isFinalTest: boolean;
+    durationSeconds: number;
+    passScorePercent: number;
+    xpReward: number;
+    questions: PdfImportQuizQuestion[];
+  };
+};
+
+/**
+ * Writes a full PDF import directly into native Convex tables
+ * (courses / chapters / lessons / quizzes / questions).
+ * Returns the new courseId (Convex _id as string) and counts.
+ */
+export async function importCourseToConvex(params: {
+  meta: PdfImportCourseMeta;
+  chapters: PdfImportChapter[];
+}): Promise<{
+  ok: true;
+  courseId: string;
+  slug: string;
+  chaptersCount: number;
+  lessonsCount: number;
+  quizzesCount: number;
+  appendedToExisting: boolean;
+} | { ok: false; error: string }> {
+  if (!isConvexAuthConfigured()) {
+    return { ok: false, error: 'Convex Auth non configuré.' };
+  }
+  const convexServer = getConvexAuthNextServer();
+  if (!convexServer) {
+    return { ok: false, error: 'Serveur Convex indisponible.' };
+  }
+
+  try {
+    const result = (await convexServer.fetchAuthMutation(
+      api.pdfImport.importCoursePublic,
+      { meta: params.meta as never, chapters: params.chapters as never }
+    )) as {
+      courseId: string;
+      slug: string;
+      chaptersCount: number;
+      lessonsCount: number;
+      quizzesCount: number;
+      appendedToExisting: boolean;
+    };
+
+    invalidateCourseCatalogCache();
+    return { ok: true, ...result };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn('[course-catalog-sync] Échec importCourseToConvex:', message);
+    return { ok: false, error: message };
+  }
+}
+
+// ─── Read native PDFs stored in Convex ───────────────────────────────────────
+
+export async function listConvexStoredPdfs(isStaff: boolean): Promise<
+  {
+    fileUrl: string;
+    fileName: string;
+    size: string;
+    title: string;
+    courseId: string;
+    courseTitle: string;
+    isConvex: true;
+  }[]
+> {
+  if (!isConvexAuthConfigured()) return [];
+  const convexServer = getConvexAuthNextServer();
+  if (!convexServer) return [];
+
+  try {
+    const rows = (await convexServer.fetchAuthQuery(
+      api.pdfImport.listStoredPdfsPublic,
+      { isStaff }
+    )) as { fileUrl: string; fileName: string; size: string; title: string; courseId: string; courseTitle: string }[];
+    return (rows ?? []).map((r) => ({ ...r, isConvex: true as const }));
+  } catch (err) {
+    console.warn(
+      '[course-catalog-sync] Échec listConvexStoredPdfs:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return [];
   }
 }
