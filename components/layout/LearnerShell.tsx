@@ -455,18 +455,18 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
           </SheetTrigger>
           <SheetContent
             side="left"
-            className="w-[280px] p-4 bg-[#F7F4EE] border-r border-[#E8E5DE] flex flex-col justify-between"
+            className="w-[86vw] max-w-[284px] h-[100dvh] overflow-hidden p-4 bg-[#F7F4EE] border-r border-[#E8E5DE] flex flex-col justify-between"
           >
             <div className="flex flex-col min-h-0 flex-1 space-y-5">
               <SheetTitle className="sr-only">Navigation espace apprenant</SheetTitle>
-              <div className="px-2 pt-1">
+              <div className="px-2 pt-1 shrink-0">
                 <BrandLogo />
               </div>
-              <nav className="flex-1 overflow-y-auto no-scrollbar" aria-label="Menu complet mobile">
+              <nav className="flex-1 min-h-0 overflow-y-auto no-scrollbar" aria-label="Menu complet mobile">
                 {renderGroups(false, () => setMobileMenuOpen(false))}
               </nav>
             </div>
-            <div className="pt-3 border-t border-[#E8E5DE]">
+            <div className="pt-3 border-t border-[#E8E5DE] shrink-0">
               {renderFooter(false, () => setMobileMenuOpen(false))}
             </div>
           </SheetContent>

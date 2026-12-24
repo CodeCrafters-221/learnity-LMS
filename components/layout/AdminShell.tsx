@@ -658,18 +658,18 @@ function AdminShellInner({
           </SheetTrigger>
           <SheetContent
             side="left"
-            className="w-[272px] p-5 bg-[#141413] border-r border-[#262522] text-white flex flex-col justify-between"
+            className="w-[86vw] max-w-[276px] h-[100dvh] overflow-hidden p-5 bg-[#141413] border-r border-[#262522] text-white flex flex-col justify-between"
           >
-            <div className="space-y-6 overflow-y-auto no-scrollbar pr-1">
+            <div className="flex flex-col min-h-0 flex-1 space-y-5">
               <SheetTitle className="sr-only">Navigation administration</SheetTitle>
-              <div className="px-1 pt-1">
+              <div className="px-1 pt-1 shrink-0">
                 <BrandLogo theme="dark" badge="ADMIN" href="/admin" />
               </div>
-              <nav aria-label="Administration mobile">
+              <nav aria-label="Administration mobile" className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1">
                 {renderNavGroups(false, () => setMobileNavOpen(false))}
               </nav>
             </div>
-            {renderSidebarFooter(false, () => setMobileNavOpen(false))}
+            <div className="pt-2 shrink-0">{renderSidebarFooter(false, () => setMobileNavOpen(false))}</div>
           </SheetContent>
         </Sheet>
         </div>

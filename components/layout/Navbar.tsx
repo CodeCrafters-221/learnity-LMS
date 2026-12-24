@@ -249,9 +249,10 @@ export function Navbar() {
           )}
         </div>
 
-        {/* Mobile Theme Toggle + Menu Sheet */}
+        {/* Mobile Theme Toggle + Notifications + Menu Sheet */}
         <div className="flex lg:hidden items-center gap-2">
           <ThemeToggle className="w-10 h-10" />
+          {user && <NotificationsBell align="right" />}
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger
             render={
@@ -266,7 +267,10 @@ export function Navbar() {
           >
             <Menu className="w-5 h-5" />
           </SheetTrigger>
-          <SheetContent side="right" className="bg-[#FAF8F5] border-[#E8E5DE] p-6 w-[300px]">
+          <SheetContent
+            side="right"
+            className="bg-[#FAF8F5] border-[#E8E5DE] p-6 w-[88vw] max-w-[320px] max-h-[100dvh] overflow-y-auto"
+          >
             <SheetHeader className="p-0 pb-4 text-left">
               <SheetTitle className="text-base font-extrabold text-[#141413]">
                 Navigation Learnity
@@ -287,6 +291,9 @@ export function Navbar() {
                 { href: '/blog', label: 'Blog', active: isActive('/blog') },
                 { href: '/premium', label: 'Premium', active: isActive('/premium') },
                 { href: '/tableau-de-bord', label: 'Tableau de bord', active: pathname.startsWith('/tableau-de-bord') },
+                ...(user && isStaffRole(user.role)
+                  ? [{ href: '/admin', label: 'Administration', active: pathname.startsWith('/admin'), badge: 'ADMIN' }]
+                  : []),
               ].map((item) => (
                 <Link
                   key={item.href}
