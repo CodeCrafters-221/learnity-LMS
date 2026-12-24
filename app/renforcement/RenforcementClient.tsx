@@ -9,6 +9,12 @@ import { Footer } from '@/components/layout/Footer';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { useAppState } from '@/components/providers/AppProvider';
 import {
+  formatFcfa,
+  getPlanCtaLabel,
+  getPlanDiscountPercent,
+  getPlansForDisplay,
+} from '@/lib/core/plans';
+import {
   Accordion,
   AccordionContent,
   AccordionItem,
@@ -51,7 +57,7 @@ const RENFO_FAQS = [
   },
   {
     q: 'Le Premium des formations donne-t-il accès au renforcement ?',
-    a: 'Non, les deux univers sont séparés. Pour accéder aux deux en même temps, choisis la formule combinée Premium + Renforcement à 5 900 FCFA / mois.',
+    a: 'Non, les deux univers sont séparés. Pour accéder aux deux en même temps, choisis la formule combinée Premium + Renforcement dans la section tarifs ci-dessus.',
   },
 ];
 
@@ -418,119 +424,109 @@ export default function RenforcementPage() {
               Choisis ton accès au renforcement.
             </h2>
             <p className="text-sm text-[#6E6B65]">
-              Paiement Wave, Orange Money ou carte. Sans engagement.
+              Paiement Wave ou Orange Money via WhatsApp. Sans engagement.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-              <CardContent className="p-7 h-full flex flex-col justify-between space-y-6">
-                <div className="space-y-4">
-                  <div>
-                    <h3 className="text-sm font-bold text-[#141413]">Pass Renforcement</h3>
-                    <p className="text-3xl font-extrabold text-[#141413] mt-2 tabular-nums">
-                      3 000 FCFA <span className="text-xs font-medium text-[#6E6B65]">/ mois</span>
-                    </p>
-                    <p className="text-xs text-[#6E6B65] mt-1.5">
-                      Tout le renforcement de ton semestre, 30 jours.
-                    </p>
-                  </div>
-                  <ul className="space-y-2.5 text-sm text-[#3D3B37]">
-                    <li>• Cours et explications avec du code</li>
-                    <li>• Guides PDF et fiches de synthèse</li>
-                    <li>• Quiz et prépa examen</li>
-                    <li>• Séances live et replays</li>
-                  </ul>
-                </div>
-                <Button
-                  nativeButton={false}
-                  render={
-                    <Link
-                      href="/paiement?plan=renfo_monthly&from=renforcement"
-                      className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold"
-                    />
-                  }
-                >
-                  Choisir le mensuel
-                </Button>
-              </CardContent>
-            </Card>
+            {getPlansForDisplay(state?.plans, 'reinforcement').map((plan) => {
+              const highlighted = Boolean(plan.highlighted);
+              const discount = getPlanDiscountPercent(plan, state?.plans);
+              const badge = highlighted
+                ? `${discount ? `−${discount} % · ` : ''}LE PLUS AVANTAGEUX`
+                : discount
+                  ? `−${discount} %`
+                  : null;
 
-            <Card className="relative rounded-2xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none overflow-visible">
-              <Badge className="absolute -top-3 right-5 px-3 py-1 rounded-full bg-[#FF5218] text-white text-[10px] font-bold uppercase tracking-wider h-auto">
-                −20 % · LE PLUS AVANTAGEUX
-              </Badge>
-              <CardContent className="p-7 h-full flex flex-col justify-between space-y-6">
-                <div className="space-y-4">
-                  <div>
-                    <h3 className="text-sm font-bold text-white">Pass Renforcement annuel</h3>
-                    <p className="text-3xl font-extrabold text-white mt-2 tabular-nums">
-                      28 800 FCFA <span className="text-xs font-medium text-[#A6A199]">/ an</span>{' '}
-                      <span className="text-sm line-through text-[#6E6B65] font-normal">
-                        36 000
-                      </span>
-                    </p>
-                    <p className="text-xs text-[#A6A199] mt-1.5">
-                      Soit 2 400 FCFA par mois, tous tes semestres pendant 12 mois.
-                    </p>
-                  </div>
-                  <ul className="space-y-2.5 text-sm text-[#E8E5DE]">
-                    <li>• Tout le Pass Renforcement</li>
-                    <li>• Tous les semestres de ta filière</li>
-                    <li>• Un seul paiement</li>
-                  </ul>
-                </div>
-                <Button
-                  nativeButton={false}
-                  render={
-                    <Link
-                      href="/paiement?plan=renfo_annual&from=renforcement"
-                      className="w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold"
-                    />
+              return (
+                <Card
+                  key={plan.id}
+                  className={
+                    highlighted
+                      ? 'relative rounded-2xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none overflow-visible'
+                      : 'rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none'
                   }
                 >
-                  Choisir l&apos;annuel
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
-              <CardContent className="p-7 h-full flex flex-col justify-between space-y-6">
-                <div className="space-y-4">
-                  <div>
-                    <h3 className="text-sm font-bold text-[#141413]">Premium + Renforcement</h3>
-                    <p className="text-3xl font-extrabold text-[#141413] mt-2 tabular-nums">
-                      5 900 FCFA <span className="text-xs font-medium text-[#6E6B65]">/ mois</span>
-                    </p>
-                    <p className="text-xs text-[#6E6B65] mt-1.5">
-                      Au lieu de 6 500 FCFA. Le renforcement + toutes les formations tech pour
-                      apprendre à coder.
-                    </p>
-                  </div>
-                  <ul className="space-y-2.5 text-sm text-[#3D3B37]">
-                    <li>• Tout le Pass Renforcement</li>
-                    <li>• Toutes les formations : web, mobile, IA…</li>
-                    <li>• Exercices corrigés, PDF et code source</li>
-                  </ul>
-                </div>
-                <Button
-                  nativeButton={false}
-                  render={
-                    <Link
-                      href="/paiement?plan=premium_renfo&from=renforcement"
-                      className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold"
-                    />
-                  }
-                >
-                  Choisir Premium + Renforcement
-                </Button>
-              </CardContent>
-            </Card>
+                  {badge && (
+                    <Badge className="absolute -top-3 right-5 px-3 py-1 rounded-full bg-[#FF5218] text-white text-[10px] font-bold uppercase tracking-wider h-auto">
+                      {badge}
+                    </Badge>
+                  )}
+                  <CardContent className="p-7 h-full flex flex-col justify-between space-y-6">
+                    <div className="space-y-4">
+                      <div>
+                        <h3
+                          className={`text-sm font-bold ${
+                            highlighted ? 'text-white' : 'text-[#141413]'
+                          }`}
+                        >
+                          {plan.name}
+                        </h3>
+                        <p
+                          className={`text-3xl font-extrabold mt-2 tabular-nums ${
+                            highlighted ? 'text-white' : 'text-[#141413]'
+                          }`}
+                        >
+                          {formatFcfa(plan.priceFcfa)}{' '}
+                          {plan.periodLabel && (
+                            <span
+                              className={`text-xs font-medium ${
+                                highlighted ? 'text-[#A6A199]' : 'text-[#6E6B65]'
+                              }`}
+                            >
+                              {plan.periodLabel}
+                            </span>
+                          )}{' '}
+                          {plan.originalPriceFcfa && (
+                            <span className="text-sm line-through text-[#6E6B65] font-normal">
+                              {plan.originalPriceFcfa.toLocaleString('fr-FR')}
+                            </span>
+                          )}
+                        </p>
+                        <p
+                          className={`text-xs mt-1.5 ${
+                            highlighted ? 'text-[#A6A199]' : 'text-[#6E6B65]'
+                          }`}
+                        >
+                          {plan.description}
+                        </p>
+                      </div>
+                      {plan.features.length > 0 && (
+                        <ul
+                          className={`space-y-2.5 text-sm ${
+                            highlighted ? 'text-[#E8E5DE]' : 'text-[#3D3B37]'
+                          }`}
+                        >
+                          {plan.features.map((feature) => (
+                            <li key={feature}>• {feature}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <Button
+                      nativeButton={false}
+                      render={
+                        <Link
+                          href={`/paiement?plan=${plan.id}&from=renforcement`}
+                          className={
+                            highlighted
+                              ? 'w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold'
+                              : 'w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold'
+                          }
+                        />
+                      }
+                    >
+                      {getPlanCtaLabel(plan)}
+                    </Button>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
 
           <p className="text-center text-xs text-[#6E6B65]">
-            Paiement Wave, Orange Money ou carte. Sans engagement. Rappel 3 jours avant la fin, puis
-            5 jours de grâce.
+            Paiement Wave ou Orange Money via WhatsApp. Sans engagement. Rappel 3 jours avant la
+            fin, puis 5 jours de grâce.
           </p>
         </section>
 

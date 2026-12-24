@@ -107,3 +107,76 @@ export function findPlanById(planId: string | undefined | null): Plan | null {
   if (!planId) return null;
   return LEARNITY_PLANS.find((p) => p.id === planId) ?? null;
 }
+
+/**
+ * Returns live plans when available, otherwise the canonical catalog.
+ * Keeps every public pricing surface aligned with the checkout store.
+ */
+export function resolvePlans(source: Plan[] | undefined | null): Plan[] {
+  return source && source.length > 0 ? source : LEARNITY_PLANS;
+}
+
+export function getPlansForDisplay(
+  source: Plan[] | undefined | null,
+  displayOn: Plan['displayOn']
+): Plan[] {
+  return resolvePlans(source).filter((plan) => plan.displayOn === displayOn);
+}
+
+export function getPayablePlans(
+  source: Plan[] | undefined | null,
+  universe: 'premium' | 'renforcement'
+): Plan[] {
+  const plans = resolvePlans(source).filter(
+    (plan) => plan.priceFcfa > 0 && plan.id !== 'free'
+  );
+  if (universe === 'premium') {
+    return plans.filter((plan) => plan.displayOn === 'public');
+  }
+  return plans.filter((plan) => plan.displayOn === 'reinforcement');
+}
+
+/**
+ * Computes the real discount percentage from the plan prices so badges never
+ * drift when an admin updates a price.
+ */
+export function getPlanDiscountPercent(
+  plan: Plan,
+  source?: Plan[] | null
+): number | null {
+  if (plan.originalPriceFcfa && plan.originalPriceFcfa > plan.priceFcfa) {
+    return Math.round((1 - plan.priceFcfa / plan.originalPriceFcfa) * 100);
+  }
+  if (plan.durationDays >= 365) {
+    const plans = resolvePlans(source);
+    const sameScopes = (a: Plan, b: Plan) =>
+      a.scopes.length === b.scopes.length &&
+      a.scopes.every((scope) => b.scopes.includes(scope));
+    const monthly = plans.find(
+      (candidate) =>
+        candidate.durationDays <= 31 &&
+        candidate.displayOn === plan.displayOn &&
+        candidate.priceFcfa > 0 &&
+        sameScopes(candidate, plan)
+    );
+    if (monthly) {
+      const annualized = monthly.priceFcfa * 12;
+      if (annualized > plan.priceFcfa) {
+        return Math.round((1 - plan.priceFcfa / annualized) * 100);
+      }
+    }
+  }
+  return null;
+}
+
+export function formatFcfa(amount: number): string {
+  return `${Math.round(amount).toLocaleString('fr-FR')} FCFA`;
+}
+
+export function getPlanCtaLabel(plan: Plan): string {
+  if (plan.priceFcfa <= 0 || plan.id === 'free') return 'Créer mon compte';
+  if (plan.name.includes('+')) return `Choisir ${plan.name}`;
+  if (plan.periodLabel.includes('mois')) return 'Choisir le mensuel';
+  if (plan.periodLabel.includes('an')) return "Choisir l'annuel";
+  return `Choisir ${plan.name}`;
+}

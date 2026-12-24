@@ -29,6 +29,7 @@ import type {
   AiStudentAnalysis,
 } from '@/lib/core/ai-types';
 import type { StoredAiUsageEntry } from '@/lib/core/ai-quota';
+import { LEARNITY_PLANS } from '@/lib/core/plans';
 import type {
   CodingChallenge,
   CodingExercise,
@@ -60,7 +61,6 @@ import {
   INITIAL_XP_EVENTS,
   LEADERBOARD_PEERS,
   LIVE_SESSIONS,
-  PLANS,
   PROBABLE_QUESTIONS,
   QUIZZES,
   RENFORCEMENT_COURSES,
@@ -157,7 +157,13 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
   if (!Array.isArray(store.probableQuestions)) store.probableQuestions = [];
   if (!Array.isArray(store.flashcards)) store.flashcards = [];
   if (!Array.isArray(store.liveSessions)) store.liveSessions = [];
-  if (!Array.isArray(store.plans)) store.plans = [];
+  if (!Array.isArray(store.plans) || store.plans.length === 0) {
+    store.plans = LEARNITY_PLANS.map((plan) => ({
+      ...plan,
+      features: [...plan.features],
+      scopes: [...plan.scopes],
+    }));
+  }
   if (!store.prepaChecklistIds || typeof store.prepaChecklistIds !== 'object') {
     store.prepaChecklistIds = {};
   }
@@ -385,10 +391,12 @@ export function getStore(): ServerStore {
       const beforeQuestions = parsed.lessonQuestions?.length ?? 0;
       const beforePayments = parsed.payments?.length ?? 0;
       const beforeAudits = parsed.auditLogs?.length ?? 0;
+      const needsPlanSeed = !Array.isArray(parsed.plans) || parsed.plans.length === 0;
       const hydrated = hydrateStoreMigrations(parsed);
       cache.store = hydrated;
       cache.mtimeMs = stat.mtimeMs;
       if (
+        needsPlanSeed ||
         hydrated.quizzes.length !== beforeQuizzes ||
         hydrated.aiQuizDrafts.length !== beforeDrafts ||
         hydrated.reviews.length !== beforeReviews ||
@@ -404,7 +412,7 @@ export function getStore(): ServerStore {
     if (cache.store) return cache.store;
   }
   if (cache.store) return cache.store;
-  const initial = buildInitialStore();
+  const initial = hydrateStoreMigrations(buildInitialStore());
   saveStore(initial);
   return initial;
 }
