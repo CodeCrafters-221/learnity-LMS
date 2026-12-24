@@ -50,6 +50,7 @@ import {
   persistCourseToConvex,
   persistCoursesBulkToConvex,
 } from '@/lib/server/course-catalog-sync';
+import { invalidateLabCatalogCache } from '@/lib/server/lab-catalog-sync';
 import {
   syncPaymentConfirmToConvex,
   syncPaymentRefundToConvex,
@@ -2265,6 +2266,7 @@ export async function POST(req: NextRequest) {
       logAudit('Création exercice de code', `${payload.title} (${payload.slug})`);
     }
 
+    invalidateLabCatalogCache();
     await saveStoreAsync(store);
     return NextResponse.json({ exercise: payload, state: serializeClientState(store, actor) });
   }
@@ -2276,6 +2278,7 @@ export async function POST(req: NextRequest) {
     }
     store.codingExercises = store.codingExercises.filter((e) => e.slug !== slug);
     logAudit('Suppression exercice de code', slug);
+    invalidateLabCatalogCache();
     await saveStoreAsync(store);
     void syncDeleteCodingExerciseToConvex(slug);
     return NextResponse.json({ state: serializeClientState(store, actor) });
@@ -2331,6 +2334,7 @@ export async function POST(req: NextRequest) {
       logAudit('Création défi de code', `${payload.title} (${payload.slug})`);
     }
 
+    invalidateLabCatalogCache();
     await saveStoreAsync(store);
     return NextResponse.json({ challenge: payload, state: serializeClientState(store, actor) });
   }
@@ -2342,6 +2346,7 @@ export async function POST(req: NextRequest) {
     }
     store.codingChallenges = store.codingChallenges.filter((c) => c.slug !== slug);
     logAudit('Suppression défi de code', slug);
+    invalidateLabCatalogCache();
     await saveStoreAsync(store);
     void syncDeleteCodingChallengeToConvex(slug);
     return NextResponse.json({ state: serializeClientState(store, actor) });
@@ -2402,6 +2407,7 @@ export async function POST(req: NextRequest) {
       logAudit('Création projet guidé', `${payload.title} (${payload.slug})`);
     }
 
+    invalidateLabCatalogCache();
     await saveStoreAsync(store);
     return NextResponse.json({ project: payload, state: serializeClientState(store, actor) });
   }
@@ -2413,6 +2419,7 @@ export async function POST(req: NextRequest) {
     }
     store.guidedProjects = store.guidedProjects.filter((p) => p.slug !== slug);
     logAudit('Suppression projet guidé', slug);
+    invalidateLabCatalogCache();
     await saveStoreAsync(store);
     void syncDeleteGuidedProjectToConvex(slug);
     return NextResponse.json({ state: serializeClientState(store, actor) });

@@ -134,6 +134,8 @@ export interface ServerStore {
   // Explicit tombstones so migrations never resurrect admin-deleted seeded entities
   deletedCourseIds?: string[];
   deletedQuizIds?: string[];
+  // Tracks whether initial Lab catalog fallback seed has already been applied
+  labSeeded?: boolean;
 }
 
 const STORE_PATH = path.join(os.tmpdir(), 'learnity-v2-store.json');
