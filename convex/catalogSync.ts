@@ -135,6 +135,7 @@ export const upsertCourseFull = mutation({
               ),
               codeLanguage: v.optional(v.string()),
               codeSnippet: v.optional(v.string()),
+              sandboxUrl: v.optional(v.string()),
               keyTakeaway: v.optional(v.string()),
               exercise: v.optional(
                 v.object({
@@ -349,6 +350,7 @@ export const upsertCourseFull = mutation({
             videoSourceType: l.videoSourceType,
             codeLanguage: l.codeLanguage,
             codeSnippet: l.codeSnippet,
+            sandboxUrl: l.sandboxUrl,
             keyTakeaway: l.keyTakeaway,
             exercise: l.exercise,
             resources: l.resources,

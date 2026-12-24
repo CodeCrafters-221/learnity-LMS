@@ -1072,6 +1072,8 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
                         <option value="JavaScript">JavaScript</option>
                         <option value="TypeScript">TypeScript</option>
                         <option value="DOM">DOM</option>
+                        <option value="React">React</option>
+                        <option value="Next.js">Next.js</option>
                       </select>
                     </div>
                   )}

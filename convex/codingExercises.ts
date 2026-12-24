@@ -85,7 +85,9 @@ export const upsertExercise = mutation({
       v.literal('HTML/CSS'),
       v.literal('JavaScript'),
       v.literal('TypeScript'),
-      v.literal('DOM')
+      v.literal('DOM'),
+      v.literal('React'),
+      v.literal('Next.js')
     ),
     primaryLanguage: codeLanguageValidator,
     difficulty: courseLevelValidator,
@@ -99,6 +101,7 @@ export const upsertExercise = mutation({
     tests: v.array(automatedTestValidator),
     solutionFiles: workspaceFilesValidator,
     solutionExplanation: v.string(),
+    sandboxUrl: v.optional(v.string()),
     scrimSteps: v.optional(v.array(scrimCheckpointValidator)),
     isPublished: v.boolean(),
   },

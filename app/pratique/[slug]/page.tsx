@@ -71,6 +71,7 @@ export default async function PracticeExercisePage({ params }: PageProps) {
           targetSlug={exercise.slug}
           title={exercise.title}
           description={exercise.description}
+          category={exercise.category}
           difficulty={exercise.difficulty}
           durationLabel={`${exercise.durationMinutes} min`}
           xpReward={exercise.xpReward}
@@ -82,6 +83,7 @@ export default async function PracticeExercisePage({ params }: PageProps) {
           tests={exercise.tests}
           solutionFiles={exercise.solutionFiles}
           solutionExplanation={exercise.solutionExplanation}
+          sandboxUrl={exercise.sandboxUrl}
           scrimSteps={exercise.scrimSteps}
           backHref="/pratique"
           backLabel="Exercices & Défis"
@@ -102,6 +104,7 @@ export default async function PracticeExercisePage({ params }: PageProps) {
         targetSlug={challenge.slug}
         title={challenge.title}
         description={challenge.description}
+        tags={challenge.tags}
         difficulty={challenge.difficulty}
         durationLabel={`${challenge.estimatedMinutes} min`}
         xpReward={challenge.xpReward}
@@ -113,6 +116,7 @@ export default async function PracticeExercisePage({ params }: PageProps) {
         tests={challenge.tests}
         solutionFiles={challenge.solutionFiles}
         solutionExplanation={challenge.solutionExplanation}
+        sandboxUrl={challenge.sandboxUrl}
         scrimSteps={challenge.scrimSteps}
         backHref="/pratique"
         backLabel="Exercices & Défis"

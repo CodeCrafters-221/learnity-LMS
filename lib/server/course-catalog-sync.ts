@@ -331,7 +331,7 @@ export async function hydrateStoreCoursesFromConvex(
           id: string; chapterId: string; order: number; title: string; type: string;
           duration: string; previewRank: number | null; xpReward: number;
           summary: string; contentMarkdown?: string; contentBlocksJson?: string;
-          codeLanguage?: string; codeSnippet?: string; keyTakeaway?: string;
+          codeLanguage?: string; codeSnippet?: string; sandboxUrl?: string; keyTakeaway?: string;
           exercise?: { prompt: string; hint: string; solutionCode: string };
           resources?: {
             id: string; title: string; fileName: string;
@@ -502,6 +502,7 @@ export async function hydrateStoreCoursesFromConvex(
                 : undefined,
               codeLanguage: l.codeLanguage,
               codeSnippet: l.codeSnippet,
+              sandboxUrl: l.sandboxUrl,
               keyTakeaway: l.keyTakeaway,
               exercise: l.exercise,
               resources: l.resources as Course['chapters'][0]['lessons'][0]['resources'],
@@ -787,6 +788,7 @@ export async function persistCourseToConvex(
             videoSourceType: l.videoSourceType,
             codeLanguage: l.codeLanguage,
             codeSnippet: l.codeSnippet,
+            sandboxUrl: l.sandboxUrl,
             keyTakeaway: l.keyTakeaway,
             exercise: l.exercise,
             resources: l.resources?.map((r) => ({

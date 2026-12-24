@@ -100,6 +100,16 @@ export const codeLanguageValidator = v.union(
   v.literal('typescript')
 );
 
+export const workspaceFileLanguageValidator = v.union(
+  v.literal('html'),
+  v.literal('css'),
+  v.literal('javascript'),
+  v.literal('typescript'),
+  v.literal('jsx'),
+  v.literal('tsx'),
+  v.literal('json')
+);
+
 export const workspaceFilesValidator = v.object({
   html: v.string(),
   css: v.string(),
@@ -123,7 +133,7 @@ export const scrimCheckpointValidator = v.object({
 
 export const courseWorkspaceFileValidator = v.object({
   path: v.string(),
-  language: codeLanguageValidator,
+  language: workspaceFileLanguageValidator,
   content: v.string(),
   updatedAt: v.string(),
 });
@@ -329,6 +339,7 @@ export default defineSchema({
     contentBlocksJson: v.optional(v.string()),
     codeLanguage: v.optional(v.string()),
     codeSnippet: v.optional(v.string()),
+    sandboxUrl: v.optional(v.string()),
     keyTakeaway: v.optional(v.string()),
     exercise: v.optional(
       v.object({
@@ -560,7 +571,9 @@ export default defineSchema({
       v.literal('HTML/CSS'),
       v.literal('JavaScript'),
       v.literal('TypeScript'),
-      v.literal('DOM')
+      v.literal('DOM'),
+      v.literal('React'),
+      v.literal('Next.js')
     ),
     primaryLanguage: codeLanguageValidator,
     difficulty: courseLevelValidator,
@@ -574,6 +587,7 @@ export default defineSchema({
     tests: v.array(automatedTestValidator),
     solutionFiles: workspaceFilesValidator,
     solutionExplanation: v.string(),
+    sandboxUrl: v.optional(v.string()),
     scrimSteps: v.optional(v.array(scrimCheckpointValidator)),
     isPublished: v.boolean(),
     seo: v.optional(seoFieldsValidator),
@@ -602,6 +616,7 @@ export default defineSchema({
     tests: v.array(automatedTestValidator),
     solutionFiles: workspaceFilesValidator,
     solutionExplanation: v.string(),
+    sandboxUrl: v.optional(v.string()),
     scrimSteps: v.optional(v.array(scrimCheckpointValidator)),
     isPublished: v.boolean(),
     createdBy: v.id('users'),

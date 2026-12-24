@@ -35,6 +35,7 @@ import {
 import { toast } from 'sonner';
 import { api } from '@/convex/_generated/api';
 import { BrandLogo } from '@/components/shared/BrandLogo';
+import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
@@ -577,6 +578,11 @@ function AdminShellInner({
         )}
 
         <div className="space-y-0.5">
+          <ThemeToggle
+            variant={isCompact ? 'icon' : 'row'}
+            surface="dark"
+            className={isCompact ? 'mx-auto border-transparent bg-transparent' : ''}
+          />
           <Link
             href="/"
             onClick={onNavigate}
@@ -631,7 +637,9 @@ function AdminShellInner({
       {/* Mobile Header */}
       <header className="lg:hidden sticky top-0 z-30 bg-[#141413] text-white px-4 py-3 flex items-center justify-between border-b border-[#262522]">
         <BrandLogo theme="dark" badge="ADMIN" href="/admin" />
-        <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+        <div className="flex items-center gap-2">
+          <ThemeToggle surface="dark" />
+          <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
           <SheetTrigger
             render={
               <Button
@@ -650,20 +658,21 @@ function AdminShellInner({
           </SheetTrigger>
           <SheetContent
             side="left"
-            className="w-[272px] p-5 bg-[#141413] border-r border-[#262522] text-white flex flex-col justify-between"
+            className="w-[86vw] max-w-[276px] h-[100dvh] overflow-hidden p-5 bg-[#141413] border-r border-[#262522] text-white flex flex-col justify-between"
           >
-            <div className="space-y-6 overflow-y-auto no-scrollbar pr-1">
+            <div className="flex flex-col min-h-0 flex-1 space-y-5">
               <SheetTitle className="sr-only">Navigation administration</SheetTitle>
-              <div className="px-1 pt-1">
+              <div className="px-1 pt-1 shrink-0">
                 <BrandLogo theme="dark" badge="ADMIN" href="/admin" />
               </div>
-              <nav aria-label="Administration mobile">
+              <nav aria-label="Administration mobile" className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1">
                 {renderNavGroups(false, () => setMobileNavOpen(false))}
               </nav>
             </div>
-            {renderSidebarFooter(false, () => setMobileNavOpen(false))}
+            <div className="pt-2 shrink-0">{renderSidebarFooter(false, () => setMobileNavOpen(false))}</div>
           </SheetContent>
         </Sheet>
+        </div>
       </header>
 
       {/* Desktop Collapsible Dark Admin Sidebar */}

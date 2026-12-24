@@ -1,5 +1,13 @@
 export type CodeLanguage = 'html' | 'css' | 'javascript' | 'typescript';
 
+export type WorkspaceFileLanguage = CodeLanguage | 'jsx' | 'tsx' | 'json';
+
+export type CoursePracticeRuntime =
+  | 'web-static'
+  | 'react-sandpack'
+  | 'nextjs-sandbox'
+  | 'codesandbox-embed';
+
 export type LabDifficulty = 'Débutant' | 'Intermédiaire' | 'Avancé';
 
 export type WorkspaceTabKey = 'html' | 'css' | 'js' | 'ts';
@@ -74,7 +82,7 @@ export interface CodingExercise {
   slug: string;
   title: string;
   description: string;
-  category: 'HTML/CSS' | 'JavaScript' | 'TypeScript' | 'DOM';
+  category: 'HTML/CSS' | 'JavaScript' | 'TypeScript' | 'DOM' | 'React' | 'Next.js';
   primaryLanguage: CodeLanguage;
   difficulty: LabDifficulty;
   durationMinutes: number;
@@ -90,6 +98,7 @@ export interface CodingExercise {
   tests: AutomatedTestCase[];
   solutionFiles: WorkspaceFiles;
   solutionExplanation: string;
+  sandboxUrl?: string;
   scrimSteps?: ScrimCheckpoint[];
   isPublished: boolean;
 }
@@ -111,6 +120,7 @@ export interface CodingChallenge {
   tests: AutomatedTestCase[];
   solutionFiles: WorkspaceFiles;
   solutionExplanation: string;
+  sandboxUrl?: string;
   scrimSteps?: ScrimCheckpoint[];
   isPublished: boolean;
 }
@@ -205,7 +215,7 @@ export interface LabWorkspaceDraft {
 
 export interface CourseWorkspaceFile {
   path: string;
-  language: CodeLanguage;
+  language: WorkspaceFileLanguage;
   content: string;
   updatedAt: string;
 }

@@ -1,7 +1,8 @@
 import type {
-  CodeLanguage,
+  CoursePracticeRuntime,
   CourseProjectWorkspace,
   CourseWorkspaceFile,
+  WorkspaceFileLanguage,
 } from './lab-types';
 import type { LiveCodingAtelierBlock } from './lesson-blocks';
 import type { Course, Lesson } from './types';
@@ -29,7 +30,7 @@ export interface ResolvedLessonWorkspace {
 export interface LessonCodeSnippet {
   id: string;
   title: string;
-  language: CodeLanguage;
+  language: WorkspaceFileLanguage;
   rawLanguage: string;
   code: string;
   suggestedFilePath: string;
@@ -57,12 +58,24 @@ function isDirectoryTree(code: string, title?: string): boolean {
   );
 }
 
-function classifyCodeLanguage(c: RawCodeCandidate): CodeLanguage | null {
+function classifyCodeLanguage(c: RawCodeCandidate): WorkspaceFileLanguage | null {
   const code = c.code.trim();
   if (!code || isDirectoryTree(code, c.title)) return null;
 
   const lang = c.language.toLowerCase();
   const title = (c.title ?? '').toLowerCase();
+
+  if (lang === 'json' || title.includes('.json')) {
+    return 'json';
+  }
+
+  if (lang === 'tsx' || title.includes('.tsx')) {
+    return 'tsx';
+  }
+
+  if (lang === 'jsx' || lang === 'react' || title.includes('.jsx')) {
+    return 'jsx';
+  }
 
   if (
     lang.includes('css') ||
@@ -239,31 +252,40 @@ export function getDefaultStarterCode(
   return `// Console interactive — tes console.log() s'affichent dans le terminal ci-dessous\nconst btn = document.getElementById('btn');\nif (btn) {\n  btn.addEventListener('click', () => {\n    console.log('Action exécutée avec succès.');\n  });\n}`;
 }
 
-function defaultPathForLanguage(lang: CodeLanguage): string {
+function defaultPathForLanguage(lang: WorkspaceFileLanguage): string {
   if (lang === 'html') return 'index.html';
   if (lang === 'css') return 'style.css';
+  if (lang === 'jsx') return 'App.jsx';
+  if (lang === 'tsx') return 'App.tsx';
+  if (lang === 'json') return 'data.json';
   if (lang === 'typescript') return 'main.ts';
   return 'script.js';
 }
 
-function defaultExtForLanguage(lang: CodeLanguage): string {
+function defaultExtForLanguage(lang: WorkspaceFileLanguage): string {
   if (lang === 'html') return '.html';
   if (lang === 'css') return '.css';
+  if (lang === 'jsx') return '.jsx';
+  if (lang === 'tsx') return '.tsx';
+  if (lang === 'json') return '.json';
   if (lang === 'typescript') return '.ts';
   return '.js';
 }
 
-export function detectLanguageFromPath(filePath: string): CodeLanguage {
+export function detectLanguageFromPath(filePath: string): WorkspaceFileLanguage {
   const lower = filePath.toLowerCase();
   if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html';
   if (lower.endsWith('.css')) return 'css';
+  if (lower.endsWith('.tsx')) return 'tsx';
+  if (lower.endsWith('.jsx')) return 'jsx';
+  if (lower.endsWith('.json')) return 'json';
   if (lower.endsWith('.ts')) return 'typescript';
   return 'javascript';
 }
 
 export function normalizeWorkspaceFilePath(
   rawPath: string,
-  fallbackLanguage?: CodeLanguage
+  fallbackLanguage?: WorkspaceFileLanguage
 ): string | null {
   let cleaned = rawPath
     .trim()
@@ -284,7 +306,7 @@ export function normalizeWorkspaceFilePath(
   }
 
   const lastSeg = segments[segments.length - 1];
-  const extMatch = lastSeg.match(/\.(html|htm|css|js|ts)$/i);
+  const extMatch = lastSeg.match(/\.(html|htm|css|js|jsx|ts|tsx|json)$/i);
 
   if (extMatch) {
     const rawExt = extMatch[1].toLowerCase();
@@ -305,7 +327,7 @@ export function normalizeWorkspaceFilePath(
 function extractExplicitFilePathFromLabel(label?: string): string | null {
   if (!label) return null;
   const match = label.match(
-    /(?:^|[\s"'`(])([a-zA-Z0-9_./-]+\.(?:html|htm|css|js|ts))(?=$|[\s"'`),:;—–-])/i
+    /(?:^|[\s"'`(])([a-zA-Z0-9_./-]+\.(?:html|htm|css|js|jsx|ts|tsx|json))(?=$|[\s"'`),:;—–-])/i
   );
   if (!match) return null;
   return normalizeWorkspaceFilePath(match[1]);
@@ -471,6 +493,148 @@ function findFirstCodeLessonInCourse(course: Course): Lesson | undefined {
   return course.chapters[0]?.lessons[0];
 }
 
+function buildReactStarterCss(): string {
+  return `body {
+  margin: 0;
+  padding: 24px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #faf8f5;
+  color: #141413;
+}
+
+.carte {
+  max-width: 480px;
+  padding: 24px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e8e5de;
+  box-shadow: 0 2px 10px rgba(20, 20, 19, 0.04);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff1eb;
+  color: #ff5218;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+button {
+  margin-top: 12px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #ff5218;
+  color: #ffffff;
+  border: none;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #e0430f;
+}`;
+}
+
+function buildReactStarterAppCode(params: {
+  snippet?: LessonCodeSnippet;
+  lessonTitle?: string;
+}): string {
+  const code = params.snippet?.code?.trim();
+  if (code) {
+    if (/\bexport\s+default\b/.test(code)) {
+      return code.includes('.css') ? code : `import './styles.css';\n\n${code}`;
+    }
+
+    const compMatch = code.match(
+      /(?:export\s+)?(?:function|const)\s+([A-Z][A-Za-z0-9_]*)\b/
+    );
+    if (compMatch) {
+      const compName = compMatch[1];
+      return `import './styles.css';\n\n${code}\n\nexport default function App() {\n  return (\n    <main className="carte">\n      <${compName} prenom="Aminata" titre="React sur Learnity" duree="15 min" label="React" />\n    </main>\n  );\n}\n`;
+    }
+  }
+
+  const heading = params.lessonTitle || 'Atelier React Learnity';
+  return `import { useState } from 'react';
+import './styles.css';
+
+export default function App() {
+  const [count, setCount] = useState(0);
+
+  return (
+    <main className="carte">
+      <span className="badge">React · Learnity</span>
+      <h1>${heading.replace(/`/g, "'")}</h1>
+      <p>Modifie ce composant et observe le rendu en direct.</p>
+      <button type="button" onClick={() => setCount((c) => c + 1)}>
+        Compteur : {count}
+      </button>
+    </main>
+  );
+}
+`;
+}
+
+function buildNextjsStarterLayoutCode(courseTitle: string): string {
+  const safeTitle = courseTitle.replace(/`/g, "'");
+  return `import type { Metadata } from 'next';
+import './globals.css';
+
+export const metadata: Metadata = {
+  title: ${JSON.stringify(`${safeTitle} · Learnity`)},
+  description: 'Atelier pratique Next.js généré depuis Learnity LMS',
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="fr">
+      <body>{children}</body>
+    </html>
+  );
+}
+`;
+}
+
+function buildNextjsStarterPageCode(params: {
+  snippet?: LessonCodeSnippet;
+  lessonTitle?: string;
+}): string {
+  const code = params.snippet?.code?.trim();
+  if (code) {
+    if (/\bexport\s+default\b/.test(code)) {
+      return code;
+    }
+    const compMatch = code.match(
+      /(?:export\s+)?(?:async\s+)?(?:function|const)\s+([A-Z][A-Za-z0-9_]*)\b/
+    );
+    if (compMatch) {
+      const compName = compMatch[1];
+      return `${code}\n\nexport default function Page() {\n  return (\n    <main className="carte">\n      <${compName} />\n    </main>\n  );\n}\n`;
+    }
+  }
+
+  const heading = (params.lessonTitle || 'Atelier Next.js Learnity').replace(/`/g, "'");
+  return `export default function Page() {
+  return (
+    <main className="carte">
+      <span className="badge">Next.js · App Router</span>
+      <h1>${heading}</h1>
+      <p>
+        Modifie <code>app/page.tsx</code> ici puis clique sur « Lancer dans CodeSandbox » pour exécuter le serveur Next.js.
+      </p>
+    </main>
+  );
+}
+`;
+}
+
 export function createInitialCourseWorkspace(params: {
   course: Course;
   initialLesson?: Lesson;
@@ -480,14 +644,14 @@ export function createInitialCourseWorkspace(params: {
   const now = params.nowIso ?? new Date().toISOString();
   const seedLesson =
     findFirstCodeLessonInCourse(params.course) ?? params.initialLesson;
-  const resolved = resolveLessonWorkspace(
-    params.course,
-    seedLesson,
-    params.useTailwind
-  );
+  const runtime = detectCoursePracticeRuntime(params.course, seedLesson);
 
   const fileMap = new Map<string, CourseWorkspaceFile>();
-  const setFile = (path: string, language: CodeLanguage, content: string) => {
+  const setFile = (
+    path: string,
+    language: WorkspaceFileLanguage,
+    content: string
+  ) => {
     const key = path.toLowerCase();
     const existing = fileMap.get(key);
     fileMap.set(key, {
@@ -497,6 +661,119 @@ export function createInitialCourseWorkspace(params: {
       updatedAt: now,
     });
   };
+
+  if (runtime === 'nextjs-sandbox') {
+    const snippets = seedLesson ? extractLessonCodeSnippets(seedLesson) : [];
+    const primarySnippet = snippets.find(
+      (s) =>
+        s.language === 'tsx' ||
+        s.language === 'jsx' ||
+        s.language === 'typescript' ||
+        s.language === 'javascript'
+    );
+    const cssSnippet = snippets.find((s) => s.language === 'css');
+
+    setFile(
+      'app/page.tsx',
+      'tsx',
+      buildNextjsStarterPageCode({
+        snippet: primarySnippet,
+        lessonTitle: seedLesson?.title ?? params.course.title,
+      })
+    );
+    setFile(
+      'app/layout.tsx',
+      'tsx',
+      buildNextjsStarterLayoutCode(params.course.title)
+    );
+    setFile(
+      'app/globals.css',
+      'css',
+      cssSnippet?.code ?? buildReactStarterCss()
+    );
+
+    for (const snip of snippets) {
+      if (snip === primarySnippet || snip === cssSnippet) continue;
+      if (
+        !fileMap.has(snip.suggestedFilePath.toLowerCase()) &&
+        fileMap.size < MAX_WORKSPACE_FILES
+      ) {
+        setFile(snip.suggestedFilePath, snip.language, snip.code);
+      }
+    }
+
+    return {
+      courseId: params.course.id,
+      courseSlug: params.course.slug,
+      projectFolder: computeProjectFolderName(params.course),
+      files: Array.from(fileMap.values()),
+      activeFilePath: 'app/page.tsx',
+      previewEntryPath: 'app/page.tsx',
+      useTailwind: params.useTailwind,
+      lastLessonId: params.initialLesson?.id ?? seedLesson?.id,
+      previousSnapshot: null,
+      updatedAt: now,
+    };
+  }
+
+  if (runtime === 'react-sandpack') {
+    const snippets = seedLesson ? extractLessonCodeSnippets(seedLesson) : [];
+    const primaryReactSnippet = snippets.find(
+      (s) =>
+        s.language === 'tsx' ||
+        s.language === 'jsx' ||
+        s.language === 'typescript' ||
+        s.language === 'javascript'
+    );
+    const useTsx =
+      primaryReactSnippet?.language === 'tsx' ||
+      /typescript|\btsx\b/i.test(
+        `${params.course.technology ?? ''} ${seedLesson?.codeLanguage ?? ''}`
+      );
+    const entryPath = useTsx ? 'App.tsx' : 'App.jsx';
+    const entryLang: WorkspaceFileLanguage = useTsx ? 'tsx' : 'jsx';
+
+    setFile(
+      entryPath,
+      entryLang,
+      buildReactStarterAppCode({
+        snippet: primaryReactSnippet,
+        lessonTitle: seedLesson?.title ?? params.course.title,
+      })
+    );
+
+    const cssSnippet = snippets.find((s) => s.language === 'css');
+    setFile('styles.css', 'css', cssSnippet?.code ?? buildReactStarterCss());
+
+    for (const snip of snippets) {
+      if (snip === primaryReactSnippet || snip === cssSnippet) continue;
+      if (
+        !fileMap.has(snip.suggestedFilePath.toLowerCase()) &&
+        fileMap.size < MAX_WORKSPACE_FILES
+      ) {
+        setFile(snip.suggestedFilePath, snip.language, snip.code);
+      }
+    }
+
+    return {
+      courseId: params.course.id,
+      courseSlug: params.course.slug,
+      projectFolder: computeProjectFolderName(params.course),
+      files: Array.from(fileMap.values()),
+      activeFilePath: entryPath,
+      previewEntryPath: entryPath,
+      useTailwind: params.useTailwind,
+      lastLessonId: params.initialLesson?.id ?? seedLesson?.id,
+      previousSnapshot: null,
+      updatedAt: now,
+    };
+  }
+
+  const resolved = resolveLessonWorkspace(
+    params.course,
+    seedLesson,
+    params.useTailwind
+  );
 
   setFile('index.html', 'html', resolved.html);
   setFile('style.css', 'css', resolved.css);
@@ -572,7 +849,13 @@ function ensureValidWorkspacePointers(
 
   const hasActive = files.some((f) => f.path === workspace.activeFilePath);
   const htmlFiles = files.filter((f) => f.language === 'html');
-  const hasPreview = htmlFiles.some((f) => f.path === workspace.previewEntryPath);
+  const reactEntryFile = files.find((f) =>
+    /^(src\/)?app\.(jsx|tsx|js|ts)$/i.test(f.path)
+  );
+  const hasPreview =
+    htmlFiles.some((f) => f.path === workspace.previewEntryPath) ||
+    (htmlFiles.length === 0 &&
+      files.some((f) => f.path === workspace.previewEntryPath));
 
   const nextActive = hasActive
     ? workspace.activeFilePath
@@ -581,6 +864,8 @@ function ensureValidWorkspacePointers(
     ? workspace.previewEntryPath
     : htmlFiles.find((f) => f.path === 'index.html')?.path ??
       htmlFiles[0]?.path ??
+      reactEntryFile?.path ??
+      files[0]?.path ??
       'index.html';
 
   if (
@@ -675,12 +960,20 @@ export function addWorkspaceFile(
     };
   }
 
-  const normalized = normalizeWorkspaceFilePath(rawPath, 'html');
+  const defaultFallbackLang: WorkspaceFileLanguage = workspace.files.some(
+    (f) => f.language === 'tsx'
+  )
+    ? 'tsx'
+    : workspace.files.some((f) => f.language === 'jsx')
+      ? 'jsx'
+      : 'html';
+
+  const normalized = normalizeWorkspaceFilePath(rawPath, defaultFallbackLang);
   if (!normalized) {
     return {
       ok: false,
       error:
-        'Nom de fichier invalide. Utilise une extension .html, .css, .js ou .ts (ex: catalogue.html).',
+        'Nom de fichier invalide. Utilise une extension .html, .css, .js, .jsx, .ts, .tsx ou .json.',
     };
   }
 
@@ -697,11 +990,23 @@ export function addWorkspaceFile(
 
   const now = nowIso ?? new Date().toISOString();
   const language = detectLanguageFromPath(normalized);
+  const compBaseName =
+    normalized
+      .split('/')
+      .pop()
+      ?.replace(/\.[^.]+$/, '')
+      .replace(/[^a-zA-Z0-9]/g, '') || 'Composant';
+  const pascalName =
+    compBaseName.charAt(0).toUpperCase() + compBaseName.slice(1);
   const defaultBody =
     initialContent ||
     (language === 'html'
       ? `<!DOCTYPE html>\n<html lang="fr">\n<head>\n  <meta charset="UTF-8" />\n  <title>${normalized}</title>\n  <link rel="stylesheet" href="style.css" />\n</head>\n<body>\n  <h1>${normalized}</h1>\n</body>\n</html>`
-      : '');
+      : language === 'jsx' || language === 'tsx'
+        ? `export function ${pascalName}() {\n  return (\n    <section>\n      <h2>${pascalName}</h2>\n    </section>\n  );\n}\n`
+        : language === 'json'
+          ? `{\n  "items": []\n}\n`
+          : '');
 
   const newFile: CourseWorkspaceFile = {
     path: normalized,
@@ -1330,24 +1635,91 @@ export function buildLivePreviewDocument(params: {
   });
 }
 
+const NEXTJS_STACK_REGEX = /\b(next\.?js|nextjs)\b/i;
+
+const REACT_STACK_REGEX = /\breact\b/i;
+
+const REACT_CODE_LANG_REGEX = /^(jsx|tsx|react)$/i;
+
 const NON_BROWSER_STACK_REGEX =
-  /\b(react|next\.?js|nextjs|node\.?js|nodejs|express|python|django|flask|sql|postgres|mysql|mongodb|flutter|dart|java|php|c\+\+|c#|rust|golang|figma|ui\/ux|design|e-commerce|shopify|réseaux|sécurité|génie logiciel)\b/i;
+  /\b(node\.?js|nodejs|express|python|django|flask|sql|postgres|mysql|mongodb|flutter|dart|java|php|c\+\+|c#|rust|golang|figma|ui\/ux|design|e-commerce|shopify|réseaux|sécurité|génie logiciel)\b/i;
 
 const BROWSER_EXECUTABLE_STACK_REGEX =
-  /\b(html|css|tailwind|javascript|js|typescript|ts|dom)\b/i;
+  /\b(html|css|tailwind|javascript|js|typescript|ts|dom|react|next\.?js|nextjs)\b/i;
 
-const BROWSER_CODE_LANG_REGEX = /^(html|htm|css|scss|tailwind|javascript|js|typescript|ts)$/i;
+const BROWSER_CODE_LANG_REGEX =
+  /^(html|htm|css|scss|tailwind|javascript|js|jsx|typescript|ts|tsx|react|nextjs|next\.js)$/i;
+
+function hasValidExternalSandboxUrl(rawUrl: string | undefined | null): boolean {
+  const trimmed = (rawUrl ?? '').trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname.replace(/\/+$/, '');
+    if (host === 'codesandbox.io' || host === 'www.codesandbox.io') {
+      return (
+        path.startsWith('/p/') ||
+        path.startsWith('/s/') ||
+        path.startsWith('/embed/')
+      );
+    }
+    if (host === 'github.com' || host === 'www.github.com') {
+      return path.split('/').filter(Boolean).length >= 2;
+    }
+    if (host === 'stackblitz.com' || host === 'www.stackblitz.com') {
+      return path.startsWith('/edit/') || path.startsWith('/github/');
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 /**
- * Determines whether a lesson should expose the built-in HTML/CSS/JS/TS browser IDE.
- * Prevents showing an HTML/CSS/JS sandbox on React, Next.js, Node, Python, SQL, or Flutter lessons
- * unless the lesson explicitly includes a `live_coding_atelier` block.
+ * Determines which runtime executes a course's practice studio:
+ * - 'codesandbox-embed' when the lesson specifies a valid external sandbox URL
+ * - 'nextjs-sandbox' for Next.js courses (Monaco + AI Tutor + auto CodeSandbox Next.js export)
+ * - 'react-sandpack' for React courses / JSX-TSX lessons
+ * - 'web-static' for HTML/CSS/JS/TS courses
+ */
+export function detectCoursePracticeRuntime(
+  course: Pick<Course, 'technology'>,
+  lesson?: Pick<Lesson, 'codeLanguage' | 'sandboxUrl'>
+): CoursePracticeRuntime {
+  if (hasValidExternalSandboxUrl(lesson?.sandboxUrl)) {
+    return 'codesandbox-embed';
+  }
+  const tech = (course.technology ?? '').trim();
+  if (tech && NEXTJS_STACK_REGEX.test(tech)) {
+    return 'nextjs-sandbox';
+  }
+  if (tech && REACT_STACK_REGEX.test(tech)) {
+    return 'react-sandpack';
+  }
+  const lessonLang = (lesson?.codeLanguage ?? '').trim();
+  if (lessonLang && REACT_CODE_LANG_REGEX.test(lessonLang)) {
+    return 'react-sandpack';
+  }
+  return 'web-static';
+}
+
+/**
+ * Determines whether a lesson should expose the built-in browser IDE
+ * (HTML/CSS/JS/TS static preview, React Sandpack, or embedded CodeSandbox Devbox).
+ * Keeps Next.js, Node, Python, SQL, or Flutter lessons excluded unless
+ * the lesson configures a `sandboxUrl` or explicitly includes a `live_coding_atelier` block.
  */
 export function isLessonEligibleForBrowserIde(
   course: Pick<Course, 'technology'>,
   lesson: Lesson
 ): boolean {
   if (lesson.type === 'Quiz') return false;
+
+  if (hasValidExternalSandboxUrl(lesson.sandboxUrl)) {
+    return true;
+  }
 
   const hasAtelierBlock = Boolean(
     lesson.contentBlocks?.some((b) => b.type === 'live_coding_atelier')

@@ -50,6 +50,7 @@ import {
   persistCourseToConvex,
   persistCoursesBulkToConvex,
 } from '@/lib/server/course-catalog-sync';
+import { invalidateLabCatalogCache } from '@/lib/server/lab-catalog-sync';
 import {
   syncPaymentConfirmToConvex,
   syncPaymentRefundToConvex,
@@ -507,6 +508,13 @@ export async function POST(req: NextRequest) {
           }
           if (body.lessonCodeSnippet !== undefined) {
             l.codeSnippet = String(body.lessonCodeSnippet).trim() || undefined;
+          }
+          if (body.lessonSandboxUrl !== undefined) {
+            const rawSandbox = String(body.lessonSandboxUrl ?? '').trim();
+            l.sandboxUrl =
+              rawSandbox && /^https:\/\//i.test(rawSandbox)
+                ? rawSandbox.slice(0, 320)
+                : undefined;
           }
           if (body.lessonKeyTakeaway !== undefined) {
             l.keyTakeaway = String(body.lessonKeyTakeaway).trim() || undefined;
@@ -2213,7 +2221,9 @@ export async function POST(req: NextRequest) {
       rawCategory === 'HTML/CSS' ||
       rawCategory === 'JavaScript' ||
       rawCategory === 'TypeScript' ||
-      rawCategory === 'DOM'
+      rawCategory === 'DOM' ||
+      rawCategory === 'React' ||
+      rawCategory === 'Next.js'
         ? rawCategory
         : 'JavaScript';
 
@@ -2236,6 +2246,10 @@ export async function POST(req: NextRequest) {
       tests: sanitizeTests(body.tests),
       solutionFiles: sanitizeFiles(body.solutionFiles),
       solutionExplanation: String(body.solutionExplanation ?? '').trim(),
+      sandboxUrl:
+        typeof body.sandboxUrl === 'string' && /^https:\/\//i.test(body.sandboxUrl.trim())
+          ? body.sandboxUrl.trim().slice(0, 320)
+          : undefined,
       scrimSteps: sanitizeScrimSteps(body.scrimSteps),
       isPublished: body.isPublished !== false,
     };
@@ -2252,6 +2266,7 @@ export async function POST(req: NextRequest) {
       logAudit('Création exercice de code', `${payload.title} (${payload.slug})`);
     }
 
+    invalidateLabCatalogCache();
     await saveStoreAsync(store);
     return NextResponse.json({ exercise: payload, state: serializeClientState(store, actor) });
   }
@@ -2263,6 +2278,7 @@ export async function POST(req: NextRequest) {
     }
     store.codingExercises = store.codingExercises.filter((e) => e.slug !== slug);
     logAudit('Suppression exercice de code', slug);
+    invalidateLabCatalogCache();
     await saveStoreAsync(store);
     void syncDeleteCodingExerciseToConvex(slug);
     return NextResponse.json({ state: serializeClientState(store, actor) });
@@ -2298,6 +2314,10 @@ export async function POST(req: NextRequest) {
       tests: sanitizeTests(body.tests),
       solutionFiles: sanitizeFiles(body.solutionFiles),
       solutionExplanation: String(body.solutionExplanation ?? '').trim(),
+      sandboxUrl:
+        typeof body.sandboxUrl === 'string' && /^https:\/\//i.test(body.sandboxUrl.trim())
+          ? body.sandboxUrl.trim().slice(0, 320)
+          : undefined,
       scrimSteps: sanitizeScrimSteps(body.scrimSteps),
       isPublished: body.isPublished !== false,
     };
@@ -2314,6 +2334,7 @@ export async function POST(req: NextRequest) {
       logAudit('Création défi de code', `${payload.title} (${payload.slug})`);
     }
 
+    invalidateLabCatalogCache();
     await saveStoreAsync(store);
     return NextResponse.json({ challenge: payload, state: serializeClientState(store, actor) });
   }
@@ -2325,6 +2346,7 @@ export async function POST(req: NextRequest) {
     }
     store.codingChallenges = store.codingChallenges.filter((c) => c.slug !== slug);
     logAudit('Suppression défi de code', slug);
+    invalidateLabCatalogCache();
     await saveStoreAsync(store);
     void syncDeleteCodingChallengeToConvex(slug);
     return NextResponse.json({ state: serializeClientState(store, actor) });
@@ -2385,6 +2407,7 @@ export async function POST(req: NextRequest) {
       logAudit('Création projet guidé', `${payload.title} (${payload.slug})`);
     }
 
+    invalidateLabCatalogCache();
     await saveStoreAsync(store);
     return NextResponse.json({ project: payload, state: serializeClientState(store, actor) });
   }
@@ -2396,6 +2419,7 @@ export async function POST(req: NextRequest) {
     }
     store.guidedProjects = store.guidedProjects.filter((p) => p.slug !== slug);
     logAudit('Suppression projet guidé', slug);
+    invalidateLabCatalogCache();
     await saveStoreAsync(store);
     void syncDeleteGuidedProjectToConvex(slug);
     return NextResponse.json({ state: serializeClientState(store, actor) });

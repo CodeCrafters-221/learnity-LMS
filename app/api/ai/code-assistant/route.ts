@@ -47,7 +47,9 @@ export async function POST(req: NextRequest) {
     body.language === 'javascript' ||
     body.language === 'typescript'
       ? body.language
-      : 'javascript';
+      : body.language === 'tsx'
+        ? 'typescript'
+        : 'javascript';
 
   const code = typeof body.code === 'string' ? body.code : '';
   const errorMessage =

@@ -324,6 +324,19 @@ console.log(saluer('Aminata'));`,
   return <h1>Bienvenue sur Learnity, {prenom} !</h1>;
 }`,
             keyTakeaway: 'Un composant React est une fonction JavaScript qui retourne du JSX.',
+            exercise: {
+              prompt:
+                'Modifie le composant Bienvenue pour afficher aussi un sous-titre <p> indiquant ton objectif d’apprentissage, puis teste le rendu en direct ou ouvre-le dans CodeSandbox.',
+              hint: 'Enveloppe <h1> et <p> dans un élément parent <div> ou un fragment <>...</>.',
+              solutionCode: `function Bienvenue({ prenom }) {
+  return (
+    <div>
+      <h1>Bienvenue sur Learnity, {prenom} !</h1>
+      <p>Je construis ma première application React.</p>
+    </div>
+  );
+}`,
+            },
             resources: [
               { id: 'res_r1', title: 'Slides · Introduction à React', fileName: 'intro-react.pdf', type: 'pdf', size: '1.1 Mo' },
             ],
@@ -350,6 +363,20 @@ console.log(saluer('Aminata'));`,
   );
 }`,
             keyTakeaway: 'Le nom d’un composant React commence toujours par une majuscule.',
+            exercise: {
+              prompt:
+                'Ajoute une prop niveau à CarteCours et affiche-la dans un <span className="badge">{niveau}</span> au-dessus du titre.',
+              hint: 'Ajoute niveau = "Débutant" dans les paramètres déstructurés de CarteCours.',
+              solutionCode: `export function CarteCours({ titre, duree, niveau = 'Débutant' }) {
+  return (
+    <article className="carte">
+      <span className="badge">{niveau}</span>
+      <h2>{titre}</h2>
+      <p>{duree}</p>
+    </article>
+  );
+}`,
+            },
           },
           {
             id: 'react_l3',
@@ -596,9 +623,103 @@ function Compteur() {
             summary: 'Dans Next.js, chaque composant est un Server Component par défaut.',
             codeLanguage: 'TSX',
             codeSnippet: `export default async function Page() {
-  const cours = await fetchCourses();
-  return <Catalogue items={cours} />;
+  const cours = [
+    { id: '1', titre: 'React Moderne', duree: '4h30' },
+    { id: '2', titre: 'Next.js App Router', duree: '3h30' },
+  ];
+
+  return (
+    <main className="carte">
+      <span className="badge">Next.js · Server Component</span>
+      <h1>Catalogue Learnity</h1>
+      <ul>
+        {cours.map((c) => (
+          <li key={c.id}>
+            <strong>{c.titre}</strong> — {c.duree}
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
 }`,
+            keyTakeaway: 'Dans Next.js App Router, les pages dans app/ sont des Server Components par défaut.',
+            exercise: {
+              prompt:
+                'Ajoute un 3e cours dans le tableau cours de app/page.tsx, affiche le nombre total de cours dans un sous-titre, puis clique sur « Lancer le projet Next.js dans CodeSandbox » pour exécuter le serveur Next.js.',
+              hint: 'Utilise {cours.length} dans une balise <p> sous le <h1>.',
+              solutionCode: `export default async function Page() {
+  const cours = [
+    { id: '1', titre: 'React Moderne', duree: '4h30' },
+    { id: '2', titre: 'Next.js App Router', duree: '3h30' },
+    { id: '3', titre: 'TypeScript Pro', duree: '3h00' },
+  ];
+
+  return (
+    <main className="carte">
+      <span className="badge">Next.js · Server Component</span>
+      <h1>Catalogue Learnity</h1>
+      <p>{cours.length} formations disponibles</p>
+      <ul>
+        {cours.map((c) => (
+          <li key={c.id}>
+            <strong>{c.titre}</strong> — {c.duree}
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}`,
+            },
+          },
+          {
+            id: 'nx_l2',
+            chapterId: 'nx_ch1',
+            title: 'Métadonnées SEO et Layout partagé',
+            type: 'Texte',
+            duration: '12 min',
+            previewRank: 2,
+            xpReward: 15,
+            summary:
+              'Configure export const metadata dans app/layout.tsx et personnalise le titre de tes pages Next.js.',
+            codeLanguage: 'TSX',
+            codeSnippet: `import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+  title: 'Mon Portfolio | Next.js',
+  description: 'Développeur full-stack React & Next.js',
+};
+
+export default function Page() {
+  return (
+    <main className="carte">
+      <span className="badge">SEO · Metadata API</span>
+      <h1>Mon Portfolio Next.js</h1>
+      <p>Les métadonnées sont générées côté serveur pour Google et les réseaux sociaux.</p>
+    </main>
+  );
+}`,
+            keyTakeaway: 'L’API Metadata de Next.js génère automatiquement les balises <title> et <meta> côté serveur.',
+            exercise: {
+              prompt:
+                'Personnalise metadata.title et metadata.description avec ton nom et ta spécialité, puis lance le projet dans CodeSandbox pour inspecter le rendu.',
+              hint: 'Modifie l’objet export const metadata en haut de app/page.tsx.',
+              solutionCode: `import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+  title: 'Aminata Diallo | Développeuse Next.js',
+  description: 'Portfolio et projets full-stack construits avec Next.js et React.',
+};
+
+export default function Page() {
+  return (
+    <main className="carte">
+      <span className="badge">SEO · Metadata API</span>
+      <h1>Aminata Diallo</h1>
+      <p>Développeuse full-stack React & Next.js.</p>
+    </main>
+  );
+}`,
+            },
           },
         ],
       },

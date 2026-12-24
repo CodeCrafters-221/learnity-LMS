@@ -17,6 +17,7 @@ import {
   Plus,
   Save,
   ShieldCheck,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -43,6 +44,7 @@ import {
 import { useAppState } from '@/components/providers/AppProvider';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { slugifyCourseTitle } from '@/lib/core/admin';
+import { normalizeExternalSandboxUrl } from '@/lib/core/codesandbox-embed';
 import type { LabItemKind } from '@/lib/core/lab-health';
 import type {
   AutomatedTestCase,
@@ -83,6 +85,7 @@ interface StudioDraft {
   estimatedHours: string;
   xpReward: number;
   courseSlug: string;
+  sandboxUrl: string;
   tags: string[];
   skills: string[];
   accentVariant: GuidedProject['accentVariant'];
@@ -210,6 +213,7 @@ function createInitialDraft(
       estimatedHours: '2h',
       xpReward: kind === 'project' ? 150 : kind === 'challenge' ? 60 : 40,
       courseSlug: '',
+      sandboxUrl: '',
       tags: kind === 'challenge' ? ['Algorithme'] : [],
       skills: kind === 'project' ? ['HTML5', 'CSS3'] : [],
       accentVariant: 'dark',
@@ -251,6 +255,7 @@ function createInitialDraft(
       estimatedHours: '2h',
       xpReward: ex.xpReward,
       courseSlug: ex.courseSlug ?? '',
+      sandboxUrl: ex.sandboxUrl ?? '',
       tags: [],
       skills: [],
       accentVariant: 'dark',
@@ -285,6 +290,7 @@ function createInitialDraft(
       estimatedHours: '2h',
       xpReward: ch.xpReward,
       courseSlug: '',
+      sandboxUrl: ch.sandboxUrl ?? '',
       tags: [...ch.tags],
       skills: [],
       accentVariant: 'dark',
@@ -324,6 +330,7 @@ function createInitialDraft(
     estimatedHours: proj.estimatedHours,
     xpReward: proj.xpReward,
     courseSlug: proj.courseSlug ?? '',
+    sandboxUrl: '',
     tags: [],
     skills: [...proj.skills],
     accentVariant: proj.accentVariant,
@@ -524,6 +531,7 @@ function LabAuthoringStudioInner({
   const [execution, setExecution] = useState<ExecutionResult | null>(null);
   const [certifying, setCertifying] = useState(false);
   const [certification, setCertification] = useState<CertificationReport | null>(null);
+  const [completingWithAi, setCompletingWithAi] = useState(false);
 
   const allCourses = useMemo(
     () => [...(state?.courses ?? []), ...(state?.renforcementCourses ?? [])],
@@ -680,6 +688,84 @@ function LabAuthoringStudioInner({
     }
   }, [activeStep, draft.primaryLanguage, draft.tests, activeFileTab, isWebPreview]);
 
+  const handleCompleteWithAi = useCallback(async () => {
+    if (!draft.title.trim() && !draft.description.trim() && draft.instructions.length === 0) {
+      toast.error('Saisis au moins un titre ou une consigne avant de compléter avec l’IA.');
+      return;
+    }
+    setCompletingWithAi(true);
+    try {
+      const res = await fetch('/api/admin/ai-lab', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'complete',
+          kind,
+          title: draft.title,
+          description: draft.description,
+          instructions: draft.instructions,
+          primaryLanguage: draft.primaryLanguage,
+          difficulty: draft.difficulty,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? 'Complétion IA impossible.');
+        return;
+      }
+      const cand = data.candidate as {
+        data: {
+          description: string;
+          objectives: string[];
+          instructions: string[];
+          validationCriteria: string[];
+          starterFiles: WorkspaceFiles;
+          solutionFiles: WorkspaceFiles;
+          solutionExplanation: string;
+          tests: AutomatedTestCase[];
+          scrimSteps?: ScrimCheckpoint[];
+        };
+        certification?: CertificationReport | null;
+      };
+      if (cand?.data) {
+        const nextSteps = ensureStartAndSolutionSteps(
+          cand.data.starterFiles,
+          cand.data.solutionFiles,
+          cand.data.instructions,
+          cand.data.solutionExplanation,
+          cand.data.scrimSteps
+        );
+        patchDraft({
+          description: cand.data.description || draft.description,
+          objectives: cand.data.objectives,
+          instructions: cand.data.instructions,
+          validationCriteria: cand.data.validationCriteria,
+          solutionExplanation: cand.data.solutionExplanation,
+          tests: cand.data.tests,
+          scrimSteps: nextSteps,
+        });
+        setCertification(cand.certification ?? null);
+        if (cand.certification?.certified) {
+          toast.success('Code, consignes et tests générés et certifiés Red/Green !');
+        } else {
+          toast.success('Contenu généré ! Vérifie le rapport Red/Green dans l’onglet Tests.');
+        }
+      }
+    } catch {
+      toast.error('Erreur réseau lors de la complétion IA.');
+    } finally {
+      setCompletingWithAi(false);
+    }
+  }, [
+    draft.description,
+    draft.difficulty,
+    draft.instructions,
+    draft.primaryLanguage,
+    draft.title,
+    kind,
+    patchDraft,
+  ]);
+
   const handleCertify = useCallback(async () => {
     if (draft.tests.length === 0) {
       toast.error('Ajoute au moins un test avant de certifier.');
@@ -772,6 +858,7 @@ function LabAuthoringStudioInner({
           tests: cleanTests,
           solutionFiles,
           solutionExplanation: draft.solutionExplanation.trim(),
+          sandboxUrl: draft.sandboxUrl.trim() || undefined,
           scrimSteps: cleanSteps,
           isPublished: draft.isPublished,
         };
@@ -801,6 +888,7 @@ function LabAuthoringStudioInner({
           tests: cleanTests,
           solutionFiles,
           solutionExplanation: draft.solutionExplanation.trim(),
+          sandboxUrl: draft.sandboxUrl.trim() || undefined,
           scrimSteps: cleanSteps,
           isPublished: draft.isPublished,
         };
@@ -1028,6 +1116,22 @@ function LabAuthoringStudioInner({
           <Button
             type="button"
             size="sm"
+            disabled={completingWithAi}
+            onClick={() => void handleCompleteWithAi()}
+            className="hidden sm:inline-flex h-8 px-2.5 rounded-lg text-xs font-bold border bg-[#1F1E1B] border-[#32302B] text-[#E5E0D7] hover:border-[#FF5218] cursor-pointer"
+            title="Générer automatiquement le code de départ, la solution et les tests avec l’IA"
+          >
+            {completingWithAi ? (
+              <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 mr-1 text-[#FF5218]" />
+            )}
+            <span className="hidden xl:inline">Compléter IA</span>
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
             disabled={certifying}
             onClick={() => void handleCertify()}
             className={`hidden sm:inline-flex h-8 px-2.5 rounded-lg text-xs font-bold border cursor-pointer ${
@@ -1098,38 +1202,41 @@ function LabAuthoringStudioInner({
         {/* Left Pane: File Tabs + Shared Monaco Editor */}
         <section className="flex flex-col min-h-0 bg-[#141413]">
           <div className="shrink-0 h-10 bg-[#1B1A17] border-b border-[#262522] px-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-              {visibleTabs.map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setActiveFileTab(tab.key)}
-                  className={`px-2.5 h-7 rounded-md text-[11px] font-mono font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                    activeFileTab === tab.key
-                      ? 'bg-[#2C2A25] text-white'
-                      : 'text-[#9B968C] hover:text-white'
-                  }`}
-                >
-                  <span
-                    className="w-2 h-2 rounded-full"
-                    style={{ backgroundColor: tab.accent }}
-                  />
-                  {tab.fileName}
-                </button>
-              ))}
+            <div className="flex items-center gap-1 min-w-0">
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                {visibleTabs.map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setActiveFileTab(tab.key)}
+                    className={`px-2.5 h-7 rounded-md text-[11px] font-mono font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+                      activeFileTab === tab.key
+                        ? 'bg-[#2C2A25] text-white'
+                        : 'text-[#9B968C] hover:text-white'
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full"
+                      style={{ backgroundColor: tab.accent }}
+                    />
+                    {tab.fileName}
+                  </button>
+                ))}
+              </div>
 
               {hiddenTabs.length > 0 && (
-                <div className="relative">
+                <div className="relative shrink-0">
                   <button
                     type="button"
                     onClick={() => setAddTabOpen((o) => !o)}
-                    className="w-7 h-7 rounded-md text-[#9B968C] hover:text-white hover:bg-[#2C2A25] inline-flex items-center justify-center cursor-pointer"
+                    className="h-7 px-2 rounded-md text-[#C7C2B8] hover:text-white hover:bg-[#2C2A25] inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
                     title="Ajouter un fichier"
                   >
                     <Plus className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Fichier</span>
                   </button>
                   {addTabOpen && (
-                    <div className="absolute left-0 top-8 z-30 min-w-[140px] rounded-lg bg-[#1F1E1B] border border-[#35332E] shadow-xl p-1 space-y-0.5">
+                    <div className="absolute left-0 top-9 z-40 min-w-[150px] rounded-lg bg-[#1F1E1B] border border-[#35332E] shadow-2xl p-1 space-y-0.5">
                       {hiddenTabs.map((t) => (
                         <button
                           key={t.key}
@@ -1290,6 +1397,8 @@ function LabAuthoringStudioInner({
                         <option value="JavaScript">JavaScript</option>
                         <option value="TypeScript">TypeScript</option>
                         <option value="DOM">DOM</option>
+                        <option value="React">React</option>
+                        <option value="Next.js">Next.js</option>
                       </select>
                     </div>
                   )}
@@ -1355,6 +1464,36 @@ function LabAuthoringStudioInner({
                     />
                   </div>
                 </div>
+
+                {kind !== 'project' && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label className="text-[11px] font-bold text-[#E5E0D7]">
+                        URL CodeSandbox / GitHub (optionnel — surcharge l’export auto)
+                      </Label>
+                      {draft.sandboxUrl.trim() && (
+                        <Badge
+                          className={`text-[10px] font-bold px-2 py-0.5 ${
+                            normalizeExternalSandboxUrl(draft.sandboxUrl)
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35'
+                              : 'bg-red-500/20 text-red-300 border border-red-500/35'
+                          }`}
+                        >
+                          {normalizeExternalSandboxUrl(draft.sandboxUrl)
+                            ? `✓ ${normalizeExternalSandboxUrl(draft.sandboxUrl)?.label}`
+                            : 'URL non reconnue'}
+                        </Badge>
+                      )}
+                    </div>
+                    <Input
+                      type="url"
+                      value={draft.sandboxUrl}
+                      onChange={(e) => patchDraft({ sandboxUrl: e.target.value })}
+                      placeholder="https://codesandbox.io/p/devbox/... ou https://github.com/org/starter-nextjs"
+                      className="h-8 rounded-lg bg-[#1B1A17] border-[#32302B] text-xs font-mono text-white"
+                    />
+                  </div>
+                )}
 
                 {kind === 'project' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

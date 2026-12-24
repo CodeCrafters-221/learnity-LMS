@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Code2,
+  ExternalLink,
   Eye,
   Lightbulb,
   Loader2,
@@ -27,12 +28,29 @@ import {
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
+import { CodeSandboxEmbedStudio } from '@/components/lab/CodeSandboxEmbedStudio';
 import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
 
 // Panneau tuteur IA : chunk chargé seulement à la première ouverture (clic).
 const LabAiTutorPanel = dynamic(
   () => import('@/components/lab/LabAiTutorPanel').then((mod) => mod.LabAiTutorPanel),
   { ssr: false }
+);
+
+// Runtime React (Sandpack) : chunk chargé uniquement sur les cours React.
+const ReactSandpackRunner = dynamic(
+  () =>
+    import('@/components/lab/ReactSandpackRunner').then(
+      (mod) => mod.ReactSandpackRunner
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-full flex items-center justify-center bg-[#F3F0EA] text-xs font-mono text-[#6E6B65]">
+        Initialisation du moteur React (Sandpack)…
+      </div>
+    ),
+  }
 );
 import {
   LabLayoutSwitcher,
@@ -49,9 +67,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useCourseWorkspace } from '@/hooks/use-course-workspace';
 import type { AiCodeAction } from '@/lib/core/ai-types';
-import type { CodeLanguage } from '@/lib/core/lab-types';
+import { normalizeExternalSandboxUrl } from '@/lib/core/codesandbox-embed';
+import { openWorkspaceInCodeSandbox } from '@/lib/core/codesandbox-export';
+import type { WorkspaceFileLanguage } from '@/lib/core/lab-types';
 import {
   buildMultiFilePreviewDocument,
+  detectCoursePracticeRuntime,
   type LessonCodeSnippet,
 } from '@/lib/core/lesson-workspace';
 import type { Course, Lesson } from '@/lib/core/types';
@@ -61,11 +82,14 @@ interface ConsoleEntry {
   text: string;
 }
 
-const LANG_ACCENT: Record<CodeLanguage, string> = {
+const LANG_ACCENT: Record<WorkspaceFileLanguage, string> = {
   html: '#FF7A45',
   css: '#38BDF8',
   javascript: '#FBBF24',
   typescript: '#60A5FA',
+  jsx: '#22D3EE',
+  tsx: '#38BDF8',
+  json: '#A78BFA',
 };
 
 export interface CoursePracticeStudioProps {
@@ -195,6 +219,42 @@ export function CoursePracticeStudio({
   }, [atelier?.steps, checkedSteps]);
   const stepsProgressPct =
     totalSteps > 0 ? Math.round((completedStepsCount / totalSteps) * 100) : 0;
+
+  const resolvedExternalSandbox = useMemo(
+    () => normalizeExternalSandboxUrl(currentLesson.sandboxUrl),
+    [currentLesson.sandboxUrl]
+  );
+
+  const runtime = useMemo(
+    () => detectCoursePracticeRuntime(course, currentLesson),
+    [course, currentLesson]
+  );
+  const isReactRuntime = runtime === 'react-sandpack';
+  const isNextjsRuntime = runtime === 'nextjs-sandbox';
+
+  const handleOpenInCodeSandbox = useCallback(() => {
+    openWorkspaceInCodeSandbox({
+      files: workspace.files,
+      runtime:
+        runtime === 'react-sandpack' || runtime === 'nextjs-sandbox'
+          ? runtime
+          : 'web-static',
+      projectFolder: workspace.projectFolder,
+      useTailwind: workspace.useTailwind,
+    });
+    toast.success(
+      isNextjsRuntime
+        ? 'Génération de la Devbox Next.js sur CodeSandbox…'
+        : 'Ouverture du projet dans CodeSandbox…',
+      { duration: 1800 }
+    );
+  }, [
+    workspace.files,
+    workspace.projectFolder,
+    workspace.useTailwind,
+    runtime,
+    isNextjsRuntime,
+  ]);
 
   const channelId = useMemo(
     () => `learnity-course-studio-${course.slug}`,
@@ -450,6 +510,21 @@ export function CoursePracticeStudio({
               ? 'Local'
               : 'Non sauvé';
 
+  if (runtime === 'codesandbox-embed' && resolvedExternalSandbox) {
+    return (
+      <CodeSandboxEmbedStudio
+        course={course}
+        currentLesson={currentLesson}
+        sandbox={resolvedExternalSandbox}
+        atelier={atelier}
+        missionSummaryLine={missionSummaryLine}
+        isExerciseDone={isExerciseDone}
+        completing={completing}
+        onCompleteExercise={handleCompleteExercise}
+      />
+    );
+  }
+
   return (
     <div className="h-screen bg-[#141413] text-[#FAF8F5] flex flex-col overflow-hidden">
       {/* Minimal Top Bar */}
@@ -471,6 +546,16 @@ export function CoursePracticeStudio({
             <Badge className="hidden md:inline-flex bg-[#242320] text-[#C7C2B8] border border-[#35332E] text-[10px] font-mono">
               {workspace.projectFolder}/
             </Badge>
+            {isReactRuntime && (
+              <Badge className="hidden lg:inline-flex bg-[#0EA5E9]/15 text-[#7DD3FC] border border-[#0EA5E9]/35 text-[10px] font-semibold">
+                React · Sandpack
+              </Badge>
+            )}
+            {isNextjsRuntime && (
+              <Badge className="hidden lg:inline-flex bg-[#FAF8F5]/10 text-[#FAF8F5] border border-[#3D3B35] text-[10px] font-semibold">
+                Next.js · App Router
+              </Badge>
+            )}
             {isExerciseDone && (
               <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
                 <Check className="w-3.5 h-3.5" />
@@ -531,6 +616,16 @@ export function CoursePracticeStudio({
           >
             <Sparkles className="w-3 h-3" />
             Tailwind
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenInCodeSandbox}
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[11px] font-semibold bg-[#1F1E1B] border border-[#2F2D28] text-[#C7C2B8] hover:text-white hover:border-[#4A4740] transition-colors cursor-pointer"
+            title="Ouvrir ce projet dans CodeSandbox"
+          >
+            <ExternalLink className="w-3 h-3" />
+            <span>CodeSandbox</span>
           </button>
 
           <button
@@ -909,75 +1004,107 @@ export function CoursePracticeStudio({
 
           {/* File Tabs */}
           <div className="shrink-0 h-10 bg-[#1A1916] border-b border-[#262522] px-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-              {workspace.files.map((file) => {
-                const isActive = file.path === activeFile.path;
-                const canDelete =
-                  workspace.files.length > 1 &&
-                  file.path !== workspace.previewEntryPath;
-                return (
-                  <div
-                    key={file.path}
-                    className={`group h-7 rounded-lg inline-flex items-center shrink-0 transition-colors ${
-                      isActive
-                        ? 'bg-[#2A2824] text-white'
-                        : 'text-[#9C968B] hover:text-white hover:bg-[#22201D]'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => selectFile(file.path)}
-                      className="h-full pl-2.5 pr-2 text-xs font-mono inline-flex items-center gap-1.5 cursor-pointer"
+            <div className="flex items-center gap-1 min-w-0">
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                {workspace.files.map((file) => {
+                  const isActive = file.path === activeFile.path;
+                  const canDelete =
+                    workspace.files.length > 1 &&
+                    file.path !== workspace.previewEntryPath;
+                  return (
+                    <div
+                      key={file.path}
+                      className={`group h-7 rounded-lg inline-flex items-center shrink-0 transition-colors ${
+                        isActive
+                          ? 'bg-[#2A2824] text-white'
+                          : 'text-[#9C968B] hover:text-white hover:bg-[#22201D]'
+                      }`}
                     >
-                      <span
-                        className="w-1.5 h-1.5 rounded-full"
-                        style={{
-                          backgroundColor: LANG_ACCENT[file.language] ?? '#9C968B',
-                        }}
-                      />
-                      {file.path}
-                    </button>
-                    {canDelete && (
                       <button
                         type="button"
-                        onClick={() => deleteFile(file.path)}
-                        className="pr-1.5 opacity-0 group-hover:opacity-80 hover:opacity-100 text-[#9C968B] hover:text-red-400 cursor-pointer"
-                        title={`Supprimer ${file.path}`}
-                        aria-label={`Supprimer ${file.path}`}
+                        onClick={() => selectFile(file.path)}
+                        className="h-full pl-2.5 pr-2 text-xs font-mono inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <span
+                          className="w-1.5 h-1.5 rounded-full"
+                          style={{
+                            backgroundColor: LANG_ACCENT[file.language] ?? '#9C968B',
+                          }}
+                        />
+                        {file.path}
                       </button>
-                    )}
-                  </div>
-                );
-              })}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => deleteFile(file.path)}
+                          className="pr-1.5 opacity-0 group-hover:opacity-80 hover:opacity-100 text-[#9C968B] hover:text-red-400 cursor-pointer"
+                          title={`Supprimer ${file.path}`}
+                          aria-label={`Supprimer ${file.path}`}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
 
               {creatingFile ? (
                 <form
                   onSubmit={handleCreateFileSubmit}
-                  className="inline-flex items-center gap-1 ml-1"
+                  className="inline-flex items-center gap-1 ml-1 shrink-0"
                 >
                   <input
                     autoFocus
                     type="text"
                     value={newFileName}
                     onChange={(e) => setNewFileName(e.target.value)}
-                    onBlur={() => {
-                      if (!newFileName.trim()) setCreatingFile(false);
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setNewFileName('');
+                        setCreatingFile(false);
+                      }
                     }}
-                    placeholder="page.html"
-                    className="h-7 w-28 px-2 rounded-lg bg-[#262522] border border-[#FF5218]/60 text-xs font-mono text-white focus:outline-none"
+                    placeholder={
+                      isNextjsRuntime
+                        ? 'app/apropos/page.tsx'
+                        : isReactRuntime
+                          ? 'Bouton.jsx'
+                          : 'page.html'
+                    }
+                    className="h-7 w-36 px-2 rounded-lg bg-[#262522] border border-[#FF5218]/60 text-xs font-mono text-white focus:outline-none"
                   />
+                  <button
+                    type="submit"
+                    className="w-7 h-7 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white inline-flex items-center justify-center cursor-pointer"
+                    title="Créer le fichier (Entrée)"
+                    aria-label="Créer le fichier"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewFileName('');
+                      setCreatingFile(false);
+                    }}
+                    className="w-7 h-7 rounded-lg bg-[#262522] text-[#9C968B] hover:text-white inline-flex items-center justify-center cursor-pointer"
+                    title="Annuler (Échap)"
+                    aria-label="Annuler"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 </form>
               ) : (
                 <button
                   type="button"
                   onClick={() => setCreatingFile(true)}
-                  className="w-7 h-7 rounded-lg text-[#9C968B] hover:text-white hover:bg-[#22201D] inline-flex items-center justify-center cursor-pointer"
-                  title="Créer un fichier"
-                  aria-label="Créer un fichier"
+                  className="h-7 px-2 rounded-lg text-[#C7C2B8] hover:text-white hover:bg-[#262522] inline-flex items-center gap-1 text-[11px] font-semibold shrink-0 cursor-pointer"
+                  title="Créer un nouveau fichier"
+                  aria-label="Créer un nouveau fichier"
                 >
                   <Plus className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Fichier</span>
                 </button>
               )}
             </div>
@@ -1052,7 +1179,7 @@ export function CoursePracticeStudio({
               >
                 <Terminal className="w-3.5 h-3.5" />
                 Console
-                {logs.length > 0 && (
+                {!isReactRuntime && logs.length > 0 && (
                   <span className="text-[10px] font-mono opacity-80">
                     {logs.length}
                   </span>
@@ -1097,7 +1224,61 @@ export function CoursePracticeStudio({
               outputTab === 'console' ? 'dark-scrollbar bg-[#181715]' : ''
             }`}
           >
-            {outputTab === 'preview' ? (
+            {isReactRuntime ? (
+              <ReactSandpackRunner
+                files={previewFiles}
+                useTailwind={workspace.useTailwind}
+                outputTab={outputTab}
+                viewportMode={viewportMode}
+                runNonce={runNonce}
+              />
+            ) : isNextjsRuntime ? (
+              <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-[#181715] text-[#FAF8F5]">
+                <div className="max-w-md w-full rounded-2xl bg-[#1F1E1B] border border-[#2F2D28] p-6 space-y-5 text-center">
+                  <div className="space-y-1.5">
+                    <Badge className="bg-[#FAF8F5]/10 text-[#FAF8F5] border border-[#3D3B35] text-[10px] font-semibold">
+                      Next.js App Router · Exécution Cloud
+                    </Badge>
+                    <h2 className="text-base font-extrabold text-white">
+                      Exécute ton projet Next.js en 1 clic
+                    </h2>
+                    <p className="text-xs text-[#B8B3AA] leading-relaxed">
+                      Écris ton code ici avec la sauvegarde automatique et le{' '}
+                      <strong className="text-white">Tuteur IA</strong>, puis lance le serveur Next.js complet sur CodeSandbox avec tes fichiers exacts.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-[#141413] border border-[#262522] p-3 text-left space-y-1.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#8C877E]">
+                      Fichiers inclus automatiquement ({workspace.files.length})
+                    </p>
+                    <ul className="space-y-1 font-mono text-[11px] text-[#E8E5DE]">
+                      {workspace.files.map((f) => (
+                        <li key={f.path} className="flex items-center gap-2">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{
+                              backgroundColor:
+                                LANG_ACCENT[f.language] ?? '#9C968B',
+                            }}
+                          />
+                          <span className="truncate">{f.path}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <Button
+                    type="button"
+                    onClick={handleOpenInCodeSandbox}
+                    className="w-full h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold inline-flex items-center justify-center gap-2"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Lancer le projet Next.js dans CodeSandbox
+                  </Button>
+                </div>
+              </div>
+            ) : outputTab === 'preview' ? (
               <div className="w-full h-full flex items-stretch justify-center p-3 bg-[#F3F0EA]">
                 <iframe
                   title="Aperçu en direct"

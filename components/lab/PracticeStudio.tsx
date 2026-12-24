@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Code2,
+  ExternalLink,
   Eye,
   Lightbulb,
   Loader2,
@@ -58,9 +59,13 @@ import { CodeBlock } from '@/components/shared/CodeBlock';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { AiCodeAction } from '@/lib/core/ai-types';
+import { normalizeExternalSandboxUrl } from '@/lib/core/codesandbox-embed';
+import { openWorkspaceInCodeSandbox } from '@/lib/core/codesandbox-export';
 import type {
   AutomatedTestCase,
   CodeLanguage,
+  CoursePracticeRuntime,
+  CourseWorkspaceFile,
   ExecutionResult,
   LabDifficulty,
   ScrimCheckpoint,
@@ -74,6 +79,8 @@ export interface CodeWorkspaceProps {
   targetSlug: string;
   title: string;
   description: string;
+  category?: string;
+  tags?: string[];
   difficulty: LabDifficulty;
   durationLabel: string;
   xpReward: number;
@@ -85,6 +92,7 @@ export interface CodeWorkspaceProps {
   tests: AutomatedTestCase[];
   solutionFiles: WorkspaceFiles;
   solutionExplanation: string;
+  sandboxUrl?: string;
   scrimSteps?: ScrimCheckpoint[];
   backHref: string;
   backLabel: string;
@@ -609,6 +617,98 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [saving, running, handleSaveDraft, runInSandbox]);
 
+  const resolvedCustomSandbox = useMemo(
+    () => normalizeExternalSandboxUrl(props.sandboxUrl),
+    [props.sandboxUrl]
+  );
+
+  const csbRuntime = useMemo<CoursePracticeRuntime>(() => {
+    const hints = `${props.category ?? ''} ${(props.tags ?? []).join(' ')} ${props.title}`.toLowerCase();
+    if (/\bnext\.?js|nextjs\b/.test(hints)) return 'nextjs-sandbox';
+    if (/\breact\b/.test(hints)) return 'react-sandpack';
+    return 'web-static';
+  }, [props.category, props.tags, props.title]);
+
+  const handleOpenInCodeSandbox = useCallback(() => {
+    if (resolvedCustomSandbox) {
+      window.open(resolvedCustomSandbox.openUrl, '_blank', 'noopener,noreferrer');
+      toast.success(`Ouverture dans ${resolvedCustomSandbox.label}…`, {
+        duration: 1800,
+      });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const csbFiles: CourseWorkspaceFile[] = [];
+
+    if (csbRuntime === 'nextjs-sandbox') {
+      const mainCode = (files.ts || files.js || '').trim();
+      const pageCode = /\bexport\s+default\b/.test(mainCode)
+        ? mainCode
+        : `${mainCode}\n\nexport default function Page() {\n  return (\n    <main style={{ padding: 24, fontFamily: 'system-ui, sans-serif' }}>\n      <h1>${props.title.replace(/`/g, "'")}</h1>\n      <p>Ouvre la console ou modifie app/page.tsx pour tester ton exercice Next.js.</p>\n    </main>\n  );\n}\n`;
+      csbFiles.push({
+        path: 'app/page.tsx',
+        language: 'tsx',
+        content: pageCode,
+        updatedAt: now,
+      });
+      if (files.css.trim()) {
+        csbFiles.push({
+          path: 'app/globals.css',
+          language: 'css',
+          content: files.css,
+          updatedAt: now,
+        });
+      }
+    } else if (csbRuntime === 'react-sandpack') {
+      const isTs = Boolean(files.ts.trim()) || props.primaryLanguage === 'typescript';
+      const mainCode = (isTs ? files.ts || files.js : files.js || files.ts).trim();
+      const appCode = /\bexport\s+default\b/.test(mainCode)
+        ? mainCode
+        : `import './styles.css';\n\n${mainCode}\n\nexport default function App() {\n  return (\n    <main style={{ padding: 24, fontFamily: 'system-ui, sans-serif' }}>\n      <h1>${props.title.replace(/`/g, "'")}</h1>\n      <p>Atelier React exporté depuis Learnity LMS.</p>\n    </main>\n  );\n}\n`;
+      csbFiles.push({
+        path: isTs ? 'App.tsx' : 'App.jsx',
+        language: isTs ? 'tsx' : 'jsx',
+        content: appCode,
+        updatedAt: now,
+      });
+      csbFiles.push({
+        path: 'styles.css',
+        language: 'css',
+        content: files.css || 'body { font-family: system-ui, sans-serif; padding: 24px; }',
+        updatedAt: now,
+      });
+    } else {
+      if (files.html.trim()) {
+        csbFiles.push({ path: 'index.html', language: 'html', content: files.html, updatedAt: now });
+      }
+      if (files.css.trim()) {
+        csbFiles.push({ path: 'style.css', language: 'css', content: files.css, updatedAt: now });
+      }
+      if (files.ts.trim()) {
+        csbFiles.push({ path: 'main.ts', language: 'typescript', content: files.ts, updatedAt: now });
+      }
+      if (files.js.trim() || csbFiles.length === 0) {
+        csbFiles.push({ path: 'script.js', language: 'javascript', content: files.js, updatedAt: now });
+      }
+    }
+
+    openWorkspaceInCodeSandbox({
+      files: csbFiles,
+      runtime: csbRuntime,
+      projectFolder: props.targetSlug,
+      useTailwind: false,
+    });
+    toast.success('Ouverture de l’exercice dans CodeSandbox…', { duration: 1800 });
+  }, [
+    resolvedCustomSandbox,
+    csbRuntime,
+    files,
+    props.primaryLanguage,
+    props.targetSlug,
+    props.title,
+  ]);
+
   const toggleAiPanel = () => {
     setDrawerOpen((prev) => {
       const next = !prev;
@@ -727,6 +827,17 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
           >
             <Bot className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">Tuteur IA</span>
+          </button>
+
+          {/* Open in CodeSandbox */}
+          <button
+            type="button"
+            onClick={handleOpenInCodeSandbox}
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[11px] font-semibold bg-[#1F1E1B] border border-[#2F2D28] text-[#C7C2B8] hover:text-white hover:border-[#4A4740] transition-colors cursor-pointer"
+            title="Ouvrir cet exercice dans CodeSandbox"
+          >
+            <ExternalLink className="w-3 h-3" />
+            <span>CodeSandbox</span>
           </button>
 
           {/* Save indicator */}
@@ -1083,42 +1194,45 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
           />
           {/* Clean file tabs bar */}
           <div className="shrink-0 h-10 bg-[#1A1916] border-b border-[#262522] px-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-              {visibleTabs.map((tab) => {
-                const isActive = activeTab === tab.key;
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setActiveTab(tab.key)}
-                    className={`h-7 px-3 rounded-lg text-xs font-mono inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
-                      isActive
-                        ? 'bg-[#2A2824] text-white font-semibold'
-                        : 'text-[#9C968B] hover:text-white hover:bg-[#22201D]'
-                    }`}
-                  >
-                    <span
-                      className="w-1.5 h-1.5 rounded-full"
-                      style={{ backgroundColor: tab.accent }}
-                    />
-                    {tab.fileName}
-                  </button>
-                );
-              })}
+            <div className="flex items-center gap-1 min-w-0">
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                {visibleTabs.map((tab) => {
+                  const isActive = activeTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setActiveTab(tab.key)}
+                      className={`h-7 px-3 rounded-lg text-xs font-mono inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                        isActive
+                          ? 'bg-[#2A2824] text-white font-semibold'
+                          : 'text-[#9C968B] hover:text-white hover:bg-[#22201D]'
+                      }`}
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full"
+                        style={{ backgroundColor: tab.accent }}
+                      />
+                      {tab.fileName}
+                    </button>
+                  );
+                })}
+              </div>
 
               {hiddenTabs.length > 0 && (
-                <div className="relative">
+                <div className="relative shrink-0">
                   <button
                     type="button"
                     onClick={() => setAddTabOpen((v) => !v)}
-                    className="w-7 h-7 rounded-lg text-[#9C968B] hover:text-white hover:bg-[#22201D] inline-flex items-center justify-center cursor-pointer"
-                    title="Afficher un autre fichier"
-                    aria-label="Afficher un autre fichier"
+                    className="h-7 px-2 rounded-lg text-[#C7C2B8] hover:text-white hover:bg-[#262522] inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
+                    title="Ajouter un fichier"
+                    aria-label="Ajouter un fichier"
                   >
                     <Plus className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Fichier</span>
                   </button>
                   {addTabOpen && (
-                    <div className="absolute left-0 top-8 z-30 min-w-[140px] rounded-xl bg-[#1F1E1B] border border-[#35332E] shadow-xl p-1">
+                    <div className="absolute left-0 top-9 z-40 min-w-[150px] rounded-xl bg-[#1F1E1B] border border-[#35332E] shadow-2xl p-1">
                       {hiddenTabs.map((t) => (
                         <button
                           key={t.key}

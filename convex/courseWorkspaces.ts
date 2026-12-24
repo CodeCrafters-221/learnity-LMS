@@ -35,7 +35,7 @@ const courseWorkspaceDocValidator = v.object({
 function sanitizeIncomingFiles(
   files: {
     path: string;
-    language: 'html' | 'css' | 'javascript' | 'typescript';
+    language: 'html' | 'css' | 'javascript' | 'typescript' | 'jsx' | 'tsx' | 'json';
     content: string;
     updatedAt: string;
   }[],

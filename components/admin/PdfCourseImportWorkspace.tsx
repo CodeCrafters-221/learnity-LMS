@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useQuery } from 'convex/react';
+import { useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { toast } from 'sonner';
 import {
@@ -11,7 +11,9 @@ import {
   BookOpen,
   CheckCircle2,
   Cloud,
+  Code2,
   FileText,
+  FolderGit2,
   ImagePlus,
   Layers,
   Loader2,
@@ -24,6 +26,9 @@ import {
   X,
 } from 'lucide-react';
 import { useAppState } from '@/components/providers/AppProvider';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
+import type { GeneratedLabCandidate } from '@/lib/core/lab-import';
+import type { CodeLanguage, CodingExercise, GuidedProject } from '@/lib/core/lab-types';
 import type { PdfCoursePlan } from '@/lib/core/lesson-blocks';
 import type { CourseKind, CourseLevel, UeDirectoryItem } from '@/lib/core/types';
 import { Badge } from '@/components/ui/badge';
@@ -38,6 +43,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 
 interface UploadedResourceMeta {
@@ -178,6 +184,18 @@ export function PdfCourseImportWorkspace({
   const [priceFcfa, setPriceFcfa] = useState<number>(initialKind === 'reinforcement' ? 0 : 15000);
   const [ueCode, setUeCode] = useState<string>(allUes[0]?.code ?? 'INF351');
   const [semester, setSemester] = useState<string>(allUes[0]?.semester ?? 'S5');
+
+  // Auto-generate practice items alongside PDF course import
+  const [autoGenExercises, setAutoGenExercises] = useState<boolean>(false);
+  const [autoGenProject, setAutoGenProject] = useState<boolean>(false);
+  const [autoGenCount, setAutoGenCount] = useState<number>(3);
+  const [autoGenLang, setAutoGenLang] = useState<CodeLanguage>('javascript');
+  const [importPhaseMessage, setImportPhaseMessage] = useState<string>(
+    'Structuration du cours en cours…'
+  );
+
+  const upsertExerciseMutation = useMutation(api.codingExercises.upsertExercise);
+  const upsertProjectMutation = useMutation(api.projects.upsertGuidedProject);
 
   // Manual slicing state
   const [manualTitle, setManualTitle] = useState('');
@@ -475,6 +493,120 @@ export function PdfCourseImportWorkspace({
         toast.success(
           `Cours « ${plan.title} » importé en brouillon (${summary?.chaptersCount ?? plan.chapters.length} chapitres, ${summary?.lessonsCount ?? 0} leçons${summary?.quizzesCount ? `, ${summary.quizzesCount} quiz` : ''})${syncNote}.`
         );
+      }
+
+      // Optional step: auto-generate & certify practice exercises / final project linked to this course
+      const courseIdForLab = String(data.createdCourseId ?? resolvedTargetCourseId ?? '').trim();
+      if (courseIdForLab && (autoGenExercises || autoGenProject)) {
+        setImportPhaseMessage(
+          'Génération et certification Red/Green des exercices pratiques et du projet…'
+        );
+        try {
+          let createdExCount = 0;
+          let createdProjCount = 0;
+          let latestState = data.state;
+          const tasks: Promise<GeneratedLabCandidate[]>[] = [];
+
+          if (autoGenExercises) {
+            tasks.push(
+              fetch('/api/admin/ai-lab', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  mode: 'generate',
+                  kind: 'exercise',
+                  courseId: courseIdForLab,
+                  primaryLanguage: autoGenLang,
+                  difficulty: plan.level,
+                  count: autoGenCount,
+                }),
+              })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((d) => ((d?.candidates ?? []) as GeneratedLabCandidate[]))
+            );
+          }
+
+          if (autoGenProject) {
+            tasks.push(
+              fetch('/api/admin/ai-lab', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  mode: 'generate',
+                  kind: 'project',
+                  courseId: courseIdForLab,
+                  primaryLanguage: autoGenLang === 'javascript' ? 'html' : autoGenLang,
+                  difficulty: plan.level,
+                  count: 1,
+                }),
+              })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((d) => ((d?.candidates ?? []) as GeneratedLabCandidate[]))
+            );
+          }
+
+          const allBatches = await Promise.all(tasks);
+          const generatedCandidates = allBatches.flat();
+
+          for (const cand of generatedCandidates) {
+            if (cand.kind === 'exercise') {
+              const payload = cand.data as Omit<CodingExercise, 'id'>;
+              if (isConvexAuthConfigured()) {
+                try {
+                  await upsertExerciseMutation(payload);
+                } catch {
+                  // fallback to /api/admin
+                }
+              }
+              const saveRes = await fetch('/api/admin', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'upsert_coding_exercise', ...payload }),
+              });
+              const saveData = await saveRes.json().catch(() => null);
+              if (saveRes.ok) {
+                createdExCount += 1;
+                if (saveData?.state) latestState = saveData.state;
+              }
+            } else if (cand.kind === 'project') {
+              const payload = cand.data as Omit<GuidedProject, 'id'>;
+              if (isConvexAuthConfigured()) {
+                try {
+                  await upsertProjectMutation(payload);
+                } catch {
+                  // fallback to /api/admin
+                }
+              }
+              const saveRes = await fetch('/api/admin', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'upsert_guided_project', ...payload }),
+              });
+              const saveData = await saveRes.json().catch(() => null);
+              if (saveRes.ok) {
+                createdProjCount += 1;
+                if (saveData?.state) latestState = saveData.state;
+              }
+            }
+          }
+
+          if (latestState) setStateDirect(latestState);
+          if (createdExCount > 0 || createdProjCount > 0) {
+            toast.success(
+              `Pratique auto-générée en brouillon : ${createdExCount} exercice(s)${createdProjCount > 0 ? ` et ${createdProjCount} projet guidé` : ''}.`
+            );
+          } else {
+            toast.warning(
+              'Le cours est bien importé, mais la génération pratique IA n’a pas retourné de brouillon.'
+            );
+          }
+        } catch {
+          toast.warning(
+            'Le cours est bien importé, mais une erreur est survenue lors de la génération pratique IA.'
+          );
+        } finally {
+          setImportPhaseMessage('Structuration du cours en cours…');
+        }
       }
 
       if (data.createdCourseId) {
@@ -1264,6 +1396,89 @@ export function PdfCourseImportWorkspace({
               </div>
             </div>
 
+            {/* Optional: Auto-generate Practice Exercises & Final Project */}
+            <div className="rounded-2xl border border-[#E8E5DE] bg-[#FAF8F5] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-extrabold text-[#141413] flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
+                    Automatisation Pratique (optionnel)
+                  </p>
+                  <p className="text-[11px] text-[#6E6B65]">
+                    Génère automatiquement des exercices et/ou un projet guidé en brouillon, liés à ce cours et pré-certifiés Red/Green.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-[#E8E5DE] bg-white px-3 py-2.5 cursor-pointer">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Code2 className="w-4 h-4 text-[#FF5218] shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#141413]">Exercices pratiques</p>
+                      <p className="text-[10px] text-[#6E6B65]">Code + tests auto-certifiés</p>
+                    </div>
+                  </div>
+                  <Switch
+                    checked={autoGenExercises}
+                    onCheckedChange={setAutoGenExercises}
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-[#E8E5DE] bg-white px-3 py-2.5 cursor-pointer">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FolderGit2 className="w-4 h-4 text-[#FF5218] shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#141413]">1 Projet guidé final</p>
+                      <p className="text-[10px] text-[#6E6B65]">Projet complet lié au cours</p>
+                    </div>
+                  </div>
+                  <Switch
+                    checked={autoGenProject}
+                    onCheckedChange={setAutoGenProject}
+                  />
+                </label>
+              </div>
+
+              {(autoGenExercises || autoGenProject) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-semibold text-[#6E6B65]">
+                      Langage principal des exercices
+                    </Label>
+                    <select
+                      value={autoGenLang}
+                      onChange={(e) => setAutoGenLang(e.target.value as CodeLanguage)}
+                      className="w-full h-8 rounded-lg border border-[#D8D4CC] bg-white px-2.5 text-xs font-semibold text-[#141413]"
+                    >
+                      <option value="javascript">JavaScript</option>
+                      <option value="typescript">TypeScript</option>
+                      <option value="html">HTML / CSS</option>
+                      <option value="css">CSS</option>
+                    </select>
+                  </div>
+                  {autoGenExercises && (
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-semibold text-[#6E6B65]">
+                        Nombre d’exercices à générer
+                      </Label>
+                      <select
+                        value={autoGenCount}
+                        onChange={(e) => setAutoGenCount(Number(e.target.value))}
+                        className="w-full h-8 rounded-lg border border-[#D8D4CC] bg-white px-2.5 text-xs font-semibold text-[#141413]"
+                      >
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <option key={n} value={n}>
+                            {n} exercice{n > 1 ? 's' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="flex items-center justify-end gap-2 pt-2">
               <Button
                 type="button"
@@ -1298,7 +1513,7 @@ export function PdfCourseImportWorkspace({
             </div>
             <div className="space-y-1">
               <p className="text-base font-extrabold text-[#141413]">
-                Structuration du cours en cours…
+                {importPhaseMessage}
               </p>
               <p className="text-xs text-[#6E6B65] max-w-md mx-auto leading-relaxed">
                 L&apos;IA extrait fidèlement chaque chapitre, les blocs de code, les ateliers
