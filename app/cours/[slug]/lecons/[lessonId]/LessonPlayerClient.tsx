@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -47,7 +47,7 @@ import { Textarea } from '@/components/ui/textarea';
 export default function LessonPlayerPage() {
   const params = useParams<{ slug: string; lessonId: string }>();
   const router = useRouter();
-  const { state } = useAppState();
+  const { state, refreshState } = useAppState();
   const learningState = useQuery(api.learning.getMyLearningState, {});
   const markLessonMutation = useMutation(api.learning.markLessonComplete).withOptimisticUpdate(
     (store, args) => {
@@ -84,8 +84,34 @@ export default function LessonPlayerPage() {
   const [feedbackMsg, setFeedbackMsg] = useState('');
   const [aiExerciseFeedback, setAiExerciseFeedback] = useState<string | null>(null);
   const [aiExerciseLoading, setAiExerciseLoading] = useState(false);
+  const [resyncDoneKey, setResyncDoneKey] = useState<string | null>(null);
+  const resyncStartedKeyRef = useRef<string | null>(null);
 
-  if (!state) {
+  const routeKey = `${params.slug}:${params.lessonId}`;
+  const allCourses = state ? [...state.courses, ...state.renforcementCourses] : [];
+  const matchedCourse = allCourses.find((c) => c.slug === params.slug || c.id === params.slug);
+  const matchedCourseLessons = matchedCourse
+    ? matchedCourse.chapters.flatMap((ch) => ch.lessons)
+    : [];
+  const isLessonMissing =
+    Boolean(state) &&
+    (!matchedCourse ||
+      (params.lessonId !== 'start' &&
+        !matchedCourseLessons.some((l) => l.id === params.lessonId)));
+
+  useEffect(() => {
+    if (!isLessonMissing || resyncStartedKeyRef.current === routeKey) return;
+    resyncStartedKeyRef.current = routeKey;
+    let active = true;
+    void refreshState({ force: true }).finally(() => {
+      if (active) setResyncDoneKey(routeKey);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isLessonMissing, routeKey, refreshState]);
+
+  if (!state || (isLessonMissing && resyncDoneKey !== routeKey)) {
     return (
       <div
         className="min-h-screen bg-[#FAF8F5] p-6 sm:p-10 space-y-6 animate-pulse max-w-[1200px] mx-auto"
@@ -99,8 +125,7 @@ export default function LessonPlayerPage() {
     );
   }
 
-  const allCourses = [...state.courses, ...state.renforcementCourses];
-  const course = allCourses.find((c) => c.slug === params.slug || c.id === params.slug);
+  const course = matchedCourse;
   const premiumMonthlyPlan = getPremiumMonthlyPlan(state.plans);
   const premiumAnnualPlan = getPremiumAnnualPlan(state.plans);
   const premiumRefPlan = premiumAnnualPlan ?? premiumMonthlyPlan;

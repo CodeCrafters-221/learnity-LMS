@@ -19,6 +19,9 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import { useConvexAuth, useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { AdminPagination } from '@/components/admin/AdminPagination';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { useAppState } from '@/components/providers/AppProvider';
@@ -92,6 +95,18 @@ function parseRecordDate(dateStr: string): Date | null {
 
 export default function AdminDashboardPage() {
   const { state, setStateDirect } = useAppState();
+  const convexAuth = isConvexAuthConfigured();
+  const { isAuthenticated: isConvexAuthenticated } = useConvexAuth();
+  const convexMe = useQuery(
+    api.users.me,
+    convexAuth && isConvexAuthenticated ? {} : 'skip'
+  );
+  const isConvexAdmin =
+    convexMe?.roleName === 'Admin' || convexMe?.roleName === 'SuperAdmin';
+  const convexContactMessages = useQuery(
+    api.contactMessages.listAll,
+    convexAuth && isConvexAuthenticated && isConvexAdmin ? {} : 'skip'
+  );
   const [period, setPeriod] = useState<'7j' | '30j' | '12m'>('30j');
   const [creatingCourse, setCreatingCourse] = useState(false);
   const [syncingConvex, setSyncingConvex] = useState(false);
@@ -140,7 +155,11 @@ export default function AdminDashboardPage() {
   const metrics = { newUsers, activeSubs, graceSubs, revenue, expiring };
   const courses = useMemo(() => state?.courses ?? [], [state?.courses]);
   const pendingPayments = (state?.payments ?? []).filter((p) => p.status === 'pending');
-  const newContactCount = (state?.contactMessages ?? []).filter((m) => m.status === 'Nouveau').length;
+  const newContactCount = convexAuth
+    ? isConvexAdmin
+      ? (convexContactMessages ?? []).filter((m) => m.status === 'Nouveau').length
+      : 0
+    : (state?.contactMessages ?? []).filter((m) => m.status === 'Nouveau').length;
   const pendingAiDraftsCount = (state?.aiQuizDrafts ?? []).filter(
     (d) => d.status !== 'published'
   ).length;

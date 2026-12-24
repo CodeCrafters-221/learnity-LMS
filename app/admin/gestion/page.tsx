@@ -34,7 +34,7 @@ import { AdminShell } from '@/components/layout/AdminShell';
 import { downloadPaymentReceiptPdf } from '@/lib/client/receipt-pdf';
 import { type ClientQuiz, useAppState } from '@/components/providers/AppProvider';
 import type { PlatformRole } from '@/lib/core/rbac';
-import type { Plan, QuizQuestion, User } from '@/lib/core/types';
+import type { ContactMessage, Plan, QuizQuestion, User } from '@/lib/core/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -128,8 +128,38 @@ function AdminGestionInner({
     api.users.listForAdmin,
     convexAuth && isConvexAuthenticated && isConvexAdmin ? {} : 'skip'
   );
+  const convexContactMessages = useQuery(
+    api.contactMessages.listAll,
+    convexAuth && isConvexAuthenticated && isConvexAdmin ? {} : 'skip'
+  );
   const assignRoleConvex = useMutation(api.users.assignRole);
   const deleteUserConvex = useMutation(api.users.deleteUserAccount);
+  const updateContactStatusConvex = useMutation(api.contactMessages.updateStatus);
+
+  const displayedContactMessages: ContactMessage[] = convexAuth
+    ? isConvexAdmin
+      ? (convexContactMessages ?? []).map((m) => {
+          const d = new Date(m.createdAt);
+          const isToday = d.toDateString() === new Date().toDateString();
+          const dateLabel = isToday
+            ? "Aujourd'hui"
+            : d.toLocaleDateString('fr-FR', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              });
+          return {
+            id: String(m._id),
+            name: m.name,
+            email: m.email,
+            subject: m.subject,
+            message: m.message,
+            date: dateLabel,
+            status: m.status,
+          };
+        })
+      : []
+    : (state?.contactMessages ?? []);
 
   const displayedUsers: User[] = convexAuth
     ? isConvexAdmin
@@ -752,6 +782,23 @@ function AdminGestionInner({
   };
 
   const handleContactStatus = async (messageId: string, status: 'Nouveau' | 'Traité') => {
+    if (convexAuth && !messageId.startsWith('msg_')) {
+      try {
+        await updateContactStatusConvex({
+          id: messageId as Id<'contactMessages'>,
+          status,
+        });
+        toast.success(status === 'Traité' ? 'Message marqué comme traité.' : 'Message rouvert.');
+      } catch (err) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : 'Impossible de mettre à jour ce message.'
+        );
+      }
+      return;
+    }
+
     const res = await postAdminAction(`mark_contact_status:${messageId}`, {
       action: 'mark_contact_status',
       messageId,
@@ -782,7 +829,7 @@ function AdminGestionInner({
   const pendingModerationCount =
     (state?.lessonQuestions?.filter((q) => q.status === 'En attente').length ?? 0) +
     (state?.allReviews?.filter((r) => r.status === 'En attente').length ?? 0) +
-    (state?.contactMessages?.filter((m) => m.status === 'Nouveau').length ?? 0);
+    displayedContactMessages.filter((m) => m.status === 'Nouveau').length;
 
   return (
     <AdminShell activeTab={tab}>
@@ -1563,7 +1610,7 @@ function AdminGestionInner({
             <ModerationPanel
               reviews={state?.allReviews ?? []}
               lessonQuestions={state?.lessonQuestions ?? []}
-              contactMessages={state?.contactMessages ?? []}
+              contactMessages={displayedContactMessages}
               auditLogs={state?.auditLogs ?? []}
               allCourses={allCourses}
               replyByQ={replyByQ}

@@ -9,6 +9,7 @@ const BREVO_SMTP_ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
 export interface BrevoEmailPayload {
   toEmail: string;
   toName?: string;
+  replyTo?: { email: string; name?: string };
   subject: string;
   htmlContent: string;
   textContent: string;
@@ -194,6 +195,14 @@ export async function sendBrevoEmail(payload: BrevoEmailPayload): Promise<BrevoS
             ...(payload.toName ? { name: payload.toName } : {}),
           },
         ],
+        ...(payload.replyTo
+          ? {
+              replyTo: {
+                email: payload.replyTo.email,
+                ...(payload.replyTo.name ? { name: payload.replyTo.name } : {}),
+              },
+            }
+          : {}),
         subject: payload.subject,
         htmlContent: payload.htmlContent,
         textContent: payload.textContent,
@@ -585,6 +594,116 @@ export async function sendNewsletterWelcomeEmail(params: {
   return sendBrevoEmail({
     toEmail: params.toEmail,
     subject,
+    htmlContent,
+    textContent,
+  });
+}
+
+export async function sendContactConfirmationEmail(params: {
+  toEmail: string;
+  toName: string;
+  subject: string;
+  message: string;
+}): Promise<BrevoSendResult> {
+  const baseUrl = getBaseSiteUrl();
+  const safeSubject = escapeHtml(params.subject);
+  const excerpt =
+    params.message.length > 400
+      ? `${params.message.slice(0, 400).trim()}…`
+      : params.message;
+  const safeExcerpt = escapeHtml(excerpt).replace(/\n/g, '<br />');
+  const emailSubject = `Message bien reçu : ${params.subject}`;
+
+  const textContent = [
+    `Bonjour ${params.toName},`,
+    '',
+    "Nous avons bien reçu ton message via le formulaire de contact Learnity. Notre équipe te répondra sous 24 heures depuis Dakar.",
+    '',
+    `Sujet : ${params.subject}`,
+    'Ton message :',
+    excerpt,
+    '',
+    `Retourner sur Learnity : ${baseUrl}`,
+    '',
+    "L'équipe Learnity",
+  ].join('\n');
+
+  const htmlContent = renderLearnityEmailLayout({
+    subject: emailSubject,
+    heading: 'Nous avons bien reçu ton message',
+    greetingName: params.toName,
+    preheader: 'Merci pour ton message. Notre équipe te répond sous 24 heures.',
+    paragraphsHtml: [
+      'Merci de nous avoir écrit ! Ton message a bien été transmis à l&rsquo;équipe <strong>Learnity</strong>. Nous te répondrons sous <strong>24 heures</strong> depuis Dakar.',
+    ],
+    highlightHtml: [
+      `<p style="margin:0 0 8px;font-size:13px;color:#141413;"><strong>Sujet :</strong> ${safeSubject}</p>`,
+      `<p style="margin:0;font-size:13px;line-height:1.6;color:#4B4843;">${safeExcerpt}</p>`,
+    ].join(''),
+    ctaLabel: 'Retourner sur Learnity',
+    ctaUrl: baseUrl,
+    footerNote:
+      'Cet e-mail confirme la réception de ta demande sur learnity.sn. Tu peux répondre directement à cet e-mail si tu souhaites ajouter un complément.',
+  });
+
+  return sendBrevoEmail({
+    toEmail: params.toEmail,
+    toName: params.toName,
+    subject: emailSubject,
+    htmlContent,
+    textContent,
+  });
+}
+
+export async function sendContactAdminNotificationEmail(params: {
+  toEmail: string;
+  senderName: string;
+  senderEmail: string;
+  subject: string;
+  message: string;
+}): Promise<BrevoSendResult> {
+  const adminUrl = `${getBaseSiteUrl()}/admin/gestion?tab=moderation`;
+  const safeSenderName = escapeHtml(params.senderName);
+  const safeSenderEmail = escapeHtml(params.senderEmail);
+  const safeSubject = escapeHtml(params.subject);
+  const safeMessage = escapeHtml(params.message).replace(/\n/g, '<br />');
+  const emailSubject = `[Contact Learnity] ${params.subject} — ${params.senderName}`;
+
+  const textContent = [
+    'Nouveau message depuis le formulaire de contact Learnity.',
+    '',
+    `Nom : ${params.senderName}`,
+    `E-mail : ${params.senderEmail}`,
+    `Sujet : ${params.subject}`,
+    '',
+    'Message :',
+    params.message,
+    '',
+    `Gérer dans l'admin : ${adminUrl}`,
+  ].join('\n');
+
+  const htmlContent = renderLearnityEmailLayout({
+    subject: emailSubject,
+    heading: 'Nouveau message de contact',
+    greetingName: 'Équipe Learnity',
+    preheader: `${params.senderName} (${params.subject}) vient d'envoyer un message.`,
+    paragraphsHtml: [
+      `<strong>${safeSenderName}</strong> (<a href="mailto:${safeSenderEmail}" style="color:#D94312;text-decoration:underline;">${safeSenderEmail}</a>) vient d&rsquo;envoyer un message depuis la page Contact.`,
+    ],
+    highlightHtml: [
+      `<p style="margin:0 0 8px;font-size:13px;color:#141413;"><strong>Sujet :</strong> ${safeSubject}</p>`,
+      `<p style="margin:0;font-size:13px;line-height:1.6;color:#4B4843;">${safeMessage}</p>`,
+    ].join(''),
+    ctaLabel: 'Ouvrir dans la modération',
+    ctaUrl: adminUrl,
+    footerNote: `Tu peux répondre directement à cet e-mail pour écrire à ${safeSenderName} (${safeSenderEmail}).`,
+  });
+
+  return sendBrevoEmail({
+    toEmail: params.toEmail,
+    toName: 'Équipe Learnity',
+    replyTo: { email: params.senderEmail, name: params.senderName },
+    subject: emailSubject,
     htmlContent,
     textContent,
   });

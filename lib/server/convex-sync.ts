@@ -338,6 +338,13 @@ export async function syncNewsletterUnsubscribeToConvex(
 
 // ─── Contact messages ─────────────────────────────────────────────────────────
 
+export type ContactSubmitSyncResult = {
+  ok: boolean;
+  configured: boolean;
+  id?: string;
+  error?: string;
+};
+
 /**
  * Save a contact form submission to Convex.
  * Uses an anonymous client (public route, no session required).
@@ -348,18 +355,16 @@ export async function syncContactMessageToConvex(params: {
   email: string;
   subject: string;
   message: string;
-}): Promise<boolean> {
+}): Promise<ContactSubmitSyncResult> {
   try {
     const client = getAnonymousClient();
-    if (!client) return false;
-    await client.mutation(api.contactMessages.submit, params);
-    return true;
+    if (!client) return { ok: false, configured: false };
+    const id = await client.mutation(api.contactMessages.submit, params);
+    return { ok: true, configured: true, id: String(id) };
   } catch (err) {
-    console.warn(
-      '[convex-sync] Échec syncContactMessageToConvex:',
-      err instanceof Error ? err.message : String(err)
-    );
-    return false;
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn('[convex-sync] Échec syncContactMessageToConvex:', message);
+    return { ok: false, configured: true, error: message };
   }
 }
 

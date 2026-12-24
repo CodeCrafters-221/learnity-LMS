@@ -1,7 +1,58 @@
 import { v } from 'convex/values';
-import { internalMutation, internalQuery, mutation, query } from './_generated/server';
+import { internal } from './_generated/api';
+import {
+  internalMutation,
+  internalQuery,
+  mutation,
+  query,
+  type MutationCtx,
+} from './_generated/server';
 import { requireAuthUser } from './lib/rbac';
 import { throwAppError } from './lib/errors';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function performSubmit(
+  ctx: MutationCtx,
+  args: {
+    localId?: string;
+    name: string;
+    email: string;
+    subject: string;
+    message: string;
+  }
+) {
+  const name = args.name.trim().slice(0, 120);
+  const email = args.email.trim().toLowerCase();
+  const subject = (args.subject.trim() || 'Question générale').slice(0, 160);
+  const message = args.message.trim().slice(0, 2000);
+
+  if (!name || !email || email.length > 254 || !EMAIL_REGEX.test(email) || message.length < 5) {
+    throwAppError(
+      'VALIDATION_ERROR',
+      'Merci de remplir tous les champs avec un e-mail valide.'
+    );
+  }
+
+  const id = await ctx.db.insert('contactMessages', {
+    localId: args.localId,
+    name,
+    email,
+    subject,
+    message,
+    status: 'Nouveau',
+    createdAt: Date.now(),
+  });
+
+  await ctx.scheduler.runAfter(0, internal.actions.emails.sendContactEmails, {
+    name,
+    email,
+    subject,
+    message,
+  });
+
+  return id;
+}
 
 // ─── Public ──────────────────────────────────────────────────────────────────
 
@@ -16,15 +67,7 @@ export const submit = mutation({
   },
   returns: v.id('contactMessages'),
   handler: async (ctx, args) => {
-    return ctx.db.insert('contactMessages', {
-      localId: args.localId,
-      name: args.name.slice(0, 120),
-      email: args.email.trim().toLowerCase(),
-      subject: args.subject.slice(0, 160),
-      message: args.message.slice(0, 2000),
-      status: 'Nouveau',
-      createdAt: Date.now(),
-    });
+    return await performSubmit(ctx, args);
   },
 });
 
@@ -53,11 +96,24 @@ export const listAll = query({
     if (role !== 'Admin' && role !== 'SuperAdmin') {
       throwAppError('FORBIDDEN', 'Droits Admin requis.');
     }
-    return ctx.db
+    const rows = await ctx.db
       .query('contactMessages')
       .withIndex('by_created_at')
       .order('desc')
       .take(1000);
+
+    return rows.map((row) => ({
+      _id: row._id,
+      localId: row.localId,
+      name: row.name,
+      email: row.email,
+      subject: row.subject,
+      message: row.message,
+      status: row.status,
+      createdAt: row.createdAt,
+      treatedBy: row.treatedBy,
+      treatedAt: row.treatedAt,
+    }));
   },
 });
 
@@ -128,15 +184,7 @@ export const internalSubmit = internalMutation({
   },
   returns: v.id('contactMessages'),
   handler: async (ctx, args) => {
-    return ctx.db.insert('contactMessages', {
-      localId: args.localId,
-      name: args.name.slice(0, 120),
-      email: args.email.trim().toLowerCase(),
-      subject: args.subject.slice(0, 160),
-      message: args.message.slice(0, 2000),
-      status: 'Nouveau',
-      createdAt: Date.now(),
-    });
+    return await performSubmit(ctx, args);
   },
 });
 
