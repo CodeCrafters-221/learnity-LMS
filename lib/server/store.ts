@@ -138,6 +138,23 @@ export interface ServerStore {
 
 const STORE_PATH = path.join(os.tmpdir(), 'learnity-v2-store.json');
 
+/**
+ * Seeds the canonical plan catalog when the store has none (fresh store, legacy
+ * store written before plans existed, or stale in-memory cache). Returns true
+ * when the store was modified.
+ */
+function ensurePlansHydrated(store: ServerStore): boolean {
+  if (!Array.isArray(store.plans) || store.plans.length === 0) {
+    store.plans = LEARNITY_PLANS.map((plan) => ({
+      ...plan,
+      features: [...plan.features],
+      scopes: [...plan.scopes],
+    }));
+    return true;
+  }
+  return false;
+}
+
 function hydrateStoreMigrations(store: ServerStore): ServerStore {
   if (!store.passwordHashes || typeof store.passwordHashes !== 'object') {
     store.passwordHashes = {};
@@ -157,13 +174,7 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
   if (!Array.isArray(store.probableQuestions)) store.probableQuestions = [];
   if (!Array.isArray(store.flashcards)) store.flashcards = [];
   if (!Array.isArray(store.liveSessions)) store.liveSessions = [];
-  if (!Array.isArray(store.plans) || store.plans.length === 0) {
-    store.plans = LEARNITY_PLANS.map((plan) => ({
-      ...plan,
-      features: [...plan.features],
-      scopes: [...plan.scopes],
-    }));
-  }
+  ensurePlansHydrated(store);
   if (!store.prepaChecklistIds || typeof store.prepaChecklistIds !== 'object') {
     store.prepaChecklistIds = {};
   }
@@ -378,7 +389,11 @@ export function getStore(): ServerStore {
     if (fs.existsSync(STORE_PATH)) {
       const stat = fs.statSync(STORE_PATH);
       if (cache.store && cache.mtimeMs >= stat.mtimeMs) {
-        if (pruneOrphanedCourseArtifacts(cache.store)) {
+        // A long-lived process can keep a store cached from before plans were
+        // seeded: hydrate it in place so admin/gestion?tab=offres never renders
+        // an empty catalog.
+        const plansSeeded = ensurePlansHydrated(cache.store);
+        if (pruneOrphanedCourseArtifacts(cache.store) || plansSeeded) {
           saveStore(cache.store);
         }
         return cache.store;
@@ -437,7 +452,7 @@ export async function saveStoreAsync(store: ServerStore): Promise<void> {
 }
 
 export function resetStore(): ServerStore {
-  const fresh = buildInitialStore();
+  const fresh = hydrateStoreMigrations(buildInitialStore());
   saveStore(fresh);
   return fresh;
 }
