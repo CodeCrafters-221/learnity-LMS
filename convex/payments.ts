@@ -332,6 +332,40 @@ export const getByReferenceInternal = internalQuery({
   },
 });
 
+/**
+ * Pending payments eligible for the 15-minute reconciliation cron:
+ * providers with a server-to-server verification API (PayDunya, Wave),
+ * an external transaction id, younger than the 7-day pending expiry.
+ * Oldest first so nothing starves when the batch is capped.
+ */
+export const listPendingForReconciliationInternal = internalQuery({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const max = Math.min(Math.max(args.limit ?? 50, 1), 200);
+    const cutoff = Date.now() - 7 * DAY_MS;
+    const rows = await ctx.db
+      .query('payments')
+      .withIndex('by_status', (q) => q.eq('status', 'pending'))
+      .collect();
+    return rows
+      .filter(
+        (p) =>
+          (p.provider === 'paydunya' || p.provider === 'wave') &&
+          p.externalTransactionId !== undefined &&
+          p.createdAt >= cutoff
+      )
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .slice(0, max)
+      .map((p) => ({
+        reference: p.reference,
+        provider: p.provider,
+        status: p.status,
+        externalTransactionId: p.externalTransactionId,
+        amountFcfa: p.amountFcfa,
+      }));
+  },
+});
+
 export const createPendingInternal = internalMutation({
   args: {
     reference: v.string(),

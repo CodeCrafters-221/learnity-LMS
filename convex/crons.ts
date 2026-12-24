@@ -10,4 +10,12 @@ crons.daily(
   internal.billing.runDailyLifecycle
 );
 
+// Every 15 minutes: re-verify pending provider payments server-to-server
+// so a lost webhook never leaves a paid learner without access (PAY-05).
+crons.interval(
+  'payment reconciliation',
+  { minutes: 15 },
+  internal.actions.payments.reconcilePendingPayments
+);
+
 export default crons;

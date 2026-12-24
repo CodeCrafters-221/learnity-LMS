@@ -353,7 +353,7 @@ export async function POST(req: NextRequest) {
       );
     }
     const existingHash = store.passwordHashes[user.id];
-    if (existingHash && !verifyPassword(currentPassword, existingHash)) {
+    if (!existingHash || !verifyPassword(currentPassword, existingHash)) {
       return NextResponse.json(
         { error: 'Mot de passe actuel incorrect.' },
         { status: 401 }
