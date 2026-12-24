@@ -144,15 +144,16 @@
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
     background-image:
-      radial-gradient(ellipse 68% 48% at 14% -4%, rgba(255, 255, 255, 0.45), transparent 64%),
+      radial-gradient(ellipse 72% 52% at 14% -4%, rgba(255, 255, 255, 0.62), transparent 66%),
+      radial-gradient(ellipse 50% 36% at 86% 6%, rgba(255, 82, 24, 0.045), transparent 62%),
       repeating-linear-gradient(
         45deg,
-        rgba(20, 20, 19, 0.026) 0 1px,
+        rgba(20, 20, 19, 0.042) 0 1px,
         transparent 1px 56px
       ),
       repeating-linear-gradient(
         -45deg,
-        rgba(20, 20, 19, 0.026) 0 1px,
+        rgba(20, 20, 19, 0.042) 0 1px,
         transparent 1px 56px
       );
     background-attachment: fixed;
