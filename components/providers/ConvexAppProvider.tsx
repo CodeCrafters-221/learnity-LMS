@@ -91,22 +91,27 @@ function ConvexAppSync() {
   const publishedCourses = useQuery(api.courses.listPublished, {});
   const publishedRenfo = useQuery(api.courses.listPublished, { kind: 'reinforcement' });
 
+  // Only subscribe to authenticated queries when both Better Auth & Convex auth
+  // are actively authenticated and `me` has resolved — avoids UNAUTHENTICATED
+  // bursts during sign-out, token refresh, or Convex dev reconnects.
+  const canQueryUser = canQueryAuth && resolvedMe !== undefined && resolvedMe !== null;
+
   // ── Enrollments & resume ───────────────────────────────────────────────────
   const enrollments = useQuery(
     api.enrollments.myEnrollments,
-    me !== undefined && me !== null ? {} : 'skip'
+    canQueryUser ? {} : 'skip'
   );
 
   // ── Subscriptions ──────────────────────────────────────────────────────────
   const subSummary = useQuery(
     api.subscriptions.mySummary,
-    me !== undefined && me !== null ? {} : 'skip'
+    canQueryUser ? {} : 'skip'
   );
 
   // ── Quiz attempts ──────────────────────────────────────────────────────────
   const quizAttempts = useQuery(
     api.quizAttempts.myAttempts,
-    me !== undefined && me !== null ? {} : 'skip'
+    canQueryUser ? {} : 'skip'
   );
 
   // ── Leaderboard ────────────────────────────────────────────────────────────
@@ -115,35 +120,37 @@ function ConvexAppSync() {
   // ── My XP Summary & Learning State (live Convex sync) ─────────────────────
   const myXpSummary = useQuery(
     api.gamification.getMyXpSummary,
-    me !== undefined && me !== null ? {} : 'skip'
+    canQueryUser ? {} : 'skip'
   );
   const myLearningState = useQuery(
     api.learning.getMyLearningState,
-    me !== undefined && me !== null ? {} : 'skip'
+    canQueryUser ? {} : 'skip'
   );
 
   // ── Achievements ───────────────────────────────────────────────────────────
   const myBadges = useQuery(
     api.gamification.listMyBadges,
-    me !== undefined && me !== null ? {} : 'skip'
+    canQueryUser ? {} : 'skip'
   );
 
   // ── AI ─────────────────────────────────────────────────────────────────────
   const aiStudentAnalysis = useQuery(
     api.aiStudentAnalysis.getMyAnalysis,
-    me !== undefined && me !== null ? {} : 'skip'
+    canQueryUser ? {} : 'skip'
   );
   const aiRecommendations = useQuery(
     api.aiRecommendations.getMyRecommendations,
-    me !== undefined && me !== null ? {} : 'skip'
+    canQueryUser ? {} : 'skip'
   );
   const aiLearningPath = useQuery(
     api.aiLearningPaths.getMyLearningPath,
-    me !== undefined && me !== null ? {} : 'skip'
+    canQueryUser ? {} : 'skip'
   );
 
   // ── Admin users directory (when signed in as Admin / SuperAdmin) ──────────
-  const isConvexAdmin = me?.roleName === 'Admin' || me?.roleName === 'SuperAdmin';
+  const isConvexAdmin =
+    canQueryUser &&
+    (resolvedMe.roleName === 'Admin' || resolvedMe.roleName === 'SuperAdmin');
   const adminUsers = useQuery(
     api.users.listForAdmin,
     isConvexAdmin ? {} : 'skip'
@@ -152,7 +159,7 @@ function ConvexAppSync() {
   // ── Payments, reviews, notifications & certificates ───────────────────────
   const myPayments = useQuery(
     api.payments.myPayments,
-    me !== undefined && me !== null && !isConvexAdmin ? {} : 'skip'
+    canQueryUser && !isConvexAdmin ? {} : 'skip'
   );
   const adminPayments = useQuery(
     api.payments.listAllForAdmin,
@@ -165,11 +172,11 @@ function ConvexAppSync() {
   const convexRoles = useQuery(api.roles.list, isConvexAdmin ? {} : 'skip');
   const convexNotifications = useQuery(
     api.notifications.myNotifications,
-    me !== undefined && me !== null ? { limit: 20 } : 'skip'
+    canQueryUser ? { limit: 20 } : 'skip'
   );
   const convexCertificates = useQuery(
     api.certificates.listMyCertificates,
-    me !== undefined && me !== null ? {} : 'skip'
+    canQueryUser ? {} : 'skip'
   );
 
   // ── Lab / coding ───────────────────────────────────────────────────────────
@@ -195,11 +202,11 @@ function ConvexAppSync() {
   const projects = isConvexAdmin && adminProjects ? adminProjects : publishedProjects;
   const myExerciseSubmissions = useQuery(
     api.exerciseSubmissions.listMySubmissions,
-    me !== undefined && me !== null ? {} : 'skip'
+    canQueryUser ? {} : 'skip'
   );
   const myProjectSubmissions = useQuery(
     api.projects.listMyProjectSubmissions,
-    me !== undefined && me !== null ? {} : 'skip'
+    canQueryUser ? {} : 'skip'
   );
 
   // ── Minimum loading gate ───────────────────────────────────────────────────
