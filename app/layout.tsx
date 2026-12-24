@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Plus_Jakarta_Sans, JetBrains_Mono, Bricolage_Grotesque } from 'next/font/google';
 import './globals.css';
 import { AppProvider } from '@/components/providers/AppProvider';
@@ -8,6 +8,7 @@ import { ConvexClientProvider } from '@/components/providers/ConvexClientProvide
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { NavigationProgress } from '@/components/shared/NavigationProgress';
+import { PwaInstallPrompt } from '@/components/shared/PwaInstallPrompt';
 import { Toaster } from '@/components/ui/sonner';
 import { isConvexConfigured } from '@/lib/convex/config';
 import { getConvexAuthNextServer } from '@/lib/convex/server';
@@ -66,9 +67,20 @@ export const metadata: Metadata = {
     telephone: false,
   },
   icons: {
-    icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
+    icon: [
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/icon-512x512.png', sizes: '512x512', type: 'image/png' },
+    ],
     shortcut: '/favicon.svg',
-    apple: '/favicon.svg',
+    apple: [
+      { url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+    ],
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: DEFAULT_SITE_NAME,
   },
   openGraph: {
     type: 'website',
@@ -103,6 +115,13 @@ export const metadata: Metadata = {
       'max-video-preview': -1,
     },
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#F2EFE9' },
+    { media: '(prefers-color-scheme: dark)', color: '#211F1D' },
+  ],
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -149,6 +168,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </AppProvider>
             )}
           </ConvexClientProvider>
+          <PwaInstallPrompt />
         </ThemeProvider>
       </body>
     </html>
