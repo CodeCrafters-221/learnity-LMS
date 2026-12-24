@@ -247,6 +247,23 @@ function AdminGestionInner({
   // Moderation reply
   const [replyByQ, setReplyByQ] = useState<Record<string, string>>({});
 
+  // Per-action busy key (the action name, optionally suffixed with an item id).
+  // Buttons bind `loading={busyAction === '<action>'}` so the user sees the
+  // spinner and the button cannot be double-submitted while in flight.
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const postAdminAction = async (key: string, body: Record<string, unknown>) => {
+    setBusyAction(key);
+    try {
+      return await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const effectiveNewQuizCourseId = allCourses.some((c) => c.id === newQuizCourseId)
     ? newQuizCourseId
     : (allCourses[0]?.id ?? '');
@@ -254,10 +271,7 @@ function AdminGestionInner({
   const handleCreateQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newQuizTitle.trim() || !effectiveNewQuizCourseId) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const res = await postAdminAction('create_quiz', {
         action: 'create_quiz',
         title: newQuizTitle.trim(),
         courseId: effectiveNewQuizCourseId,
@@ -265,8 +279,7 @@ function AdminGestionInner({
         isFinalTest: newQuizChapterId === '__all__',
         passScorePercent: Number(newQuizPass) || 60,
         xpReward: Number(newQuizXp) || 50,
-      }),
-    });
+      });
     if (res.ok) {
       const data = await res.json();
       setStateDirect(data.state);
@@ -283,10 +296,7 @@ function AdminGestionInner({
   const handleUpdateQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editQuizMeta) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const res = await postAdminAction('update_quiz', {
         action: 'update_quiz',
         quizId: editQuizMeta.id,
         courseId: editQuizMeta.courseId,
@@ -296,8 +306,7 @@ function AdminGestionInner({
         passScorePercent: editQuizMeta.passScorePercent,
         xpReward: editQuizMeta.xpReward,
         durationSeconds: editQuizMeta.durationSeconds,
-      }),
-    });
+      });
     if (res.ok) {
       const data = await res.json();
       setStateDirect(data.state);
@@ -312,10 +321,7 @@ function AdminGestionInner({
     e.preventDefault();
     if (!activeQuiz) return;
     const targetQuizId = activeQuiz.id;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const res = await postAdminAction('add_question', {
         action: 'add_question',
         quizId: targetQuizId,
         prompt,
@@ -323,8 +329,7 @@ function AdminGestionInner({
         correctIndex: correctIdx,
         hint: newHint,
         explanation,
-      }),
-    });
+      });
     if (res.ok) {
       const data = await res.json();
       setStateDirect(data.state);
@@ -437,11 +442,7 @@ function AdminGestionInner({
   };
 
   const handleDeleteQuiz = async (quizId: string, quizTitle: string) => {
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete_quiz', quizId }),
-    });
+    const res = await postAdminAction('delete_quiz', { action: 'delete_quiz', quizId });
     const data = await res.json().catch(() => null);
     if (res.ok && data?.state) {
       setStateDirect(data.state);
@@ -495,10 +496,7 @@ function AdminGestionInner({
   const handleUpdateQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editQuestionTarget) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const res = await postAdminAction('update_question', {
         action: 'update_question',
         quizId: editQuestionTarget.quizId,
         questionId: editQuestionTarget.questionId,
@@ -507,8 +505,7 @@ function AdminGestionInner({
         correctIndex: editQuestionTarget.correctIdx,
         hint: editQuestionTarget.hint,
         explanation: editQuestionTarget.explanation,
-      }),
-    });
+      });
     if (res.ok) {
       const data = await res.json();
       setStateDirect(data.state);
@@ -520,10 +517,10 @@ function AdminGestionInner({
   };
 
   const handleDeleteQuestion = async (quizId: string, questionId: string) => {
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete_question', quizId, questionId }),
+    const res = await postAdminAction(`delete_question:${questionId}`, {
+      action: 'delete_question',
+      quizId,
+      questionId,
     });
     if (res.ok) {
       const data = await res.json();
@@ -537,14 +534,10 @@ function AdminGestionInner({
   const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!catTech.trim()) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'add_category',
-        domain: catDomain,
-        technology: catTech,
-      }),
+    const res = await postAdminAction('add_category', {
+      action: 'add_category',
+      domain: catDomain,
+      technology: catTech,
     });
     if (res.ok) {
       const data = await res.json();
@@ -559,11 +552,7 @@ function AdminGestionInner({
   };
 
   const handleGrant = async (userId: string, scope: 'all_courses' | 'reinforcement') => {
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'grant_entitlement', userId, scope }),
-    });
+    const res = await postAdminAction('grant_entitlement', { action: 'grant_entitlement', userId, scope });
     if (res.ok) {
       const data = await res.json();
       setStateDirect(data.state);
@@ -614,10 +603,10 @@ function AdminGestionInner({
       return;
     }
 
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'assign_user_role', userId, roleName }),
+    const res = await postAdminAction(`assign_user_role:${userId}`, {
+      action: 'assign_user_role',
+      userId,
+      roleName,
     });
     const data = await res.json().catch(() => null);
     if (res.ok && data?.state) {
@@ -660,10 +649,9 @@ function AdminGestionInner({
   };
 
   const handleRevokeEntitlement = async (entitlementId: string) => {
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'revoke_entitlement', entitlementId }),
+    const res = await postAdminAction(`revoke_entitlement:${entitlementId}`, {
+      action: 'revoke_entitlement',
+      entitlementId,
     });
     if (res.ok) {
       const data = await res.json();
@@ -677,19 +665,15 @@ function AdminGestionInner({
   const handleUpdatePlan = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editPlan) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'update_plan',
-        planId: editPlan.id,
-        name: editPlan.name,
-        priceFcfa: editPlan.priceFcfa,
-        periodLabel: editPlan.periodLabel,
-        description: editPlan.description,
-        discountBadge: editPlan.discountBadge ?? '',
-        highlighted: Boolean(editPlan.highlighted),
-      }),
+    const res = await postAdminAction('update_plan', {
+      action: 'update_plan',
+      planId: editPlan.id,
+      name: editPlan.name,
+      priceFcfa: editPlan.priceFcfa,
+      periodLabel: editPlan.periodLabel,
+      description: editPlan.description,
+      discountBadge: editPlan.discountBadge ?? '',
+      highlighted: Boolean(editPlan.highlighted),
     });
     if (res.ok) {
       const data = await res.json();
@@ -711,11 +695,7 @@ function AdminGestionInner({
     action: 'verify_payment' | 'reject_payment' | 'refund_payment',
     paymentId: string
   ) => {
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, paymentId }),
-    });
+    const res = await postAdminAction(`${action}:${paymentId}`, { action, paymentId });
     if (res.ok) {
       const data = await res.json();
       setStateDirect(data.state);
@@ -736,10 +716,10 @@ function AdminGestionInner({
   const handleAnswerQuestion = async (questionId: string) => {
     const reply = replyByQ[questionId];
     if (!reply?.trim()) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'answer_question', questionId, reply }),
+    const res = await postAdminAction(`answer_question:${questionId}`, {
+      action: 'answer_question',
+      questionId,
+      reply,
     });
     if (res.ok) {
       const data = await res.json();
@@ -757,10 +737,10 @@ function AdminGestionInner({
     reviewId: string,
     status: 'Publié' | 'Masqué'
   ) => {
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'moderate_review', reviewId, status }),
+    const res = await postAdminAction(`moderate_review:${reviewId}`, {
+      action: 'moderate_review',
+      reviewId,
+      status,
     });
     if (res.ok) {
       const data = await res.json();
@@ -772,10 +752,10 @@ function AdminGestionInner({
   };
 
   const handleContactStatus = async (messageId: string, status: 'Nouveau' | 'Traité') => {
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'mark_contact_status', messageId, status }),
+    const res = await postAdminAction(`mark_contact_status:${messageId}`, {
+      action: 'mark_contact_status',
+      messageId,
+      status,
     });
     if (res.ok) {
       const data = await res.json();
@@ -1075,6 +1055,7 @@ function AdminGestionInner({
                               type="button"
                               variant="outline"
                               size="sm"
+                              loading={busyAction === 'delete_quiz'}
                               onClick={() => void handleDeleteQuiz(activeQuiz.id, activeQuiz.title)}
                               className="px-3 h-9 rounded-xl border-[#F2C6C7] text-[#D9383A] hover:bg-[#FEECEE] text-xs font-bold cursor-pointer"
                               aria-label="Supprimer le quiz"
@@ -1231,6 +1212,7 @@ function AdminGestionInner({
                               </Button>
                               <Button
                                 type="submit"
+                                loading={busyAction === 'add_question'}
                                 className="px-6 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs sm:text-sm font-bold cursor-pointer"
                               >
                                 Enregistrer la question
@@ -1297,6 +1279,7 @@ function AdminGestionInner({
                                     type="button"
                                     variant="ghost"
                                     size="icon-xs"
+                                    loading={busyAction === `delete_question:${question.id}`}
                                     onClick={() => handleDeleteQuestion(activeQuiz.id, question.id)}
                                     aria-label="Supprimer question"
                                     className="h-8 w-8 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
@@ -1508,6 +1491,7 @@ function AdminGestionInner({
                             <Button
                               type="button"
                               size="xs"
+                              loading={busyAction === `verify_payment:${p.id}`}
                               onClick={() => handlePaymentAction('verify_payment', p.id)}
                               className="px-3 h-8 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
                             >
@@ -1517,6 +1501,7 @@ function AdminGestionInner({
                               type="button"
                               variant="outline"
                               size="xs"
+                              loading={busyAction === `reject_payment:${p.id}`}
                               onClick={() => handlePaymentAction('reject_payment', p.id)}
                               className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
                             >
@@ -1546,6 +1531,7 @@ function AdminGestionInner({
                               type="button"
                               variant="outline"
                               size="xs"
+                              loading={busyAction === `refund_payment:${p.id}`}
                               onClick={() => handlePaymentAction('refund_payment', p.id)}
                               className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
                             >
@@ -1724,6 +1710,7 @@ function AdminGestionInner({
               </Button>
               <Button
                 type="submit"
+                loading={busyAction === 'create_quiz'}
                 className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
               >
                 Créer le quiz
@@ -1964,6 +1951,7 @@ function AdminGestionInner({
             <Button
               type="submit"
               form="edit-quiz-settings-form"
+              loading={busyAction === 'update_quiz'}
               className="px-6 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer"
             >
               Enregistrer
@@ -2065,6 +2053,7 @@ function AdminGestionInner({
                 </Button>
                 <Button
                   type="submit"
+                  loading={busyAction === 'update_question'}
                   className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
                 >
                   Enregistrer
@@ -2335,6 +2324,7 @@ function AdminGestionInner({
                 </Button>
                 <Button
                   type="submit"
+                  loading={busyAction === 'update_plan'}
                   className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
                 >
                   Enregistrer l&apos;offre

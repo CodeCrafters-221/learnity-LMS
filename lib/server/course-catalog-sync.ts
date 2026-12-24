@@ -39,7 +39,10 @@ interface RemoteCourseCatalogEntry {
   updatedAt: number;
 }
 
-const HYDRATE_TTL_MS = 5_000;
+// 60s: the previous 5s TTL made almost every /api/state call re-hydrate from
+// Convex (visible as ~450ms+ latency on every page/action). Catalog writes go
+// through invalidateCourseCatalogCache() where freshness matters.
+const HYDRATE_TTL_MS = 60_000;
 
 interface SyncCache {
   lastSyncedAt: number;

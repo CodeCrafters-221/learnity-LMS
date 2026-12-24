@@ -25,6 +25,7 @@ export default function ContactPage() {
   const [message, setMessage] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [isError, setIsError] = useState(false);
+  const [sending, setSending] = useState(false);
 
   const name = nameInput ?? state?.user?.name ?? '';
   const email = emailInput ?? state?.user?.email ?? '';
@@ -32,20 +33,28 @@ export default function ContactPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsError(false);
-    const res = await fetch('/api/newsletter', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'contact', name, email, subject, message }),
-    });
-    const data = await res.json();
-    const msg = data.message || data.error;
-    setStatusMsg(msg);
-    if (res.ok) {
-      setMessage('');
-      toast.success(msg || 'Message envoyé à l’équipe Learnity.');
-    } else {
+    setSending(true);
+    try {
+      const res = await fetch('/api/newsletter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'contact', name, email, subject, message }),
+      });
+      const data = await res.json();
+      const msg = data.message || data.error;
+      setStatusMsg(msg);
+      if (res.ok) {
+        setMessage('');
+        toast.success(msg || 'Message envoyé à l’équipe Learnity.');
+      } else {
+        setIsError(true);
+        toast.error(msg || "Impossible d'envoyer le message.");
+      }
+    } catch {
       setIsError(true);
-      toast.error(msg || "Impossible d'envoyer le message.");
+      toast.error("Impossible d'envoyer le message.");
+    } finally {
+      setSending(false);
     }
   };
 
@@ -135,6 +144,7 @@ export default function ContactPage() {
             </div>
             <Button
               type="submit"
+              loading={sending}
               className="h-11 px-6 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer"
             >
               Envoyer le message

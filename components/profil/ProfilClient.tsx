@@ -185,6 +185,7 @@ function ProfilInner({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [savingAction, setSavingAction] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState('');
 
   const availableFilieres = Array.from(
@@ -215,6 +216,7 @@ function ProfilInner({
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSavingAction('profile');
     try {
       await updateConvexProfile({
         name,
@@ -228,11 +230,14 @@ function ProfilInner({
       toast.success(msg);
     } catch {
       toast.error('Impossible d’enregistrer le profil.');
+    } finally {
+      setSavingAction(null);
     }
   };
 
   const handleSaveAcademic = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSavingAction('academic');
     try {
       await updateConvexProfile({
         academic: {
@@ -248,11 +253,14 @@ function ProfilInner({
       toast.success(msg);
     } catch {
       toast.error('Impossible de mettre à jour le semestre.');
+    } finally {
+      setSavingAction(null);
     }
   };
 
   const handleSaveNotifications = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSavingAction('notifications');
     try {
       await updateConvexProfile({
         notifications: {
@@ -267,6 +275,8 @@ function ProfilInner({
       toast.success(msg);
     } catch {
       toast.error('Impossible d’enregistrer les préférences.');
+    } finally {
+      setSavingAction(null);
     }
   };
 
@@ -291,20 +301,25 @@ function ProfilInner({
   };
 
   const handleLogout = async () => {
-    if (convexAuth) {
-      await authClient.signOut().catch(() => null);
-    }
-    const res = await fetch('/api/auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'logout' }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data);
-      toast.success('Déconnexion effectuée.');
-      router.push('/');
-      router.refresh();
+    setSavingAction('logout');
+    try {
+      if (convexAuth) {
+        await authClient.signOut().catch(() => null);
+      }
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStateDirect(data);
+        toast.success('Déconnexion effectuée.');
+        router.push('/');
+        router.refresh();
+      }
+    } finally {
+      setSavingAction(null);
     }
   };
 
@@ -553,6 +568,7 @@ function ProfilInner({
 
                   <Button
                     type="submit"
+                    loading={savingAction === 'profile'}
                     className="px-6 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
                   >
                     Enregistrer
@@ -700,6 +716,7 @@ function ProfilInner({
                   <Button
                     type="submit"
                     variant="outline"
+                    loading={savingAction === 'academic'}
                     className="px-5 h-10 rounded-xl border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413] cursor-pointer"
                   >
                     Changer de semestre
@@ -776,6 +793,7 @@ function ProfilInner({
                   </div>
                   <Button
                     type="submit"
+                    loading={savingAction === 'notifications'}
                     className="px-6 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
                   >
                     Enregistrer les préférences
@@ -796,24 +814,29 @@ function ProfilInner({
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    const res = await fetch('/api/auth', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({
-                        action: 'change_password',
-                        currentPassword,
-                        newPassword,
-                      }),
-                    });
-                    const data = await res.json();
-                    if (res.ok) {
-                      setCurrentPassword('');
-                      setNewPassword('');
-                      const msg = data.message || 'Mot de passe modifié.';
-                      setSaveMessage(msg);
-                      toast.success(msg);
-                    } else {
-                      toast.error(data.error || 'Impossible de modifier le mot de passe.');
+                    setSavingAction('password');
+                    try {
+                      const res = await fetch('/api/auth', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          action: 'change_password',
+                          currentPassword,
+                          newPassword,
+                        }),
+                      });
+                      const data = await res.json();
+                      if (res.ok) {
+                        setCurrentPassword('');
+                        setNewPassword('');
+                        const msg = data.message || 'Mot de passe modifié.';
+                        setSaveMessage(msg);
+                        toast.success(msg);
+                      } else {
+                        toast.error(data.error || 'Impossible de modifier le mot de passe.');
+                      }
+                    } finally {
+                      setSavingAction(null);
                     }
                   }}
                   className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end"
@@ -849,6 +872,7 @@ function ProfilInner({
                   <div>
                     <Button
                       type="submit"
+                      loading={savingAction === 'password'}
                       className="px-5 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
                     >
                       Mettre à jour le mot de passe
@@ -876,6 +900,7 @@ function ProfilInner({
                   </Button>
                   <Button
                     type="button"
+                    loading={savingAction === 'logout'}
                     onClick={handleLogout}
                     className="px-4 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
                   >

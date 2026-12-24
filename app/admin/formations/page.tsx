@@ -111,6 +111,7 @@ export default function AdminFormationsPage() {
   const [newDomain, setNewDomain] = useState('Développement web');
   const [newTech, setNewTech] = useState('JavaScript');
   const [creating, setCreating] = useState(false);
+  const [busyCourseAction, setBusyCourseAction] = useState<string | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
 
@@ -267,75 +268,95 @@ export default function AdminFormationsPage() {
     courseId: string,
     field: 'isAvailable' | 'showOnLanding'
   ) => {
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'toggle_course_visibility', courseId, field }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      toast.success(
-        field === 'isAvailable'
-          ? 'Disponibilité du cours mise à jour.'
-          : "Visibilité sur la page d'accueil mise à jour."
-      );
-    } else {
-      toast.error('Impossible de mettre à jour la visibilité.');
+    setBusyCourseAction(`toggle:${courseId}:${field}`);
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'toggle_course_visibility', courseId, field }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStateDirect(data.state);
+        toast.success(
+          field === 'isAvailable'
+            ? 'Disponibilité du cours mise à jour.'
+            : "Visibilité sur la page d'accueil mise à jour."
+        );
+      } else {
+        toast.error('Impossible de mettre à jour la visibilité.');
+      }
+    } finally {
+      setBusyCourseAction(null);
     }
   };
 
   const handleSetStatus = async (courseId: string, status: CourseStatus) => {
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'update_course_settings',
-        courseId,
-        status,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      toast.success(`Statut mis à jour : ${status}.`);
-    } else {
-      toast.error('Impossible de modifier le statut de publication.');
+    setBusyCourseAction(`status:${courseId}`);
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_course_settings',
+          courseId,
+          status,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStateDirect(data.state);
+        toast.success(`Statut mis à jour : ${status}.`);
+      } else {
+        toast.error('Impossible de modifier le statut de publication.');
+      }
+    } finally {
+      setBusyCourseAction(null);
     }
   };
 
   const handleDuplicate = async (courseId: string) => {
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'duplicate_course', courseId }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      toast.success('Formation dupliquée en brouillon.');
-    } else {
-      toast.error('Impossible de dupliquer cette formation.');
+    setBusyCourseAction(`duplicate:${courseId}`);
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'duplicate_course', courseId }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStateDirect(data.state);
+        toast.success('Formation dupliquée en brouillon.');
+      } else {
+        toast.error('Impossible de dupliquer cette formation.');
+      }
+    } finally {
+      setBusyCourseAction(null);
     }
   };
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete_course', courseId: deleteTarget.id }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStateDirect(data.state);
-      toast.success(`Formation « ${deleteTarget.title} » supprimée.`);
-      if (inspectedCourseId === deleteTarget.id) {
-        setInspectedCourseId(null);
+    setBusyCourseAction(`delete:${deleteTarget.id}`);
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete_course', courseId: deleteTarget.id }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStateDirect(data.state);
+        toast.success(`Formation « ${deleteTarget.title} » supprimée.`);
+        if (inspectedCourseId === deleteTarget.id) {
+          setInspectedCourseId(null);
+        }
+        setDeleteTarget(null);
+      } else {
+        toast.error('Impossible de supprimer cette formation.');
       }
-      setDeleteTarget(null);
-    } else {
-      toast.error('Impossible de supprimer cette formation.');
+    } finally {
+      setBusyCourseAction(null);
     }
   };
 
@@ -479,6 +500,7 @@ export default function AdminFormationsPage() {
                     <Button
                       type="submit"
                       disabled={creating}
+                      loading={creating}
                       className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
                     >
                       {creating ? 'Création…' : 'Créer et ouvrir le studio'}
@@ -867,6 +889,7 @@ export default function AdminFormationsPage() {
                               <Switch
                                 size="sm"
                                 checked={isAvailable}
+                                disabled={busyCourseAction === `toggle:${c.id}:isAvailable`}
                                 onCheckedChange={() => void handleToggleVisibility(c.id, 'isAvailable')}
                                 className="data-checked:bg-[#1D9A56] data-unchecked:bg-[#D8D4CC]"
                               />
@@ -876,6 +899,7 @@ export default function AdminFormationsPage() {
                               <Switch
                                 size="sm"
                                 checked={onLanding}
+                                disabled={busyCourseAction === `toggle:${c.id}:showOnLanding`}
                                 onCheckedChange={() =>
                                   void handleToggleVisibility(c.id, 'showOnLanding')
                                 }
@@ -957,6 +981,7 @@ export default function AdminFormationsPage() {
               </Button>
               <Button
                 type="button"
+                loading={busyCourseAction?.startsWith('delete:') ?? false}
                 onClick={handleConfirmDelete}
                 className="rounded-xl bg-[#D9383A] hover:bg-[#b82b2d] text-white text-xs font-bold cursor-pointer"
               >
