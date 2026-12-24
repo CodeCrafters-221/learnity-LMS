@@ -305,6 +305,11 @@
 
   /* Soft hover surfaces */
   :where(.dark) .hover\:bg-\[\#FAF8F5\]:hover,
+  :where(.dark) .hover\:bg-\[\#FAF8F5\]\/90:hover,
+  :where(.dark) .hover\:bg-\[\#FAF8F5\]\/80:hover,
+  :where(.dark) .hover\:bg-\[\#FAF8F5\]\/70:hover,
+  :where(.dark) .hover\:bg-\[\#FAF8F5\]\/60:hover,
+  :where(.dark) .hover\:bg-\[\#FAF8F5\]\/50:hover,
   :where(.dark) .hover\:bg-\[\#F1EFEA\]:hover,
   :where(.dark) .hover\:bg-\[\#F0EDE6\]:hover,
   :where(.dark) .hover\:bg-\[\#EFECE6\]:hover,
@@ -415,7 +420,10 @@
   :where(.dark) .bg-\[\#FEF2F2\] {
     background-color: rgba(229, 83, 83, 0.15);
   }
-  :where(.dark) .hover\:bg-\[\#FEECEE\]:hover {
+  :where(.dark) .hover\:bg-\[\#FEECEE\]:hover,
+  :where(.dark) .hover\:bg-red-50:hover,
+  :where(.dark) .hover\:bg-rose-50:hover,
+  :where(.dark) .hover\:bg-rose-100:hover {
     background-color: rgba(229, 83, 83, 0.22);
   }
   :where(.dark) .bg-\[\#E0F2FE\],
@@ -473,7 +481,8 @@
   :where(.dark) .text-\[\#C2410C\] {
     color: #F2855C;
   }
-  :where(.dark) .hover\:text-\[\#C93B10\]:hover {
+  :where(.dark) .hover\:text-\[\#C93B10\]:hover,
+  :where(.dark) .hover\:text-\[\#D94312\]:hover {
     color: #FF9C78;
   }
   :where(.dark) .text-\[\#065F46\],
