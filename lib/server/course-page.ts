@@ -1,4 +1,4 @@
-import { getAccess } from '@/lib/core/access';
+import { getAccess, isEntitlementActive } from '@/lib/core/access';
 import { computeCourseRealStats } from '@/lib/core/course-stats';
 import { isStaffRole } from '@/lib/core/rbac';
 import type { CourseReview, Lesson } from '@/lib/core/types';
@@ -76,6 +76,9 @@ export interface CourseDetailPageData {
   firstLessonId: string | null;
   initialIsFavorite: boolean;
   initialProgressPct: number;
+  /** True when the viewer can open every lesson (Premium, lifetime purchase, free course, or staff). */
+  hasFullAccess: boolean;
+  accessKind: 'premium' | 'lifetime' | 'free' | 'staff' | 'none';
 }
 
 export async function getCourseDetailPageData(
@@ -94,6 +97,27 @@ export async function getCourseDetailPageData(
 
   const access = getAccess(user, store.entitlements, course);
   const isCourseBlocked = course.status === 'Bientôt' || course.isAvailable === false;
+
+  const userEntitlements = user
+    ? store.entitlements.filter((e) => e.userId === user.id && isEntitlementActive(e))
+    : [];
+  const ownsLifetime = userEntitlements.some(
+    (e) => e.scope === 'course' && e.courseId === course.id
+  );
+  const hasActivePremium = userEntitlements.some((e) => e.scope === 'all_courses');
+  const isFreeCourse = course.lifetimePriceFcfa === 0;
+  const hasFullAccess =
+    !isCourseBlocked &&
+    (access.hasPaidEntitlement || (Boolean(user) && isFreeCourse));
+  const accessKind: CourseDetailPageData['accessKind'] = !hasFullAccess
+    ? 'none'
+    : ownsLifetime
+      ? 'lifetime'
+      : hasActivePremium
+        ? 'premium'
+        : Boolean(user) && isFreeCourse
+          ? 'free'
+          : 'staff';
 
   const chapters: CourseProgramChapter[] = course.chapters.map((ch) => ({
     id: ch.id,
@@ -179,5 +203,7 @@ export async function getCourseDetailPageData(
     firstLessonId,
     initialIsFavorite: favoriteIds.includes(course.id),
     initialProgressPct: user ? calculateCourseProgress(completedIds, allLessonIds) : 0,
+    hasFullAccess,
+    accessKind,
   };
 }
