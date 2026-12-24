@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { editor as MonacoEditorNS } from 'monaco-editor';
-import type { CodeLanguage } from '@/lib/core/lab-types';
+import type { WorkspaceFileLanguage } from '@/lib/core/lab-types';
 import {
   attachHtmlAutoCloseTags,
   registerHtmlEmmetSnippets,
@@ -24,7 +24,7 @@ const MonacoEditor = dynamic(
 
 interface LabCodeEditorProps {
   path: string;
-  language: CodeLanguage;
+  language: WorkspaceFileLanguage;
   value: string;
   changedLines?: number[];
   fontSize?: number;
@@ -151,6 +151,38 @@ export function LabCodeEditor({
   const handleBeforeMount = useCallback((monaco: typeof import('monaco-editor')) => {
     registerTailwindIntelliSense(monaco);
     registerHtmlEmmetSnippets(monaco);
+    // Support JSX/TSX syntax cleanly in Monaco for React courses
+    type MonacoTsNamespace = {
+      typescriptDefaults?: {
+        getCompilerOptions: () => Record<string, unknown>;
+        setCompilerOptions: (opts: Record<string, unknown>) => void;
+      };
+      javascriptDefaults?: {
+        getCompilerOptions: () => Record<string, unknown>;
+        setCompilerOptions: (opts: Record<string, unknown>) => void;
+      };
+      JsxEmit?: { ReactJSX?: number };
+    };
+    const tsNs =
+      ((monaco as unknown as { typescript?: MonacoTsNamespace }).typescript ??
+        (monaco.languages as unknown as { typescript?: MonacoTsNamespace }).typescript);
+    const jsxEmit = tsNs?.JsxEmit?.ReactJSX ?? 4;
+    if (tsNs?.typescriptDefaults) {
+      tsNs.typescriptDefaults.setCompilerOptions({
+        ...tsNs.typescriptDefaults.getCompilerOptions(),
+        jsx: jsxEmit,
+        allowNonTsExtensions: true,
+        allowJs: true,
+      });
+    }
+    if (tsNs?.javascriptDefaults) {
+      tsNs.javascriptDefaults.setCompilerOptions({
+        ...tsNs.javascriptDefaults.getCompilerOptions(),
+        jsx: jsxEmit,
+        allowNonTsExtensions: true,
+        allowJs: true,
+      });
+    }
   }, []);
 
   const handleMount = useCallback(
@@ -234,12 +266,19 @@ export function LabCodeEditor({
     );
   }
 
+  const monacoLanguage =
+    language === 'jsx'
+      ? 'javascript'
+      : language === 'tsx'
+        ? 'typescript'
+        : language;
+
   return (
     <MonacoEditor
       height="100%"
       theme="vs-dark"
       path={path}
-      language={language}
+      language={monacoLanguage}
       defaultValue={value}
       beforeMount={handleBeforeMount}
       onMount={handleMount}

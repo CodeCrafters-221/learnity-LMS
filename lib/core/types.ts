@@ -206,6 +206,7 @@ export interface Lesson {
   contentBlocks?: LessonContentBlock[];
   codeLanguage?: string;
   codeSnippet?: string;
+  sandboxUrl?: string;
   keyTakeaway?: string;
   exercise?: LessonExercise;
   resources?: LessonResource[];

@@ -508,6 +508,13 @@ export async function POST(req: NextRequest) {
           if (body.lessonCodeSnippet !== undefined) {
             l.codeSnippet = String(body.lessonCodeSnippet).trim() || undefined;
           }
+          if (body.lessonSandboxUrl !== undefined) {
+            const rawSandbox = String(body.lessonSandboxUrl ?? '').trim();
+            l.sandboxUrl =
+              rawSandbox && /^https:\/\//i.test(rawSandbox)
+                ? rawSandbox.slice(0, 320)
+                : undefined;
+          }
           if (body.lessonKeyTakeaway !== undefined) {
             l.keyTakeaway = String(body.lessonKeyTakeaway).trim() || undefined;
           }

@@ -1,5 +1,12 @@
 export type CodeLanguage = 'html' | 'css' | 'javascript' | 'typescript';
 
+export type WorkspaceFileLanguage = CodeLanguage | 'jsx' | 'tsx' | 'json';
+
+export type CoursePracticeRuntime =
+  | 'web-static'
+  | 'react-sandpack'
+  | 'codesandbox-embed';
+
 export type LabDifficulty = 'Débutant' | 'Intermédiaire' | 'Avancé';
 
 export type WorkspaceTabKey = 'html' | 'css' | 'js' | 'ts';
@@ -205,7 +212,7 @@ export interface LabWorkspaceDraft {
 
 export interface CourseWorkspaceFile {
   path: string;
-  language: CodeLanguage;
+  language: WorkspaceFileLanguage;
   content: string;
   updatedAt: string;
 }

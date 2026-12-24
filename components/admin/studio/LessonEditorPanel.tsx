@@ -57,6 +57,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { normalizeExternalSandboxUrl } from '@/lib/core/codesandbox-embed';
 import { Textarea } from '@/components/ui/textarea';
 
 const PREVIEW_LABELS: Record<string, string> = {
@@ -78,6 +79,7 @@ export interface LessonDraftPayload {
   lessonContentBlocks?: LessonContentBlock[] | null;
   lessonCodeLanguage: string;
   lessonCodeSnippet: string;
+  lessonSandboxUrl: string;
   lessonKeyTakeaway: string;
   lessonExercise: {
     prompt: string;
@@ -151,6 +153,7 @@ export function LessonEditorPanel({
   );
   const [codeLanguage, setCodeLanguage] = useState(lesson.codeLanguage ?? 'JSX');
   const [codeSnippet, setCodeSnippet] = useState(lesson.codeSnippet ?? '');
+  const [sandboxUrl, setSandboxUrl] = useState(lesson.sandboxUrl ?? '');
   const [keyTakeaway, setKeyTakeaway] = useState(lesson.keyTakeaway ?? '');
   const [exercisePrompt, setExercisePrompt] = useState(lesson.exercise?.prompt ?? '');
   const [exerciseHint, setExerciseHint] = useState(lesson.exercise?.hint ?? '');
@@ -158,7 +161,9 @@ export function LessonEditorPanel({
   const [quizId, setQuizId] = useState(lesson.quizId ?? courseQuizzes[0]?.id ?? '');
 
   // Collapsible optional sections (collapsed by default when empty)
-  const [exerciseOpen, setExerciseOpen] = useState(Boolean(lesson.exercise?.prompt?.trim()));
+  const [exerciseOpen, setExerciseOpen] = useState(
+    Boolean(lesson.exercise?.prompt?.trim() || lesson.sandboxUrl?.trim())
+  );
   const [resourcesOpen, setResourcesOpen] = useState((lesson.resources?.length ?? 0) > 0);
   const [legacyCodeOpen, setLegacyCodeOpen] = useState(false);
 
@@ -198,6 +203,7 @@ export function LessonEditorPanel({
           : contentBlocks ?? null,
       lessonCodeLanguage: overrides?.lessonCodeLanguage ?? codeLanguage,
       lessonCodeSnippet: overrides?.lessonCodeSnippet ?? codeSnippet,
+      lessonSandboxUrl: overrides?.lessonSandboxUrl ?? sandboxUrl,
       lessonKeyTakeaway: overrides?.lessonKeyTakeaway ?? keyTakeaway,
       lessonExercise:
         overrides?.lessonExercise !== undefined
@@ -227,6 +233,7 @@ export function LessonEditorPanel({
       contentBlocks,
       codeLanguage,
       codeSnippet,
+      sandboxUrl,
       keyTakeaway,
       exercisePrompt,
       exerciseHint,
@@ -312,7 +319,8 @@ export function LessonEditorPanel({
   };
 
   const resourceCount = lesson.resources?.length ?? 0;
-  const hasExercise = Boolean(exercisePrompt.trim());
+  const resolvedSandbox = normalizeExternalSandboxUrl(sandboxUrl);
+  const hasExercise = Boolean(exercisePrompt.trim() || resolvedSandbox);
 
   return (
     <div className="space-y-4">
@@ -768,6 +776,41 @@ export function LessonEditorPanel({
                   />
                 </div>
               </div>
+              <div className="space-y-1.5 pt-2 border-t border-[#F1EFEA]">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="ed-ex-sandbox" className="text-xs font-semibold text-[#6E6B65]">
+                    Environnement CodeSandbox / GitHub (Next.js, Full-Stack — optionnel)
+                  </Label>
+                  {sandboxUrl.trim() && (
+                    <Badge
+                      variant="secondary"
+                      className={`rounded px-2 py-0.5 text-[10px] font-bold h-auto ${
+                        resolvedSandbox
+                          ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                          : 'bg-[#FEECEE] text-[#D9383A]'
+                      }`}
+                    >
+                      {resolvedSandbox
+                        ? `✓ ${resolvedSandbox.label}`
+                        : 'URL non reconnue'}
+                    </Badge>
+                  )}
+                </div>
+                <Input
+                  id="ed-ex-sandbox"
+                  type="url"
+                  value={sandboxUrl}
+                  onChange={(e) => {
+                    setSandboxUrl(e.target.value);
+                    scheduleAutoSave();
+                  }}
+                  placeholder="https://codesandbox.io/p/devbox/... ou https://github.com/org/starter-nextjs"
+                  className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                />
+                <p className="text-[11px] text-[#8C877E]">
+                  Accepte un lien CodeSandbox Devbox, un dépôt GitHub starter (converti automatiquement en Devbox) ou StackBlitz.
+                </p>
+              </div>
             </CardContent>
           )}
         </Card>
@@ -854,6 +897,41 @@ export function LessonEditorPanel({
                 <Plus className="w-3.5 h-3.5" />
                 <span>Ajouter un PDF, ZIP ou code source</span>
               </Button>
+              <div className="space-y-1.5 pt-2 border-t border-[#F1EFEA]">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="ed-ex-sandbox" className="text-xs font-semibold text-[#6E6B65]">
+                    Environnement CodeSandbox / GitHub (Next.js, Full-Stack — optionnel)
+                  </Label>
+                  {sandboxUrl.trim() && (
+                    <Badge
+                      variant="secondary"
+                      className={`rounded px-2 py-0.5 text-[10px] font-bold h-auto ${
+                        resolvedSandbox
+                          ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                          : 'bg-[#FEECEE] text-[#D9383A]'
+                      }`}
+                    >
+                      {resolvedSandbox
+                        ? `✓ ${resolvedSandbox.label}`
+                        : 'URL non reconnue'}
+                    </Badge>
+                  )}
+                </div>
+                <Input
+                  id="ed-ex-sandbox"
+                  type="url"
+                  value={sandboxUrl}
+                  onChange={(e) => {
+                    setSandboxUrl(e.target.value);
+                    scheduleAutoSave();
+                  }}
+                  placeholder="https://codesandbox.io/p/devbox/... ou https://github.com/org/starter-nextjs"
+                  className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                />
+                <p className="text-[11px] text-[#8C877E]">
+                  Accepte un lien CodeSandbox Devbox, un dépôt GitHub starter (converti automatiquement en Devbox) ou StackBlitz.
+                </p>
+              </div>
             </CardContent>
           )}
         </Card>

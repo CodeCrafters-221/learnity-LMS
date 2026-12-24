@@ -9,6 +9,7 @@ import type {
   CourseWorkspaceSnapshot,
   ProjectSubmission,
   StudentPortfolioProfile,
+  WorkspaceFileLanguage,
   WorkspaceFiles,
 } from '@/lib/core/lab-types';
 import {
@@ -65,11 +66,14 @@ function sanitizeCourseWorkspaceFiles(
     if (!item || typeof item !== 'object') return null;
     const obj = item as Record<string, unknown>;
     const rawPath = typeof obj.path === 'string' ? obj.path : '';
-    const rawLang: CodeLanguage =
+    const rawLang: WorkspaceFileLanguage =
       obj.language === 'html' ||
       obj.language === 'css' ||
       obj.language === 'javascript' ||
-      obj.language === 'typescript'
+      obj.language === 'typescript' ||
+      obj.language === 'jsx' ||
+      obj.language === 'tsx' ||
+      obj.language === 'json'
         ? obj.language
         : 'html';
 

@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Code2,
+  ExternalLink,
   Eye,
   Lightbulb,
   Loader2,
@@ -27,12 +28,29 @@ import {
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
+import { CodeSandboxEmbedStudio } from '@/components/lab/CodeSandboxEmbedStudio';
 import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
 
 // Panneau tuteur IA : chunk chargé seulement à la première ouverture (clic).
 const LabAiTutorPanel = dynamic(
   () => import('@/components/lab/LabAiTutorPanel').then((mod) => mod.LabAiTutorPanel),
   { ssr: false }
+);
+
+// Runtime React (Sandpack) : chunk chargé uniquement sur les cours React.
+const ReactSandpackRunner = dynamic(
+  () =>
+    import('@/components/lab/ReactSandpackRunner').then(
+      (mod) => mod.ReactSandpackRunner
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-full flex items-center justify-center bg-[#F3F0EA] text-xs font-mono text-[#6E6B65]">
+        Initialisation du moteur React (Sandpack)…
+      </div>
+    ),
+  }
 );
 import {
   LabLayoutSwitcher,
@@ -49,9 +67,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useCourseWorkspace } from '@/hooks/use-course-workspace';
 import type { AiCodeAction } from '@/lib/core/ai-types';
-import type { CodeLanguage } from '@/lib/core/lab-types';
+import { normalizeExternalSandboxUrl } from '@/lib/core/codesandbox-embed';
+import { openWorkspaceInCodeSandbox } from '@/lib/core/codesandbox-export';
+import type { WorkspaceFileLanguage } from '@/lib/core/lab-types';
 import {
   buildMultiFilePreviewDocument,
+  detectCoursePracticeRuntime,
   type LessonCodeSnippet,
 } from '@/lib/core/lesson-workspace';
 import type { Course, Lesson } from '@/lib/core/types';
@@ -61,11 +82,14 @@ interface ConsoleEntry {
   text: string;
 }
 
-const LANG_ACCENT: Record<CodeLanguage, string> = {
+const LANG_ACCENT: Record<WorkspaceFileLanguage, string> = {
   html: '#FF7A45',
   css: '#38BDF8',
   javascript: '#FBBF24',
   typescript: '#60A5FA',
+  jsx: '#22D3EE',
+  tsx: '#38BDF8',
+  json: '#A78BFA',
 };
 
 export interface CoursePracticeStudioProps {
@@ -195,6 +219,27 @@ export function CoursePracticeStudio({
   }, [atelier?.steps, checkedSteps]);
   const stepsProgressPct =
     totalSteps > 0 ? Math.round((completedStepsCount / totalSteps) * 100) : 0;
+
+  const resolvedExternalSandbox = useMemo(
+    () => normalizeExternalSandboxUrl(currentLesson.sandboxUrl),
+    [currentLesson.sandboxUrl]
+  );
+
+  const runtime = useMemo(
+    () => detectCoursePracticeRuntime(course, currentLesson),
+    [course, currentLesson]
+  );
+  const isReactRuntime = runtime === 'react-sandpack';
+
+  const handleOpenInCodeSandbox = useCallback(() => {
+    openWorkspaceInCodeSandbox({
+      files: workspace.files,
+      runtime: runtime === 'react-sandpack' ? 'react-sandpack' : 'web-static',
+      projectFolder: workspace.projectFolder,
+      useTailwind: workspace.useTailwind,
+    });
+    toast.success('Ouverture du projet dans CodeSandbox…', { duration: 1800 });
+  }, [workspace.files, workspace.projectFolder, workspace.useTailwind, runtime]);
 
   const channelId = useMemo(
     () => `learnity-course-studio-${course.slug}`,
@@ -450,6 +495,21 @@ export function CoursePracticeStudio({
               ? 'Local'
               : 'Non sauvé';
 
+  if (runtime === 'codesandbox-embed' && resolvedExternalSandbox) {
+    return (
+      <CodeSandboxEmbedStudio
+        course={course}
+        currentLesson={currentLesson}
+        sandbox={resolvedExternalSandbox}
+        atelier={atelier}
+        missionSummaryLine={missionSummaryLine}
+        isExerciseDone={isExerciseDone}
+        completing={completing}
+        onCompleteExercise={handleCompleteExercise}
+      />
+    );
+  }
+
   return (
     <div className="h-screen bg-[#141413] text-[#FAF8F5] flex flex-col overflow-hidden">
       {/* Minimal Top Bar */}
@@ -471,6 +531,11 @@ export function CoursePracticeStudio({
             <Badge className="hidden md:inline-flex bg-[#242320] text-[#C7C2B8] border border-[#35332E] text-[10px] font-mono">
               {workspace.projectFolder}/
             </Badge>
+            {isReactRuntime && (
+              <Badge className="hidden lg:inline-flex bg-[#0EA5E9]/15 text-[#7DD3FC] border border-[#0EA5E9]/35 text-[10px] font-semibold">
+                React · Sandpack
+              </Badge>
+            )}
             {isExerciseDone && (
               <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
                 <Check className="w-3.5 h-3.5" />
@@ -531,6 +596,16 @@ export function CoursePracticeStudio({
           >
             <Sparkles className="w-3 h-3" />
             Tailwind
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenInCodeSandbox}
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[11px] font-semibold bg-[#1F1E1B] border border-[#2F2D28] text-[#C7C2B8] hover:text-white hover:border-[#4A4740] transition-colors cursor-pointer"
+            title="Ouvrir ce projet dans CodeSandbox"
+          >
+            <ExternalLink className="w-3 h-3" />
+            <span>CodeSandbox</span>
           </button>
 
           <button
@@ -965,7 +1040,7 @@ export function CoursePracticeStudio({
                     onBlur={() => {
                       if (!newFileName.trim()) setCreatingFile(false);
                     }}
-                    placeholder="page.html"
+                    placeholder={isReactRuntime ? 'Bouton.jsx' : 'page.html'}
                     className="h-7 w-28 px-2 rounded-lg bg-[#262522] border border-[#FF5218]/60 text-xs font-mono text-white focus:outline-none"
                   />
                 </form>
@@ -1052,7 +1127,7 @@ export function CoursePracticeStudio({
               >
                 <Terminal className="w-3.5 h-3.5" />
                 Console
-                {logs.length > 0 && (
+                {!isReactRuntime && logs.length > 0 && (
                   <span className="text-[10px] font-mono opacity-80">
                     {logs.length}
                   </span>
@@ -1097,7 +1172,15 @@ export function CoursePracticeStudio({
               outputTab === 'console' ? 'dark-scrollbar bg-[#181715]' : ''
             }`}
           >
-            {outputTab === 'preview' ? (
+            {isReactRuntime ? (
+              <ReactSandpackRunner
+                files={previewFiles}
+                useTailwind={workspace.useTailwind}
+                outputTab={outputTab}
+                viewportMode={viewportMode}
+                runNonce={runNonce}
+              />
+            ) : outputTab === 'preview' ? (
               <div className="w-full h-full flex items-stretch justify-center p-3 bg-[#F3F0EA]">
                 <iframe
                   title="Aperçu en direct"

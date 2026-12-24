@@ -86,6 +86,7 @@ export const get = query({
       videoSourceType: unlocked ? lesson.videoSourceType : undefined,
       codeLanguage: unlocked ? lesson.codeLanguage : undefined,
       codeSnippet: unlocked ? lesson.codeSnippet : undefined,
+      sandboxUrl: unlocked ? lesson.sandboxUrl : undefined,
       keyTakeaway: unlocked ? lesson.keyTakeaway : undefined,
       exercise: unlocked ? lesson.exercise : undefined,
       resources,
@@ -191,6 +192,7 @@ export const create = mutation({
     videoStorageId: v.optional(v.id('_storage')),
     codeLanguage: v.optional(v.string()),
     codeSnippet: v.optional(v.string()),
+    sandboxUrl: v.optional(v.string()),
     keyTakeaway: v.optional(v.string()),
     exercise: v.optional(
       v.object({
@@ -242,6 +244,7 @@ export const create = mutation({
       videoStorageId: args.videoStorageId,
       codeLanguage: args.codeLanguage?.trim(),
       codeSnippet: args.codeSnippet,
+      sandboxUrl: args.sandboxUrl?.trim() || undefined,
       keyTakeaway: args.keyTakeaway?.trim(),
       exercise: args.exercise,
       quizId: args.quizId,
@@ -280,6 +283,7 @@ export const update = mutation({
     videoStorageId: v.optional(v.id('_storage')),
     codeLanguage: v.optional(v.string()),
     codeSnippet: v.optional(v.string()),
+    sandboxUrl: v.optional(v.string()),
     keyTakeaway: v.optional(v.string()),
     exercise: v.optional(
       v.object({
@@ -318,6 +322,7 @@ export const update = mutation({
       ...(args.videoStorageId !== undefined ? { videoStorageId: args.videoStorageId } : {}),
       ...(args.codeLanguage !== undefined ? { codeLanguage: args.codeLanguage.trim() || undefined } : {}),
       ...(args.codeSnippet !== undefined ? { codeSnippet: args.codeSnippet } : {}),
+      ...(args.sandboxUrl !== undefined ? { sandboxUrl: args.sandboxUrl.trim() || undefined } : {}),
       ...(args.keyTakeaway !== undefined ? { keyTakeaway: args.keyTakeaway.trim() || undefined } : {}),
       ...(args.exercise !== undefined ? { exercise: args.exercise } : {}),
       ...(args.quizId !== undefined ? { quizId: args.quizId } : {}),

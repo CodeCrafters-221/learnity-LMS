@@ -143,6 +143,7 @@ export const getBySlugWithCurriculum = query({
               videoSourceType: unlocked ? lesson.videoSourceType : undefined,
               codeLanguage: unlocked ? lesson.codeLanguage : undefined,
               codeSnippet: unlocked ? lesson.codeSnippet : undefined,
+              sandboxUrl: unlocked ? lesson.sandboxUrl : undefined,
               keyTakeaway: unlocked ? lesson.keyTakeaway : undefined,
               exercise: unlocked ? lesson.exercise : undefined,
               resources: access.canDownloadResources

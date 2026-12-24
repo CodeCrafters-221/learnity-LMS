@@ -8,6 +8,7 @@ import {
   buildMultiFilePreviewDocument,
   createInitialCourseWorkspace,
   deleteWorkspaceFile,
+  detectCoursePracticeRuntime,
   extractLessonCodeSnippets,
   hydrateCourseWorkspaceForLesson,
   isLessonEligibleForBrowserIde,
@@ -340,7 +341,7 @@ test('isLessonEligibleForBrowserIde gates HTML/CSS/JS/TS lessons and excludes no
 
   assert.equal(isLessonEligibleForBrowserIde({ technology: 'HTML & CSS' }, baseLesson), true);
   assert.equal(isLessonEligibleForBrowserIde({ technology: 'JavaScript' }, baseLesson), true);
-  assert.equal(isLessonEligibleForBrowserIde({ technology: 'React' }, baseLesson), false);
+  assert.equal(isLessonEligibleForBrowserIde({ technology: 'React' }, baseLesson), true);
   assert.equal(isLessonEligibleForBrowserIde({ technology: 'Next.js' }, baseLesson), false);
   assert.equal(isLessonEligibleForBrowserIde({ technology: 'Node.js' }, baseLesson), false);
   assert.equal(isLessonEligibleForBrowserIde({ technology: 'Flutter' }, baseLesson), false);
@@ -371,7 +372,7 @@ test('isLessonEligibleForBrowserIde gates HTML/CSS/JS/TS lessons and excludes no
   // Explicit live_coding_atelier overrides stack restriction
   assert.equal(
     isLessonEligibleForBrowserIde(
-      { technology: 'React' },
+      { technology: 'Node.js' },
       {
         ...baseLesson,
         contentBlocks: [
@@ -383,6 +384,88 @@ test('isLessonEligibleForBrowserIde gates HTML/CSS/JS/TS lessons and excludes no
         ],
       }
     ),
+    true
+  );
+});
+
+test('detectCoursePracticeRuntime and React starter workspace creation', () => {
+  assert.equal(detectCoursePracticeRuntime({ technology: 'React' }), 'react-sandpack');
+  assert.equal(detectCoursePracticeRuntime({ technology: 'React & TypeScript' }), 'react-sandpack');
+  assert.equal(detectCoursePracticeRuntime({ technology: 'Next.js' }), 'web-static');
+  assert.equal(detectCoursePracticeRuntime({ technology: 'HTML/CSS' }), 'web-static');
+  assert.equal(
+    detectCoursePracticeRuntime({ technology: 'JavaScript' }, { codeLanguage: 'JSX' }),
+    'react-sandpack'
+  );
+
+  // Path normalization supports .jsx, .tsx, .json
+  assert.equal(normalizeWorkspaceFilePath('components/Carte.jsx'), 'components/Carte.jsx');
+  assert.equal(normalizeWorkspaceFilePath('App.tsx'), 'App.tsx');
+  assert.equal(normalizeWorkspaceFilePath('data.json'), 'data.json');
+
+  const reactLesson: Lesson = {
+    id: 'react_l1',
+    chapterId: 'ch_r1',
+    title: 'Ton premier composant',
+    type: 'Vidéo',
+    duration: '12 min',
+    previewRank: 1,
+    xpReward: 15,
+    summary: 'Créer un composant fonctionnel.',
+    codeLanguage: 'JSX',
+    codeSnippet: `function Bienvenue({ prenom }) {\n  return <h1>Bienvenue {prenom} !</h1>;\n}`,
+  };
+  const reactCourse: Course = {
+    ...buildCoraMockCourse().course,
+    id: 'course_react_test',
+    slug: 'react-zero-app',
+    technology: 'React',
+    chapters: [
+      {
+        id: 'ch_r1',
+        courseId: 'course_react_test',
+        order: 1,
+        title: 'Bases React',
+        lessons: [reactLesson],
+      },
+    ],
+  };
+
+  const ws = createInitialCourseWorkspace({
+    course: reactCourse,
+    initialLesson: reactLesson,
+    useTailwind: false,
+  });
+
+  assert.equal(ws.activeFilePath, 'App.jsx');
+  assert.equal(ws.previewEntryPath, 'App.jsx');
+  const appFile = ws.files.find((f) => f.path === 'App.jsx');
+  assert.ok(appFile, 'App.jsx should be created');
+  assert.equal(appFile.language, 'jsx');
+  assert.ok(appFile.content.includes('function Bienvenue'));
+  assert.ok(appFile.content.includes('export default function App()'));
+  assert.ok(ws.files.some((f) => f.path === 'styles.css'));
+
+  // Adding a new component file in a React workspace defaults to .jsx
+  const added = addWorkspaceFile(ws, 'Carte');
+  assert.equal(added.ok, true);
+  if (added.ok) {
+    assert.ok(added.workspace.files.some((f) => f.path === 'Carte.jsx'));
+  }
+
+  // Next.js lesson with sandboxUrl becomes eligible and routes to codesandbox-embed
+  const nextjsLesson: Lesson = {
+    ...reactLesson,
+    id: 'next_l1',
+    codeLanguage: 'TSX',
+    sandboxUrl: 'https://github.com/learnity/nextjs-starter',
+  };
+  assert.equal(
+    detectCoursePracticeRuntime({ technology: 'Next.js' }, nextjsLesson),
+    'codesandbox-embed'
+  );
+  assert.equal(
+    isLessonEligibleForBrowserIde({ technology: 'Next.js' }, nextjsLesson),
     true
   );
 });
