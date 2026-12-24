@@ -22,7 +22,7 @@
     <a href="#2-architecture-système">Architecture</a> •
     <a href="#3-design-system--identité-visuelle">Design System</a> •
     <a href="#4-fonctionnalités-intégrées">Fonctionnalités</a> •
-    <a href="#5-modèle-de-données-convex-38-tables">Base de données</a> •
+    <a href="#5-modèle-de-données-convex-56-tables">Base de données</a> •
     <a href="#6-ce-qui-manque--limites-actuelles">Limites</a> •
     <a href="#7-futures-améliorations--feuille-de-route">Roadmap</a> •
     <a href="#8-installation--lancement">Installation</a>
@@ -64,7 +64,7 @@ flowchart LR
 ## 2. Architecture système
 
 Learnity repose sur une architecture **double mode** permettant à la fois :
-- **Mode Production / Temps réel (Convex configuré)** : `ConvexAppProvider` fournit des données réactives en direct via `convex/` (38 tables) + authentification **Better Auth**.
+- **Mode Production / Temps réel (Convex configuré)** : `ConvexAppProvider` fournit des données réactives en direct via `convex/` (56 tables dans `convex/schema.ts`, + tables du composant Better Auth) + authentification **Better Auth**.
 - **Mode Démo local (Convex non configuré)** : repli automatique vers `AppProvider` et un store JSON côté serveur (`lib/server/store.ts`) avec cookies signés HMAC.
 
 ```mermaid
@@ -83,8 +83,8 @@ flowchart TB
     ImportAPI["/api/admin/import-pdf\n/api/admin/payments/export"]
   end
 
-  subgraph Convex["Backend Convex (38 tables + Crons + Storage)"]
-    DB[("Base de données réactive\nvalidation v.* & index multi-critères")]
+  subgraph Convex["Backend Convex (56 tables + Crons + Storage)"]
+    DB[("Base de données réactive\n56 tables · validation v.* & index")]
     Storage[("Convex File Storage\nVidéos & Ressources PDF/ZIP")]
     Cron["crons.daily (07:00 UTC)\nCycle de vie abonnements"]
     BetterAuth["@convex-dev/better-auth"]
@@ -118,7 +118,7 @@ flowchart TB
 | **Framework & UI** | Next.js `16` (App Router, Turbopack, `output: 'standalone'`), React `19.2`, TypeScript `5.9` |
 | **Styles & Animation** | Tailwind CSS `v4` (`@tailwindcss/postcss`), `tw-animate-css`, `@tailwindcss/typography`, `motion` (`12.23`), `lucide-react` |
 | **Composants UI** | `@base-ui/react`, `class-variance-authority`, `clsx`, `tailwind-merge`, `sonner` |
-| **Backend & BDD** | Convex `1.52` (38 tables, fonctions réactives, crons, `_storage`) |
+| **Backend & BDD** | Convex `1.52` (56 tables, fonctions réactives, crons, `_storage`) |
 | **Authentification** | `better-auth` `1.7` + `@convex-dev/better-auth` `0.13` + Google OAuth + fallback `scrypt`/HMAC |
 | **Éditeur & Code** | `@monaco-editor/react` `4.7`, `shiki` `4.6` (coloration syntaxique) |
 | **IA Pédagogique** | `@google/genai` `2.4` (`gemini-3.5-flash-lite`) + failover Groq (`lib/server/ai-gateway.ts`) |
@@ -157,7 +157,7 @@ learnity-LMS/
 │   ├── providers/                # ConvexClientProvider, ConvexAppProvider, AppProvider
 │   ├── shared/                   # BrandLogo, CodeBlock, CourseArtwork, VideoPlayer, LessonCodeSandbox
 │   └── ui/                       # Primitives UI (@base-ui/react + Tailwind v4)
-├── convex/                       # Backend réactif Convex (38 tables + auth + seo + crons + actions + seed)
+├── convex/                       # Backend réactif Convex (56 tables + auth + seo + crons + actions + seed)
 ├── hooks/                        # use-course-workspace, use-highlighted-code, use-mobile
 ├── lib/
 │   ├── core/                     # Logique métier pure & tests unitaires (RBAC, plans, paiements, IA, XP, workspace)
@@ -249,6 +249,7 @@ Classes utilitaires notables (`app/globals.css`) :
 - Espace **Renforcement UNCHK** (`/renforcement`, `/renforcement/mon-semestre`, `/renforcement/ue/[code]`, `/renforcement/ue/[code]/prepa`) organisé par filière (ex. IDA), niveau (`L1`–`L3`), semestre (`S1`–`S5`) et UE avec prépa examen.
 - Lecteur de leçon (`/cours/[slug]/lecons/[lessonId]`) avec blocs structurés (`LessonBlocksRenderer`), lecteur vidéo (`VideoPlayer`), coloration syntaxique (`shiki`), ressources téléchargeables (PDF/ZIP/Code) et suivi atomique de la progression.
 - Avis étudiants modérables et SEO structuré (JSON-LD échappé).
+- Sécurité du compte (`/profil`, onglet « Compte et sécurité ») : changement de mot de passe connecté via Better Auth `changePassword` (mot de passe actuel vérifié, autres sessions révoquées), réinitialisation par e-mail Brevo (lien 1 h), export JSON des données et suppression de compte.
 
 ### 4.2. Environnement de programmation interactif & « IDE Fil Rouge »
 
@@ -320,6 +321,7 @@ Moyens de paiement supportés (`convex/schema.ts` + `lib/core/payment.ts`) :
 - **WhatsApp manuel** (`buildWhatsAppPaymentUrl`) : l'apprenant envoie la preuve Wave / Orange Money, puis un administrateur valide ou rejette avec champs d'audit (`validatedBy`, `validatedAt`, `receivedAmountFcfa`, `operatorTxId`, `rejectedReason`).
 - **Mode bac à sable optionnel** si les clés API externes ne sont pas définies (`ALLOW_DEMO_PAYMENT_SIMULATION`).
 - **Cycle de vie automatisé** via `convex/crons.ts` (tous les jours à 07:00 UTC) + période de grâce de 5 jours.
+- **Statut du branchement** : l'action Convex `initiateCheckout` / `verifyProviderTransaction` et les webhooks signés existent côté serveur, mais l'UI `/paiement` utilise encore le flux WhatsApp manuel ci-dessus. Le branchement du checkout hébergé (sélection du prestataire, redirection, écran de retour) et le choix d'un agrégateur unique restent à faire avant les clés de production — voir `docs/PRD.md` §11.
 
 ### 4.5. Gamification, Certificats, Communauté & Blog
 - **XP & Classement** (`/classement`) : journal atomique `xpTransactions` (leçon, quiz réussi/parfait, exercice, projet, défi, contribution, bonus admin) et séries de jours (`streakDays`).
@@ -359,7 +361,7 @@ Learnity dispose d'une architecture SEO complète côté serveur (Next.js 16 App
 
 ---
 
-## 5. Modèle de données Convex (38 tables)
+## 5. Modèle de données Convex (56 tables)
 
 ```mermaid
 erDiagram
@@ -395,7 +397,9 @@ erDiagram
 | **Écosystème IA** | 8 | `aiPreferences`, `aiConversations`, `aiMessages`, `aiLearningPaths`, `aiQuizDrafts`, `aiRecommendations`, `aiStudentAnalyses`, `aiUsageQuotas` |
 | **Gamification & Social** | 6 | `xpTransactions`, `badges`, `achievements`, `certificates`, `discussions`, `discussionReplies` |
 | **Workspace, Éditorial & SEO** | 3 | `courseWorkspaces` (IDE Fil Rouge), `blogPosts`, `seoSettings` (+ champ `seo` sur `courses`, `blogPosts`, `categories`, `codingExercises`, `projects`) |
-| **Total** | **38** | Validation stricte `v.*` + index multi-critères |
+| **Renforcement UNCHK** | 8 | `universities`, `filieres`, `semesters`, `ues`, `matieres`, `probableQuestions`, `flashcards`, `liveSessions` |
+| **Offres, exploitation & miroirs** | 10 | `plans`, `auditLogs`, `storedFiles`, `newsletterSubscribers`, `contactMessages`, `courseCatalog`, `catalogEntities`, `courseFavorites`, `userLearningState`, `lessonQuestions` |
+| **Total** | **56** | Validation stricte `v.*` + index multi-critères (+ tables du composant Better Auth) |
 
 ---
 
@@ -403,8 +407,9 @@ erDiagram
 
 Analyse objective basée sur l'état réel du code :
 
-1. **Envoi d'e-mails transactionnels & newsletter non branché**
-   - `app/api/newsletter/route.ts` enregistre les adresses et messages de contact dans le store, mais aucun fournisseur SMTP / Resend / Brevo n'est intégré pour envoyer réellement les newsletters, confirmations de paiement, reçus ou liens de réinitialisation de mot de passe.
+1. **E-mails transactionnels branchés via Brevo (partiel)**
+   - Intégré : vérification e-mail et réinitialisation de mot de passe (`convex/lib/brevo.ts`), confirmation de paiement et rappels/statuts d'abonnement (`convex/actions/emails.ts`, planifiés côté serveur).
+   - Reste à brancher : l'envoi réel de la newsletter et les accusés automatiques du formulaire de contact.
 2. **Mode démo local (`/tmp` JSON) non persistant en production serverless**
    - Tant que Convex n'est pas provisionné, le fallback `lib/server/store.ts` écrit sur disque local ; en environnement serverless (Vercel), ces données sont éphémères. La migration complète des routes legacy (`/api/newsletter`, `/api/payments/webhook/[provider]`) vers Convex doit être finalisée.
 3. **Clés externes paiements & IA optionnelles / non activées par défaut**
@@ -416,7 +421,7 @@ Analyse objective basée sur l'état réel du code :
 6. **Tests automatisés partiels (absence d'E2E)**
    - 10 fichiers de tests unitaires existent dans `lib/core/*.test.ts`, mais il n'y a pas encore de tests d'intégration Convex systématiques ni de tests E2E (Playwright) couvrant le parcours inscription → paiement → cours → IDE → certificat.
 7. **Cohérence documentaire & de nommage**
-   - L'ancien fichier `docs/CONVEX_ARCHITECTURE.md` mentionne encore 29 tables et `gemini-4-hydrogen`, alors que le code actuel compte **38 tables** et utilise `FREE_GEMINI_MODEL = 'gemini-3.5-flash-lite'`.
+   - L'ancien fichier `docs/CONVEX_ARCHITECTURE.md` mentionne encore 29 tables et `gemini-4-hydrogen`, alors que le code actuel compte **56 tables** et utilise `FREE_GEMINI_MODEL = 'gemini-3.5-flash-lite'`.
 8. **Recherche & observabilité production**
    - Pas encore de recherche plein texte indexée multi-entités (cours, leçons, blog, communauté), ni d'outil d'observabilité erreurs/performance (ex. Sentry / alertes).
 9. **Support d'exécution multi-langages dans la sandbox**
@@ -427,7 +432,7 @@ Analyse objective basée sur l'état réel du code :
 ## 7. Futures améliorations & Feuille de route
 
 ### Priorité P0 — Production & Fiabilité
-- **Brancher un service d'e-mail transactionnel** (Resend / Postmark / Brevo) pour : bienvenue, réinitialisation mot de passe, confirmations de paiement Wave/OM, alertes expiration d'abonnement, messages `/contact` et newsletter hebdomadaire.
+- **Brancher le checkout hébergé dans l'UI** (`initiateCheckout` existe côté Convex, `/paiement` est encore en WhatsApp manuel) avec un agrégateur unique en v1, un cron de rapprochement des paiements en attente et les clés de production dans l'environnement Convex — voir `docs/PRD.md` §11. Côté e-mail, Brevo est déjà branché (vérification, reset, confirmation paiement, rappels) ; reste l'envoi de la newsletter.
 - **Unifier la persistance sur Convex** : basculer les derniers endpoints qui lisent encore `lib/server/store.ts` (newsletter, contact, webhooks paiements) vers des mutations/actions HTTP Convex dédiées.
 - **Activer les clés de production paiements** (PayDunya / Wave / Orange Money) avec un jeu de tests bout-en-bout en mode sandbox réel.
 - **Observabilité & sécurité continue** : intégrer un suivi d'erreurs (Sentry), un rate-limiting distribué sur les routes sensibles (`/api/auth`, `/api/sandbox/execute`, `/api/ai/*`) et un pipeline CI (GitHub Actions : `tsc`, `lint`, `tsx --test`, `build`).
@@ -519,7 +524,8 @@ npm run build
 
 ## 9. Documentation complémentaire
 
-- [`docs/CONVEX_ARCHITECTURE.md`](./docs/CONVEX_ARCHITECTURE.md) — Notes d'architecture backend Phases 1–3.
+- [`docs/PRD.md`](./docs/PRD.md) — PRD v2.0 aligné sur le code : **Convex comme base de données, Better Auth pour l'authentification**, parcours apprenant complet et écarts restants avant le paiement réel (§11).
+- [`docs/CONVEX_ARCHITECTURE.md`](./docs/CONVEX_ARCHITECTURE.md) — Notes d'architecture backend Phases 1–3 (partiellement datées : 29 tables annoncées contre 56 réelles).
 - [`docs/superpowers/specs/2026-12-18-course-project-workspace-design.md`](./docs/superpowers/specs/2026-12-18-course-project-workspace-design.md) — Spécification détaillée de l'**IDE Fil Rouge** (`CourseProjectWorkspace`).
 - [`walkthrough.md`](./walkthrough.md) — Rapport d'audit et de correction des 7 vulnérabilités de sécurité.
 - [`public/assets/aistudio/Learnity___Maquette_V1_1889180d.pdf`](./public/assets/aistudio/Learnity___Maquette_V1_1889180d.pdf) — Maquette graphique initiale V1.
@@ -529,5 +535,5 @@ npm run build
 <div align="center">
   <img src="public/assets/aistudio/learnity-symbole-encre_d6a72ff1.png" alt="Learnity" width="28" height="28" />
   <br />
-  <sub><strong>Learnity LMS</strong> — Documentation mise à jour le 19 décembre 2026.</sub>
+  <sub><strong>Learnity LMS</strong> — Documentation mise à jour le 24 décembre 2026.</sub>
 </div>

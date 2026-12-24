@@ -280,6 +280,64 @@ function ProfilInner({
     }
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentPassword) {
+      toast.error('Indique ton mot de passe actuel.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      toast.error('Le nouveau mot de passe doit contenir au moins 8 caractères.');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      toast.error('Le nouveau mot de passe doit être différent de l’actuel.');
+      return;
+    }
+
+    setSavingAction('password');
+    try {
+      if (convexAuth) {
+        const result = await authClient.changePassword({
+          currentPassword,
+          newPassword,
+          revokeOtherSessions: true,
+        });
+        if (result?.error) {
+          toast.error(
+            result.error.message ??
+              'Mot de passe actuel incorrect ou changement impossible (compte Google ?).'
+          );
+          return;
+        }
+      } else {
+        const res = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'change_password',
+            currentPassword,
+            newPassword,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          toast.error(data.error || 'Impossible de modifier le mot de passe.');
+          return;
+        }
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      const msg = 'Mot de passe modifié avec succès.';
+      setSaveMessage(msg);
+      toast.success(msg);
+    } catch {
+      toast.error('Impossible de modifier le mot de passe pour le moment.');
+    } finally {
+      setSavingAction(null);
+    }
+  };
+
   const handleExportData = async () => {
     const json = {
       exportedAt: new Date().toISOString(),
@@ -812,33 +870,7 @@ function ProfilInner({
               </CardHeader>
               <CardContent className="px-6 pb-6 pt-2">
                 <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    setSavingAction('password');
-                    try {
-                      const res = await fetch('/api/auth', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          action: 'change_password',
-                          currentPassword,
-                          newPassword,
-                        }),
-                      });
-                      const data = await res.json();
-                      if (res.ok) {
-                        setCurrentPassword('');
-                        setNewPassword('');
-                        const msg = data.message || 'Mot de passe modifié.';
-                        setSaveMessage(msg);
-                        toast.success(msg);
-                      } else {
-                        toast.error(data.error || 'Impossible de modifier le mot de passe.');
-                      }
-                    } finally {
-                      setSavingAction(null);
-                    }
-                  }}
+                  onSubmit={handleChangePassword}
                   className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end"
                 >
                   <div className="space-y-1.5">
@@ -850,6 +882,7 @@ function ProfilInner({
                       type="password"
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
+                      required
                       placeholder="••••••••"
                       className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
                     />

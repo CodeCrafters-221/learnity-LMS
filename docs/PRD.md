@@ -178,7 +178,7 @@ Statut : ✅ implémenté dans le dépôt · 🟡 partiel · ⬜ restant (vérif
 | AUTH-04 | Mot de passe oublié, lien 1 h | P0 | ✅ `resetPasswordTokenExpiresIn: 3600`, envoi Brevo, page `/mot-de-passe` |
 | AUTH-05 | Profil : nom, photo, objectif, niveau, technos, profil académique UNCHK | P1 | ✅ `users` (`goal`, `level`, `technologies`, `academic`) |
 | AUTH-06 | Préférences de notifications | P1 | ✅ `users.notifications` |
-| AUTH-07 | Changer le mot de passe, exporter, supprimer son compte | P1 | 🟡 Suppression prévue (`convex/lib/accountDeletion.ts`) ; export à confirmer |
+| AUTH-07 | Changer le mot de passe, exporter, supprimer son compte | P1 | ✅ Changement connecté via Better Auth `changePassword` (onglet « Compte et sécurité »), export JSON, suppression (`convex/lib/accountDeletion.ts`) |
 | AUTH-08 | Connexion téléphone (OTP SMS) | P2 | ⬜ Hors périmètre V1 |
 
 Critères AUTH-01 : e-mail déjà utilisé → erreur claire ; mot de passe haché par Better Auth ; arrivée au tableau de bord.
