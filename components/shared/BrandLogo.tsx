@@ -53,7 +53,7 @@ export function BrandLogo({
         </span>
       )}
       <span
-        className={`font-brand text-[23px] font-extrabold tracking-[-0.035em] leading-none ${
+        className={`font-brand text-[22px] font-extrabold tracking-[-0.035em] leading-none ${
           isDark ? 'text-white' : 'text-[#141413] dark:text-[#F2EFE9]'
         }`}
       >
