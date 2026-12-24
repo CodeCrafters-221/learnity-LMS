@@ -1,5 +1,5 @@
 import { permanentRedirect } from 'next/navigation';
-import { loadStoreAsync } from '@/lib/server/store';
+import { getCourseSeoData } from '@/lib/seo/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,11 +10,7 @@ export default async function FormationSlugRedirectPage({
 }) {
   const { slug } = await params;
   const candidate = decodeURIComponent(slug?.[0] ?? '').trim();
-  const store = await loadStoreAsync();
-  const allCourses = [...store.courses, ...store.renforcementCourses];
-  const matched = allCourses.find(
-    (c) => c.slug === candidate || c.id === candidate
-  );
+  const matched = candidate ? await getCourseSeoData(candidate) : null;
 
   if (matched) {
     if (slug[1] === 'lecons' && slug[2]) {

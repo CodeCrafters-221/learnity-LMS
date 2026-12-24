@@ -13,49 +13,106 @@ export const getCourseSeoBySlug = query({
       .query('courses')
       .withIndex('by_slug', (q) => q.eq('slug', args.slug))
       .unique();
-    if (!course) return null;
+    if (course) {
+      const publishedReviews = await ctx.db
+        .query('reviews')
+        .withIndex('by_course_status', (q) =>
+          q.eq('courseId', course._id).eq('status', 'Publié')
+        )
+        .take(100);
+      const reviewCount = publishedReviews.length;
+      const ratingValue =
+        reviewCount > 0
+          ? Number(
+              (
+                publishedReviews.reduce((acc, r) => acc + r.rating, 0) /
+                reviewCount
+              ).toFixed(1)
+            )
+          : null;
 
-    const publishedReviews = await ctx.db
-      .query('reviews')
-      .withIndex('by_course_status', (q) =>
-        q.eq('courseId', course._id).eq('status', 'Publié')
-      )
-      .take(100);
-    const reviewCount = publishedReviews.length;
-    const ratingValue =
-      reviewCount > 0
-        ? Number(
-            (
-              publishedReviews.reduce((acc, r) => acc + r.rating, 0) /
-              reviewCount
-            ).toFixed(1)
-          )
-        : null;
+      return {
+        id: String(course._id),
+        slug: course.slug,
+        kind: course.kind,
+        title: course.title,
+        subtitle: course.subtitle,
+        domain: course.domain,
+        technology: course.technology,
+        level: course.level,
+        format: course.format,
+        status: course.status,
+        lifetimePriceFcfa: course.lifetimePriceFcfa,
+        lessonCount: course.lessonCount,
+        quizCount: course.quizCount,
+        totalDuration: course.totalDuration,
+        tags: course.tags,
+        ueCode: course.ueCode,
+        semester: course.semester,
+        credits: course.credits,
+        seo: course.seo,
+        updatedAt: course.updatedAt,
+        reviewCount,
+        ratingValue,
+      };
+    }
 
-    return {
-      id: String(course._id),
-      slug: course.slug,
-      kind: course.kind,
-      title: course.title,
-      subtitle: course.subtitle,
-      domain: course.domain,
-      technology: course.technology,
-      level: course.level,
-      format: course.format,
-      status: course.status,
-      lifetimePriceFcfa: course.lifetimePriceFcfa,
-      lessonCount: course.lessonCount,
-      quizCount: course.quizCount,
-      totalDuration: course.totalDuration,
-      tags: course.tags,
-      ueCode: course.ueCode,
-      semester: course.semester,
-      credits: course.credits,
-      seo: course.seo,
-      updatedAt: course.updatedAt,
-      reviewCount,
-      ratingValue,
-    };
+    const catalogRows = await ctx.db
+      .query('courseCatalog')
+      .withIndex('by_slug', (q) => q.eq('slug', args.slug))
+      .take(10);
+    const activeRow = catalogRows.find((r) => !r.isDeleted && r.payloadJson);
+    if (!activeRow || !activeRow.payloadJson) return null;
+
+    try {
+      const parsed = JSON.parse(activeRow.payloadJson) as {
+        id?: string;
+        slug?: string;
+        kind?: 'training' | 'reinforcement';
+        title?: string;
+        subtitle?: string;
+        domain?: string;
+        technology?: string;
+        level?: string;
+        format?: string;
+        status?: string;
+        lifetimePriceFcfa?: number;
+        lessonCount?: number;
+        quizCount?: number;
+        totalDuration?: string;
+        tags?: string[];
+        ueCode?: string;
+        semester?: string;
+        credits?: number;
+      };
+
+      return {
+        id: parsed.id ?? activeRow.courseId,
+        slug: parsed.slug ?? activeRow.slug,
+        kind: parsed.kind ?? activeRow.kind,
+        title: parsed.title ?? activeRow.slug,
+        subtitle: parsed.subtitle ?? '',
+        domain: parsed.domain ?? 'Développement',
+        technology: parsed.technology ?? 'Web',
+        level: parsed.level ?? 'Débutant',
+        format: parsed.format ?? 'Vidéo + texte',
+        status: parsed.status ?? activeRow.status,
+        lifetimePriceFcfa: parsed.lifetimePriceFcfa ?? 0,
+        lessonCount: parsed.lessonCount ?? 0,
+        quizCount: parsed.quizCount ?? 0,
+        totalDuration: parsed.totalDuration ?? '',
+        tags: Array.isArray(parsed.tags) ? parsed.tags : [],
+        ueCode: parsed.ueCode,
+        semester: parsed.semester,
+        credits: parsed.credits,
+        seo: undefined,
+        updatedAt: activeRow.updatedAt,
+        reviewCount: 0,
+        ratingValue: null,
+      };
+    } catch {
+      return null;
+    }
   },
 });
 
@@ -349,8 +406,13 @@ export const getSitemapData = query({
         .take(200),
     ]);
 
+    const noIndexCourseSlugs = new Set<string>();
     const coursesBySlug = new Map<string, { slug: string; updatedAt: number }>();
     for (const c of publishedTraining) {
+      if (c.seo?.noIndex) {
+        noIndexCourseSlugs.add(c.slug);
+        continue;
+      }
       coursesBySlug.set(c.slug, { slug: c.slug, updatedAt: c.updatedAt });
     }
     for (const row of catalogTraining) {
@@ -358,19 +420,24 @@ export const getSitemapData = query({
         coursesBySlug.delete(row.slug);
         continue;
       }
-      if (row.status !== 'Publié') continue;
+      if (row.status !== 'Publié' || noIndexCourseSlugs.has(row.slug)) continue;
       const existing = coursesBySlug.get(row.slug);
       if (!existing || row.updatedAt > existing.updatedAt) {
         coursesBySlug.set(row.slug, { slug: row.slug, updatedAt: row.updatedAt });
       }
     }
 
+    const noIndexUeCodes = new Set<string>();
     const uesByCode = new Map<
       string,
       { slug: string; ueCode: string; updatedAt: number }
     >();
     for (const c of publishedReinforcement) {
       const code = (c.ueCode ?? c.slug).toUpperCase();
+      if (c.seo?.noIndex) {
+        noIndexUeCodes.add(code);
+        continue;
+      }
       uesByCode.set(code, {
         slug: c.slug,
         ueCode: c.ueCode ?? c.slug,
@@ -399,6 +466,7 @@ export const getSitemapData = query({
         continue;
       }
       const key = ueCode.toUpperCase();
+      if (noIndexUeCodes.has(key)) continue;
       const existing = uesByCode.get(key);
       if (!existing || row.updatedAt > existing.updatedAt) {
         uesByCode.set(key, {
@@ -412,18 +480,24 @@ export const getSitemapData = query({
     return {
       courses: Array.from(coursesBySlug.values()),
       reinforcementUes: Array.from(uesByCode.values()),
-      blogPosts: publishedPosts.map((p) => ({
-        slug: p.slug,
-        updatedAt: p.updatedAt,
-      })),
-      exercises: publishedExercises.map((e) => ({
-        slug: e.slug,
-        updatedAt: e.updatedAt,
-      })),
-      projects: publishedProjects.map((p) => ({
-        slug: p.slug,
-        updatedAt: p.updatedAt,
-      })),
+      blogPosts: publishedPosts
+        .filter((p) => !p.seo?.noIndex)
+        .map((p) => ({
+          slug: p.slug,
+          updatedAt: p.updatedAt,
+        })),
+      exercises: publishedExercises
+        .filter((e) => !e.seo?.noIndex)
+        .map((e) => ({
+          slug: e.slug,
+          updatedAt: e.updatedAt,
+        })),
+      projects: publishedProjects
+        .filter((p) => !p.seo?.noIndex)
+        .map((p) => ({
+          slug: p.slug,
+          updatedAt: p.updatedAt,
+        })),
     };
   },
 });

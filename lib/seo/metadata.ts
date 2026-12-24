@@ -33,6 +33,7 @@ export interface BuildMetadataOptions {
   siteName?: string;
   twitterHandle?: string;
   canonicalOverride?: string | null;
+  seoOverride?: SeoOverrideInput | null;
 }
 
 export const NO_INDEX_ROBOTS: NonNullable<Metadata['robots']> = {
@@ -63,26 +64,40 @@ export function truncateDescription(text: string, maxLength = 160): string {
 }
 
 export function buildMetadata(options: BuildMetadataOptions): Metadata {
+  const override = options.seoOverride;
   const siteName = options.siteName || DEFAULT_SITE_NAME;
+  const resolvedTitle = override?.metaTitle?.trim() || options.title;
   const description = truncateDescription(
-    options.description || DEFAULT_SITE_DESCRIPTION
+    override?.metaDescription?.trim() ||
+      options.description ||
+      DEFAULT_SITE_DESCRIPTION
   );
-  const canonical = options.canonicalOverride
-    ? absoluteUrl(options.canonicalOverride)
+  const canonicalInput =
+    override?.canonicalUrl?.trim() || options.canonicalOverride?.trim();
+  const canonical = canonicalInput
+    ? absoluteUrl(canonicalInput)
     : absoluteUrl(options.path);
 
-  const explicitOgImage = options.ogImage
-    ? absoluteUrl(options.ogImage)
+  const ogImageInput = override?.ogImageUrl?.trim() || options.ogImage?.trim();
+  const explicitOgImage = ogImageInput
+    ? absoluteUrl(ogImageInput)
     : options.useSegmentOgImage
       ? undefined
       : absoluteUrl(DEFAULT_OG_IMAGE_PATH);
 
+  const mergedKeywords = [
+    ...(override?.keywords ?? []),
+    ...(options.keywords ?? []),
+  ]
+    .map((k) => k.trim())
+    .filter(Boolean);
   const keywords =
-    options.keywords && options.keywords.length > 0
-      ? Array.from(new Set(options.keywords))
+    mergedKeywords.length > 0
+      ? Array.from(new Set(mergedKeywords))
       : DEFAULT_KEYWORDS;
 
-  const robots: Metadata['robots'] = options.noIndex
+  const isNoIndex = Boolean(options.noIndex || override?.noIndex);
+  const robots: Metadata['robots'] = isNoIndex
     ? {
         index: false,
         follow: true,
@@ -104,15 +119,15 @@ export function buildMetadata(options: BuildMetadataOptions): Metadata {
       };
 
   const titleValue: Metadata['title'] = options.absoluteTitle
-    ? { absolute: options.title }
-    : options.title;
+    ? { absolute: resolvedTitle }
+    : resolvedTitle;
 
   const openGraph: NonNullable<Metadata['openGraph']> = {
     type: options.ogType ?? 'website',
     locale: DEFAULT_LOCALE,
     url: canonical,
     siteName,
-    title: options.title,
+    title: resolvedTitle,
     description,
     ...(explicitOgImage
       ? {
@@ -121,7 +136,7 @@ export function buildMetadata(options: BuildMetadataOptions): Metadata {
               url: explicitOgImage,
               width: 1200,
               height: 630,
-              alt: options.title,
+              alt: resolvedTitle,
             },
           ],
         }
@@ -137,7 +152,7 @@ export function buildMetadata(options: BuildMetadataOptions): Metadata {
 
   const twitter: NonNullable<Metadata['twitter']> = {
     card: 'summary_large_image',
-    title: options.title,
+    title: resolvedTitle,
     description,
     ...(options.twitterHandle ? { site: options.twitterHandle } : {}),
     ...(explicitOgImage ? { images: [explicitOgImage] } : {}),

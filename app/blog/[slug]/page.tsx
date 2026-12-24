@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { Navbar } from '@/components/layout/Navbar';
 import { FooterServer } from '@/components/layout/FooterServer';
 import { CodeBlock } from '@/components/shared/CodeBlock';
@@ -35,6 +36,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   const isIndexable = post.status === 'published';
+  const parsedPublished = post.publishedAt ? Date.parse(post.publishedAt) : NaN;
+  const publishedTime = Number.isFinite(parsedPublished)
+    ? new Date(parsedPublished).toISOString()
+    : post.createdAt
+      ? new Date(post.createdAt).toISOString()
+      : undefined;
 
   return buildMetadata({
     title: post.title,
@@ -44,8 +51,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     useSegmentOgImage: true,
     keywords: [post.category, ...post.tags, 'blog Learnity'],
     authors: [post.authorName || 'Équipe Learnity'],
+    publishedTime,
     modifiedTime: post.updatedAt ? new Date(post.updatedAt).toISOString() : undefined,
     noIndex: !isIndexable,
+    seoOverride: post.seo,
   });
 }
 
@@ -57,25 +66,7 @@ export default async function BlogArticlePage({ params }: PageProps) {
   ]);
 
   if (!pageData) {
-    return (
-      <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
-        <Navbar />
-        <main className="flex-1 max-w-[1140px] w-full mx-auto px-6 py-16 text-center space-y-4">
-          <h1 className="text-2xl font-extrabold text-[#141413]">Article introuvable</h1>
-          <p className="text-sm text-[#6E6B65]">
-            Cet article n&apos;existe pas ou n&apos;est plus publié.
-          </p>
-          <Button
-            nativeButton={false}
-            render={<Link href="/blog" />}
-            className="h-10 px-5 rounded-xl bg-[#141413] text-white text-xs font-bold"
-          >
-            Retour au blog
-          </Button>
-        </main>
-        <FooterServer />
-      </div>
-    );
+    notFound();
   }
 
   const { post, relatedPosts, associatedCourse } = pageData;

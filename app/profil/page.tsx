@@ -1,9 +1,16 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { api } from '@/convex/_generated/api';
 import { getConvexAuthNextServer } from '@/lib/convex/server';
+import { createNoIndexMetadata } from '@/lib/seo/metadata';
 import { getSessionUser } from '@/lib/server/session';
 import { loadStoreAsync } from '@/lib/server/store';
 import { ProfilClient } from '@/components/profil/ProfilClient';
+
+export const metadata: Metadata = createNoIndexMetadata(
+  'Mon profil',
+  'Gère tes informations personnelles, ta sécurité et tes préférences Learnity.'
+);
 
 export default async function ProfilPage() {
   const convexServer = getConvexAuthNextServer();

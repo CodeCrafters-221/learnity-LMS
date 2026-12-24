@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { PracticeStudio } from '@/components/lab/PracticeStudio';
 import { JsonLd } from '@/components/seo/JsonLd';
-import { Button } from '@/components/ui/button';
 import { buildBreadcrumbJsonLd } from '@/lib/seo/jsonld';
 import { buildMetadata } from '@/lib/seo/metadata';
 import { getExerciseSeoData } from '@/lib/seo/server';
@@ -36,6 +35,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       ex.difficulty,
     ],
     noIndex: !ex.isPublished,
+    seoOverride: ex.seo,
   });
 }
 
@@ -57,30 +57,7 @@ export default async function PracticeExercisePage({ params }: PageProps) {
   ) : null;
 
   if (!pageData) {
-    return (
-      <>
-        {jsonLd}
-        <div className="min-h-screen bg-[#FAF8F5] flex flex-col items-center justify-center p-6 text-center space-y-4">
-          <h1 className="text-xl font-extrabold text-[#141413]">
-            Exercice ou défi introuvable
-          </h1>
-          <p className="text-sm text-[#6E6B65]">
-            Ce module pratique n’existe pas ou n’est pas encore publié.
-          </p>
-          <Button
-            nativeButton={false}
-            render={
-              <Link
-                href="/pratique"
-                className="px-4 h-10 rounded-xl bg-[#141413] text-white text-xs font-bold"
-              />
-            }
-          >
-            Retour au laboratoire
-          </Button>
-        </div>
-      </>
-    );
+    notFound();
   }
 
   if (pageData.kind === 'exercise') {

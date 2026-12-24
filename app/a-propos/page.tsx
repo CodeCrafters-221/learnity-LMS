@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
+import { JsonLd } from '@/components/seo/JsonLd';
 import { InfoPageLayout } from '@/components/shared/InfoPageLayout';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card } from '@/components/ui/card';
+import { buildBreadcrumbJsonLd } from '@/lib/seo/jsonld';
 import { buildStaticRouteMetadata } from '@/lib/seo/server';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -17,7 +19,14 @@ const TEAM = [
 
 export default function AProposPage() {
   return (
-    <InfoPageLayout activeKey="apropos">
+    <>
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: 'Accueil', path: '/' },
+          { name: 'À propos', path: '/a-propos' },
+        ])}
+      />
+      <InfoPageLayout activeKey="apropos">
       <div className="space-y-6">
         <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
           À PROPOS
@@ -60,5 +69,6 @@ export default function AProposPage() {
         </div>
       </div>
     </InfoPageLayout>
+    </>
   );
 }
