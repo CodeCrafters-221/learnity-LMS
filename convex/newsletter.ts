@@ -1,7 +1,105 @@
 import { v } from 'convex/values';
-import { internalMutation, internalQuery, mutation, query } from './_generated/server';
+import { internal } from './_generated/api';
+import {
+  internalMutation,
+  internalQuery,
+  mutation,
+  query,
+  type MutationCtx,
+} from './_generated/server';
 import { requireAuthUser } from './lib/rbac';
 import { throwAppError } from './lib/errors';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const subscribeResultValidator = v.object({
+  alreadySubscribed: v.boolean(),
+  status: v.union(
+    v.literal('subscribed'),
+    v.literal('resubscribed'),
+    v.literal('already_subscribed')
+  ),
+});
+
+function generateUnsubscribeToken(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split('@');
+  if (!local || !domain) return email;
+  if (local.length <= 2) return `${local[0] ?? '*'}***@${domain}`;
+  return `${local.slice(0, 2)}***@${domain}`;
+}
+
+async function performSubscribe(
+  ctx: MutationCtx,
+  args: { email: string; source?: string }
+): Promise<{
+  alreadySubscribed: boolean;
+  status: 'subscribed' | 'resubscribed' | 'already_subscribed';
+}> {
+  const email = args.email.trim().toLowerCase();
+  if (!email || email.length > 254 || !EMAIL_REGEX.test(email)) {
+    throwAppError('VALIDATION_ERROR', 'Indique une adresse e-mail valide.');
+  }
+
+  const source = args.source?.trim().slice(0, 64) || 'newsletter_form';
+  const now = Date.now();
+
+  const existing = await ctx.db
+    .query('newsletterSubscribers')
+    .withIndex('by_email', (q) => q.eq('email', email))
+    .unique();
+
+  if (existing) {
+    const currentStatus = existing.status ?? 'active';
+    if (currentStatus === 'active') {
+      if (!existing.unsubscribeToken) {
+        await ctx.db.patch('newsletterSubscribers', existing._id, {
+          unsubscribeToken: generateUnsubscribeToken(),
+          status: 'active',
+          updatedAt: now,
+        });
+      }
+      return { alreadySubscribed: true, status: 'already_subscribed' };
+    }
+
+    const unsubscribeToken = existing.unsubscribeToken || generateUnsubscribeToken();
+    await ctx.db.patch('newsletterSubscribers', existing._id, {
+      status: 'active',
+      subscribedAt: now,
+      updatedAt: now,
+      unsubscribedAt: undefined,
+      source,
+      unsubscribeToken,
+    });
+    await ctx.scheduler.runAfter(0, internal.actions.emails.sendNewsletterWelcome, {
+      toEmail: email,
+      unsubscribeToken,
+    });
+    return { alreadySubscribed: false, status: 'resubscribed' };
+  }
+
+  const unsubscribeToken = generateUnsubscribeToken();
+  await ctx.db.insert('newsletterSubscribers', {
+    email,
+    subscribedAt: now,
+    updatedAt: now,
+    source,
+    status: 'active',
+    unsubscribeToken,
+  });
+
+  await ctx.scheduler.runAfter(0, internal.actions.emails.sendNewsletterWelcome, {
+    toEmail: email,
+    unsubscribeToken,
+  });
+
+  return { alreadySubscribed: false, status: 'subscribed' };
+}
 
 // ─── Public ──────────────────────────────────────────────────────────────────
 
@@ -11,22 +109,63 @@ export const subscribe = mutation({
     email: v.string(),
     source: v.optional(v.string()),
   },
-  returns: v.object({ alreadySubscribed: v.boolean() }),
+  returns: subscribeResultValidator,
   handler: async (ctx, args) => {
-    const email = args.email.trim().toLowerCase();
+    return await performSubscribe(ctx, args);
+  },
+});
+
+/** Unsubscribe an email address in one click using its opaque token. */
+export const unsubscribeByToken = mutation({
+  args: {
+    token: v.string(),
+  },
+  returns: v.object({
+    ok: v.boolean(),
+    status: v.union(
+      v.literal('unsubscribed'),
+      v.literal('already_unsubscribed'),
+      v.literal('not_found')
+    ),
+    maskedEmail: v.optional(v.string()),
+  }),
+  handler: async (ctx, args) => {
+    const token = args.token.trim();
+    if (!token) {
+      return { ok: false, status: 'not_found' as const };
+    }
+
     const existing = await ctx.db
       .query('newsletterSubscribers')
-      .withIndex('by_email', (q) => q.eq('email', email))
+      .withIndex('by_unsubscribe_token', (q) => q.eq('unsubscribeToken', token))
       .unique();
 
-    if (existing) return { alreadySubscribed: true };
+    if (!existing) {
+      return { ok: false, status: 'not_found' as const };
+    }
 
-    await ctx.db.insert('newsletterSubscribers', {
-      email,
-      subscribedAt: Date.now(),
-      source: args.source,
+    const maskedEmail = maskEmail(existing.email);
+
+    if (existing.status === 'unsubscribed') {
+      return {
+        ok: true,
+        status: 'already_unsubscribed' as const,
+        maskedEmail,
+      };
+    }
+
+    const now = Date.now();
+    await ctx.db.patch('newsletterSubscribers', existing._id, {
+      status: 'unsubscribed',
+      unsubscribedAt: now,
+      updatedAt: now,
     });
-    return { alreadySubscribed: false };
+
+    return {
+      ok: true,
+      status: 'unsubscribed' as const,
+      maskedEmail,
+    };
   },
 });
 
@@ -41,6 +180,8 @@ export const listSubscribers = query({
       email: v.string(),
       subscribedAt: v.number(),
       source: v.optional(v.string()),
+      status: v.union(v.literal('active'), v.literal('unsubscribed')),
+      unsubscribedAt: v.optional(v.number()),
     })
   ),
   handler: async (ctx) => {
@@ -49,11 +190,20 @@ export const listSubscribers = query({
     if (role !== 'Admin' && role !== 'SuperAdmin') {
       throwAppError('FORBIDDEN', 'Droits Admin requis.');
     }
-    return ctx.db
+    const rows = await ctx.db
       .query('newsletterSubscribers')
       .withIndex('by_subscribed_at')
       .order('desc')
       .take(5000);
+
+    return rows.map((row) => ({
+      _id: row._id,
+      email: row.email,
+      subscribedAt: row.subscribedAt,
+      source: row.source,
+      status: row.status ?? 'active',
+      unsubscribedAt: row.unsubscribedAt,
+    }));
   },
 });
 
@@ -65,22 +215,9 @@ export const internalSubscribe = internalMutation({
     email: v.string(),
     source: v.optional(v.string()),
   },
-  returns: v.object({ alreadySubscribed: v.boolean() }),
+  returns: subscribeResultValidator,
   handler: async (ctx, args) => {
-    const email = args.email.trim().toLowerCase();
-    const existing = await ctx.db
-      .query('newsletterSubscribers')
-      .withIndex('by_email', (q) => q.eq('email', email))
-      .unique();
-
-    if (existing) return { alreadySubscribed: true };
-
-    await ctx.db.insert('newsletterSubscribers', {
-      email,
-      subscribedAt: Date.now(),
-      source: args.source,
-    });
-    return { alreadySubscribed: false };
+    return await performSubscribe(ctx, args);
   },
 });
 

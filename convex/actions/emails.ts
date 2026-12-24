@@ -4,6 +4,7 @@ import { v } from 'convex/values';
 import { internalAction } from '../_generated/server';
 import {
   sendCertificateIssuedEmail,
+  sendNewsletterWelcomeEmail,
   sendPaymentConfirmedEmail,
   sendSubscriptionReminderEmail,
   sendSubscriptionStatusEmail,
@@ -89,6 +90,19 @@ export const sendSubscriptionStatus = internalAction({
       toName: args.toName,
       status: args.status,
       message: args.message,
+    });
+  },
+});
+
+export const sendNewsletterWelcome = internalAction({
+  args: {
+    toEmail: v.string(),
+    unsubscribeToken: v.string(),
+  },
+  handler: async (_ctx, args) => {
+    return await sendNewsletterWelcomeEmail({
+      toEmail: args.toEmail,
+      unsubscribeToken: args.unsubscribeToken,
     });
   },
 });

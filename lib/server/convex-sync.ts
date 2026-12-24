@@ -272,6 +272,14 @@ export async function syncPlanToConvex(params: {
 
 // ─── Newsletter ───────────────────────────────────────────────────────────────
 
+export type NewsletterSubscribeSyncResult = {
+  ok: boolean;
+  configured: boolean;
+  alreadySubscribed?: boolean;
+  status?: 'subscribed' | 'resubscribed' | 'already_subscribed';
+  error?: string;
+};
+
 /**
  * Subscribe an email to the newsletter in Convex.
  * Uses an anonymous client because no user session is required.
@@ -279,18 +287,52 @@ export async function syncPlanToConvex(params: {
 export async function syncNewsletterSubscribeToConvex(params: {
   email: string;
   source?: string;
-}): Promise<boolean> {
+}): Promise<NewsletterSubscribeSyncResult> {
   try {
     const client = getAnonymousClient();
-    if (!client) return false;
-    await client.mutation(api.newsletter.subscribe, params);
-    return true;
+    if (!client) return { ok: false, configured: false };
+    const result = await client.mutation(api.newsletter.subscribe, params);
+    return {
+      ok: true,
+      configured: true,
+      alreadySubscribed: result.alreadySubscribed,
+      status: result.status,
+    };
   } catch (err) {
-    console.warn(
-      '[convex-sync] Échec syncNewsletterSubscribeToConvex:',
-      err instanceof Error ? err.message : String(err)
-    );
-    return false;
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn('[convex-sync] Échec syncNewsletterSubscribeToConvex:', message);
+    return { ok: false, configured: true, error: message };
+  }
+}
+
+export type NewsletterUnsubscribeSyncResult = {
+  ok: boolean;
+  configured: boolean;
+  status?: 'unsubscribed' | 'already_unsubscribed' | 'not_found';
+  maskedEmail?: string;
+  error?: string;
+};
+
+/**
+ * Unsubscribe an email from the newsletter in Convex using its opaque token.
+ */
+export async function syncNewsletterUnsubscribeToConvex(
+  token: string
+): Promise<NewsletterUnsubscribeSyncResult> {
+  try {
+    const client = getAnonymousClient();
+    if (!client) return { ok: false, configured: false };
+    const result = await client.mutation(api.newsletter.unsubscribeByToken, { token });
+    return {
+      ok: result.ok,
+      configured: true,
+      status: result.status,
+      maskedEmail: result.maskedEmail,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn('[convex-sync] Échec syncNewsletterUnsubscribeToConvex:', message);
+    return { ok: false, configured: true, error: message };
   }
 }
 

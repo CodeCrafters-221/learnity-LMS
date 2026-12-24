@@ -1204,10 +1204,15 @@ export default defineSchema({
   newsletterSubscribers: defineTable({
     email: v.string(),
     subscribedAt: v.number(),
-    source: v.optional(v.string()), // 'homepage' | 'footer' etc.
+    source: v.optional(v.string()), // 'blog' | 'homepage' | 'footer' | 'newsletter_form'
+    status: v.optional(v.union(v.literal('active'), v.literal('unsubscribed'))),
+    unsubscribeToken: v.optional(v.string()),
+    unsubscribedAt: v.optional(v.number()),
+    updatedAt: v.optional(v.number()),
   })
     .index('by_email', ['email'])
-    .index('by_subscribed_at', ['subscribedAt']),
+    .index('by_subscribed_at', ['subscribedAt'])
+    .index('by_unsubscribe_token', ['unsubscribeToken']),
 
   // 46. contactMessages (Messages sent via the public contact form)
   contactMessages: defineTable({

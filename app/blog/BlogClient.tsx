@@ -3,23 +3,20 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from 'convex/react';
-import { toast } from 'sonner';
 import { api } from '@/convex/_generated/api';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { CourseArtwork } from '@/components/shared/CourseArtwork';
+import { NewsletterBanner } from '@/components/shared/NewsletterBanner';
 import { useAppState } from '@/components/providers/AppProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 
 const BLOG_FILTERS_FALLBACK = ['Tous', 'Tutoriels', 'JavaScript', 'React', 'Mobile', 'IA', 'Carrière'];
 
 export default function BlogPage() {
   const { state } = useAppState();
   const [activeCategory, setActiveCategory] = useState('Tous');
-  const [email, setEmail] = useState('');
-  const [subMessage, setSubMessage] = useState('');
 
   const livePosts = useQuery(api.blog.listPublishedPosts, {});
   const posts =
@@ -49,24 +46,6 @@ export default function BlogPage() {
   const filtered = posts.filter(
     (p) => activeCategory === 'Tous' || p.category === activeCategory
   );
-
-  const handleSubscribe = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await fetch('/api/newsletter', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'newsletter', email }),
-    });
-    const data = await res.json();
-    const msg = data.message || data.error;
-    setSubMessage(msg);
-    if (res.ok) {
-      setEmail('');
-      toast.success(msg || 'Inscription à la newsletter confirmée.');
-    } else {
-      toast.error(msg || "Impossible de s'abonner.");
-    }
-  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
@@ -170,36 +149,7 @@ export default function BlogPage() {
         </div>
 
         {/* Yellow Newsletter Banner */}
-        <div className="rounded-3xl bg-[#FCE068] border border-[#EBD055] p-7 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-1.5">
-            <h2 className="text-xl font-extrabold text-[#141413]">
-              Un tutoriel tech chaque semaine
-            </h2>
-            <p className="text-sm text-[#5E4E10]">
-              Dans ta boîte mail, le dimanche soir. Désinscription en un clic.
-            </p>
-          </div>
-          <form onSubmit={handleSubscribe} className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
-            <Input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="toi@exemple.com"
-              aria-label="Ton e-mail"
-              required
-              className="h-11 px-4 rounded-xl bg-white border-[#D8C25B] text-sm text-[#141413] sm:w-64"
-            />
-            <Button
-              type="submit"
-              className="h-11 px-6 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold whitespace-nowrap cursor-pointer"
-            >
-              S&apos;abonner
-            </Button>
-          </form>
-        </div>
-        {subMessage && (
-          <p className="text-center text-sm font-semibold text-[#1D9A56]">{subMessage}</p>
-        )}
+        <NewsletterBanner source="blog" />
       </main>
 
       <Footer />

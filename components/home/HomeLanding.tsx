@@ -8,6 +8,7 @@ import { motion } from 'motion/react';
 import { Check, ChevronRight, X } from 'lucide-react';
 import { api } from '@/convex/_generated/api';
 import { CourseArtwork } from '@/components/shared/CourseArtwork';
+import { NewsletterBanner } from '@/components/shared/NewsletterBanner';
 import { useAppState } from '@/components/providers/AppProvider';
 import { computeCourseRealStats, formatCourseMetaLine } from '@/lib/core/course-stats';
 import {
@@ -861,6 +862,11 @@ export function HomeLanding() {
             Vois les offres Renforcement →
           </Link>
         </p>
+      </section>
+
+      {/* NEWSLETTER SECTION */}
+      <section className="max-w-[1040px] mx-auto px-4 sm:px-6 pb-8">
+        <NewsletterBanner source="homepage" showBlogLink />
       </section>
 
       {/* CTA BANNER ORANGE (Page 3 middle) */}

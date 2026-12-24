@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { BrandLogo } from '@/components/shared/BrandLogo';
+import { FooterNewsletterForm } from '@/components/shared/NewsletterBanner';
 
 const FALLBACK_DOMAINS = [
   'Développement web',
@@ -20,6 +21,7 @@ export function Footer({ domains }: { domains?: string[] }) {
             <p className="text-sm text-[#9C978F] max-w-xs">
               Apprendre ensemble. Grandir pour toujours.
             </p>
+            <FooterNewsletterForm />
           </div>
 
           <div className="md:col-span-2 space-y-3">

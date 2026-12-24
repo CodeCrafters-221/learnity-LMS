@@ -541,3 +541,51 @@ export async function sendSubscriptionStatusEmail(params: {
     textContent,
   });
 }
+
+export async function sendNewsletterWelcomeEmail(params: {
+  toEmail: string;
+  unsubscribeToken: string;
+}): Promise<BrevoSendResult> {
+  const baseUrl = getBaseSiteUrl();
+  const blogUrl = `${baseUrl}/blog`;
+  const unsubscribeUrl = `${baseUrl}/newsletter/desinscription?token=${encodeURIComponent(params.unsubscribeToken)}`;
+  const safeUnsubscribeUrl = escapeHtml(unsubscribeUrl);
+  const subject = 'Bienvenue dans la newsletter Learnity !';
+
+  const textContent = [
+    'Bonjour,',
+    '',
+    'Ton inscription à la newsletter Learnity est bien confirmée !',
+    'Chaque dimanche soir, tu recevras dans ta boîte mail un tutoriel tech court et concret (web, mobile, IA, carrière) rédigé par les développeurs de l’équipe Learnity.',
+    '',
+    `Découvrir les derniers articles : ${blogUrl}`,
+    '',
+    `Tu peux te désinscrire en un clic à tout moment : ${unsubscribeUrl}`,
+    '',
+    'À dimanche soir,',
+    "L'équipe Learnity",
+  ].join('\n');
+
+  const htmlContent = renderLearnityEmailLayout({
+    subject,
+    heading: 'Tu es inscrit à la newsletter',
+    greetingName: 'Apprenant',
+    preheader: 'Un tutoriel tech chaque dimanche soir dans ta boîte mail. Désinscription en un clic.',
+    paragraphsHtml: [
+      'Ton inscription à la newsletter <strong>Learnity</strong> est bien confirmée.',
+      'Chaque <strong>dimanche soir</strong>, tu recevras un tutoriel tech clair et actionnable — développement web, mobile, IA et conseils de carrière — écrit par les développeurs de l&rsquo;équipe.',
+    ],
+    highlightHtml:
+      '<p style="margin:0;font-size:14px;line-height:1.6;color:#141413;"><strong>Au programme :</strong> du code concret, des plans d&rsquo;apprentissage pas à pas et les nouveaux cours dès leur sortie.</p>',
+    ctaLabel: 'Lire les derniers articles',
+    ctaUrl: blogUrl,
+    footerNote: `Tu reçois cet e-mail car tu viens de t&rsquo;inscrire à la newsletter Learnity. Tu souhaites ne plus recevoir nos e-mails ? <a href="${safeUnsubscribeUrl}" target="_blank" rel="noopener noreferrer" style="color:#D94312;text-decoration:underline;">Se désinscrire en un clic</a>.`,
+  });
+
+  return sendBrevoEmail({
+    toEmail: params.toEmail,
+    subject,
+    htmlContent,
+    textContent,
+  });
+}
