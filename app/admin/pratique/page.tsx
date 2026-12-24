@@ -10,6 +10,7 @@ import {
   Code2,
   Copy,
   ExternalLink,
+  FileJson,
   Flame,
   FolderGit2,
   LayoutGrid,
@@ -18,11 +19,13 @@ import {
   Pencil,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   Volume2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/convex/_generated/api';
+import { LabAutomationModal } from '@/components/admin/pratique/LabAutomationModal';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { useAppState } from '@/components/providers/AppProvider';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
@@ -32,6 +35,7 @@ import {
   type LabCatalogItem,
   type LabItemKind,
 } from '@/lib/core/lab-health';
+import type { LabUpsertPayload } from '@/lib/core/lab-import';
 import type {
   CodingChallenge,
   CodingExercise,
@@ -133,6 +137,8 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
   const [search, setSearch] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<LabCatalogItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [automationOpen, setAutomationOpen] = useState(false);
+  const [automationTab, setAutomationTab] = useState<'ai' | 'json'>('ai');
 
   const viewMode = useSyncExternalStore(
     subscribeViewMode,
@@ -286,6 +292,47 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
     }
   };
 
+  const handleSaveAutomatedDrafts = async (drafts: LabUpsertPayload[]) => {
+    let savedCount = 0;
+    let firstSlug: string | undefined;
+    let firstKind: LabItemKind | undefined;
+    let latestState = null;
+
+    for (const draft of drafts) {
+      let apiPayload: Record<string, unknown>;
+      if (draft.kind === 'exercise') {
+        if (handlers.upsertExercise) await handlers.upsertExercise(draft.data);
+        apiPayload = { action: 'upsert_coding_exercise', ...draft.data };
+      } else if (draft.kind === 'challenge') {
+        if (handlers.upsertChallenge) await handlers.upsertChallenge(draft.data);
+        apiPayload = { action: 'upsert_coding_challenge', ...draft.data };
+      } else {
+        if (handlers.upsertProject) await handlers.upsertProject(draft.data);
+        apiPayload = { action: 'upsert_guided_project', ...draft.data };
+      }
+
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(apiPayload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? `Échec sur « ${draft.data.title} ».`);
+        continue;
+      }
+      if (data.state) latestState = data.state;
+      if (!firstSlug) {
+        firstSlug = draft.data.slug;
+        firstKind = draft.kind;
+      }
+      savedCount += 1;
+    }
+
+    if (latestState) setStateDirect(latestState);
+    return { savedCount, firstSlug, firstKind };
+  };
+
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -357,6 +404,29 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              onClick={() => {
+                setAutomationTab('ai');
+                setAutomationOpen(true);
+              }}
+              className="h-9 px-3.5 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
+              Générer IA
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setAutomationTab('json');
+                setAutomationOpen(true);
+              }}
+              className="h-9 px-3 rounded-xl bg-white hover:bg-[#FAF8F5] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileJson className="w-3.5 h-3.5 text-[#6E6B65]" />
+              Importer JSON
+            </Button>
             <Button
               nativeButton={false}
               variant="outline"
@@ -784,6 +854,17 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
             </Table>
           </Card>
         )}
+
+        <LabAutomationModal
+          open={automationOpen}
+          onOpenChange={setAutomationOpen}
+          activeTab={automationTab}
+          onActiveTabChange={setAutomationTab}
+          defaultKind={kindFilter === 'all' ? 'exercise' : kindFilter}
+          courses={allCourses}
+          existingSlugs={allItems.map((i) => i.data.slug)}
+          onSaveDrafts={handleSaveAutomatedDrafts}
+        />
 
         {/* Delete confirmation dialog */}
         <Dialog

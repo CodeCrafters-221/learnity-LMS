@@ -17,6 +17,7 @@ import {
   Plus,
   Save,
   ShieldCheck,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -530,6 +531,7 @@ function LabAuthoringStudioInner({
   const [execution, setExecution] = useState<ExecutionResult | null>(null);
   const [certifying, setCertifying] = useState(false);
   const [certification, setCertification] = useState<CertificationReport | null>(null);
+  const [completingWithAi, setCompletingWithAi] = useState(false);
 
   const allCourses = useMemo(
     () => [...(state?.courses ?? []), ...(state?.renforcementCourses ?? [])],
@@ -685,6 +687,84 @@ function LabAuthoringStudioInner({
       setRunning(false);
     }
   }, [activeStep, draft.primaryLanguage, draft.tests, activeFileTab, isWebPreview]);
+
+  const handleCompleteWithAi = useCallback(async () => {
+    if (!draft.title.trim() && !draft.description.trim() && draft.instructions.length === 0) {
+      toast.error('Saisis au moins un titre ou une consigne avant de compléter avec l’IA.');
+      return;
+    }
+    setCompletingWithAi(true);
+    try {
+      const res = await fetch('/api/admin/ai-lab', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'complete',
+          kind,
+          title: draft.title,
+          description: draft.description,
+          instructions: draft.instructions,
+          primaryLanguage: draft.primaryLanguage,
+          difficulty: draft.difficulty,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? 'Complétion IA impossible.');
+        return;
+      }
+      const cand = data.candidate as {
+        data: {
+          description: string;
+          objectives: string[];
+          instructions: string[];
+          validationCriteria: string[];
+          starterFiles: WorkspaceFiles;
+          solutionFiles: WorkspaceFiles;
+          solutionExplanation: string;
+          tests: AutomatedTestCase[];
+          scrimSteps?: ScrimCheckpoint[];
+        };
+        certification?: CertificationReport | null;
+      };
+      if (cand?.data) {
+        const nextSteps = ensureStartAndSolutionSteps(
+          cand.data.starterFiles,
+          cand.data.solutionFiles,
+          cand.data.instructions,
+          cand.data.solutionExplanation,
+          cand.data.scrimSteps
+        );
+        patchDraft({
+          description: cand.data.description || draft.description,
+          objectives: cand.data.objectives,
+          instructions: cand.data.instructions,
+          validationCriteria: cand.data.validationCriteria,
+          solutionExplanation: cand.data.solutionExplanation,
+          tests: cand.data.tests,
+          scrimSteps: nextSteps,
+        });
+        setCertification(cand.certification ?? null);
+        if (cand.certification?.certified) {
+          toast.success('Code, consignes et tests générés et certifiés Red/Green !');
+        } else {
+          toast.success('Contenu généré ! Vérifie le rapport Red/Green dans l’onglet Tests.');
+        }
+      }
+    } catch {
+      toast.error('Erreur réseau lors de la complétion IA.');
+    } finally {
+      setCompletingWithAi(false);
+    }
+  }, [
+    draft.description,
+    draft.difficulty,
+    draft.instructions,
+    draft.primaryLanguage,
+    draft.title,
+    kind,
+    patchDraft,
+  ]);
 
   const handleCertify = useCallback(async () => {
     if (draft.tests.length === 0) {
@@ -1032,6 +1112,22 @@ function LabAuthoringStudioInner({
               Aperçu Étudiant
             </button>
           </div>
+
+          <Button
+            type="button"
+            size="sm"
+            disabled={completingWithAi}
+            onClick={() => void handleCompleteWithAi()}
+            className="hidden sm:inline-flex h-8 px-2.5 rounded-lg text-xs font-bold border bg-[#1F1E1B] border-[#32302B] text-[#E5E0D7] hover:border-[#FF5218] cursor-pointer"
+            title="Générer automatiquement le code de départ, la solution et les tests avec l’IA"
+          >
+            {completingWithAi ? (
+              <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 mr-1 text-[#FF5218]" />
+            )}
+            <span className="hidden xl:inline">Compléter IA</span>
+          </Button>
 
           <Button
             type="button"
