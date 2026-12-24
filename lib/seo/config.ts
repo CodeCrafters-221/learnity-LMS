@@ -179,7 +179,7 @@ export function getSiteUrl(): string {
 
   const fallback =
     process.env.NODE_ENV === 'production'
-      ? 'https://learnity.sn'
+      ? 'https://learnity.tech'
       : 'http://localhost:3000';
 
   const raw = configured || fallback;
