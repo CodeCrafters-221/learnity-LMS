@@ -12,6 +12,7 @@ import { clearAllWorkspaceDraftsForUser } from '@/lib/client/workspace-idb';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
 import type { CourseLevel, User } from '@/lib/core/types';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { getContrastTextColor } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -476,8 +477,11 @@ function ProfilInner({
                         />
                       )}
                       <AvatarFallback
-                        style={{ backgroundColor: avatarColor }}
-                        className="text-white font-extrabold text-lg"
+                        style={{
+                          backgroundColor: avatarColor,
+                          color: getContrastTextColor(avatarColor),
+                        }}
+                        className="font-extrabold text-lg"
                       >
                         {user.initials ?? 'LN'}
                       </AvatarFallback>

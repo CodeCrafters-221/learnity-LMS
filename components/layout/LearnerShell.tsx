@@ -34,6 +34,7 @@ import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { getContrastTextColor } from '@/lib/utils';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
@@ -240,34 +241,37 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
           href="/profil"
           onClick={onNavigate}
           title={isCompact ? `${user.name} · ${totalXp} XP` : undefined}
-          className={`flex items-center rounded-2xl border border-[#E8E5DE] bg-white hover:border-[#D5D0C5] transition-all shadow-[0_1px_2px_rgba(20,20,19,0.03)] ${
+          className={`flex items-center rounded-2xl border border-[#2A2926] bg-[#141413] hover:bg-[#1F1E1C] hover:border-[#3A3834] transition-all shadow-[0_2px_8px_rgba(20,20,19,0.12)] ${
             isCompact ? 'justify-center p-1.5 w-11 h-11 mx-auto' : 'gap-2.5 p-2.5'
           }`}
         >
-          <Avatar className="w-8 h-8 shrink-0 ring-2 ring-[#FAF8F5]">
+          <Avatar className="w-8 h-8 shrink-0 ring-2 ring-white/15">
             {user.avatarUrl && (
               <AvatarImage src={user.avatarUrl} alt={user.name} referrerPolicy="no-referrer" />
             )}
             <AvatarFallback
-              style={{ backgroundColor: avatarColor }}
-              className="text-white text-[11px] font-extrabold"
+              style={{
+                backgroundColor: avatarColor,
+                color: getContrastTextColor(avatarColor),
+              }}
+              className="text-[11px] font-extrabold"
             >
               {initials}
             </AvatarFallback>
           </Avatar>
           {!isCompact && (
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-extrabold text-[#141413] truncate leading-tight">
+              <p className="text-xs font-extrabold text-white truncate leading-tight">
                 {user.name}
               </p>
-              <div className="flex items-center gap-2 mt-0.5 text-[10px] font-bold text-[#6E6B65] tabular-nums">
-                <span className="inline-flex items-center gap-0.5 text-[#D94312]">
+              <div className="flex items-center gap-2 mt-0.5 text-[11px] font-bold text-white/85 tabular-nums">
+                <span className="inline-flex items-center gap-1 text-white">
                   <Zap className="w-3 h-3 fill-[#FF5218] text-[#FF5218]" />
                   {totalXp.toLocaleString('fr-FR')} XP
                 </span>
-                <span className="text-[#D8D4CC]">·</span>
-                <span className="inline-flex items-center gap-0.5 text-[#B45309]">
-                  <Flame className="w-3 h-3 text-[#F59E0B]" />
+                <span className="text-white/35">·</span>
+                <span className="inline-flex items-center gap-1 text-white">
+                  <Flame className="w-3 h-3 text-[#FBBF24]" />
                   {streakDays}j
                 </span>
               </div>
