@@ -180,3 +180,51 @@ export function getPlanCtaLabel(plan: Plan): string {
   if (plan.periodLabel.includes('an')) return "Choisir l'annuel";
   return `Choisir ${plan.name}`;
 }
+
+function getPaidPlans(
+  source: Plan[] | undefined | null,
+  displayOn: Plan['displayOn']
+): Plan[] {
+  return getPlansForDisplay(source, displayOn).filter(
+    (plan) => plan.priceFcfa > 0 && plan.id !== 'free'
+  );
+}
+
+export function getMonthlyPlanFor(
+  source: Plan[] | undefined | null,
+  displayOn: Plan['displayOn']
+): Plan | null {
+  return (
+    getPaidPlans(source, displayOn)
+      .filter((plan) => plan.durationDays > 0 && plan.durationDays <= 31)
+      .sort((a, b) => a.priceFcfa - b.priceFcfa)[0] ?? null
+  );
+}
+
+export function getAnnualPlanFor(
+  source: Plan[] | undefined | null,
+  displayOn: Plan['displayOn']
+): Plan | null {
+  return (
+    getPaidPlans(source, displayOn)
+      .filter((plan) => plan.durationDays >= 365)
+      .sort((a, b) => a.priceFcfa - b.priceFcfa)[0] ?? null
+  );
+}
+
+export function getPremiumMonthlyPlan(source?: Plan[] | null): Plan | null {
+  return getMonthlyPlanFor(source, 'public');
+}
+
+export function getPremiumAnnualPlan(source?: Plan[] | null): Plan | null {
+  return getAnnualPlanFor(source, 'public');
+}
+
+export function getRenforcementMonthlyPlan(source?: Plan[] | null): Plan | null {
+  return getMonthlyPlanFor(source, 'reinforcement');
+}
+
+/** Monthly-equivalent price: annual plans are spread over 12 months. */
+export function getPlanMonthlyPrice(plan: Plan): number {
+  return plan.durationDays >= 365 ? Math.round(plan.priceFcfa / 12) : plan.priceFcfa;
+}

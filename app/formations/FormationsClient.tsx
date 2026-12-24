@@ -9,6 +9,12 @@ import { Footer } from '@/components/layout/Footer';
 import { CourseArtwork } from '@/components/shared/CourseArtwork';
 import { useAppState } from '@/components/providers/AppProvider';
 import { computeCourseRealStats, formatCourseMetaLine } from '@/lib/core/course-stats';
+import {
+  formatFcfa,
+  getPlanMonthlyPrice,
+  getPremiumAnnualPlan,
+  getPremiumMonthlyPlan,
+} from '@/lib/core/plans';
 import type { CategoryNode } from '@/lib/core/types';
 import type { PublicCourseCard } from '@/lib/server/formations-page';
 import { Badge } from '@/components/ui/badge';
@@ -103,6 +109,9 @@ function FormationsInner({
   const { state } = useAppState();
   const allCourses = state?.courses ?? initialCourses;
   const allCategories = state?.categories ?? initialCategories;
+  const premiumAnnualPlan = getPremiumAnnualPlan(state?.plans);
+  const premiumMonthlyPlan = getPremiumMonthlyPlan(state?.plans);
+  const premiumRefPlan = premiumAnnualPlan ?? premiumMonthlyPlan;
 
   const [selectedDomain, setSelectedDomain] = useState(initialDomain);
   const [searchQuery, setSearchQuery] = useState('');
@@ -396,7 +405,14 @@ function FormationsInner({
               Toutes les formations avec Premium
             </h3>
             <p className="text-xs text-[#A6A199] leading-relaxed">
-              À partir de 2 417 FCFA par mois avec l&apos;annuel.
+              {premiumRefPlan ? (
+                <>
+                  À partir de {formatFcfa(getPlanMonthlyPrice(premiumRefPlan))} par mois
+                  {premiumRefPlan.durationDays >= 365 ? " avec l'annuel" : ''}.
+                </>
+              ) : (
+                'Toutes les formations avec un seul abonnement.'
+              )}
             </p>
             <Link
               href="/premium"

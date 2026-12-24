@@ -28,6 +28,12 @@ import { useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { useAppState } from '@/components/providers/AppProvider';
 import { isLessonEligibleForBrowserIde } from '@/lib/core/lesson-workspace';
+import {
+  formatFcfa,
+  getPlanMonthlyPrice,
+  getPremiumAnnualPlan,
+  getPremiumMonthlyPlan,
+} from '@/lib/core/plans';
 import { isStaffRole } from '@/lib/core/rbac';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -72,6 +78,9 @@ export default function LessonPlayerPage() {
 
   const allCourses = [...state.courses, ...state.renforcementCourses];
   const course = allCourses.find((c) => c.slug === params.slug || c.id === params.slug);
+  const premiumMonthlyPlan = getPremiumMonthlyPlan(state.plans);
+  const premiumAnnualPlan = getPremiumAnnualPlan(state.plans);
+  const premiumRefPlan = premiumAnnualPlan ?? premiumMonthlyPlan;
 
   if (!course) {
     return (
@@ -1110,13 +1119,15 @@ export default function LessonPlayerPage() {
                           Les supports PDF et le code source sont inclus dans Premium
                         </p>
                         <p className="text-xs text-[#A6A199]">
-                          Débloque tous les PDF, fiches mémo et archives .zip dès 2 417 FCFA / mois.
+                          {premiumRefPlan
+                            ? `Débloque tous les PDF, fiches mémo et archives .zip dès ${formatFcfa(getPlanMonthlyPrice(premiumRefPlan))} / mois.`
+                            : 'Débloque tous les PDF, fiches mémo et archives .zip avec Premium.'}
                         </p>
                         <Button
                           nativeButton={false}
                           render={
                             <Link
-                              href="/paiement?plan=premium_monthly"
+                              href={`/paiement?plan=${premiumMonthlyPlan?.id ?? 'premium_monthly'}`}
                               className="px-4 h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
                             />
                           }

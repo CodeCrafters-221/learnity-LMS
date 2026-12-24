@@ -15,6 +15,8 @@ import {
 import { buildMetadata } from '@/lib/seo/metadata';
 import { getCourseSeoData } from '@/lib/seo/server';
 import { getCourseDetailPageData } from '@/lib/server/course-page';
+import { loadStoreAsync } from '@/lib/server/store';
+import { formatFcfa, getPremiumMonthlyPlan } from '@/lib/core/plans';
 import { CourseFavoriteButton } from './_components/CourseFavoriteButton';
 import { CourseProgramAccordion } from './_components/CourseProgramAccordion';
 import { CourseReviewsSection } from './_components/CourseReviewsSection';
@@ -96,6 +98,8 @@ export default async function CourseDetailPage({ params }: PageProps) {
 
   const isCourseUnavailable =
     course.status === 'Bientôt' || !course.isAvailable;
+  const store = await loadStoreAsync();
+  const premiumMonthlyPlan = getPremiumMonthlyPlan(store.plans);
 
   return (
     <>
@@ -405,11 +409,15 @@ export default async function CourseDetailPage({ params }: PageProps) {
                             ? 'Bientôt disponible'
                             : 'Inscriptions fermées'}
                         </span>
-                      ) : (
+                      ) : premiumMonthlyPlan ? (
                         <>
-                          3 500 FCFA{' '}
-                          <span className="text-xs font-medium text-[#6E6B65]">/ mois</span>
+                          {formatFcfa(premiumMonthlyPlan.priceFcfa)}{' '}
+                          <span className="text-xs font-medium text-[#6E6B65]">
+                            {premiumMonthlyPlan.periodLabel || '/ mois'}
+                          </span>
                         </>
+                      ) : (
+                        <span className="text-2xl text-[#6E6B65]">Premium</span>
                       )}
                     </p>
                   </div>
@@ -436,7 +444,11 @@ export default async function CourseDetailPage({ params }: PageProps) {
                       <div className="space-y-2.5">
                         <Button
                           nativeButton={false}
-                          render={<Link href="/paiement?plan=premium_monthly" />}
+                          render={
+                            <Link
+                              href={`/paiement?plan=${premiumMonthlyPlan?.id ?? 'premium_monthly'}`}
+                            />
+                          }
                           className="w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold"
                         >
                           Passer Premium

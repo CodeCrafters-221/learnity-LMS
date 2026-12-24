@@ -12,6 +12,7 @@ import { CodeBlock } from '@/components/shared/CodeBlock';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
 import { useAppState } from '@/components/providers/AppProvider';
 import { isStaffRole } from '@/lib/core/rbac';
+import { formatFcfa, getRenforcementMonthlyPlan } from '@/lib/core/plans';
 import {
   buildGoogleCalendarAddUrl,
   computeSessionPhase,
@@ -79,6 +80,7 @@ function UeDetailContent({
     );
   }
 
+  const renfoMonthlyPlan = getRenforcementMonthlyPlan(state?.plans);
   const canSimulatePass = isStaffRole(state?.user?.role);
   const hasAccess =
     (!canSimulatePass || previewPassMode === 'with_pass') &&
@@ -204,8 +206,10 @@ function UeDetailContent({
                   Active un Pass Renforcement pour accéder aux contenus de {ueItem.code}
                 </p>
                 <p className="text-xs text-[#A6A199]">
-                  Le renforcement n&apos;a pas d&apos;aperçu gratuit : dès 3 000 FCFA / mois pour
-                  tout ton semestre.
+                  Le renforcement n&apos;a pas d&apos;aperçu gratuit :{' '}
+                  {renfoMonthlyPlan
+                    ? `dès ${formatFcfa(renfoMonthlyPlan.priceFcfa)} / mois pour tout ton semestre.`
+                    : 'choisis un Pass Renforcement pour tout ton semestre.'}
                 </p>
               </div>
             </div>
