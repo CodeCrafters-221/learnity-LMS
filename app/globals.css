@@ -40,43 +40,45 @@
 }
 
 .dark {
-  --background: #141413;
-  --foreground: #FAF8F5;
-  --card: #1E1D1B;
-  --card-foreground: #FAF8F5;
-  --popover: #1E1D1B;
-  --popover-foreground: #FAF8F5;
-  --primary: #FAF8F5;
+  color-scheme: dark;
+  --background: #121110;
+  --foreground: #F2EFE9;
+  --card: #1B1A18;
+  --card-foreground: #F2EFE9;
+  --popover: #1F1E1B;
+  --popover-foreground: #F2EFE9;
+  --primary: #F2EFE9;
   --primary-foreground: #141413;
-  --secondary: #2A2926;
-  --secondary-foreground: #FAF8F5;
-  --muted: #262522;
-  --muted-foreground: #A6A199;
-  --accent: #382219;
+  --secondary: #262420;
+  --secondary-foreground: #F2EFE9;
+  --muted: #22201D;
+  --muted-foreground: #A09A90;
+  --accent: #331F17;
   --accent-foreground: #FF7A4D;
   --destructive: #E5484D;
   --destructive-foreground: #FFFFFF;
-  --border: #2E2C29;
-  --input: #3D3B37;
+  --border: #2C2A26;
+  --input: #3B3833;
   --ring: #FF5218;
-  --chart-1: #FF5218;
+  --chart-1: #FF6330;
   --chart-2: #FCE068;
-  --chart-3: #FAF8F5;
-  --chart-4: #1D9A56;
-  --chart-5: #A6A199;
-  --sidebar: #1A1917;
-  --sidebar-foreground: #FAF8F5;
+  --chart-3: #F2EFE9;
+  --chart-4: #34D399;
+  --chart-5: #A09A90;
+  --sidebar: #171614;
+  --sidebar-foreground: #F2EFE9;
   --sidebar-primary: #FF5218;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #2A2926;
-  --sidebar-accent-foreground: #FAF8F5;
-  --sidebar-border: #2E2C29;
+  --sidebar-accent: #262420;
+  --sidebar-accent-foreground: #F2EFE9;
+  --sidebar-border: #2C2A26;
   --sidebar-ring: #FF5218;
 }
 
 @theme inline {
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+  --font-brand: var(--font-bricolage), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --color-cream: #FAF8F5;
   --color-cream-muted: #F1EFEA;
   --color-ink: #141413;
@@ -149,11 +151,175 @@
   padding: 0 3px;
 }
 
+.dark .highlight-yellow {
+  background: linear-gradient(180deg, transparent 46%, rgba(255, 82, 24, 0.34) 46%, rgba(255, 82, 24, 0.34) 92%, transparent 92%);
+  color: #F2EFE9;
+}
+
 .highlight-white {
   background: #FFFFFF;
   padding: 1px 10px;
   border-radius: 6px;
   display: inline-block;
+}
+
+.dark .highlight-white {
+  background: #262420;
+  color: #F2EFE9;
+  box-shadow: inset 0 0 0 1px #3B3833;
+}
+
+/*
+ * Site-wide dark-mode adaptation for Learnity's warm cream/ink arbitrary utilities.
+ * Scoped with :where(.dark) inside @layer utilities so explicit `dark:*` classes
+ * (specificity 0,2,0) always take precedence over these automatic fallbacks (0,1,0).
+ */
+@layer utilities {
+  /* Main canvas & elevated surfaces */
+  :where(.dark) .bg-\[\#FAF8F5\] {
+    background-color: var(--background);
+  }
+  :where(.dark) .bg-\[\#FAF8F5\]\/98,
+  :where(.dark) .bg-\[\#FAF8F5\]\/95,
+  :where(.dark) .bg-\[\#FAF8F5\]\/90,
+  :where(.dark) .bg-\[\#FAF8F5\]\/80 {
+    background-color: rgba(18, 17, 16, 0.92);
+  }
+  :where(.dark) .bg-white,
+  :where(.dark) .bg-\[\#FFFFFF\] {
+    background-color: var(--card);
+  }
+  :where(.dark) .bg-white\/95,
+  :where(.dark) .bg-white\/90,
+  :where(.dark) .bg-white\/80,
+  :where(.dark) .bg-white\/70 {
+    background-color: rgba(27, 26, 24, 0.92);
+  }
+  :where(.dark) .bg-\[\#F7F4EE\] {
+    background-color: var(--sidebar);
+  }
+  :where(.dark) .bg-\[\#F4F2EC\],
+  :where(.dark) .bg-\[\#F1EFEA\],
+  :where(.dark) .bg-\[\#EFECE6\],
+  :where(.dark) .bg-\[\#F0EDE6\] {
+    background-color: var(--muted);
+  }
+  :where(.dark) .bg-\[\#E8E5DE\] {
+    background-color: var(--secondary);
+  }
+
+  /* Soft hover surfaces */
+  :where(.dark) .hover\:bg-\[\#FAF8F5\]:hover,
+  :where(.dark) .hover\:bg-\[\#F1EFEA\]:hover,
+  :where(.dark) .hover\:bg-\[\#F0EDE6\]:hover,
+  :where(.dark) .hover\:bg-\[\#EFECE6\]:hover,
+  :where(.dark) .hover\:bg-white:hover {
+    background-color: #2A2824;
+  }
+
+  /* Subtle dark-on-dark elevation for interactive dark CTAs */
+  :where(.dark) :is(a, button).bg-\[\#141413\] {
+    background-color: #262420;
+    box-shadow: inset 0 0 0 1px #3B3833;
+  }
+  :where(.dark) :is(a, button).hover\:bg-\[\#2A2926\]:hover {
+    background-color: #33302B;
+  }
+
+  /* Tinted semantic surfaces */
+  :where(.dark) .bg-\[\#FFEFE8\],
+  :where(.dark) .bg-\[\#FFF4EE\],
+  :where(.dark) .bg-\[\#FFF0EB\] {
+    background-color: rgba(255, 82, 24, 0.16);
+  }
+  :where(.dark) .hover\:bg-\[\#FFF0EB\]:hover,
+  :where(.dark) .hover\:bg-\[\#FFEFE8\]:hover {
+    background-color: rgba(255, 82, 24, 0.24);
+  }
+  :where(.dark) .bg-\[\#EAF7EF\] {
+    background-color: rgba(29, 154, 86, 0.16);
+  }
+  :where(.dark) .bg-\[\#FEF3C7\] {
+    background-color: rgba(245, 158, 11, 0.16);
+  }
+  :where(.dark) .bg-\[\#FEECEE\] {
+    background-color: rgba(229, 72, 77, 0.16);
+  }
+  :where(.dark) .hover\:bg-\[\#FEECEE\]:hover {
+    background-color: rgba(229, 72, 77, 0.24);
+  }
+
+  /* Primary & secondary ink text */
+  :where(.dark) .text-\[\#141413\] {
+    color: var(--foreground);
+  }
+  :where(.dark) .text-\[\#3D3B37\],
+  :where(.dark) .text-\[\#4A4741\],
+  :where(.dark) .text-\[\#5C5953\] {
+    color: #CFCAC1;
+  }
+  :where(.dark) .text-\[\#6E6B65\],
+  :where(.dark) .text-\[\#736F67\] {
+    color: var(--muted-foreground);
+  }
+  :where(.dark) .hover\:text-\[\#141413\]:hover {
+    color: #FFFFFF;
+  }
+
+  /* Semantic text contrast tuning on dark surfaces */
+  :where(.dark) .text-\[\#C93B10\],
+  :where(.dark) .text-\[\#D94312\] {
+    color: #FF7A4D;
+  }
+  :where(.dark) .hover\:text-\[\#C93B10\]:hover {
+    color: #FF8C66;
+  }
+  :where(.dark) .text-\[\#065F46\] {
+    color: #6EE7B7;
+  }
+  :where(.dark) .text-\[\#1D9A56\] {
+    color: #34D399;
+  }
+  :where(.dark) .text-\[\#B45309\] {
+    color: #FCD34D;
+  }
+  :where(.dark) .text-\[\#D9383A\] {
+    color: #F87171;
+  }
+
+  /* Warm borders & dividers */
+  :where(.dark) .border-\[\#E8E5DE\],
+  :where(.dark) .border-\[\#F1EFEA\],
+  :where(.dark) .border-\[\#EBE8E1\],
+  :where(.dark) .border-\[\#E2DFD8\] {
+    border-color: var(--border);
+  }
+  :where(.dark) .border-\[\#D8D4CC\],
+  :where(.dark) .border-\[\#DED9CE\] {
+    border-color: var(--input);
+  }
+  :where(.dark) .border-\[\#141413\],
+  :where(.dark) .hover\:border-\[\#141413\]:hover {
+    border-color: #6E6A62;
+  }
+  :where(.dark) .divide-\[\#F1EFEA\] > :not(:last-child),
+  :where(.dark) .divide-\[\#E8E5DE\] > :not(:last-child) {
+    border-color: var(--border);
+  }
+
+  /* Preserve dark ink contrast on bright yellow highlight badges/cards */
+  :where(.dark) .bg-\[\#FCE068\].text-\[\#141413\],
+  :where(.dark) .bg-\[\#FCE068\] .text-\[\#141413\] {
+    color: #141413;
+  }
+  :where(.dark) .bg-\[\#FCE068\] .text-\[\#3D3B37\],
+  :where(.dark) .bg-\[\#FCE068\] .text-\[\#5C5953\],
+  :where(.dark) .bg-\[\#FCE068\] .text-\[\#6E6B65\] {
+    color: #3D3B37;
+  }
+  :where(.dark) .bg-\[\#FF5218\].text-\[\#141413\] {
+    color: #141413;
+  }
 }
 
 .tabular-nums {

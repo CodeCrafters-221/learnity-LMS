@@ -1,10 +1,11 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
+import { Plus_Jakarta_Sans, JetBrains_Mono, Bricolage_Grotesque } from 'next/font/google';
 import './globals.css';
 import { AppProvider } from '@/components/providers/AppProvider';
 import { ConvexAppProvider } from '@/components/providers/ConvexAppProvider';
 import { ConvexClientProvider } from '@/components/providers/ConvexClientProvider';
+import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { NavigationProgress } from '@/components/shared/NavigationProgress';
 import { Toaster } from '@/components/ui/sonner';
@@ -37,6 +38,13 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-jetbrains',
+  display: 'swap',
+});
+
+const bricolageGrotesque = Bricolage_Grotesque({
+  subsets: ['latin'],
+  weight: ['700', '800'],
+  variable: '--font-bricolage',
   display: 'swap',
 });
 
@@ -109,27 +117,39 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
 
   return (
-    <html lang="fr" data-scroll-behavior="smooth" className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}>
+    <html
+      lang="fr"
+      suppressHydrationWarning
+      data-scroll-behavior="smooth"
+      className={`${plusJakarta.variable} ${jetbrainsMono.variable} ${bricolageGrotesque.variable}`}
+    >
       <body suppressHydrationWarning className="min-h-screen bg-background text-foreground font-sans antialiased">
-        <Suspense fallback={null}>
-          <NavigationProgress />
-        </Suspense>
-        <JsonLd data={[buildOrganizationJsonLd(), buildWebsiteJsonLd()]} />
-        <ConvexClientProvider initialToken={initialToken}>
-          {convexReady ? (
-            // Convex configured: live reactive data from the real backend.
-            <ConvexAppProvider>
-              {children}
-              <Toaster theme="light" position="bottom-right" richColors />
-            </ConvexAppProvider>
-          ) : (
-            // Convex not configured: fall back to the legacy /tmp JSON store (demo mode).
-            <AppProvider>
-              {children}
-              <Toaster theme="light" position="bottom-right" richColors />
-            </AppProvider>
-          )}
-        </ConvexClientProvider>
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange
+        >
+          <Suspense fallback={null}>
+            <NavigationProgress />
+          </Suspense>
+          <JsonLd data={[buildOrganizationJsonLd(), buildWebsiteJsonLd()]} />
+          <ConvexClientProvider initialToken={initialToken}>
+            {convexReady ? (
+              // Convex configured: live reactive data from the real backend.
+              <ConvexAppProvider>
+                {children}
+                <Toaster position="bottom-right" richColors />
+              </ConvexAppProvider>
+            ) : (
+              // Convex not configured: fall back to the legacy /tmp JSON store (demo mode).
+              <AppProvider>
+                {children}
+                <Toaster position="bottom-right" richColors />
+              </AppProvider>
+            )}
+          </ConvexClientProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

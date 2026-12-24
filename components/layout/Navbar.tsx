@@ -7,6 +7,7 @@ import { Loader2, LogOut, Menu } from 'lucide-react';
 import { toast } from 'sonner';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { NotificationsBell } from '@/components/shared/NotificationsBell';
+import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
@@ -97,7 +98,7 @@ export function Navbar() {
       }`}
     >
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-[68px] flex items-center justify-between gap-4 lg:gap-8">
-        <BrandLogo scrolled={scrolled} scrollTransition />
+        <BrandLogo />
 
         {/* Desktop Nav Links */}
         <nav className="hidden lg:flex items-center gap-7 text-sm font-medium" aria-label="Navigation principale">
@@ -159,6 +160,7 @@ export function Navbar() {
 
         {/* Desktop Auth / User Action */}
         <div className="hidden lg:flex items-center gap-3 shrink-0">
+          <ThemeToggle />
           {user ? (
             <>
               <NotificationsBell align="right" />
@@ -247,8 +249,10 @@ export function Navbar() {
           )}
         </div>
 
-        {/* Mobile menu Sheet */}
-        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+        {/* Mobile Theme Toggle + Menu Sheet */}
+        <div className="flex lg:hidden items-center gap-2">
+          <ThemeToggle className="w-10 h-10" />
+          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger
             render={
               <Button
@@ -307,6 +311,10 @@ export function Navbar() {
 
             <Separator className="my-4 bg-[#E8E5DE]" />
 
+            <div className="mb-3">
+              <ThemeToggle variant="row" />
+            </div>
+
             <div className="flex items-center gap-3">
               {user ? (
                 <>
@@ -358,6 +366,7 @@ export function Navbar() {
             </div>
           </SheetContent>
         </Sheet>
+        </div>
       </div>
     </header>
   );

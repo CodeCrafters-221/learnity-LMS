@@ -35,6 +35,7 @@ import {
 import { toast } from 'sonner';
 import { api } from '@/convex/_generated/api';
 import { BrandLogo } from '@/components/shared/BrandLogo';
+import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
@@ -577,6 +578,11 @@ function AdminShellInner({
         )}
 
         <div className="space-y-0.5">
+          <ThemeToggle
+            variant={isCompact ? 'icon' : 'row'}
+            surface="dark"
+            className={isCompact ? 'mx-auto border-transparent bg-transparent' : ''}
+          />
           <Link
             href="/"
             onClick={onNavigate}
@@ -631,7 +637,9 @@ function AdminShellInner({
       {/* Mobile Header */}
       <header className="lg:hidden sticky top-0 z-30 bg-[#141413] text-white px-4 py-3 flex items-center justify-between border-b border-[#262522]">
         <BrandLogo theme="dark" badge="ADMIN" href="/admin" />
-        <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+        <div className="flex items-center gap-2">
+          <ThemeToggle surface="dark" />
+          <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
           <SheetTrigger
             render={
               <Button
@@ -664,6 +672,7 @@ function AdminShellInner({
             {renderSidebarFooter(false, () => setMobileNavOpen(false))}
           </SheetContent>
         </Sheet>
+        </div>
       </header>
 
       {/* Desktop Collapsible Dark Admin Sidebar */}

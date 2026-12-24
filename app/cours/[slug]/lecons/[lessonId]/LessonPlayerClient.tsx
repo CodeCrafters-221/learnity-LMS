@@ -23,6 +23,7 @@ import { LessonBlocksRenderer } from '@/components/course/LessonBlocksRenderer';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { ExerciseIllustration } from '@/components/shared/ExerciseIllustration';
+import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
@@ -468,6 +469,7 @@ export default function LessonPlayerPage() {
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
+          <ThemeToggle />
           {isUnlocked && showCodingLab && (
             <Button
               nativeButton={false}

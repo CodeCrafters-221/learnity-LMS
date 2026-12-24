@@ -30,6 +30,7 @@ import {
 import { toast } from 'sonner';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { NotificationsBell } from '@/components/shared/NotificationsBell';
+import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
@@ -281,6 +282,10 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="space-y-0.5">
+        <ThemeToggle
+          variant={isCompact ? 'icon' : 'row'}
+          className={isCompact ? 'mx-auto border-transparent bg-transparent dark:bg-transparent' : ''}
+        />
         <Link
           href="/formations"
           onClick={onNavigate}
@@ -379,10 +384,13 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
         <div className="pt-3 border-t border-[#E8E5DE]/80">{renderFooter(collapsed)}</div>
       </aside>
 
-      {/* Mobile & Tablet Top Header (exposes Brand + NotificationsBell) */}
+      {/* Mobile & Tablet Top Header (exposes Brand + ThemeToggle + NotificationsBell) */}
       <header className="lg:hidden sticky top-0 z-30 bg-[#FAF8F5]/95 backdrop-blur-md border-b border-[#E8E5DE] px-4 h-14 flex items-center justify-between gap-3">
         <BrandLogo href="/tableau-de-bord" />
-        <NotificationsBell align="right" />
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <NotificationsBell align="right" />
+        </div>
       </header>
 
       {/* Main Content */}
