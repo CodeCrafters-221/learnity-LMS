@@ -58,7 +58,8 @@ function normalizeRelativePath(path: string): string {
 
 /**
  * Converts a Learnity course workspace into a CodeSandbox Define API `files` map.
- * Supports both 'web-static' (HTML/CSS/JS/TS) and 'react-sandpack' (React JSX/TSX).
+ * Supports 'web-static' (HTML/CSS/JS/TS), 'react-sandpack' (React JSX/TSX),
+ * and 'nextjs-sandbox' (Next.js App Router).
  */
 export function buildCodeSandboxFiles(params: {
   files: CourseWorkspaceFile[];
@@ -71,6 +72,96 @@ export function buildCodeSandboxFiles(params: {
       .toLowerCase()
       .replace(/[^a-z0-9-_]/g, '-')
       .replace(/^-+|-+$/g, '') || 'learnity-atelier';
+
+  if (params.runtime === 'nextjs-sandbox') {
+    const extraDeps = detectExtraReactDependencies(params.files);
+    const out: CodeSandboxFilesMap = {};
+
+    const hasPackageJson = params.files.some(
+      (f) => normalizeRelativePath(f.path).toLowerCase() === 'package.json'
+    );
+    if (!hasPackageJson) {
+      out['package.json'] = {
+        content: {
+          name: safeName,
+          version: '1.0.0',
+          private: true,
+          scripts: {
+            dev: 'next dev',
+            build: 'next build',
+            start: 'next start',
+          },
+          dependencies: {
+            next: '^15.1.0',
+            react: '^19.0.0',
+            'react-dom': '^19.0.0',
+            ...extraDeps,
+          },
+          devDependencies: {
+            typescript: '^5.7.0',
+            '@types/node': '^22.0.0',
+            '@types/react': '^19.0.0',
+            '@types/react-dom': '^19.0.0',
+          },
+        },
+      };
+    }
+
+    out['next.config.mjs'] = {
+      content: `/** @type {import('next').NextConfig} */\nconst nextConfig = {};\n\nexport default nextConfig;\n`,
+    };
+
+    out['tsconfig.json'] = {
+      content: {
+        compilerOptions: {
+          target: 'ES2017',
+          lib: ['dom', 'dom.iterable', 'esnext'],
+          allowJs: true,
+          skipLibCheck: true,
+          strict: false,
+          noEmit: true,
+          esModuleInterop: true,
+          module: 'esnext',
+          moduleResolution: 'bundler',
+          resolveJsonModule: true,
+          isolatedModules: true,
+          jsx: 'preserve',
+          incremental: true,
+          plugins: [{ name: 'next' }],
+        },
+        include: ['next-env.d.ts', '**/*.ts', '**/*.tsx'],
+        exclude: ['node_modules'],
+      },
+    };
+
+    const hasLayout = params.files.some((f) =>
+      /^app\/layout\.(tsx|jsx|ts|js)$/i.test(normalizeRelativePath(f.path))
+    );
+    if (!hasLayout) {
+      const tailwindHead = params.useTailwind
+        ? `\n      <head>\n        <script src="https://cdn.tailwindcss.com" async />\n      </head>`
+        : '';
+      out['app/layout.tsx'] = {
+        content: `import './globals.css';\n\nexport default function RootLayout({ children }: { children: React.ReactNode }) {\n  return (\n    <html lang="fr">${tailwindHead}\n      <body>{children}</body>\n    </html>\n  );\n}\n`,
+      };
+    }
+
+    const hasGlobalsCss = params.files.some((f) =>
+      /^app\/globals\.css$/i.test(normalizeRelativePath(f.path))
+    );
+    if (!hasGlobalsCss) {
+      out['app/globals.css'] = {
+        content: `body { margin: 0; padding: 24px; font-family: system-ui, sans-serif; }\n`,
+      };
+    }
+
+    for (const file of params.files) {
+      const rel = normalizeRelativePath(file.path);
+      out[rel] = { content: file.content };
+    }
+
+    return out;
+  }
 
   if (params.runtime === 'react-sandpack') {
     const useTs = params.files.some(

@@ -81,3 +81,32 @@ test('buildCodeSandboxFiles produces a valid static HTML/CSS/JS CodeSandbox proj
     false
   );
 });
+
+test('buildCodeSandboxFiles produces a complete Next.js App Router project', () => {
+  const files = buildCodeSandboxFiles({
+    runtime: 'nextjs-sandbox',
+    projectFolder: 'nextjs-app-router',
+    useTailwind: true,
+    files: [
+      {
+        path: 'app/page.tsx',
+        language: 'tsx',
+        content: 'export default function Page() { return <h1>Next.js</h1>; }',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ],
+  });
+
+  assert.ok(files['package.json']);
+  const pkg = files['package.json'].content as {
+    dependencies: Record<string, string>;
+    scripts: Record<string, string>;
+  };
+  assert.ok(pkg.dependencies.next);
+  assert.equal(pkg.scripts.dev, 'next dev');
+  assert.ok(files['next.config.mjs']);
+  assert.ok(files['tsconfig.json']);
+  assert.ok(files['app/layout.tsx']);
+  assert.ok(files['app/globals.css']);
+  assert.ok(files['app/page.tsx']);
+});

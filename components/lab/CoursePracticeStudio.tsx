@@ -230,16 +230,31 @@ export function CoursePracticeStudio({
     [course, currentLesson]
   );
   const isReactRuntime = runtime === 'react-sandpack';
+  const isNextjsRuntime = runtime === 'nextjs-sandbox';
 
   const handleOpenInCodeSandbox = useCallback(() => {
     openWorkspaceInCodeSandbox({
       files: workspace.files,
-      runtime: runtime === 'react-sandpack' ? 'react-sandpack' : 'web-static',
+      runtime:
+        runtime === 'react-sandpack' || runtime === 'nextjs-sandbox'
+          ? runtime
+          : 'web-static',
       projectFolder: workspace.projectFolder,
       useTailwind: workspace.useTailwind,
     });
-    toast.success('Ouverture du projet dans CodeSandbox…', { duration: 1800 });
-  }, [workspace.files, workspace.projectFolder, workspace.useTailwind, runtime]);
+    toast.success(
+      isNextjsRuntime
+        ? 'Génération de la Devbox Next.js sur CodeSandbox…'
+        : 'Ouverture du projet dans CodeSandbox…',
+      { duration: 1800 }
+    );
+  }, [
+    workspace.files,
+    workspace.projectFolder,
+    workspace.useTailwind,
+    runtime,
+    isNextjsRuntime,
+  ]);
 
   const channelId = useMemo(
     () => `learnity-course-studio-${course.slug}`,
@@ -534,6 +549,11 @@ export function CoursePracticeStudio({
             {isReactRuntime && (
               <Badge className="hidden lg:inline-flex bg-[#0EA5E9]/15 text-[#7DD3FC] border border-[#0EA5E9]/35 text-[10px] font-semibold">
                 React · Sandpack
+              </Badge>
+            )}
+            {isNextjsRuntime && (
+              <Badge className="hidden lg:inline-flex bg-[#FAF8F5]/10 text-[#FAF8F5] border border-[#3D3B35] text-[10px] font-semibold">
+                Next.js · App Router
               </Badge>
             )}
             {isExerciseDone && (
@@ -1040,7 +1060,13 @@ export function CoursePracticeStudio({
                     onBlur={() => {
                       if (!newFileName.trim()) setCreatingFile(false);
                     }}
-                    placeholder={isReactRuntime ? 'Bouton.jsx' : 'page.html'}
+                    placeholder={
+                      isNextjsRuntime
+                        ? 'app/apropos/page.tsx'
+                        : isReactRuntime
+                          ? 'Bouton.jsx'
+                          : 'page.html'
+                    }
                     className="h-7 w-28 px-2 rounded-lg bg-[#262522] border border-[#FF5218]/60 text-xs font-mono text-white focus:outline-none"
                   />
                 </form>
@@ -1180,6 +1206,52 @@ export function CoursePracticeStudio({
                 viewportMode={viewportMode}
                 runNonce={runNonce}
               />
+            ) : isNextjsRuntime ? (
+              <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-[#181715] text-[#FAF8F5]">
+                <div className="max-w-md w-full rounded-2xl bg-[#1F1E1B] border border-[#2F2D28] p-6 space-y-5 text-center">
+                  <div className="space-y-1.5">
+                    <Badge className="bg-[#FAF8F5]/10 text-[#FAF8F5] border border-[#3D3B35] text-[10px] font-semibold">
+                      Next.js App Router · Exécution Cloud
+                    </Badge>
+                    <h2 className="text-base font-extrabold text-white">
+                      Exécute ton projet Next.js en 1 clic
+                    </h2>
+                    <p className="text-xs text-[#B8B3AA] leading-relaxed">
+                      Écris ton code ici avec la sauvegarde automatique et le{' '}
+                      <strong className="text-white">Tuteur IA</strong>, puis lance le serveur Next.js complet sur CodeSandbox avec tes fichiers exacts.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-[#141413] border border-[#262522] p-3 text-left space-y-1.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#8C877E]">
+                      Fichiers inclus automatiquement ({workspace.files.length})
+                    </p>
+                    <ul className="space-y-1 font-mono text-[11px] text-[#E8E5DE]">
+                      {workspace.files.map((f) => (
+                        <li key={f.path} className="flex items-center gap-2">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{
+                              backgroundColor:
+                                LANG_ACCENT[f.language] ?? '#9C968B',
+                            }}
+                          />
+                          <span className="truncate">{f.path}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <Button
+                    type="button"
+                    onClick={handleOpenInCodeSandbox}
+                    className="w-full h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold inline-flex items-center justify-center gap-2"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Lancer le projet Next.js dans CodeSandbox
+                  </Button>
+                </div>
+              </div>
             ) : outputTab === 'preview' ? (
               <div className="w-full h-full flex items-stretch justify-center p-3 bg-[#F3F0EA]">
                 <iframe

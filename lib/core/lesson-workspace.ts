@@ -579,6 +579,63 @@ export default function App() {
 `;
 }
 
+function buildNextjsStarterLayoutCode(courseTitle: string): string {
+  const safeTitle = courseTitle.replace(/`/g, "'");
+  return `import type { Metadata } from 'next';
+import './globals.css';
+
+export const metadata: Metadata = {
+  title: ${JSON.stringify(`${safeTitle} · Learnity`)},
+  description: 'Atelier pratique Next.js généré depuis Learnity LMS',
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="fr">
+      <body>{children}</body>
+    </html>
+  );
+}
+`;
+}
+
+function buildNextjsStarterPageCode(params: {
+  snippet?: LessonCodeSnippet;
+  lessonTitle?: string;
+}): string {
+  const code = params.snippet?.code?.trim();
+  if (code) {
+    if (/\bexport\s+default\b/.test(code)) {
+      return code;
+    }
+    const compMatch = code.match(
+      /(?:export\s+)?(?:async\s+)?(?:function|const)\s+([A-Z][A-Za-z0-9_]*)\b/
+    );
+    if (compMatch) {
+      const compName = compMatch[1];
+      return `${code}\n\nexport default function Page() {\n  return (\n    <main className="carte">\n      <${compName} />\n    </main>\n  );\n}\n`;
+    }
+  }
+
+  const heading = (params.lessonTitle || 'Atelier Next.js Learnity').replace(/`/g, "'");
+  return `export default function Page() {
+  return (
+    <main className="carte">
+      <span className="badge">Next.js · App Router</span>
+      <h1>${heading}</h1>
+      <p>
+        Modifie <code>app/page.tsx</code> ici puis clique sur « Lancer dans CodeSandbox » pour exécuter le serveur Next.js.
+      </p>
+    </main>
+  );
+}
+`;
+}
+
 export function createInitialCourseWorkspace(params: {
   course: Course;
   initialLesson?: Lesson;
@@ -605,6 +662,60 @@ export function createInitialCourseWorkspace(params: {
       updatedAt: now,
     });
   };
+
+  if (runtime === 'nextjs-sandbox') {
+    const snippets = seedLesson ? extractLessonCodeSnippets(seedLesson) : [];
+    const primarySnippet = snippets.find(
+      (s) =>
+        s.language === 'tsx' ||
+        s.language === 'jsx' ||
+        s.language === 'typescript' ||
+        s.language === 'javascript'
+    );
+    const cssSnippet = snippets.find((s) => s.language === 'css');
+
+    setFile(
+      'app/page.tsx',
+      'tsx',
+      buildNextjsStarterPageCode({
+        snippet: primarySnippet,
+        lessonTitle: seedLesson?.title ?? params.course.title,
+      })
+    );
+    setFile(
+      'app/layout.tsx',
+      'tsx',
+      buildNextjsStarterLayoutCode(params.course.title)
+    );
+    setFile(
+      'app/globals.css',
+      'css',
+      cssSnippet?.code ?? buildReactStarterCss()
+    );
+
+    for (const snip of snippets) {
+      if (snip === primarySnippet || snip === cssSnippet) continue;
+      if (
+        !fileMap.has(snip.suggestedFilePath.toLowerCase()) &&
+        fileMap.size < MAX_WORKSPACE_FILES
+      ) {
+        setFile(snip.suggestedFilePath, snip.language, snip.code);
+      }
+    }
+
+    return {
+      courseId: params.course.id,
+      courseSlug: params.course.slug,
+      projectFolder: computeProjectFolderName(params.course),
+      files: Array.from(fileMap.values()),
+      activeFilePath: 'app/page.tsx',
+      previewEntryPath: 'app/page.tsx',
+      useTailwind: params.useTailwind,
+      lastLessonId: params.initialLesson?.id ?? seedLesson?.id,
+      previousSnapshot: null,
+      updatedAt: now,
+    };
+  }
 
   if (runtime === 'react-sandpack') {
     const snippets = seedLesson ? extractLessonCodeSnippets(seedLesson) : [];
@@ -1532,18 +1643,19 @@ const REACT_STACK_REGEX = /\breact\b/i;
 const REACT_CODE_LANG_REGEX = /^(jsx|tsx|react)$/i;
 
 const NON_BROWSER_STACK_REGEX =
-  /\b(next\.?js|nextjs|node\.?js|nodejs|express|python|django|flask|sql|postgres|mysql|mongodb|flutter|dart|java|php|c\+\+|c#|rust|golang|figma|ui\/ux|design|e-commerce|shopify|réseaux|sécurité|génie logiciel)\b/i;
+  /\b(node\.?js|nodejs|express|python|django|flask|sql|postgres|mysql|mongodb|flutter|dart|java|php|c\+\+|c#|rust|golang|figma|ui\/ux|design|e-commerce|shopify|réseaux|sécurité|génie logiciel)\b/i;
 
 const BROWSER_EXECUTABLE_STACK_REGEX =
-  /\b(html|css|tailwind|javascript|js|typescript|ts|dom|react)\b/i;
+  /\b(html|css|tailwind|javascript|js|typescript|ts|dom|react|next\.?js|nextjs)\b/i;
 
 const BROWSER_CODE_LANG_REGEX =
-  /^(html|htm|css|scss|tailwind|javascript|js|jsx|typescript|ts|tsx|react)$/i;
+  /^(html|htm|css|scss|tailwind|javascript|js|jsx|typescript|ts|tsx|react|nextjs|next\.js)$/i;
 
 /**
- * Determines which in-browser runtime executes a course's practice studio:
- * - 'codesandbox-embed' when the lesson specifies a valid external sandbox URL (e.g. Next.js / GitHub Devbox)
- * - 'react-sandpack' for React courses / JSX-TSX lessons (excluding Next.js)
+ * Determines which runtime executes a course's practice studio:
+ * - 'codesandbox-embed' when the lesson specifies a valid external sandbox URL
+ * - 'nextjs-sandbox' for Next.js courses (Monaco + AI Tutor + auto CodeSandbox Next.js export)
+ * - 'react-sandpack' for React courses / JSX-TSX lessons
  * - 'web-static' for HTML/CSS/JS/TS courses
  */
 export function detectCoursePracticeRuntime(
@@ -1555,7 +1667,7 @@ export function detectCoursePracticeRuntime(
   }
   const tech = (course.technology ?? '').trim();
   if (tech && NEXTJS_STACK_REGEX.test(tech)) {
-    return 'web-static';
+    return 'nextjs-sandbox';
   }
   if (tech && REACT_STACK_REGEX.test(tech)) {
     return 'react-sandpack';

@@ -5,6 +5,7 @@ export type WorkspaceFileLanguage = CodeLanguage | 'jsx' | 'tsx' | 'json';
 export type CoursePracticeRuntime =
   | 'web-static'
   | 'react-sandpack'
+  | 'nextjs-sandbox'
   | 'codesandbox-embed';
 
 export type LabDifficulty = 'Débutant' | 'Intermédiaire' | 'Avancé';
