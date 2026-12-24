@@ -193,10 +193,6 @@ function ConvexAppSync() {
     isConvexAdmin ? {} : 'skip'
   );
   const projects = isConvexAdmin && adminProjects ? adminProjects : publishedProjects;
-  const convexCourseWorkspaces = useQuery(
-    api.courseWorkspaces.listMyWorkspaces,
-    me !== undefined && me !== null ? {} : 'skip'
-  );
   const myExerciseSubmissions = useQuery(
     api.exerciseSubmissions.listMySubmissions,
     me !== undefined && me !== null ? {} : 'skip'
@@ -437,23 +433,6 @@ function ConvexAppSync() {
     }));
   }, [myBadges]);
 
-  const legacyCourseWorkspaces = useMemo(() => {
-    if (!convexCourseWorkspaces) return null;
-    return convexCourseWorkspaces.map((w) => ({
-      courseId: w.courseId,
-      courseSlug: w.courseSlug,
-      projectFolder: w.projectFolder,
-      files: w.files,
-      activeFilePath: w.activeFilePath,
-      previewEntryPath: w.previewEntryPath,
-      useTailwind: w.useTailwind,
-      lastLessonId: w.lastLessonId,
-      previousSnapshot: w.previousSnapshot ?? null,
-      version: w.version ?? 0,
-      updatedAt: new Date(w.updatedAt).toISOString(),
-    }));
-  }, [convexCourseWorkspaces]);
-
   // Expose live Convex workspace save mutation to useCourseWorkspace
   useEffect(() => {
     if (!canQueryAuth || !resolvedMe) {
@@ -661,30 +640,6 @@ function ConvexAppSync() {
                 return Array.from(merged.values());
               })()
             : prev.projectSubmissions,
-        courseWorkspaces: legacyCourseWorkspaces
-          ? (() => {
-              const merged = new Map<
-                string,
-                NonNullable<AppState['courseWorkspaces']>[number]
-              >();
-              for (const existing of prev.courseWorkspaces ?? []) {
-                merged.set(existing.courseSlug, existing);
-              }
-              for (const incoming of legacyCourseWorkspaces) {
-                const cur = merged.get(incoming.courseSlug);
-                if (!cur) {
-                  merged.set(incoming.courseSlug, incoming);
-                } else {
-                  const inVer = incoming.version ?? 0;
-                  const curVer = cur.version ?? 0;
-                  if (inVer > curVer || (inVer === curVer && incoming.updatedAt >= cur.updatedAt)) {
-                    merged.set(incoming.courseSlug, incoming);
-                  }
-                }
-              }
-              return Array.from(merged.values());
-            })()
-          : prev.courseWorkspaces,
         portfolioAchievements:
           portfolioAchievements.length > 0
             ? portfolioAchievements
@@ -814,7 +769,6 @@ function ConvexAppSync() {
     projects,
     myExerciseSubmissions,
     myProjectSubmissions,
-    legacyCourseWorkspaces,
     portfolioAchievements,
     legacyAiStudentAnalysis,
     legacyAiRecommendations,

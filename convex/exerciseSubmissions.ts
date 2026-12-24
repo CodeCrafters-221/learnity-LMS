@@ -104,6 +104,39 @@ export const recordVerifiedSubmission = internalMutation({
   },
   handler: async (ctx, args) => {
     const now = Date.now();
+    const existingNonDrafts = (
+      await ctx.db
+        .query('exerciseSubmissions')
+        .withIndex('by_user_target', (q) =>
+          q.eq('userId', args.userId).eq('targetSlug', args.targetSlug)
+        )
+        .collect()
+    )
+      .filter((s) => !s.isDraft)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+
+    if (existingNonDrafts.length > 0) {
+      const [primary, ...duplicates] = existingNonDrafts;
+      for (const dup of duplicates) {
+        await ctx.db.delete(dup._id);
+      }
+      await ctx.db.patch(primary._id, {
+        targetType: args.targetType,
+        targetId: args.targetId,
+        language: args.language,
+        files: args.files,
+        passed: primary.passed || args.passed,
+        passedTests: args.passedTests,
+        totalTests: args.totalTests,
+        durationMs: args.durationMs,
+        testResults: args.testResults,
+        xpAwarded: primary.xpAwarded + args.xpAwarded,
+        submittedAt: now,
+        updatedAt: now,
+      });
+      return primary._id;
+    }
+
     return await ctx.db.insert('exerciseSubmissions', {
       userId: args.userId,
       targetType: args.targetType,
@@ -223,23 +256,57 @@ export const syncLegacySubmission = mutation({
       }
     }
 
-    const submissionId = await ctx.db.insert('exerciseSubmissions', {
-      userId: auth.appUser._id,
-      targetType: args.targetType,
-      targetId: args.targetId,
-      targetSlug: args.targetSlug,
-      language: args.language,
-      files: args.files,
-      isDraft: false,
-      passed: args.passed,
-      passedTests: Math.max(0, Math.round(args.passedTests)),
-      totalTests: Math.max(0, Math.round(args.totalTests)),
-      durationMs: Math.max(0, Math.round(args.durationMs)),
-      testResults: args.testResults,
-      xpAwarded: xpAdded,
-      submittedAt: now,
-      updatedAt: now,
-    });
+    const existingNonDrafts = (
+      await ctx.db
+        .query('exerciseSubmissions')
+        .withIndex('by_user_target', (q) =>
+          q.eq('userId', auth.appUser._id).eq('targetSlug', args.targetSlug)
+        )
+        .collect()
+    )
+      .filter((s) => !s.isDraft)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+
+    let submissionId;
+    if (existingNonDrafts.length > 0) {
+      const [primary, ...duplicates] = existingNonDrafts;
+      for (const dup of duplicates) {
+        await ctx.db.delete(dup._id);
+      }
+      await ctx.db.patch(primary._id, {
+        targetType: args.targetType,
+        targetId: args.targetId,
+        language: args.language,
+        files: args.files,
+        passed: primary.passed || args.passed,
+        passedTests: Math.max(0, Math.round(args.passedTests)),
+        totalTests: Math.max(0, Math.round(args.totalTests)),
+        durationMs: Math.max(0, Math.round(args.durationMs)),
+        testResults: args.testResults,
+        xpAwarded: primary.xpAwarded + xpAdded,
+        submittedAt: now,
+        updatedAt: now,
+      });
+      submissionId = primary._id;
+    } else {
+      submissionId = await ctx.db.insert('exerciseSubmissions', {
+        userId: auth.appUser._id,
+        targetType: args.targetType,
+        targetId: args.targetId,
+        targetSlug: args.targetSlug,
+        language: args.language,
+        files: args.files,
+        isDraft: false,
+        passed: args.passed,
+        passedTests: Math.max(0, Math.round(args.passedTests)),
+        totalTests: Math.max(0, Math.round(args.totalTests)),
+        durationMs: Math.max(0, Math.round(args.durationMs)),
+        testResults: args.testResults,
+        xpAwarded: xpAdded,
+        submittedAt: now,
+        updatedAt: now,
+      });
+    }
 
     return { synced: true, submissionId, xpAdded };
   },

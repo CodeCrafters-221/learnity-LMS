@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { useAppState } from '@/components/providers/AppProvider';
 import { getConvexWorkspaceSaver } from '@/lib/client/convex-workspace-bridge';
 import {
@@ -95,12 +97,32 @@ export function useCourseWorkspace(params: {
     [course.technology, currentLesson?.codeLanguage]
   );
 
-  const serverWorkspace = useMemo(
-    () =>
-      (state?.courseWorkspaces ?? []).find((w) => w.courseSlug === course.slug) ??
-      null,
-    [state?.courseWorkspaces, course.slug]
+  const convexWorkspaceDoc = useQuery(
+    api.courseWorkspaces.getMyWorkspaceByCourse,
+    userId ? { courseSlug: course.slug } : 'skip'
   );
+
+  const serverWorkspace = useMemo<CourseProjectWorkspace | null>(() => {
+    if (convexWorkspaceDoc) {
+      return {
+        courseId: convexWorkspaceDoc.courseId,
+        courseSlug: convexWorkspaceDoc.courseSlug,
+        projectFolder: convexWorkspaceDoc.projectFolder,
+        files: convexWorkspaceDoc.files,
+        activeFilePath: convexWorkspaceDoc.activeFilePath,
+        previewEntryPath: convexWorkspaceDoc.previewEntryPath,
+        useTailwind: convexWorkspaceDoc.useTailwind,
+        lastLessonId: convexWorkspaceDoc.lastLessonId,
+        previousSnapshot: convexWorkspaceDoc.previousSnapshot ?? null,
+        version: convexWorkspaceDoc.version ?? 0,
+        updatedAt: new Date(convexWorkspaceDoc.updatedAt).toISOString(),
+      };
+    }
+    return (
+      (state?.courseWorkspaces ?? []).find((w) => w.courseSlug === course.slug) ??
+      null
+    );
+  }, [convexWorkspaceDoc, state?.courseWorkspaces, course.slug]);
 
   const [editsByCourse, setEditsByCourse] = useState<
     Record<string, CourseProjectWorkspace>
@@ -401,7 +423,7 @@ export function useCourseWorkspace(params: {
     };
   }, [userId, course.slug]);
 
-  // ── Flush pending draft to IndexedDB on unmount / page hide ────────────────
+  // ── Flush pending draft to IndexedDB on unmount / page hide, and sync once on tab hide ──
   useEffect(() => {
     const flushLocal = () => {
       if (pendingSyncRef.current) {
@@ -415,16 +437,30 @@ export function useCourseWorkspace(params: {
       }
     };
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' && pendingSyncRef.current) {
+        flushLocal();
+        if (userId) {
+          void persistToServer(workspaceRef.current);
+        }
+      }
+    };
+
     window.addEventListener('pagehide', flushLocal);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('pagehide', flushLocal);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
         debounceTimerRef.current = null;
       }
       flushLocal();
+      if (pendingSyncRef.current && userId) {
+        void persistToServer(workspaceRef.current);
+      }
     };
-  }, [userId, course.slug]);
+  }, [userId, course.slug, persistToServer]);
 
   const commitWorkspaceChange = useCallback(
     (next: CourseProjectWorkspace, immediate = false) => {
@@ -449,7 +485,14 @@ export function useCourseWorkspace(params: {
         }
       };
 
+      const nextStatus: WorkspaceSaveStatus =
+        typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'local';
+
+      // Local-first: all keystrokes & structural edits persist to IndexedDB only.
+      // Convex sync happens on explicit save (Ctrl+S / Save button), exercise validation,
+      // tab hide (visibilitychange), or reconnect — avoiding per-keystroke DB writes.
       if (immediate) {
+        setSaveStatus(nextStatus);
         void writeWorkspaceDraft({
           userId,
           courseSlug: next.courseSlug,
@@ -459,11 +502,8 @@ export function useCourseWorkspace(params: {
         });
         broadcast();
         syncGlobalState(versionedNext);
-        void persistToServer(versionedNext);
       } else {
-        setSaveStatus(
-          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'dirty'
-        );
+        setSaveStatus(nextStatus);
         debounceTimerRef.current = setTimeout(() => {
           debounceTimerRef.current = null;
           const latest = workspaceRef.current;
@@ -476,11 +516,10 @@ export function useCourseWorkspace(params: {
           });
           broadcast();
           syncGlobalState(latest);
-          void persistToServer(latest);
-        }, 700);
+        }, 400);
       }
     },
-    [userId, syncGlobalState, persistToServer]
+    [userId, syncGlobalState]
   );
 
   const flushSave = useCallback(async (): Promise<boolean> => {
