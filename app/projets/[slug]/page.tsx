@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { PracticeStudio } from '@/components/lab/PracticeStudio';
 import { JsonLd } from '@/components/seo/JsonLd';
-import { Button } from '@/components/ui/button';
 import { buildBreadcrumbJsonLd } from '@/lib/seo/jsonld';
 import { buildMetadata } from '@/lib/seo/metadata';
 import { getProjectSeoData } from '@/lib/seo/server';
@@ -31,6 +30,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     path: `/projets/${proj.slug}`,
     keywords: [proj.title, ...proj.skills, 'projet guidé'],
     noIndex: !proj.isPublished,
+    seoOverride: proj.seo,
   });
 }
 
@@ -52,25 +52,7 @@ export default async function ProjectDetailPage({ params }: PageProps) {
   ) : null;
 
   if (!pageData) {
-    return (
-      <>
-        {jsonLd}
-        <div className="min-h-screen bg-[#FAF8F5] flex flex-col items-center justify-center p-6 text-center space-y-4">
-          <h1 className="text-xl font-extrabold text-[#141413]">Projet introuvable</h1>
-          <Button
-            nativeButton={false}
-            render={
-              <Link
-                href="/projets"
-                className="px-4 h-10 rounded-xl bg-[#141413] text-white text-xs font-bold"
-              />
-            }
-          >
-            Retour aux projets
-          </Button>
-        </div>
-      </>
-    );
+    notFound();
   }
 
   const { project, courseHref, courseTitle, initialPublishedToPortfolio } = pageData;

@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
+import { JsonLd } from '@/components/seo/JsonLd';
 import { InfoPageLayout } from '@/components/shared/InfoPageLayout';
 import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import { buildBreadcrumbJsonLd } from '@/lib/seo/jsonld';
 import { buildStaticRouteMetadata } from '@/lib/seo/server';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -10,7 +12,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function CguPage() {
   return (
-    <InfoPageLayout activeKey="cgu">
+    <>
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: 'Accueil', path: '/' },
+          { name: 'Conditions générales d’utilisation', path: '/cgu' },
+        ])}
+      />
+      <InfoPageLayout activeKey="cgu">
       <div className="space-y-6 max-w-2xl">
         <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
           CONDITIONS GÉNÉRALES D&apos;UTILISATION
@@ -49,5 +58,6 @@ export default function CguPage() {
         </Card>
       </div>
     </InfoPageLayout>
+    </>
   );
 }

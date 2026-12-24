@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
+import { JsonLd } from '@/components/seo/JsonLd';
 import { InfoPageLayout } from '@/components/shared/InfoPageLayout';
 import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import { buildBreadcrumbJsonLd } from '@/lib/seo/jsonld';
 import { buildStaticRouteMetadata } from '@/lib/seo/server';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -10,7 +12,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function ConfidentialitePage() {
   return (
-    <InfoPageLayout activeKey="confidentialite">
+    <>
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: 'Accueil', path: '/' },
+          { name: 'Politique de confidentialité', path: '/confidentialite' },
+        ])}
+      />
+      <InfoPageLayout activeKey="confidentialite">
       <div className="space-y-6 max-w-2xl">
         <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
           CONFIDENTIALITÉ
@@ -47,5 +56,6 @@ export default function ConfidentialitePage() {
         </Card>
       </div>
     </InfoPageLayout>
+    </>
   );
 }

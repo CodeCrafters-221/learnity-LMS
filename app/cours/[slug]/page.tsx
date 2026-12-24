@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { ArrowRight, Check, CheckCircle2, Code2, FolderGit2, Play } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { FooterServer } from '@/components/layout/FooterServer';
@@ -56,6 +57,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       ...course.tags,
     ],
     noIndex: !isIndexable,
+    seoOverride: course.seo,
   });
 }
 
@@ -67,33 +69,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
   ]);
 
   if (!course) {
-    return (
-      <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
-        <Navbar />
-        <main className="flex-1 max-w-[720px] w-full mx-auto px-6 py-16">
-          <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-10 text-center space-y-4 shadow-none">
-            <h1 className="text-2xl font-extrabold text-[#141413]">Formation introuvable</h1>
-            <p className="text-sm text-[#6E6B65]">
-              Ce lien ne correspond à aucune formation publiée sur Learnity.
-            </p>
-            <div className="pt-2">
-              <Button
-                nativeButton={false}
-                render={
-                  <Link
-                    href="/formations"
-                    className="px-5 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
-                  />
-                }
-              >
-                Explorer toutes les formations
-              </Button>
-            </div>
-          </Card>
-        </main>
-        <FooterServer />
-      </div>
-    );
+    notFound();
   }
 
   const isCourseUnavailable =

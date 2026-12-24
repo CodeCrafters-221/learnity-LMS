@@ -100,6 +100,12 @@ export function buildCourseJsonLd(input: CourseJsonLdInput) {
       name: DEFAULT_SITE_NAME,
       sameAs: getSiteUrl(),
     },
+    hasCourseInstance: {
+      '@type': 'CourseInstance',
+      courseMode: 'online',
+      inLanguage: 'fr',
+      ...(input.totalDuration ? { courseWorkload: input.totalDuration } : {}),
+    },
     ...(offers ? { offers } : {}),
     ...(input.ratingValue && input.reviewCount && input.reviewCount > 0
       ? {
@@ -183,6 +189,24 @@ export function buildFaqJsonLd(faqs: Array<{ question: string; answer: string }>
         '@type': 'Answer',
         text: item.answer,
       },
+    })),
+  };
+}
+
+export function buildItemListJsonLd(
+  name: string,
+  items: Array<{ name: string; path: string }>
+) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name,
+    numberOfItems: items.length,
+    itemListElement: items.map((item, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: item.name,
+      url: absoluteUrl(item.path),
     })),
   };
 }

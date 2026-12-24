@@ -290,31 +290,49 @@ export const upsertCourseFull = mutation({
         .query('lessons')
         .withIndex('by_course', (q) => q.eq('courseId', courseId!))
         .collect();
-      for (const l of oldLessons) {
-        await ctx.db.delete('lessons', l._id);
-      }
-      for (const ch of oldChapters) {
-        await ctx.db.delete('chapters', ch._id);
-      }
+
+      const existingChapterIds = new Set(oldChapters.map((ch) => ch._id));
+      const existingLessonIds = new Set(oldLessons.map((l) => l._id));
+      const keptChapterIds = new Set<Id<'chapters'>>();
+      const keptLessonIds = new Set<Id<'lessons'>>();
 
       let totalLessons = 0;
       for (const ch of args.chapters) {
-        const chId = await ctx.db.insert('chapters', {
-          courseId: courseId!,
-          order: ch.order,
-          title: ch.title.trim(),
-          description: ch.description?.trim(),
-          isPublished: true,
-          createdAt: now,
-          updatedAt: now,
-        });
+        const normalizedChId = ch.id
+          ? ctx.db.normalizeId('chapters', ch.id)
+          : null;
+        let chId: Id<'chapters'>;
+
+        if (normalizedChId && existingChapterIds.has(normalizedChId)) {
+          chId = normalizedChId;
+          await ctx.db.patch('chapters', chId, {
+            order: ch.order,
+            title: ch.title.trim(),
+            description: ch.description?.trim(),
+            updatedAt: now,
+          });
+        } else {
+          chId = await ctx.db.insert('chapters', {
+            courseId: courseId!,
+            order: ch.order,
+            title: ch.title.trim(),
+            description: ch.description?.trim(),
+            isPublished: true,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+        keptChapterIds.add(chId);
 
         for (const l of ch.lessons) {
           const normalizedQuizId = l.quizId
             ? ctx.db.normalizeId('quizzes', l.quizId) ?? undefined
             : undefined;
-          await ctx.db.insert('lessons', {
-            courseId: courseId!,
+          const normalizedLessonId = l.id
+            ? ctx.db.normalizeId('lessons', l.id)
+            : null;
+
+          const lessonData = {
             chapterId: chId,
             order: l.order,
             title: l.title.trim(),
@@ -335,10 +353,32 @@ export const upsertCourseFull = mutation({
             exercise: l.exercise,
             resources: l.resources,
             quizId: normalizedQuizId,
-            createdAt: now,
             updatedAt: now,
-          });
+          };
+
+          if (normalizedLessonId && existingLessonIds.has(normalizedLessonId)) {
+            await ctx.db.patch('lessons', normalizedLessonId, lessonData);
+            keptLessonIds.add(normalizedLessonId);
+          } else {
+            const newLessonId = await ctx.db.insert('lessons', {
+              courseId: courseId!,
+              ...lessonData,
+              createdAt: now,
+            });
+            keptLessonIds.add(newLessonId);
+          }
           totalLessons += 1;
+        }
+      }
+
+      for (const l of oldLessons) {
+        if (!keptLessonIds.has(l._id)) {
+          await ctx.db.delete('lessons', l._id);
+        }
+      }
+      for (const ch of oldChapters) {
+        if (!keptChapterIds.has(ch._id)) {
+          await ctx.db.delete('chapters', ch._id);
         }
       }
 

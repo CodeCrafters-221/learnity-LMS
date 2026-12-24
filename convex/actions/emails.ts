@@ -4,6 +4,9 @@ import { v } from 'convex/values';
 import { internalAction } from '../_generated/server';
 import {
   sendCertificateIssuedEmail,
+  sendContactAdminNotificationEmail,
+  sendContactConfirmationEmail,
+  sendNewsletterWelcomeEmail,
   sendPaymentConfirmedEmail,
   sendSubscriptionReminderEmail,
   sendSubscriptionStatusEmail,
@@ -90,5 +93,53 @@ export const sendSubscriptionStatus = internalAction({
       status: args.status,
       message: args.message,
     });
+  },
+});
+
+export const sendNewsletterWelcome = internalAction({
+  args: {
+    toEmail: v.string(),
+    unsubscribeToken: v.string(),
+  },
+  handler: async (_ctx, args) => {
+    return await sendNewsletterWelcomeEmail({
+      toEmail: args.toEmail,
+      unsubscribeToken: args.unsubscribeToken,
+    });
+  },
+});
+
+export const sendContactEmails = internalAction({
+  args: {
+    name: v.string(),
+    email: v.string(),
+    subject: v.string(),
+    message: v.string(),
+  },
+  handler: async (_ctx, args) => {
+    const adminEmail =
+      process.env.CONTACT_NOTIFY_EMAIL?.trim() ||
+      process.env.BREVO_SENDER_EMAIL?.trim() ||
+      'code.crafters221@gmail.com';
+
+    const confirmation = await sendContactConfirmationEmail({
+      toEmail: args.email,
+      toName: args.name,
+      subject: args.subject,
+      message: args.message,
+    });
+
+    const notification =
+      adminEmail.toLowerCase() !== args.email.toLowerCase()
+        ? await sendContactAdminNotificationEmail({
+            toEmail: adminEmail,
+            senderName: args.name,
+            senderEmail: args.email,
+            subject: args.subject,
+            message: args.message,
+          })
+        : { ok: true, skipped: true };
+
+    return { confirmation, notification };
   },
 });

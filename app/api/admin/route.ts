@@ -127,6 +127,16 @@ export async function POST(req: NextRequest) {
     }
   };
 
+  const persistAndSyncCourse = async (targetCourse: Course) => {
+    await saveStoreAsync(store);
+    const convexRes = await persistCourseToConvex(targetCourse);
+    if (convexRes.ok) {
+      await hydrateStoreCoursesFromConvex(store, { isStaff: true, force: true });
+      await saveStoreAsync(store);
+    }
+    return convexRes;
+  };
+
   /* -------------------- COURSES & STUDIO CRUD -------------------- */
 
   if (action === 'sync_courses_to_convex') {
@@ -335,8 +345,7 @@ export async function POST(req: NextRequest) {
     }
     course.status = (course.status === 'Publié' ? 'Brouillon' : 'Publié') as CourseStatus;
     logAudit('Changement statut cours', `${course.title} → ${course.status}`);
-    await saveStoreAsync(store);
-    await persistCourseToConvex(course);
+    await persistAndSyncCourse(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -375,8 +384,7 @@ export async function POST(req: NextRequest) {
     } else {
       return NextResponse.json({ error: 'Champ de visibilité invalide.' }, { status: 400 });
     }
-    await saveStoreAsync(store);
-    await persistCourseToConvex(course);
+    await persistAndSyncCourse(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -537,8 +545,7 @@ export async function POST(req: NextRequest) {
     }
     syncCourseCounts(course);
     logAudit('Modification cours', course.title);
-    await saveStoreAsync(store);
-    await persistCourseToConvex(course);
+    await persistAndSyncCourse(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -561,10 +568,14 @@ export async function POST(req: NextRequest) {
     course.chapters.push(newChapter);
     syncCourseCounts(course);
     logAudit('Ajout chapitre', `${course.title} › ${title}`);
-    await saveStoreAsync(store);
-    await persistCourseToConvex(course);
+    await persistAndSyncCourse(course);
+    const syncedCourse =
+      store.courses.find((c) => c.id === course.id || c.slug === course.slug) ??
+      store.renforcementCourses.find((c) => c.id === course.id || c.slug === course.slug);
+    const createdChapterId =
+      syncedCourse?.chapters[syncedCourse.chapters.length - 1]?.id ?? newChapter.id;
     return NextResponse.json({
-      createdChapterId: newChapter.id,
+      createdChapterId,
       state: serializeClientState(store, actor),
     });
   }
@@ -582,8 +593,7 @@ export async function POST(req: NextRequest) {
     }
     ch.title = title;
     logAudit('Modification chapitre', `${course.title} › ${title}`);
-    await saveStoreAsync(store);
-    await persistCourseToConvex(course);
+    await persistAndSyncCourse(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -615,8 +625,7 @@ export async function POST(req: NextRequest) {
     );
     syncCourseCounts(course);
     logAudit('Suppression chapitre', `${course.title} › ${removed.title}`);
-    await saveStoreAsync(store);
-    await persistCourseToConvex(course);
+    await persistAndSyncCourse(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -641,8 +650,7 @@ export async function POST(req: NextRequest) {
       course.chapters.forEach((c, i) => {
         c.order = i + 1;
       });
-      await saveStoreAsync(store);
-      await persistCourseToConvex(course);
+      await persistAndSyncCourse(course);
     }
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
@@ -667,8 +675,7 @@ export async function POST(req: NextRequest) {
     if (targetIdx >= 0 && targetIdx < chapter.lessons.length) {
       const [moved] = chapter.lessons.splice(idx, 1);
       chapter.lessons.splice(targetIdx, 0, moved);
-      await saveStoreAsync(store);
-      await persistCourseToConvex(course);
+      await persistAndSyncCourse(course);
     }
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
@@ -737,10 +744,17 @@ export async function POST(req: NextRequest) {
     chapter.lessons.push(newLesson);
     syncCourseCounts(course);
     logAudit('Ajout leçon', `${course.title} › ${title}`);
-    await saveStoreAsync(store);
-    await persistCourseToConvex(course);
+    await persistAndSyncCourse(course);
+    const syncedCourse =
+      store.courses.find((c) => c.id === course.id || c.slug === course.slug) ??
+      store.renforcementCourses.find((c) => c.id === course.id || c.slug === course.slug);
+    const syncedChapter = syncedCourse?.chapters.find(
+      (ch) => ch.id === chapter.id || ch.order === chapter.order
+    );
+    const createdLessonId =
+      syncedChapter?.lessons[syncedChapter.lessons.length - 1]?.id ?? newLesson.id;
     return NextResponse.json({
-      createdLessonId: newLesson.id,
+      createdLessonId,
       state: serializeClientState(store, actor),
     });
   }
@@ -765,8 +779,7 @@ export async function POST(req: NextRequest) {
     }
     syncCourseCounts(course);
     logAudit('Suppression leçon', `${course.title} › ${deletedTitle || lessonId}`);
-    await saveStoreAsync(store);
-    await persistCourseToConvex(course);
+    await persistAndSyncCourse(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -814,8 +827,7 @@ export async function POST(req: NextRequest) {
       }
     }
     logAudit('Ajout support PDF/ZIP/Code', `${fileName} (${course.title})`);
-    await saveStoreAsync(store);
-    await persistCourseToConvex(course);
+    await persistAndSyncCourse(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -837,8 +849,7 @@ export async function POST(req: NextRequest) {
       }
     }
     logAudit('Suppression support PDF/ZIP', resourceId);
-    await saveStoreAsync(store);
-    await persistCourseToConvex(course);
+    await persistAndSyncCourse(course);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -1425,10 +1436,10 @@ export async function POST(req: NextRequest) {
     if (msg) {
       msg.status = status;
       logAudit('Traitement message contact', `${msg.name} → ${status}`);
-      await saveStoreAsync(store);
-      // Persist status change to Convex (best-effort)
-      void syncContactMessageStatusToConvex({ localId: messageId, status });
+      await saveStoreAsync(store).catch(() => {});
     }
+    // Persist status change to Convex (awaited so serverless never drops the write)
+    await syncContactMessageStatusToConvex({ localId: messageId, status });
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 

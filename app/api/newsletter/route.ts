@@ -22,32 +22,78 @@ export async function POST(req: NextRequest) {
 
   if (body.type === 'newsletter') {
     const email = String(body.email ?? '').trim().toLowerCase();
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json(
         { error: 'Indique une adresse e-mail valide.' },
         { status: 400 }
       );
     }
-    // Write to local store (fallback / quick read for admin panel)
-    if (!store.newsletterEmails.includes(email)) {
-      store.newsletterEmails.push(email);
-      await saveStoreAsync(store);
+
+    const rawSource = typeof body.source === 'string' ? body.source.trim() : '';
+    const allowedSources = new Set(['blog', 'homepage', 'footer', 'newsletter_form']);
+    const source = allowedSources.has(rawSource) ? rawSource : 'newsletter_form';
+
+    // Persist to Convex first (awaited so serverless never drops the write)
+    const convexResult = await syncNewsletterSubscribeToConvex({ email, source });
+
+    if (convexResult.configured && !convexResult.ok) {
+      return NextResponse.json(
+        { error: "Impossible d'enregistrer ton inscription pour le moment. Réessaie dans un instant." },
+        { status: 500 }
+      );
     }
-    // Persist to Convex (best-effort — never blocks the response)
-    void syncNewsletterSubscribeToConvex({ email, source: 'newsletter_form' });
+
+    // Keep local store in sync for fallback / demo mode
+    const alreadyInLocal = store.newsletterEmails.includes(email);
+    if (!alreadyInLocal) {
+      store.newsletterEmails.push(email);
+      await saveStoreAsync(store).catch(() => {
+        // Ignore read-only filesystem errors in serverless production
+      });
+    }
+
+    const alreadySubscribed = convexResult.configured
+      ? convexResult.status === 'already_subscribed'
+      : alreadyInLocal;
+
+    if (alreadySubscribed) {
+      return NextResponse.json({
+        ok: true,
+        alreadySubscribed: true,
+        status: 'already_subscribed',
+        message: 'Tu es déjà inscrit à la newsletter Learnity !',
+      });
+    }
+
+    if (convexResult.status === 'resubscribed') {
+      return NextResponse.json({
+        ok: true,
+        alreadySubscribed: false,
+        status: 'resubscribed',
+        message: 'Bon retour ! Ton inscription à la newsletter est réactivée.',
+      });
+    }
 
     return NextResponse.json({
       ok: true,
-      message: "Inscription confirmée ! Tu recevras ton prochain tutoriel dimanche soir.",
+      alreadySubscribed: false,
+      status: 'subscribed',
+      message: 'Inscription confirmée ! Vérifie ta boîte mail et rendez-vous dimanche soir.',
     });
   }
 
   if (body.type === 'contact') {
     const name = String(body.name ?? '').trim();
     const email = String(body.email ?? '').trim().toLowerCase();
-    const subject = String(body.subject ?? 'Question générale').trim();
+    const subject = String(body.subject ?? 'Question générale').trim() || 'Question générale';
     const message = String(body.message ?? '').trim();
-    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || message.length < 5) {
+    if (
+      !name ||
+      !email ||
+      email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      message.length < 5
+    ) {
       return NextResponse.json(
         { error: 'Merci de remplir tous les champs avec un e-mail valide.' },
         { status: 400 }
@@ -65,13 +111,8 @@ export async function POST(req: NextRequest) {
       status: 'Nouveau' as const,
     };
 
-    // Write to local store (fallback / quick read for admin panel)
-    store.contactMessages = store.contactMessages ?? [];
-    store.contactMessages.unshift(entry);
-    await saveStoreAsync(store);
-
-    // Persist to Convex (best-effort — never blocks the response)
-    void syncContactMessageToConvex({
+    // Persist to Convex first (awaited so serverless never drops the write)
+    const convexResult = await syncContactMessageToConvex({
       localId,
       name: entry.name,
       email: entry.email,
@@ -79,8 +120,26 @@ export async function POST(req: NextRequest) {
       message: entry.message,
     });
 
+    if (convexResult.configured && !convexResult.ok) {
+      return NextResponse.json(
+        {
+          error:
+            "Impossible d'enregistrer ton message pour le moment. Réessaie dans un instant.",
+        },
+        { status: 500 }
+      );
+    }
+
+    // Keep local store in sync for fallback / demo mode
+    store.contactMessages = store.contactMessages ?? [];
+    store.contactMessages.unshift(entry);
+    await saveStoreAsync(store).catch(() => {
+      // Ignore read-only filesystem errors in serverless production
+    });
+
     return NextResponse.json({
       ok: true,
+      id: convexResult.id ?? localId,
       message: "Message envoyé à l'équipe Learnity. Réponse sous 24h.",
     });
   }

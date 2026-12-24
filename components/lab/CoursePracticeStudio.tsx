@@ -398,6 +398,8 @@ export function CoursePracticeStudio({
   const handleCompleteExercise = async () => {
     setCompleting(true);
     try {
+      // Sync local workspace changes to Convex alongside exercise completion
+      void flushSave();
       const data = await markExerciseMutation({
         lessonKey: currentLesson.id,
         courseSlug: course.slug,

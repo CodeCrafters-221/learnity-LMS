@@ -45,6 +45,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       ...ue.tags,
     ],
     noIndex: !isIndexable,
+    seoOverride: ue.seo,
   });
 }
 
