@@ -45,8 +45,8 @@ export function ThemeToggle({
         className={cn(
           'w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-xs font-medium cursor-pointer transition-colors',
           isDarkSurface
-            ? 'text-[#A6A199] hover:text-white hover:bg-[#1E1D1B]'
-            : 'text-[#6E6B65] hover:text-[#141413] hover:bg-[#F0EDE6] dark:text-[#A09A90] dark:hover:text-[#F2EFE9] dark:hover:bg-[#262420]',
+            ? 'text-[#968F85] hover:text-[#EAE4DA] hover:bg-[#262421]'
+            : 'text-[#6E6B65] hover:text-[#141413] hover:bg-[#F0EDE6] dark:text-[#968F85] dark:hover:text-[#EAE4DA] dark:hover:bg-[#272421]',
           className
         )}
       >
@@ -85,8 +85,8 @@ export function ThemeToggle({
       className={cn(
         'inline-flex items-center justify-center w-9 h-9 rounded-xl border cursor-pointer transition-colors shrink-0',
         surface === 'dark'
-          ? 'border-[#2C2A27] bg-[#1E1D1B] text-[#E5E0D7] hover:text-white hover:border-[#FF5218]/60 hover:bg-[#262420]'
-          : 'border-[#E8E5DE] bg-white text-[#3D3B37] hover:text-[#141413] hover:bg-[#F1EFEA] dark:border-[#2C2A26] dark:bg-[#1B1A18] dark:text-[#E5E0D7] dark:hover:text-white dark:hover:bg-[#262420]',
+          ? 'border-[#2F2C29] bg-[#1F1D1B] text-[#D8D1C6] hover:text-[#EAE4DA] hover:border-[#EAE4DA]/35 hover:bg-[#272421]'
+          : 'border-[#E8E5DE] bg-white text-[#3D3B37] hover:text-[#141413] hover:bg-[#F1EFEA] dark:border-[#2F2C29] dark:bg-[#1F1D1B] dark:text-[#D8D1C6] dark:hover:text-[#EAE4DA] dark:hover:border-[#EAE4DA]/35 dark:hover:bg-[#2D2A27]',
         className
       )}
     >
