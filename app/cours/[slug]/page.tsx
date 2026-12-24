@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Check, CheckCircle2, Code2, FolderGit2, Play } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
-import { Footer } from '@/components/layout/Footer';
+import { FooterServer } from '@/components/layout/FooterServer';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -91,7 +91,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
             </div>
           </Card>
         </main>
-        <Footer />
+        <FooterServer />
       </div>
     );
   }
@@ -563,7 +563,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
           </div>
         </main>
 
-        <Footer />
+        <FooterServer />
       </div>
     </>
   );

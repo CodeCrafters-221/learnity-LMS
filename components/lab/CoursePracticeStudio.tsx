@@ -25,9 +25,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
-import { LabAiTutorPanel } from '@/components/lab/LabAiTutorPanel';
 import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
+
+// Panneau tuteur IA : chunk chargé seulement à la première ouverture (clic).
+const LabAiTutorPanel = dynamic(
+  () => import('@/components/lab/LabAiTutorPanel').then((mod) => mod.LabAiTutorPanel),
+  { ssr: false }
+);
 import {
   LabLayoutSwitcher,
   readStoredLabLayout,
@@ -73,7 +79,19 @@ export function CoursePracticeStudio({
 }: CoursePracticeStudioProps) {
   const { state, setStateDirect } = useAppState();
   const learningState = useQuery(api.learning.getMyLearningState, {});
-  const markExerciseMutation = useMutation(api.learning.markExerciseComplete);
+  const markExerciseMutation = useMutation(api.learning.markExerciseComplete).withOptimisticUpdate(
+    (store, args) => {
+      const current = store.getQuery(api.learning.getMyLearningState, {});
+      if (current) {
+        store.setQuery(api.learning.getMyLearningState, {}, {
+          ...current,
+          completedExerciseKeys: current.completedExerciseKeys.includes(args.lessonKey)
+            ? current.completedExerciseKeys
+            : [...current.completedExerciseKeys, args.lessonKey],
+        });
+      }
+    }
+  );
   const {
     workspace,
     sectionSnippets,
@@ -850,7 +868,8 @@ export function CoursePracticeStudio({
           }
         />
 
-        {/* Docked Side Panel (overlay on mobile): Tuteur IA */}
+        {/* Docked Side Panel (overlay on mobile): Tuteur IA — montée au premier clic */}
+        {drawerOpen && (
         <LabAiTutorPanel
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
@@ -868,6 +887,7 @@ export function CoursePracticeStudio({
             )
           }
         />
+        )}
 
         {/* Left Pane: Minimal Multi-File Editor */}
         <section

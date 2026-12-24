@@ -1,10 +1,5 @@
-'use client';
-
 import Link from 'next/link';
-import { useQuery } from 'convex/react';
-import { api } from '@/convex/_generated/api';
 import { BrandLogo } from '@/components/shared/BrandLogo';
-import { Separator } from '@/components/ui/separator';
 
 const FALLBACK_DOMAINS = [
   'Développement web',
@@ -12,12 +7,9 @@ const FALLBACK_DOMAINS = [
   'IA',
 ];
 
-export function Footer() {
-  const liveCategories = useQuery(api.categories.list, {});
+export function Footer({ domains }: { domains?: string[] }) {
   const domainLinks =
-    liveCategories && liveCategories.length > 0
-      ? liveCategories.slice(0, 5).map((cat) => cat.domain)
-      : FALLBACK_DOMAINS;
+    domains && domains.length > 0 ? domains.slice(0, 5) : FALLBACK_DOMAINS;
 
   return (
     <footer className="bg-[#141413] text-white mt-16">
@@ -69,11 +61,6 @@ export function Footer() {
                   Contact
                 </Link>
               </li>
-              {/* <li>
-                <Link href="/admin" className="hover:text-white transition-colors">
-                  Espace équipe
-                </Link>
-              </li> */}
             </ul>
           </div>
 
@@ -94,7 +81,7 @@ export function Footer() {
           </div>
         </div>
 
-        <Separator className="bg-[#262522]" />
+        <div role="separator" className="h-px w-full shrink-0 bg-[#262522]" />
 
         <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#9C978F]">
           <p>© 2026 Learnity · Dakar, Sénégal</p>

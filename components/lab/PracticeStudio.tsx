@@ -27,9 +27,15 @@ import {
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import dynamic from 'next/dynamic';
 import { CheckpointTimeline } from '@/components/lab/CheckpointTimeline';
-import { LabAiTutorPanel } from '@/components/lab/LabAiTutorPanel';
 import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
+
+// Panneau tuteur IA : chunk chargé seulement à la première ouverture (clic).
+const LabAiTutorPanel = dynamic(
+  () => import('@/components/lab/LabAiTutorPanel').then((mod) => mod.LabAiTutorPanel),
+  { ssr: false }
+);
 import {
   LabLayoutSwitcher,
   readStoredLabLayout,
@@ -1038,7 +1044,8 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
           }
         />
 
-        {/* Docked Side Panel (overlay on mobile): Tuteur IA */}
+        {/* Docked Side Panel (overlay on mobile): Tuteur IA — montée au premier clic */}
+        {drawerOpen && (
         <LabAiTutorPanel
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
@@ -1057,6 +1064,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
             )
           }
         />
+        )}
 
         {/* Left Pane: Minimal Code Editor */}
         <section

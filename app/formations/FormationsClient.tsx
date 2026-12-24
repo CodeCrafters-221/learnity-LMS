@@ -648,7 +648,9 @@ export default function FormationsPage({
           />
         </Suspense>
       </main>
-      <Footer />
+      <Footer
+        domains={initialCategories.slice(0, 5).map((cat) => cat.domain)}
+      />
     </div>
   );
 }

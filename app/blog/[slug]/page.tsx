@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Navbar } from '@/components/layout/Navbar';
-import { Footer } from '@/components/layout/Footer';
+import { FooterServer } from '@/components/layout/FooterServer';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -73,7 +73,7 @@ export default async function BlogArticlePage({ params }: PageProps) {
             Retour au blog
           </Button>
         </main>
-        <Footer />
+        <FooterServer />
       </div>
     );
   }
@@ -244,7 +244,7 @@ export default async function BlogArticlePage({ params }: PageProps) {
           </div>
         </main>
 
-        <Footer />
+        <FooterServer />
       </div>
     </>
   );

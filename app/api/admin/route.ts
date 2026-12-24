@@ -28,6 +28,7 @@ import type {
   WorkspaceFiles,
   WorkspaceTabKey,
 } from '@/lib/core/lab-types';
+import type { LessonContentBlock } from '@/lib/core/lesson-blocks';
 import type {
   Course,
   CourseStatus,
@@ -473,6 +474,25 @@ export async function POST(req: NextRequest) {
             l.contentMarkdown = String(body.lessonContentMarkdown).trim()
               ? String(body.lessonContentMarkdown)
               : undefined;
+          }
+          if (body.lessonContentBlocks !== undefined) {
+            if (body.lessonContentBlocks === null) {
+              l.contentBlocks = undefined;
+            } else if (Array.isArray(body.lessonContentBlocks)) {
+              const sanitized = (body.lessonContentBlocks as LessonContentBlock[]).filter((b) => {
+                if (!b || typeof b !== 'object' || !('type' in b)) return false;
+                if (b.type === 'image') {
+                  const u = String(b.url ?? '').trim();
+                  return (
+                    /^https?:\/\//i.test(u) ||
+                    u.startsWith('/') ||
+                    /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(u)
+                  );
+                }
+                return true;
+              });
+              l.contentBlocks = sanitized.length > 0 ? sanitized : undefined;
+            }
           }
           if (body.lessonCodeLanguage !== undefined) {
             l.codeLanguage = String(body.lessonCodeLanguage).trim() || undefined;

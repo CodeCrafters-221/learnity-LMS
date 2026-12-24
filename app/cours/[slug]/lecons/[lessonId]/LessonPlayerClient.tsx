@@ -49,8 +49,32 @@ export default function LessonPlayerPage() {
   const router = useRouter();
   const { state } = useAppState();
   const learningState = useQuery(api.learning.getMyLearningState, {});
-  const markLessonMutation = useMutation(api.learning.markLessonComplete);
-  const markExerciseMutation = useMutation(api.learning.markExerciseComplete);
+  const markLessonMutation = useMutation(api.learning.markLessonComplete).withOptimisticUpdate(
+    (store, args) => {
+      const current = store.getQuery(api.learning.getMyLearningState, {});
+      if (current) {
+        store.setQuery(api.learning.getMyLearningState, {}, {
+          ...current,
+          completedLessonKeys: current.completedLessonKeys.includes(args.lessonKey)
+            ? current.completedLessonKeys
+            : [...current.completedLessonKeys, args.lessonKey],
+        });
+      }
+    }
+  );
+  const markExerciseMutation = useMutation(api.learning.markExerciseComplete).withOptimisticUpdate(
+    (store, args) => {
+      const current = store.getQuery(api.learning.getMyLearningState, {});
+      if (current) {
+        store.setQuery(api.learning.getMyLearningState, {}, {
+          ...current,
+          completedExerciseKeys: current.completedExerciseKeys.includes(args.lessonKey)
+            ? current.completedExerciseKeys
+            : [...current.completedExerciseKeys, args.lessonKey],
+        });
+      }
+    }
+  );
   const askQuestionMutation = useMutation(api.learning.askLessonQuestion);
 
   const [tab, setTab] = useState<'resume' | 'ressources' | 'questions' | 'programme'>('resume');
@@ -58,7 +82,6 @@ export default function LessonPlayerPage() {
   const [showSolution, setShowSolution] = useState(false);
   const [questionText, setQuestionText] = useState('');
   const [feedbackMsg, setFeedbackMsg] = useState('');
-  const [advancingNext, setAdvancingNext] = useState(false);
   const [aiExerciseFeedback, setAiExerciseFeedback] = useState<string | null>(null);
   const [aiExerciseLoading, setAiExerciseLoading] = useState(false);
 
@@ -295,24 +318,16 @@ export default function LessonPlayerPage() {
     : null;
 
   const handleGoNextLesson = async () => {
-    if (!nextLessonHref || advancingNext) return;
+    if (!nextLessonHref) return;
     if (isUnlocked && !isCompleted) {
-      setAdvancingNext(true);
-      try {
-        const data = await markLessonMutation({
-          lessonKey: currentLesson.id,
-          courseSlug: course.slug,
-        });
-        toast.success(
-          data.xpAdded > 0
-            ? `Leçon terminée (+${data.xpAdded} XP) !`
-            : 'Leçon marquée comme lue.'
-        );
-      } catch {
-        // Proceed to next lesson even if auto-completion fails transiently
-      } finally {
-        setAdvancingNext(false);
-      }
+      // Fire-and-forget: l'update optimiste marque la leçon comme terminée
+      // immédiatement, la navigation n'attend pas l'ack serveur.
+      void markLessonMutation({
+        lessonKey: currentLesson.id,
+        courseSlug: course.slug,
+      }).catch(() => {
+        // La complétion sera retentée au prochain passage sur la leçon.
+      });
     }
     router.push(nextLessonHref);
   };
@@ -720,10 +735,8 @@ export default function LessonPlayerPage() {
                     <Button
                       type="button"
                       onClick={handleGoNextLesson}
-                      disabled={advancingNext}
                       className="px-5 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-70"
                     >
-                      {advancingNext && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       <span>Leçon suivante →</span>
                     </Button>
                   )}

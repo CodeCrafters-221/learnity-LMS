@@ -111,6 +111,15 @@ export const getMediaFileUrl = query({
   },
 });
 
+export const resolveUploadedMediaUrl = mutation({
+  args: { storageId: v.id('_storage') },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, 'lesson:manage');
+    return await ctx.storage.getUrl(args.storageId);
+  },
+});
+
 /**
  * Called after the client POSTs a file to the Convex upload URL.
  * Saves the returned storageId to the lesson's videoStorageId field.
@@ -175,6 +184,7 @@ export const create = mutation({
     xpReward: v.optional(v.number()),
     summary: v.string(),
     contentMarkdown: v.optional(v.string()),
+    contentBlocksJson: v.optional(v.string()),
     videoUrl: v.optional(v.string()),
     videoFileName: v.optional(v.string()),
     videoSourceType: v.optional(v.union(v.literal('upload'), v.literal('url'))),
@@ -225,6 +235,7 @@ export const create = mutation({
       xpReward: Math.max(0, args.xpReward ?? (args.type === 'Quiz' ? 50 : 10)),
       summary: args.summary.trim() || 'Contenu pédagogique Learnity.',
       contentMarkdown: args.contentMarkdown,
+      contentBlocksJson: args.contentBlocksJson,
       videoUrl: args.videoUrl?.trim(),
       videoFileName: args.videoFileName?.trim(),
       videoSourceType: args.videoSourceType,
@@ -262,6 +273,7 @@ export const update = mutation({
     xpReward: v.optional(v.number()),
     summary: v.optional(v.string()),
     contentMarkdown: v.optional(v.string()),
+    contentBlocksJson: v.optional(v.string()),
     videoUrl: v.optional(v.string()),
     videoFileName: v.optional(v.string()),
     videoSourceType: v.optional(v.union(v.literal('upload'), v.literal('url'))),
@@ -299,6 +311,7 @@ export const update = mutation({
       ...(args.xpReward !== undefined ? { xpReward: Math.max(0, args.xpReward) } : {}),
       ...(args.summary !== undefined ? { summary: args.summary } : {}),
       ...(args.contentMarkdown !== undefined ? { contentMarkdown: args.contentMarkdown } : {}),
+      ...(args.contentBlocksJson !== undefined ? { contentBlocksJson: args.contentBlocksJson } : {}),
       ...(args.videoUrl !== undefined ? { videoUrl: args.videoUrl.trim() || undefined } : {}),
       ...(args.videoFileName !== undefined ? { videoFileName: args.videoFileName.trim() || undefined } : {}),
       ...(args.videoSourceType !== undefined ? { videoSourceType: args.videoSourceType } : {}),

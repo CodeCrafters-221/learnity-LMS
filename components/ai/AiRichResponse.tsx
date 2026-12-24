@@ -1,7 +1,18 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import { X, ZoomIn } from 'lucide-react';
 import { CodeBlock } from '@/components/shared/CodeBlock';
+
+function isSafeImageUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  return (
+    /^https?:\/\//i.test(trimmed) ||
+    trimmed.startsWith('/') ||
+    /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(trimmed)
+  );
+}
 
 /**
  * Renders inline markdown: **bold**, *italic*, and `inline code`.
@@ -68,6 +79,7 @@ function renderInline(
 
 type Block =
   | { type: 'code'; language: string; code: string }
+  | { type: 'image'; alt: string; url: string }
   | { type: 'heading'; level: 1 | 2 | 3; text: string }
   | { type: 'blockquote'; lines: string[] }
   | { type: 'ul'; items: string[] }
@@ -111,6 +123,18 @@ function parseMarkdownBlocks(raw: string): Block[] {
     // 3. Horizontal rule
     if (/^(-{3,}|\*{3,})$/.test(trimmed)) {
       blocks.push({ type: 'hr' });
+      i++;
+      continue;
+    }
+
+    // 3b. Standalone image ![alt](url)
+    const imageMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    if (imageMatch && isSafeImageUrl(imageMatch[2])) {
+      blocks.push({
+        type: 'image',
+        alt: imageMatch[1].trim() || 'Illustration de la leçon',
+        url: imageMatch[2].trim(),
+      });
       i++;
       continue;
     }
@@ -163,6 +187,7 @@ function parseMarkdownBlocks(raw: string): Block[] {
       i < lines.length &&
       lines[i].trim() !== '' &&
       !lines[i].trim().startsWith('```') &&
+      !/^!\[[^\]]*\]\([^)]+\)$/.test(lines[i].trim()) &&
       !/^#{1,4}\s+/.test(lines[i].trim()) &&
       !lines[i].trim().startsWith('>') &&
       !/^[-*•]\s+/.test(lines[i].trim()) &&
@@ -189,6 +214,7 @@ export function AiRichResponse({
   className?: string;
   variant?: 'light' | 'dark';
 }) {
+  const [zoomedImage, setZoomedImage] = useState<{ url: string; alt: string } | null>(null);
   const blocks = parseMarkdownBlocks(content);
   const isDark = variant === 'dark';
 
@@ -197,6 +223,7 @@ export function AiRichResponse({
   }
 
   return (
+    <>
     <div
       className={`space-y-3 text-xs sm:text-[13.5px] leading-relaxed ${
         isDark ? 'text-[#D8D3C9]' : 'text-[#2D2B28]'
@@ -209,6 +236,45 @@ export function AiRichResponse({
               <div key={idx} className="my-2">
                 <CodeBlock language={block.language} code={block.code} />
               </div>
+            );
+
+          case 'image':
+            return (
+              <figure
+                key={idx}
+                className={`my-2 rounded-2xl border p-2.5 sm:p-3 space-y-2 ${
+                  isDark
+                    ? 'bg-[#1C1B19] border-[#2E2C27]'
+                    : 'bg-white border-[#E8E5DE]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setZoomedImage({ url: block.url, alt: block.alt })}
+                  className="group relative block w-full overflow-hidden rounded-xl border border-[#E8E5DE]/60 bg-[#FAF8F5] cursor-zoom-in text-left"
+                  aria-label="Agrandir l'illustration"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={block.url}
+                    alt={block.alt}
+                    className="w-full h-auto max-h-[480px] object-contain mx-auto"
+                  />
+                  <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#141413]/85 text-white text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity">
+                    <ZoomIn className="w-3 h-3" />
+                    Agrandir
+                  </span>
+                </button>
+                {block.alt && block.alt !== 'Illustration de la leçon' && (
+                  <figcaption
+                    className={`text-[11px] leading-relaxed px-1 ${
+                      isDark ? 'text-[#A8A39B]' : 'text-[#6E6B65]'
+                    }`}
+                  >
+                    {block.alt}
+                  </figcaption>
+                )}
+              </figure>
             );
 
           case 'heading':
@@ -322,5 +388,38 @@ export function AiRichResponse({
         }
       })}
     </div>
+    {zoomedImage && (
+      <div
+        className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+        onClick={() => setZoomedImage(null)}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Illustration agrandie"
+      >
+        <div
+          className="relative max-w-5xl max-h-[90vh] bg-white rounded-2xl p-3 sm:p-4 space-y-2 shadow-2xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => setZoomedImage(null)}
+            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-[#141413] text-white flex items-center justify-center hover:bg-[#FF5218] transition-colors cursor-pointer z-10"
+            aria-label="Fermer l'image"
+          >
+            <X className="w-4 h-4" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={zoomedImage.url}
+            alt={zoomedImage.alt}
+            className="max-w-full max-h-[80vh] object-contain rounded-xl mx-auto"
+          />
+          {zoomedImage.alt && zoomedImage.alt !== 'Illustration de la leçon' && (
+            <p className="text-xs text-[#6E6B65] text-center">{zoomedImage.alt}</p>
+          )}
+        </div>
+      </div>
+    )}
+    </>
   );
 }
