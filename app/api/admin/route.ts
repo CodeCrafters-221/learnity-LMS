@@ -2245,6 +2245,10 @@ export async function POST(req: NextRequest) {
       tests: sanitizeTests(body.tests),
       solutionFiles: sanitizeFiles(body.solutionFiles),
       solutionExplanation: String(body.solutionExplanation ?? '').trim(),
+      sandboxUrl:
+        typeof body.sandboxUrl === 'string' && /^https:\/\//i.test(body.sandboxUrl.trim())
+          ? body.sandboxUrl.trim().slice(0, 320)
+          : undefined,
       scrimSteps: sanitizeScrimSteps(body.scrimSteps),
       isPublished: body.isPublished !== false,
     };
@@ -2307,6 +2311,10 @@ export async function POST(req: NextRequest) {
       tests: sanitizeTests(body.tests),
       solutionFiles: sanitizeFiles(body.solutionFiles),
       solutionExplanation: String(body.solutionExplanation ?? '').trim(),
+      sandboxUrl:
+        typeof body.sandboxUrl === 'string' && /^https:\/\//i.test(body.sandboxUrl.trim())
+          ? body.sandboxUrl.trim().slice(0, 320)
+          : undefined,
       scrimSteps: sanitizeScrimSteps(body.scrimSteps),
       isPublished: body.isPublished !== false,
     };

@@ -56,6 +56,7 @@ export async function getPracticeExercisePageData(slug: string) {
       tests: convexExercise.tests,
       solutionFiles: convexExercise.solutionFiles,
       solutionExplanation: convexExercise.solutionExplanation,
+      sandboxUrl: convexExercise.sandboxUrl,
       scrimSteps: convexExercise.scrimSteps,
       isPublished: convexExercise.isPublished,
     };
@@ -92,6 +93,7 @@ export async function getPracticeExercisePageData(slug: string) {
       tests: convexChallenge.tests,
       solutionFiles: convexChallenge.solutionFiles,
       solutionExplanation: convexChallenge.solutionExplanation,
+      sandboxUrl: convexChallenge.sandboxUrl,
       scrimSteps: convexChallenge.scrimSteps,
       isPublished: convexChallenge.isPublished,
     };

@@ -83,6 +83,7 @@ export default async function PracticeExercisePage({ params }: PageProps) {
           tests={exercise.tests}
           solutionFiles={exercise.solutionFiles}
           solutionExplanation={exercise.solutionExplanation}
+          sandboxUrl={exercise.sandboxUrl}
           scrimSteps={exercise.scrimSteps}
           backHref="/pratique"
           backLabel="Exercices & Défis"
@@ -115,6 +116,7 @@ export default async function PracticeExercisePage({ params }: PageProps) {
         tests={challenge.tests}
         solutionFiles={challenge.solutionFiles}
         solutionExplanation={challenge.solutionExplanation}
+        sandboxUrl={challenge.sandboxUrl}
         scrimSteps={challenge.scrimSteps}
         backHref="/pratique"
         backLabel="Exercices & Défis"

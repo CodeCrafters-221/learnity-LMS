@@ -98,6 +98,7 @@ export interface CodingExercise {
   tests: AutomatedTestCase[];
   solutionFiles: WorkspaceFiles;
   solutionExplanation: string;
+  sandboxUrl?: string;
   scrimSteps?: ScrimCheckpoint[];
   isPublished: boolean;
 }
@@ -119,6 +120,7 @@ export interface CodingChallenge {
   tests: AutomatedTestCase[];
   solutionFiles: WorkspaceFiles;
   solutionExplanation: string;
+  sandboxUrl?: string;
   scrimSteps?: ScrimCheckpoint[];
   isPublished: boolean;
 }

@@ -30,7 +30,9 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 export default function PratiquePage() {
   const { state } = useAppState();
   const [sectionTab, setSectionTab] = useState<'exercices' | 'defis'>('exercices');
-  const [langFilter, setLangFilter] = useState<'tous' | CodeLanguage>('tous');
+  const [langFilter, setLangFilter] = useState<
+    'tous' | CodeLanguage | 'react' | 'nextjs'
+  >('tous');
   const [diffFilter, setDiffFilter] = useState<'tous' | LabDifficulty>('tous');
 
   const exercises = useMemo(
@@ -65,7 +67,16 @@ export default function PratiquePage() {
 
   const filteredExercises = useMemo(() => {
     return exercises.filter((ex) => {
-      if (langFilter !== 'tous' && ex.primaryLanguage !== langFilter) return false;
+      if (langFilter === 'react' && ex.category !== 'React') return false;
+      if (langFilter === 'nextjs' && ex.category !== 'Next.js') return false;
+      if (
+        langFilter !== 'tous' &&
+        langFilter !== 'react' &&
+        langFilter !== 'nextjs' &&
+        ex.primaryLanguage !== langFilter
+      ) {
+        return false;
+      }
       if (diffFilter !== 'tous' && ex.difficulty !== diffFilter) return false;
       return true;
     });
@@ -73,7 +84,17 @@ export default function PratiquePage() {
 
   const filteredChallenges = useMemo(() => {
     return challenges.filter((ch) => {
-      if (langFilter !== 'tous' && ch.primaryLanguage !== langFilter) return false;
+      const hay = `${ch.slug} ${ch.title} ${(ch.tags ?? []).join(' ')}`.toLowerCase();
+      if (langFilter === 'react' && !/\breact\b/.test(hay)) return false;
+      if (langFilter === 'nextjs' && !/\bnext\.?js|nextjs\b/.test(hay)) return false;
+      if (
+        langFilter !== 'tous' &&
+        langFilter !== 'react' &&
+        langFilter !== 'nextjs' &&
+        ch.primaryLanguage !== langFilter
+      ) {
+        return false;
+      }
       if (diffFilter !== 'tous' && ch.difficulty !== diffFilter) return false;
       return true;
     });
@@ -92,7 +113,7 @@ export default function PratiquePage() {
               Exercices & Défis de code
             </h1>
             <p className="text-xs sm:text-sm text-[#6E6B65] mt-1">
-              Écris du HTML, CSS, JavaScript et TypeScript, exécute dans une sandbox isolée et valide avec nos tests automatisés.
+              Écris du HTML, CSS, JavaScript, TypeScript, React et Next.js, exécute dans une sandbox isolée, ouvre dans CodeSandbox et valide avec nos tests automatisés.
             </p>
           </div>
 
@@ -188,7 +209,11 @@ export default function PratiquePage() {
             <Select
               value={langFilter}
               onValueChange={(value) => {
-                if (value !== null) setLangFilter(value as 'tous' | CodeLanguage);
+                if (value !== null) {
+                  setLangFilter(
+                    value as 'tous' | CodeLanguage | 'react' | 'nextjs'
+                  );
+                }
               }}
             >
               <SelectTrigger
@@ -198,17 +223,23 @@ export default function PratiquePage() {
                 <SelectValue>
                   {langFilter === 'tous'
                     ? 'Tous les langages'
-                    : langFilter === 'html'
-                      ? 'HTML5'
-                      : langFilter === 'css'
-                        ? 'CSS3'
-                        : langFilter === 'javascript'
-                          ? 'JavaScript'
-                          : 'TypeScript'}
+                    : langFilter === 'react'
+                      ? 'React'
+                      : langFilter === 'nextjs'
+                        ? 'Next.js'
+                        : langFilter === 'html'
+                          ? 'HTML5'
+                          : langFilter === 'css'
+                            ? 'CSS3'
+                            : langFilter === 'javascript'
+                              ? 'JavaScript'
+                              : 'TypeScript'}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
                 <SelectItem value="tous" className="text-xs">Tous les langages</SelectItem>
+                <SelectItem value="react" className="text-xs">React</SelectItem>
+                <SelectItem value="nextjs" className="text-xs">Next.js</SelectItem>
                 <SelectItem value="html" className="text-xs">HTML5</SelectItem>
                 <SelectItem value="css" className="text-xs">CSS3</SelectItem>
                 <SelectItem value="javascript" className="text-xs">JavaScript</SelectItem>

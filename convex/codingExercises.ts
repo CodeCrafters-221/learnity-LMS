@@ -101,6 +101,7 @@ export const upsertExercise = mutation({
     tests: v.array(automatedTestValidator),
     solutionFiles: workspaceFilesValidator,
     solutionExplanation: v.string(),
+    sandboxUrl: v.optional(v.string()),
     scrimSteps: v.optional(v.array(scrimCheckpointValidator)),
     isPublished: v.boolean(),
   },
