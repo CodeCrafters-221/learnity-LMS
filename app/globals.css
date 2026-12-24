@@ -41,37 +41,37 @@
 
 .dark {
   color-scheme: dark;
-  --background: #161514;
-  --foreground: #EAE4DA;
-  --card: #1F1D1B;
-  --card-foreground: #EAE4DA;
-  --popover: #252320;
-  --popover-foreground: #EAE4DA;
-  --primary: #EAE4DA;
-  --primary-foreground: #161514;
-  --secondary: #2D2A27;
-  --secondary-foreground: #EAE4DA;
-  --muted: #262421;
-  --muted-foreground: #968F85;
-  --accent: #31211B;
-  --accent-foreground: #F2855C;
+  --background: #211F1D;
+  --foreground: #EFEAE2;
+  --card: #2A2724;
+  --card-foreground: #EFEAE2;
+  --popover: #312E2A;
+  --popover-foreground: #EFEAE2;
+  --primary: #EFEAE2;
+  --primary-foreground: #211F1D;
+  --secondary: #383430;
+  --secondary-foreground: #EFEAE2;
+  --muted: #302D29;
+  --muted-foreground: #A69F95;
+  --accent: #3B2821;
+  --accent-foreground: #F48E68;
   --destructive: #E55353;
   --destructive-foreground: #FAF7F2;
-  --border: #2F2C29;
-  --input: #3E3A35;
+  --border: #3D3934;
+  --input: #4C4741;
   --ring: #FF5218;
   --chart-1: #FF6330;
   --chart-2: #F5DC70;
-  --chart-3: #EAE4DA;
+  --chart-3: #EFEAE2;
   --chart-4: #4ADE98;
-  --chart-5: #968F85;
-  --sidebar: #1B1918;
-  --sidebar-foreground: #EAE4DA;
+  --chart-5: #A69F95;
+  --sidebar: #262321;
+  --sidebar-foreground: #EFEAE2;
   --sidebar-primary: #FF5218;
   --sidebar-primary-foreground: #FAF7F2;
-  --sidebar-accent: #272421;
-  --sidebar-accent-foreground: #EAE4DA;
-  --sidebar-border: #2D2A27;
+  --sidebar-accent: #332F2B;
+  --sidebar-accent-foreground: #EFEAE2;
+  --sidebar-border: #3A3631;
   --sidebar-ring: #FF5218;
 }
 
@@ -144,33 +144,34 @@
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
     background-image:
-      radial-gradient(ellipse 68% 48% at 14% -4%, rgba(255, 255, 255, 0.45), transparent 64%),
+      radial-gradient(ellipse 72% 52% at 14% -4%, rgba(255, 255, 255, 0.62), transparent 66%),
+      radial-gradient(ellipse 50% 36% at 86% 6%, rgba(255, 82, 24, 0.045), transparent 62%),
       repeating-linear-gradient(
         45deg,
-        rgba(20, 20, 19, 0.026) 0 1px,
+        rgba(20, 20, 19, 0.042) 0 1px,
         transparent 1px 56px
       ),
       repeating-linear-gradient(
         -45deg,
-        rgba(20, 20, 19, 0.026) 0 1px,
+        rgba(20, 20, 19, 0.042) 0 1px,
         transparent 1px 56px
       );
     background-attachment: fixed;
   }
 
-  /* Learnity warm editorial dark canvas: velvety charcoal + soft spotlight + whisper diamond lattice */
+  /* Learnity warm editorial dark canvas: soft charcoal + luminous spotlight + crisp diamond lattice */
   .dark body {
     background-image:
-      radial-gradient(ellipse 68% 48% at 14% -4%, rgba(234, 228, 218, 0.048), transparent 64%),
-      radial-gradient(ellipse 46% 32% at 86% 6%, rgba(255, 82, 24, 0.035), transparent 60%),
+      radial-gradient(ellipse 72% 52% at 14% -4%, rgba(239, 234, 226, 0.11), transparent 66%),
+      radial-gradient(ellipse 50% 36% at 86% 6%, rgba(255, 82, 24, 0.085), transparent 62%),
       repeating-linear-gradient(
         45deg,
-        rgba(234, 228, 218, 0.012) 0 1px,
+        rgba(239, 234, 226, 0.038) 0 1px,
         transparent 1px 56px
       ),
       repeating-linear-gradient(
         -45deg,
-        rgba(234, 228, 218, 0.012) 0 1px,
+        rgba(239, 234, 226, 0.038) 0 1px,
         transparent 1px 56px
       );
     background-attachment: fixed;
@@ -202,9 +203,9 @@
 }
 
 .dark .highlight-white {
-  background: #EAE4DA;
-  color: #161514;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  background: #EFEAE2;
+  color: #211F1D;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
 }
 
 /*
@@ -248,18 +249,18 @@
   :where(.dark) .bg-\[\#FAF8F5\]\/95,
   :where(.dark) .bg-\[\#FAF8F5\]\/90,
   :where(.dark) .bg-\[\#FAF8F5\]\/80 {
-    background-color: rgba(22, 21, 20, 0.86);
+    background-color: rgba(33, 31, 29, 0.86);
   }
   :where(.dark) .bg-white,
   :where(.dark) .bg-\[\#FFFFFF\] {
     background-color: var(--card);
-    box-shadow: inset 0 1px 0 rgba(234, 228, 218, 0.045);
+    box-shadow: inset 0 1px 0 rgba(239, 234, 226, 0.055);
   }
   :where(.dark) .bg-white\/95,
   :where(.dark) .bg-white\/90,
   :where(.dark) .bg-white\/80,
   :where(.dark) .bg-white\/70 {
-    background-color: rgba(31, 29, 27, 0.92);
+    background-color: rgba(42, 39, 36, 0.92);
   }
   :where(.dark) .bg-\[\#F7F4EE\] {
     background-color: var(--sidebar);
@@ -297,10 +298,10 @@
 
   /* Deep architectural ink panels (footer, hero frame, dark showcase cards) */
   :where(.dark) .bg-\[\#141413\] {
-    background-color: #11100F;
+    background-color: #1A1817;
   }
   :where(.dark) :is(div, section, aside).bg-\[\#141413\] {
-    box-shadow: inset 0 0 0 1px rgba(234, 228, 218, 0.07);
+    box-shadow: inset 0 0 0 1px rgba(239, 234, 226, 0.08);
   }
 
   /* Soft hover surfaces */
@@ -324,14 +325,14 @@
   :where(.dark) .hover\:bg-\[\#FCFBF8\]:hover,
   :where(.dark) .hover\:bg-\[\#FFFCFA\]:hover,
   :where(.dark) .hover\:bg-white:hover {
-    background-color: #2D2A27;
+    background-color: #383430;
   }
 
   /* Signature warm Papier ivory CTAs & active pills (editorial inversion of light mode) */
   :where(.dark) :is(a, button).bg-\[\#141413\].text-white {
-    background-color: #EAE4DA;
-    color: #161514;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 20px -12px rgba(234, 228, 218, 0.25);
+    background-color: #EFEAE2;
+    color: #211F1D;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 20px -12px rgba(239, 234, 226, 0.25);
   }
   :where(.dark) :is(a, button).bg-\[\#141413\].text-white .text-\[\#C9C4BB\],
   :where(.dark) :is(a, button).bg-\[\#141413\].text-white .text-\[\#A6A199\],
@@ -341,21 +342,21 @@
     color: #4A4640;
   }
   :where(.dark) :is(a, button).bg-\[\#141413\].text-white .text-white {
-    color: #161514;
+    color: #211F1D;
   }
   :where(.dark) :is(a, button).bg-\[\#141413\].text-white:hover,
   :where(.dark) :is(a, button).hover\:bg-\[\#2A2926\]:hover {
-    background-color: #F5F1EA;
-    color: #141413;
+    background-color: #F7F4EE;
+    color: #1A1817;
   }
 
   /* Dark interactive containers without direct .text-white (e.g. sidebar XP card) */
   :where(.dark) :is(a, button).bg-\[\#141413\]:not(.text-white) {
-    background-color: #131211;
-    box-shadow: inset 0 0 0 1px #2F2C29;
+    background-color: #1D1B19;
+    box-shadow: inset 0 0 0 1px #3D3934;
   }
   :where(.dark) :is(a, button).bg-\[\#141413\]:not(.text-white):hover {
-    background-color: #22201D;
+    background-color: #2C2926;
   }
 
   /* Tinted semantic surfaces (orange, green, amber, red, blue/indigo) */
@@ -438,17 +439,17 @@
 
   /* Large yellow brand banners (UNCHK, Newsletter) -> smoky warm stone ("blanc sombre") */
   :where(.dark) .rounded-3xl.bg-\[\#FCE068\] {
-    background: linear-gradient(135deg, #2D2A26 0%, #23211E 100%);
-    border-color: rgba(234, 228, 218, 0.14);
-    box-shadow: inset 0 1px 0 rgba(234, 228, 218, 0.08);
+    background: linear-gradient(135deg, #35312C 0%, #2B2824 100%);
+    border-color: rgba(239, 234, 226, 0.16);
+    box-shadow: inset 0 1px 0 rgba(239, 234, 226, 0.09);
   }
   :where(.dark) .rounded-3xl.bg-\[\#FCE068\] .bg-white {
-    background-color: #181715;
-    border-color: #34312C;
+    background-color: #24211E;
+    border-color: #423E38;
   }
   :where(.dark) .rounded-3xl.bg-\[\#FCE068\] .bg-white .bg-white {
-    background-color: #23211E;
-    border-color: #3E3A35;
+    background-color: #2D2A26;
+    border-color: #4C4741;
   }
 
   /* Harmonized warm Papier & stone typography */
