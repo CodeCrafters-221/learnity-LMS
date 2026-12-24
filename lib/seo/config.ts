@@ -87,11 +87,11 @@ export const STATIC_SEO_ROUTES: StaticRouteSeoPreset[] = [
     changeFrequency: 'weekly',
   },
   {
-    routeKey: '/abonnement',
-    label: 'Abonnement & Tarifs',
-    defaultTitle: 'Tarifs & Abonnement Premium — Wave, Orange Money, Visa',
+    routeKey: '/premium',
+    label: 'Tarifs & abonnement Premium',
+    defaultTitle: 'Tarifs & Abonnement Premium — Wave, Orange Money',
     defaultDescription:
-      'Accède à toutes les formations Learnity avec Premium (3 500 FCFA/mois sans prélèvement automatique) ou achète un cours à vie. Paiement Wave, Orange Money et Visa.',
+      'Découvre les offres Learnity : Premium mensuel ou annuel en FCFA, sans prélèvement automatique, ou achat d’un cours à vie. Paiement Wave ou Orange Money via WhatsApp.',
     defaultKeywords: [
       'tarif Learnity',
       'abonnement formation tech FCFA',
@@ -179,7 +179,7 @@ export function getSiteUrl(): string {
 
   const fallback =
     process.env.NODE_ENV === 'production'
-      ? 'https://learnity.sn'
+      ? 'https://learnity.tech'
       : 'http://localhost:3000';
 
   const raw = configured || fallback;

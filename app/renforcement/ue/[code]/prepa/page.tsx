@@ -31,10 +31,74 @@ export default function PrepaExamenPage() {
       : 'examen';
   const { state, setStateDirect } = useAppState();
   const learningState = useQuery(api.learning.getMyLearningState, {});
-  const markProbableMutation = useMutation(api.learning.markProbableQuestion);
-  const markFlashcardMutation = useMutation(api.learning.markFlashcard);
-  const resetFlashcardsMutation = useMutation(api.learning.resetFlashcards);
-  const toggleChecklistMutation = useMutation(api.learning.togglePrepaChecklist);
+  const markProbableMutation = useMutation(api.learning.markProbableQuestion).withOptimisticUpdate(
+    (store, args) => {
+      const current = store.getQuery(api.learning.getMyLearningState, {});
+      if (!current) return;
+      const known = new Set(current.knownQuestionKeys);
+      const review = new Set(current.reviewQuestionKeys);
+      if (args.status === 'known') {
+        known.add(args.questionKey);
+        review.delete(args.questionKey);
+      } else {
+        review.add(args.questionKey);
+        known.delete(args.questionKey);
+      }
+      store.setQuery(api.learning.getMyLearningState, {}, {
+        ...current,
+        knownQuestionKeys: Array.from(known),
+        reviewQuestionKeys: Array.from(review),
+      });
+    }
+  );
+  const markFlashcardMutation = useMutation(api.learning.markFlashcard).withOptimisticUpdate(
+    (store, args) => {
+      const current = store.getQuery(api.learning.getMyLearningState, {});
+      if (!current) return;
+      const known = new Set(current.knownFlashcardKeys);
+      const review = new Set(current.reviewFlashcardKeys);
+      if (args.status === 'known') {
+        known.add(args.flashcardId);
+        review.delete(args.flashcardId);
+      } else if (args.status === 'review') {
+        review.add(args.flashcardId);
+        known.delete(args.flashcardId);
+      } else {
+        known.delete(args.flashcardId);
+        review.delete(args.flashcardId);
+      }
+      store.setQuery(api.learning.getMyLearningState, {}, {
+        ...current,
+        knownFlashcardKeys: Array.from(known),
+        reviewFlashcardKeys: Array.from(review),
+      });
+    }
+  );
+  const resetFlashcardsMutation = useMutation(api.learning.resetFlashcards).withOptimisticUpdate(
+    (store, args) => {
+      const current = store.getQuery(api.learning.getMyLearningState, {});
+      if (!current) return;
+      const targetIds = new Set(args.flashcardIds);
+      store.setQuery(api.learning.getMyLearningState, {}, {
+        ...current,
+        knownFlashcardKeys: current.knownFlashcardKeys.filter((id) => !targetIds.has(id)),
+        reviewFlashcardKeys: current.reviewFlashcardKeys.filter((id) => !targetIds.has(id)),
+      });
+    }
+  );
+  const toggleChecklistMutation = useMutation(api.learning.togglePrepaChecklist).withOptimisticUpdate(
+    (store, args) => {
+      const current = store.getQuery(api.learning.getMyLearningState, {});
+      if (!current) return;
+      const key = `${args.ueCode.trim().toUpperCase()}:${args.itemId.trim()}`;
+      store.setQuery(api.learning.getMyLearningState, {}, {
+        ...current,
+        prepaChecklistKeys: current.prepaChecklistKeys.includes(key)
+          ? current.prepaChecklistKeys.filter((k) => k !== key)
+          : [...current.prepaChecklistKeys, key],
+      });
+    }
+  );
 
   const [tab, setTab] = useState<'examen' | 'questions' | 'flashcards' | 'checklist'>(initialTab);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});

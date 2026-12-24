@@ -1,9 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useQuery } from 'convex/react';
 import { Check } from 'lucide-react';
-import { api } from '@/convex/_generated/api';
+import { useAppState } from '@/components/providers/AppProvider';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import {
@@ -23,6 +22,14 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { PRICING_FAQS } from '@/lib/data/pricing-faqs';
+import {
+  LEARNITY_PLANS,
+  formatFcfa,
+  getPlanCtaLabel,
+  getPlanDiscountPercent,
+  getPlansForDisplay,
+} from '@/lib/core/plans';
 
 // ─── Données statiques (non gérées par l'admin) ──────────────────────────────
 
@@ -37,82 +44,18 @@ const COMPARISON_ROWS = [
   { label: "Questions à l'équipe Learnity", free: '✓', lifetime: '✓', premium: '✓' },
 ];
 
-const FAQS = [
-  {
-    q: 'Comment payer avec Wave ou Orange Money ?',
-    a: "Choisis ton offre, puis Wave ou Orange Money : tu confirmes le paiement sur ton téléphone et ton accès s'ouvre dès la confirmation.",
-  },
-  {
-    q: "L'abonnement se renouvelle-t-il tout seul ?",
-    a: 'Non. Learnity fonctionne en prépayé sans prélèvement automatique. Tu reçois un rappel 3 jours avant la fin, puis 5 jours de grâce.',
-  },
-  {
-    q: 'Que se passe-t-il à la fin de mon abonnement ?',
-    a: "Tu conserves toute ta progression, tes XP et les cours achetés à vie. Seuls les contenus réservés à Premium se verrouillent jusqu'au renouvellement.",
-  },
-  {
-    q: "Quelle différence entre Premium et l'achat d'un cours ?",
-    a: "L'achat à vie te donne un accès permanent à un cours précis (PDF et code source inclus), même sans abonnement actif. Premium ouvre tout le catalogue de formations.",
-  },
-];
-
-// Plans affichés quand Convex n'est pas encore peuplé
-const FALLBACK_PLANS = [
-  {
-    planId: 'free',
-    name: 'Gratuit',
-    priceFcfa: 0,
-    periodLabel: '',
-    description: 'Pour découvrir les cours.',
-    highlighted: false,
-    discountBadge: undefined as string | undefined,
-  },
-  {
-    planId: 'premium_monthly',
-    name: 'Premium mensuel',
-    priceFcfa: 3500,
-    periodLabel: '/ mois',
-    description: "30 jours d'accès à toutes les formations.",
-    highlighted: false,
-    discountBadge: undefined as string | undefined,
-  },
-  {
-    planId: 'premium_annual',
-    name: 'Premium annuel',
-    priceFcfa: 29000,
-    periodLabel: '/ an',
-    description: 'Soit 2 417 FCFA par mois.',
-    highlighted: true,
-    discountBadge: '−31 %',
-  },
-];
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function formatPrice(fcfa: number): string {
-  return fcfa === 0 ? '0 FCFA' : `${fcfa.toLocaleString('fr-FR')} FCFA`;
-}
-
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function PremiumPage() {
-  const livePlans = useQuery(api.plans.listAll, {});
+  const { state } = useAppState();
+  const loading = !state;
 
-  // Filter to public-facing plans only, ordered by price
-  const rawPlans = livePlans && livePlans.length > 0
-    ? livePlans.filter((p) => p.displayOn === 'public').sort((a, b) => a.priceFcfa - b.priceFcfa)
-    : null;
-
-  // Use Convex plans if available, otherwise fall back to hardcoded values
-  const plans = rawPlans ?? FALLBACK_PLANS;
-
-  // Find specific plans for card rendering
-  const freePlan = plans.find((p) => p.planId === 'free') ?? plans[0];
-  const monthlyPlan = plans.find((p) => p.planId === 'premium_monthly') ?? plans[1];
-  const annualPlan =
-    plans.find((p) => p.planId === 'premium_annual') ??
-    plans.find((p) => p.highlighted) ??
-    plans[plans.length - 1];
+  const livePublicPlans = getPlansForDisplay(state?.plans, 'public');
+  const plans = (
+    livePublicPlans.length > 0 ? livePublicPlans : getPlansForDisplay(LEARNITY_PLANS, 'public')
+  )
+    .slice()
+    .sort((a, b) => a.priceFcfa - b.priceFcfa);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
@@ -128,78 +71,133 @@ export default function PremiumPage() {
             Toute la formation tech, <span className="highlight-yellow">en illimité</span>.
           </h1>
           <p className="text-sm sm:text-base text-[#6E6B65]">
-            Paiement par Wave, Orange Money ou carte Visa. Sans renouvellement automatique.
+            Paiement par Wave ou Orange Money via WhatsApp. Sans renouvellement automatique.
           </p>
         </section>
 
-        {/* 3 Pricing Cards */}
+        {/* Pricing Cards */}
         <section className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-          {/* Free */}
-          <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-8 shadow-none">
-            <div>
-              <h2 className="text-sm font-bold text-[#141413]">{freePlan.name}</h2>
-              <p className="text-3xl font-extrabold text-[#141413] mt-2 tabular-nums">
-                {formatPrice(freePlan.priceFcfa)}
-              </p>
-              <p className="text-xs text-[#6E6B65] mt-2">{freePlan.description}</p>
-            </div>
-            <Button
-              nativeButton={false}
-              variant="outline"
-              render={<Link href="/inscription" />}
-              className="w-full h-11 rounded-xl border-[#D8D4CC] hover:bg-[#FAF8F5] text-sm font-bold text-[#141413]"
-            >
-              Créer mon compte
-            </Button>
-          </Card>
+          {loading
+            ? [0, 1, 2].map((idx) => (
+                <Card
+                  key={idx}
+                  aria-hidden="true"
+                  className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-8 shadow-none"
+                >
+                  <div className="space-y-4 animate-pulse">
+                    <div className="h-4 w-24 rounded bg-[#F1EFEA]" />
+                    <div className="h-9 w-36 rounded bg-[#F1EFEA]" />
+                    <div className="h-3 w-full rounded bg-[#F1EFEA]" />
+                    <div className="h-3 w-4/5 rounded bg-[#F1EFEA]" />
+                  </div>
+                  <div className="h-11 w-full rounded-xl bg-[#F1EFEA] animate-pulse" />
+                </Card>
+              ))
+            : plans.map((plan) => {
+                const highlighted = Boolean(plan.highlighted);
+                const discount = getPlanDiscountPercent(plan, plans);
+                const badge = highlighted
+                  ? `LE PLUS AVANTAGEUX${discount ? ` · −${discount} %` : ''}`
+                  : discount
+                    ? `−${discount} %`
+                    : null;
+                const isFree = plan.priceFcfa <= 0 || plan.id === 'free';
+                const href = isFree ? '/inscription' : `/paiement?plan=${plan.id}`;
 
-          {/* Monthly */}
-          <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-8 shadow-none">
-            <div>
-              <h2 className="text-sm font-bold text-[#141413]">{monthlyPlan.name}</h2>
-              <p className="text-3xl font-extrabold text-[#141413] mt-2 tabular-nums">
-                {formatPrice(monthlyPlan.priceFcfa)}{' '}
-                {monthlyPlan.periodLabel && (
-                  <span className="text-xs font-medium text-[#6E6B65]">{monthlyPlan.periodLabel}</span>
-                )}
-              </p>
-              <p className="text-xs text-[#6E6B65] mt-2">{monthlyPlan.description}</p>
-            </div>
-            <Button
-              nativeButton={false}
-              render={<Link href={`/paiement?plan=${monthlyPlan.planId}`} />}
-              className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-sm font-bold text-white"
-            >
-              Choisir le mensuel
-            </Button>
-          </Card>
-
-          {/* Annual (highlighted) */}
-          <Card className="relative rounded-2xl bg-[#141413] text-white border-0 ring-0 p-7 flex flex-col justify-between gap-8 shadow-none overflow-visible">
-            {annualPlan.discountBadge && (
-              <Badge className="absolute -top-3 right-5 h-auto px-3 py-1 rounded-full bg-[#FF5218] text-white text-[10px] font-bold uppercase tracking-wider">
-                {annualPlan.discountBadge}
-              </Badge>
-            )}
-            <div>
-              <h2 className="text-sm font-bold text-white">{annualPlan.name}</h2>
-              <p className="text-3xl font-extrabold text-white mt-2 tabular-nums">
-                {formatPrice(annualPlan.priceFcfa)}{' '}
-                {annualPlan.periodLabel && (
-                  <span className="text-xs font-medium text-[#A6A199]">{annualPlan.periodLabel}</span>
-                )}
-              </p>
-              <p className="text-xs text-[#A6A199] mt-2">{annualPlan.description}</p>
-            </div>
-            <Button
-              nativeButton={false}
-              render={<Link href={`/paiement?plan=${annualPlan.planId}`} />}
-              className="w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-sm font-bold text-white"
-            >
-              {annualPlan.priceFcfa === 0 ? "S'inscrire" : "Choisir l'annuel"}
-            </Button>
-          </Card>
+                return (
+                  <Card
+                    key={plan.id}
+                    className={
+                      highlighted
+                        ? 'relative rounded-2xl bg-[#141413] text-white border-0 ring-0 p-7 flex flex-col justify-between gap-8 shadow-none overflow-visible'
+                        : 'rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-8 shadow-none'
+                    }
+                  >
+                    {badge && (
+                      <Badge className="absolute -top-3 right-5 h-auto px-3 py-1 rounded-full bg-[#FF5218] text-white text-[10px] font-bold uppercase tracking-wider">
+                        {badge}
+                      </Badge>
+                    )}
+                    <div className="space-y-4">
+                      <div>
+                        <h2
+                          className={`text-sm font-bold ${highlighted ? 'text-white' : 'text-[#141413]'}`}
+                        >
+                          {plan.name}
+                        </h2>
+                        <p
+                          className={`text-3xl font-extrabold mt-2 tabular-nums ${
+                            highlighted ? 'text-white' : 'text-[#141413]'
+                          }`}
+                        >
+                          {formatFcfa(plan.priceFcfa)}{' '}
+                          {plan.periodLabel && (
+                            <span
+                              className={`text-xs font-medium ${
+                                highlighted ? 'text-[#A6A199]' : 'text-[#6E6B65]'
+                              }`}
+                            >
+                              {plan.periodLabel}
+                            </span>
+                          )}
+                        </p>
+                        <p
+                          className={`text-xs mt-2 ${
+                            highlighted ? 'text-[#A6A199]' : 'text-[#6E6B65]'
+                          }`}
+                        >
+                          {plan.description}
+                        </p>
+                      </div>
+                      {plan.features.length > 0 && (
+                        <ul
+                          className={`space-y-2 text-sm ${
+                            highlighted ? 'text-[#E8E5DE]' : 'text-[#3D3B37]'
+                          }`}
+                        >
+                          {plan.features.map((feature) => (
+                            <li key={feature} className="flex items-start gap-2">
+                              <span
+                                className={
+                                  highlighted ? 'text-[#FF5218]' : 'text-[#141413]'
+                                }
+                              >
+                                •
+                              </span>
+                              <span>{feature}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <Button
+                      nativeButton={false}
+                      variant={isFree ? 'outline' : undefined}
+                      render={<Link href={href} />}
+                      className={
+                        isFree
+                          ? 'w-full h-11 rounded-xl border-[#D8D4CC] hover:bg-[#FAF8F5] text-sm font-bold text-[#141413]'
+                          : highlighted
+                            ? 'w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-sm font-bold text-white'
+                            : 'w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-sm font-bold text-white'
+                      }
+                    >
+                      {getPlanCtaLabel(plan)}
+                    </Button>
+                  </Card>
+                );
+              })}
         </section>
+
+        <p className="text-center text-sm text-[#6E6B65] -mt-8">
+          Besoin d&apos;un seul cours ?{' '}
+          <Link
+            href="/formations"
+            className="text-[#D94312] font-semibold underline underline-offset-4 hover:text-[#FF5218]"
+          >
+            Achète-le à vie, PDF et code source compris →
+          </Link>
+        </p>
 
         {/* Comparer les accès */}
         <section className="space-y-5">
@@ -210,16 +208,28 @@ export default function PremiumPage() {
             <Table className="min-w-[540px]">
               <TableHeader>
                 <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent">
-                  <TableHead className="py-4 px-5 text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                  <TableHead
+                    scope="col"
+                    className="py-4 px-5 text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]"
+                  >
                     INCLUS
                   </TableHead>
-                  <TableHead className="py-4 px-5 text-center text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                  <TableHead
+                    scope="col"
+                    className="py-4 px-5 text-center text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]"
+                  >
                     GRATUIT
                   </TableHead>
-                  <TableHead className="py-4 px-5 text-center text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                  <TableHead
+                    scope="col"
+                    className="py-4 px-5 text-center text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]"
+                  >
                     ACHAT À VIE
                   </TableHead>
-                  <TableHead className="py-4 px-5 text-center text-[11px] font-bold uppercase tracking-wider text-[#C93B10]">
+                  <TableHead
+                    scope="col"
+                    className="py-4 px-5 text-center text-[11px] font-bold uppercase tracking-wider text-[#C93B10]"
+                  >
                     PREMIUM
                   </TableHead>
                 </TableRow>
@@ -227,24 +237,35 @@ export default function PremiumPage() {
               <TableBody className="divide-y divide-[#F1EFEA] text-sm">
                 {COMPARISON_ROWS.map((row) => (
                   <TableRow key={row.label} className="hover:bg-[#FAF8F5]/60">
-                    <TableCell className="py-3.5 px-5 font-medium text-[#141413]">{row.label}</TableCell>
+                    <TableCell className="py-3.5 px-5 font-medium text-[#141413]">
+                      {row.label}
+                    </TableCell>
                     <TableCell className="py-3.5 px-5 text-center text-[#6E6B65]">
                       {row.free === '✓' ? (
-                        <Check className="w-4 h-4 text-[#1D9A56] mx-auto" aria-label="Inclus" />
+                        <Check
+                          className="w-4 h-4 text-[#1D9A56] mx-auto"
+                          aria-label={`Inclus : ${row.label}`}
+                        />
                       ) : (
                         row.free
                       )}
                     </TableCell>
                     <TableCell className="py-3.5 px-5 text-center text-[#6E6B65]">
                       {row.lifetime === '✓' ? (
-                        <Check className="w-4 h-4 text-[#1D9A56] mx-auto" aria-label="Inclus" />
+                        <Check
+                          className="w-4 h-4 text-[#1D9A56] mx-auto"
+                          aria-label={`Inclus : ${row.label}`}
+                        />
                       ) : (
                         row.lifetime
                       )}
                     </TableCell>
                     <TableCell className="py-3.5 px-5 text-center font-bold text-[#141413]">
                       {row.premium === '✓' ? (
-                        <Check className="w-4 h-4 text-[#1D9A56] mx-auto" aria-label="Inclus" />
+                        <Check
+                          className="w-4 h-4 text-[#1D9A56] mx-auto"
+                          aria-label={`Inclus : ${row.label}`}
+                        />
                       ) : (
                         row.premium
                       )}
@@ -263,17 +284,17 @@ export default function PremiumPage() {
           </h2>
           <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 py-0 shadow-none overflow-hidden">
             <Accordion defaultValue={['faq-0']}>
-              {FAQS.map((faq, idx) => (
+              {PRICING_FAQS.map((faq, idx) => (
                 <AccordionItem
-                  key={faq.q}
+                  key={faq.question}
                   value={`faq-${idx}`}
                   className="border-[#E8E5DE] px-6"
                 >
                   <AccordionTrigger className="py-4 text-sm font-bold text-[#141413] hover:no-underline cursor-pointer">
-                    {faq.q}
+                    {faq.question}
                   </AccordionTrigger>
                   <AccordionContent className="text-sm text-[#6E6B65] leading-relaxed pb-5">
-                    {faq.a}
+                    {faq.answer}
                   </AccordionContent>
                 </AccordionItem>
               ))}

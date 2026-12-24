@@ -85,6 +85,7 @@ export const upsertPlan = mutation({
     scopes: v.array(v.union(v.literal('all_courses'), v.literal('reinforcement'))),
     displayOn: v.union(v.literal('public'), v.literal('reinforcement')),
     highlighted: v.optional(v.boolean()),
+    updatedBy: v.optional(v.string()),
   },
   returns: v.id('plans'),
   handler: async (ctx, args) => {
@@ -102,7 +103,7 @@ export const upsertPlan = mutation({
     const payload = {
       ...args,
       updatedAt: Date.now(),
-      updatedBy: auth.appUser.name,
+      updatedBy: args.updatedBy ?? auth.appUser.name,
     };
 
     if (existing) {

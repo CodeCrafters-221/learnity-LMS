@@ -7,16 +7,23 @@ import { toast } from 'sonner';
 import { CheckCircle2, Loader2, MessageCircle } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { useAppState } from '@/components/providers/AppProvider';
-import type { PlanId } from '@/lib/core/types';
+import {
+  formatFcfa,
+  getPayablePlans,
+  getPlanDiscountPercent,
+  resolvePlans,
+} from '@/lib/core/plans';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
+const RENFO_PLAN_IDS = new Set(['renfo_monthly', 'renfo_annual', 'premium_renfo']);
+
 function PaiementContent() {
   const searchParams = useSearchParams();
-  const planParam = searchParams.get('plan') as PlanId | null;
+  const planParam = searchParams.get('plan');
   const courseParam = searchParams.get('course');
   const fromParam = searchParams.get('from');
 
@@ -35,22 +42,19 @@ function PaiementInner({
   courseParam,
   fromParam,
 }: {
-  planParam: PlanId | null;
+  planParam: string | null;
   courseParam: string | null;
   fromParam: string | null;
 }) {
   const { state, setStateDirect } = useAppState();
 
   const isFromRenfo =
-    fromParam === 'renforcement' ||
-    planParam === 'renfo_monthly' ||
-    planParam === 'renfo_annual' ||
-    planParam === 'premium_renfo';
+    fromParam === 'renforcement' || RENFO_PLAN_IDS.has(planParam ?? '');
 
   const [universe, setUniverse] = useState<'premium' | 'renforcement'>(
     isFromRenfo ? 'renforcement' : 'premium'
   );
-  const [selectedPlanId, setSelectedPlanId] = useState<PlanId>(
+  const [selectedPlanId, setSelectedPlanId] = useState<string>(
     planParam ?? (isFromRenfo ? 'renfo_annual' : 'premium_annual')
   );
   const [checkoutStep, setCheckoutStep] = useState<'form' | 'creating' | 'awaiting'>('form');
@@ -58,34 +62,35 @@ function PaiementInner({
     null
   );
   const [errorMsg, setErrorMsg] = useState('');
-  const [checkoutAnchorMs] = useState(() => Date.now());
 
-  const plans = state?.plans ?? [];
+  const plans = resolvePlans(state?.plans);
   const lifetimeCourse = courseParam
-    ? state?.courses.find((c) => c.id === courseParam) ?? null
+    ? (state?.courses.find((c) => c.id === courseParam) ?? null)
     : null;
+  const courseMissing = Boolean(state) && Boolean(courseParam) && !lifetimeCourse;
   const isCourseBlocked = Boolean(
     lifetimeCourse &&
       (lifetimeCourse.isAvailable === false || lifetimeCourse.status !== 'Publié')
   );
 
-  const visiblePlans =
+  const visiblePlans = getPayablePlans(plans, universe);
+  const defaultSelectedId =
     universe === 'premium'
-      ? plans.filter((p) => p.id === 'premium_monthly' || p.id === 'premium_annual')
-      : plans.filter(
-          (p) =>
-            p.id === 'renfo_monthly' ||
-            p.id === 'renfo_annual' ||
-            p.id === 'premium_renfo'
-        );
+      ? (visiblePlans.find((p) => p.id === 'premium_annual')?.id ?? visiblePlans[0]?.id ?? '')
+      : (visiblePlans.find((p) => p.id === 'renfo_annual')?.id ?? visiblePlans[0]?.id ?? '');
+  const effectiveSelectedId = visiblePlans.some((p) => p.id === selectedPlanId)
+    ? selectedPlanId
+    : defaultSelectedId;
+  const selectedPlan = visiblePlans.find((p) => p.id === effectiveSelectedId) ?? null;
 
-  const selectedPlan = plans.find((p) => p.id === selectedPlanId) ?? visiblePlans[0];
   const amountFcfa = lifetimeCourse
     ? lifetimeCourse.lifetimePriceFcfa
-    : selectedPlan?.priceFcfa ?? 29000;
+    : (selectedPlan?.priceFcfa ?? 0);
   const summaryTitle = lifetimeCourse
     ? `${lifetimeCourse.title} (à vie)`
-    : selectedPlan?.name ?? 'Premium annuel';
+    : (selectedPlan?.name ?? '—');
+  const canPay =
+    Boolean(lifetimeCourse || selectedPlan) && amountFcfa > 0 && !isCourseBlocked;
 
   const handleUniverseSwitch = (next: 'premium' | 'renforcement') => {
     setUniverse(next);
@@ -95,6 +100,12 @@ function PaiementInner({
   const handlePay = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+
+    if (!lifetimeCourse && !selectedPlan) {
+      setErrorMsg('Choisis une offre avant de continuer.');
+      return;
+    }
+
     setCheckoutStep('creating');
 
     try {
@@ -124,6 +135,59 @@ function PaiementInner({
       setCheckoutStep('form');
     }
   };
+
+  if (!state) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex flex-col">
+        <header className="max-w-[1040px] w-full mx-auto px-4 sm:px-6 h-20 flex items-center justify-between">
+          <BrandLogo />
+        </header>
+        <main className="flex-1 max-w-[1040px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
+          <Card className="rounded-3xl border border-[#E8E5DE] ring-0 py-0 shadow-none max-w-lg">
+            <CardContent className="p-10 text-center space-y-4">
+              <Loader2 className="w-10 h-10 text-[#FF5218] animate-spin mx-auto" />
+              <h1 className="text-xl font-extrabold text-[#141413]">
+                Chargement des offres…
+              </h1>
+            </CardContent>
+          </Card>
+        </main>
+      </div>
+    );
+  }
+
+  if (courseMissing) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex flex-col">
+        <header className="max-w-[1040px] w-full mx-auto px-4 sm:px-6 h-20 flex items-center justify-between">
+          <BrandLogo />
+        </header>
+        <main className="flex-1 max-w-[1040px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
+          <Card className="rounded-3xl border border-[#E8E5DE] ring-0 py-0 shadow-none max-w-lg">
+            <CardContent className="p-8 space-y-4">
+              <h1 className="text-2xl font-extrabold text-[#141413]">
+                Cours introuvable
+              </h1>
+              <p className="text-sm text-[#6E6B65]">
+                Ce cours n&apos;existe pas ou n&apos;est plus disponible à l&apos;achat.
+              </p>
+              <Button
+                nativeButton={false}
+                render={
+                  <Link
+                    href="/formations"
+                    className="px-5 h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold inline-flex items-center"
+                  />
+                }
+              >
+                Retour au catalogue
+              </Button>
+            </CardContent>
+          </Card>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] flex flex-col">
@@ -187,7 +251,7 @@ function PaiementInner({
               </h2>
               <ol className="list-decimal pl-5 text-sm text-[#6E6B65] space-y-1.5">
                 <li>
-                  Envoie <strong>{amountFcfa.toLocaleString('fr-FR')} FCFA</strong> par Wave ou
+                  Envoie <strong>{formatFcfa(amountFcfa)}</strong> par Wave ou
                   Orange Money au numéro indiqué dans la conversation WhatsApp.
                 </li>
                 <li>Envoie la capture de ton paiement avec la référence ci-dessous.</li>
@@ -237,36 +301,43 @@ function PaiementInner({
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
                     1 · TON OFFRE
                   </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    {visiblePlans.map((plan) => {
-                      const selected = selectedPlan?.id === plan.id;
-                      return (
-                        <button
-                          key={plan.id}
-                          type="button"
-                          onClick={() => setSelectedPlanId(plan.id)}
-                          className={`relative text-left p-5 rounded-2xl border-2 transition-colors cursor-pointer ${
-                            selected
-                              ? 'border-[#141413] bg-white'
-                              : 'border-[#E8E5DE] bg-white hover:border-[#BDB8AF]'
-                          }`}
-                        >
-                          {plan.discountBadge && (
-                            <Badge className="absolute top-3 right-3 px-2 py-0.5 rounded bg-[#FF5218] text-white text-[10px] font-bold h-auto">
-                              −{plan.id === 'renfo_annual' ? '20' : '31'} %
-                            </Badge>
-                          )}
-                          <p className="text-sm font-bold text-[#141413]">{plan.name}</p>
-                          <p className="text-2xl font-extrabold text-[#141413] mt-1 tabular-nums">
-                            {plan.priceFcfa.toLocaleString('fr-FR')} FCFA
-                          </p>
-                          <p className="text-xs text-[#6E6B65] mt-1.5 leading-relaxed">
-                            {plan.description}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {visiblePlans.length === 0 ? (
+                    <p className="text-sm text-[#6E6B65]">
+                      Aucune offre n&apos;est disponible pour le moment.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      {visiblePlans.map((plan) => {
+                        const selected = selectedPlan?.id === plan.id;
+                        const discount = getPlanDiscountPercent(plan, plans);
+                        return (
+                          <button
+                            key={plan.id}
+                            type="button"
+                            onClick={() => setSelectedPlanId(plan.id)}
+                            className={`relative text-left p-5 rounded-2xl border-2 transition-colors cursor-pointer ${
+                              selected
+                                ? 'border-[#141413] bg-white'
+                                : 'border-[#E8E5DE] bg-white hover:border-[#BDB8AF]'
+                            }`}
+                          >
+                            {discount !== null && (
+                              <Badge className="absolute top-3 right-3 px-2 py-0.5 rounded bg-[#FF5218] text-white text-[10px] font-bold h-auto">
+                                −{discount} %
+                              </Badge>
+                            )}
+                            <p className="text-sm font-bold text-[#141413]">{plan.name}</p>
+                            <p className="text-2xl font-extrabold text-[#141413] mt-1 tabular-nums">
+                              {formatFcfa(plan.priceFcfa)}
+                            </p>
+                            <p className="text-xs text-[#6E6B65] mt-1.5 leading-relaxed">
+                              {plan.description}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -292,9 +363,9 @@ function PaiementInner({
 
               <Button
                 type="submit"
-                disabled={isCourseBlocked}
+                disabled={!canPay}
                 className={
-                  isCourseBlocked
+                  !canPay
                     ? 'px-7 h-12 rounded-xl bg-[#D8D4CC] text-[#6E6B65] text-sm font-bold tabular-nums cursor-not-allowed'
                     : 'px-7 h-12 rounded-xl bg-[#25D366] hover:bg-[#1EBE5A] text-white text-sm font-bold tabular-nums cursor-pointer'
                 }
@@ -302,7 +373,9 @@ function PaiementInner({
                 <MessageCircle className="w-4 h-4 mr-2" />
                 {isCourseBlocked
                   ? 'Achat indisponible pour ce cours'
-                  : `Payer ${amountFcfa.toLocaleString('fr-FR')} FCFA via WhatsApp`}
+                  : canPay
+                    ? `Payer ${formatFcfa(amountFcfa)} via WhatsApp`
+                    : 'Offre indisponible'}
               </Button>
             </form>
 
@@ -315,25 +388,16 @@ function PaiementInner({
                   <div className="space-y-2.5 text-sm">
                     <div className="flex items-center justify-between">
                       <span className="text-[#D8D4CC]">{summaryTitle}</span>
-                      <span className="font-bold tabular-nums">
-                        {amountFcfa.toLocaleString('fr-FR')} FCFA
-                      </span>
+                      <span className="font-bold tabular-nums">{formatFcfa(amountFcfa)}</span>
                     </div>
                     <div className="flex items-center justify-between text-xs text-[#8D8982]">
-                      <span>Accès jusqu&apos;au</span>
+                      <span>Durée d&apos;accès</span>
                       <span>
                         {lifetimeCourse
                           ? 'Accès à vie'
-                          : new Intl.DateTimeFormat('fr-FR', {
-                              day: 'numeric',
-                              month: 'long',
-                              year: 'numeric',
-                            }).format(
-                              new Date(
-                                checkoutAnchorMs +
-                                  (selectedPlan?.durationDays ?? 30) * 24 * 60 * 60 * 1000
-                              )
-                            )}
+                          : selectedPlan
+                            ? `${selectedPlan.durationDays} jours`
+                            : '—'}
                       </span>
                     </div>
                   </div>
@@ -342,7 +406,7 @@ function PaiementInner({
 
                   <div className="flex items-center justify-between text-base font-extrabold">
                     <span>Total</span>
-                    <span className="tabular-nums">{amountFcfa.toLocaleString('fr-FR')} FCFA</span>
+                    <span className="tabular-nums">{formatFcfa(amountFcfa)}</span>
                   </div>
 
                   <ul className="space-y-2 text-xs text-[#A6A199] pt-2">

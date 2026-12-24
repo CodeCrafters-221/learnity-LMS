@@ -103,11 +103,13 @@ export function CourseProgramAccordion({
                       ? courseStatus === 'Bientôt'
                         ? 'Bientôt'
                         : 'Indisponible'
-                      : lesson.previewRank === 1
-                        ? 'Aperçu public'
-                        : lesson.previewRank === 2 || lesson.previewRank === 3
-                          ? 'Aperçu'
-                          : 'Premium';
+                      : unlocked && (lesson.previewRank ?? Number.POSITIVE_INFINITY) > 3
+                        ? 'Inclus'
+                        : lesson.previewRank === 1
+                          ? 'Aperçu public'
+                          : lesson.previewRank === 2 || lesson.previewRank === 3
+                            ? 'Aperçu'
+                            : 'Premium';
 
                     const targetHref =
                       isQuiz && lesson.quizId

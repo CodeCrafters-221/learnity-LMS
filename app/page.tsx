@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Navbar } from '@/components/layout/Navbar';
-import { Footer } from '@/components/layout/Footer';
+import { FooterServer } from '@/components/layout/FooterServer';
 import { HomeLanding } from '@/components/home/HomeLanding';
 import { buildStaticRouteMetadata } from '@/lib/seo/server';
 
@@ -15,7 +15,7 @@ export default function HomePage() {
       <main className="flex-1">
         <HomeLanding />
       </main>
-      <Footer />
+      <FooterServer />
     </div>
   );
 }

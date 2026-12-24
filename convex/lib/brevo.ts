@@ -31,11 +31,20 @@ function escapeHtml(value: string): string {
 }
 
 function getBaseSiteUrl(): string {
+  // NEXT_PUBLIC_SITE_URL first: it is the public origin actually serving the
+  // site (and its /email assets). SITE_URL may point to localhost in dev
+  // deployments, which would produce broken links/logos in received e-mails.
   const raw =
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
     process.env.SITE_URL?.trim() ||
     process.env.APP_URL?.trim() ||
-    'https://learnity.sn';
+    'https://learnity-lms.vercel.app';
   return raw.replace(/\/+$/, '');
+}
+
+/** Public URL of the Learnity symbol used in e-mail headers (PNG: e-mail clients do not render SVG reliably). */
+function getEmailLogoUrl(): string {
+  return `${getBaseSiteUrl()}/email/learnity-logo.png`;
 }
 
 function renderLearnityEmailLayout(params: {
@@ -47,6 +56,7 @@ function renderLearnityEmailLayout(params: {
   ctaUrl?: string;
   highlightHtml?: string;
   footerNote?: string;
+  preheader?: string;
 }): string {
   const safeName = escapeHtml(params.greetingName?.trim() || 'Apprenant');
   const safeHeading = escapeHtml(params.heading);
@@ -81,6 +91,17 @@ function renderLearnityEmailLayout(params: {
                 </div>`
     : '';
 
+  const baseUrl = getBaseSiteUrl();
+  const preheaderText = escapeHtml(params.preheader?.trim() || params.subject);
+  const baseLabel = baseUrl.replace(/^https?:\/\//, '');
+  const footerLinksBlock = `<p style="margin:12px 0 0;font-size:11px;line-height:1.5;">
+                  <a href="${baseUrl}" target="_blank" rel="noopener noreferrer" style="color:#D94312;text-decoration:underline;">${escapeHtml(baseLabel)}</a>
+                  <span style="color:#BDB8AF;"> &middot; </span>
+                  <a href="${baseUrl}/formations" target="_blank" rel="noopener noreferrer" style="color:#D94312;text-decoration:underline;">Voir les formations</a>
+                  <span style="color:#BDB8AF;"> &middot; </span>
+                  <a href="${baseUrl}/contact" target="_blank" rel="noopener noreferrer" style="color:#D94312;text-decoration:underline;">Nous contacter</a>
+                </p>`;
+
   return `<!DOCTYPE html>
 <html lang="fr">
   <head>
@@ -89,15 +110,22 @@ function renderLearnityEmailLayout(params: {
     <title>${safeSubject}</title>
   </head>
   <body style="margin:0;padding:0;background-color:#FAF8F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#141413;">
+    <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${preheaderText}</div>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#FAF8F5;padding:32px 16px;">
       <tr>
         <td align="center">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#FFFFFF;border:1px solid #E8E5DE;border-radius:20px;overflow:hidden;">
             <tr>
-              <td style="background-color:#141413;padding:20px 28px;">
-                <span style="font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#FFFFFF;">
-                  Learnity<span style="color:#FF5218;">.</span>
+              <td style="background-color:#141413;padding:18px 28px;">
+                <!--[if mso]><table role="presentation" cellspacing="0" cellpadding="0"><tr><td style="padding-right:12px;" valign="middle"><![endif]-->
+                <a href="${baseUrl}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
+                  <img src="${getEmailLogoUrl()}" width="40" height="40" alt="Learnity" style="display:inline-block;vertical-align:middle;border:0;width:40px;height:40px;" />
+                </a>
+                <!--[if mso]></td><td valign="middle"><![endif]-->
+                <span style="display:inline-block;vertical-align:middle;margin-left:12px;font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#FFFFFF;">
+                  learnity
                 </span>
+                <!--[if mso]></td></tr></table><![endif]-->
               </td>
             </tr>
             <tr>
@@ -119,6 +147,7 @@ function renderLearnityEmailLayout(params: {
                 <p style="margin:0;font-size:11px;color:#6E6B65;">
                   &copy; ${new Date().getFullYear()} Learnity &mdash; Apprendre le développement web &amp; mobile
                 </p>
+                ${footerLinksBlock}
               </td>
             </tr>
           </table>
@@ -288,6 +317,7 @@ export async function sendWelcomeEmail(params: {
     '',
     'Bienvenue sur Learnity ! Ton compte est maintenant prêt.',
     'Tu peux dès à présent explorer les leçons gratuites ou passer Premium pour débloquer l’ensemble des formations.',
+    'Bon départ : les 3 premières leçons de chaque cours sont gratuites, sans carte bancaire.',
     '',
     `Découvrir les formations : ${coursesUrl}`,
     '',
@@ -299,10 +329,13 @@ export async function sendWelcomeEmail(params: {
     subject,
     heading: 'Bienvenue sur Learnity',
     greetingName: name,
+    preheader: 'Ton compte est prêt — explore tes 3 premières leçons gratuites sur chaque cours.',
     paragraphsHtml: [
       'Ton compte est prêt. Tu peux dès maintenant explorer nos leçons gratuites, pratiquer dans les exercices interactifs et suivre ta progression pas à pas.',
       'Envie d’aller plus vite ? Passe Premium pour débloquer tous les parcours et obtenir tes certificats officiels.',
     ],
+    highlightHtml:
+      '<p style="margin:0;font-size:14px;line-height:1.6;color:#141413;"><strong>Bon départ :</strong> les 3 premières leçons de chaque cours sont gratuites, sans carte bancaire.</p>',
     ctaLabel: 'Explorer les formations',
     ctaUrl: coursesUrl,
     footerNote: 'Tu reçois cet e-mail suite à la création de ton compte sur Learnity.',

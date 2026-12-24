@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { LearnerShell } from '@/components/layout/LearnerShell';
 import { useAppState } from '@/components/providers/AppProvider';
 import { downloadPaymentReceiptPdf } from '@/lib/client/receipt-pdf';
+import { LEARNITY_PLANS, formatFcfa, resolvePlans } from '@/lib/core/plans';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,7 +34,15 @@ export default function AbonnementPage() {
   const activeTrainingEnt = (state?.entitlements ?? []).find(
     (e) => e.scope === 'all_courses' && e.active
   );
-  const primaryEnt = activeRenfoEnt ?? activeTrainingEnt ?? null;
+  // Show the entitlement expiring first so the status/progress reflect the most urgent one.
+  const primaryEnt =
+    [activeRenfoEnt, activeTrainingEnt]
+      .filter((ent): ent is NonNullable<typeof ent> => Boolean(ent))
+      .sort((a, b) => {
+        const aEnd = a.endsAt ? Date.parse(a.endsAt) : Number.POSITIVE_INFINITY;
+        const bEnd = b.endsAt ? Date.parse(b.endsAt) : Number.POSITIVE_INFINITY;
+        return aEnd - bEnd;
+      })[0] ?? null;
   const primaryStatus = primaryEnt
     ? primaryEnt.scope === 'reinforcement'
       ? state?.renfoSubStatus
@@ -79,7 +88,11 @@ export default function AbonnementPage() {
     : !activeRenfoEnt && activeTrainingEnt
       ? 'premium_renfo'
       : 'premium_annual';
-  const upsellPlan = (state?.plans ?? []).find((p) => p.id === upsellPlanId);
+  const availablePlans = resolvePlans(state?.plans);
+  const upsellPlan =
+    availablePlans.find((p) => p.id === upsellPlanId) ??
+    LEARNITY_PLANS.find((p) => p.id === upsellPlanId) ??
+    LEARNITY_PLANS.find((p) => p.id === 'premium_annual')!;
 
   const formatPaymentMethod = (method: (typeof payments)[number]['method']) => {
     switch (method) {
@@ -187,7 +200,7 @@ export default function AbonnementPage() {
                   nativeButton={false}
                   render={
                     <Link
-                      href={primaryEnt?.scope === 'reinforcement' ? '/renforcement#tarifs' : '/formations'}
+                      href={primaryEnt?.scope === 'reinforcement' ? '/renforcement#tarifs' : '/premium'}
                       className="px-5 h-10 rounded-xl bg-[#262522] hover:bg-[#35332F] text-white text-xs font-bold"
                     />
                   }
@@ -207,15 +220,12 @@ export default function AbonnementPage() {
                 <h2 className="text-lg font-extrabold text-[#141413] leading-snug">
                   {hasBothBundles
                     ? 'Tu profites de toutes les formations et du renforcement'
-                    : `${upsellPlan?.name ?? 'Premium + Renforcement'} · ${(
-                        upsellPlan?.priceFcfa ?? 5900
-                      ).toLocaleString('fr-FR')} FCFA ${upsellPlan?.periodLabel ?? '/ mois'}`}
+                    : `${upsellPlan.name} · ${formatFcfa(upsellPlan.priceFcfa)} ${upsellPlan.periodLabel}`}
                 </h2>
                 <p className="text-xs text-[#4B4010] leading-relaxed">
                   {hasBothBundles
                     ? 'Ton compte cumule les formations tech et les UE de renforcement UNCHK.'
-                    : upsellPlan?.description ??
-                      'Débloque toutes les formations tech et le renforcement UNCHK dans un seul Pass.'}
+                    : upsellPlan.description}
                 </p>
               </div>
               <Button
@@ -225,15 +235,15 @@ export default function AbonnementPage() {
                     href={
                       hasBothBundles
                         ? '/formations'
-                        : `/paiement?plan=${upsellPlan?.id ?? 'premium_renfo'}${
-                            upsellPlan?.displayOn === 'reinforcement' ? '&from=renforcement' : ''
+                        : `/paiement?plan=${upsellPlan.id}${
+                            upsellPlan.displayOn === 'reinforcement' ? '&from=renforcement' : ''
                           }`
                     }
                     className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
                   />
                 }
               >
-                {hasBothBundles ? 'Explorer le catalogue' : `Passer à ${upsellPlan?.name ?? 'Premium'}`}
+                {hasBothBundles ? 'Explorer le catalogue' : `Passer à ${upsellPlan.name}`}
               </Button>
             </CardContent>
           </Card>

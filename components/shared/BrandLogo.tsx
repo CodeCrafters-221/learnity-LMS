@@ -1,39 +1,17 @@
-'use client';
-
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion, useScroll, useSpring, useTransform } from 'motion/react';
 
 function ScrollTransitionMark({ scrolled }: { scrolled: boolean }) {
-  const { scrollY } = useScroll();
-  const rawProgress = useTransform(scrollY, [12, 96], [0, 1]);
-  const progress = useSpring(rawProgress, {
-    stiffness: 260,
-    damping: 28,
-    mass: 0.65,
-  });
-
-  const encreOpacity = useTransform(progress, [0, 0.75], [1, 0]);
-  const encreScale = useTransform(progress, [0, 1], [1, 0.72]);
-  const encreY = useTransform(progress, [0, 1], [0, -10]);
-
-  const orangeOpacity = useTransform(progress, [0.2, 1], [0, 1]);
-  const orangeScale = useTransform(progress, [0, 1], [0.72, 1]);
-  const orangeY = useTransform(progress, [0, 1], [10, 0]);
-  const orangeRotate = useTransform(progress, [0, 1], [-10, 0]);
-
   return (
     <span
       className="relative w-7 h-7 rounded-lg flex items-center justify-center shrink-0 overflow-hidden"
       data-scrolled={scrolled ? 'true' : 'false'}
     >
-      <motion.span
-        style={{
-          opacity: encreOpacity,
-          scale: encreScale,
-          y: encreY,
-        }}
-        className="absolute inset-0 flex items-center justify-center will-change-transform"
+      <span
+        aria-hidden={!scrolled}
+        className={`absolute inset-0 flex items-center justify-center will-change-transform transition-[opacity,transform] duration-300 ease-out ${
+          scrolled ? 'opacity-0 scale-[0.72] -translate-y-2.5' : 'opacity-100 scale-100 translate-y-0'
+        }`}
       >
         <Image
           src="/assets/aistudio/learnity-symbole-encre_d6a72ff1.png"
@@ -44,16 +22,15 @@ function ScrollTransitionMark({ scrolled }: { scrolled: boolean }) {
           className="w-7 h-7 object-contain"
           priority
         />
-      </motion.span>
+      </span>
 
-      <motion.span
-        style={{
-          opacity: orangeOpacity,
-          scale: orangeScale,
-          y: orangeY,
-          rotate: orangeRotate,
-        }}
-        className="absolute inset-0 flex items-center justify-center will-change-transform"
+      <span
+        aria-hidden={scrolled}
+        className={`absolute inset-0 flex items-center justify-center will-change-transform transition-[opacity,transform] duration-300 ease-out ${
+          scrolled
+            ? 'opacity-100 scale-100 translate-y-0 rotate-0'
+            : 'opacity-0 scale-[0.72] translate-y-2.5 -rotate-[10deg]'
+        }`}
       >
         <Image
           src="/assets/aistudio/learnity-symbole-orange_bec329c0.png"
@@ -64,7 +41,7 @@ function ScrollTransitionMark({ scrolled }: { scrolled: boolean }) {
           className="w-7 h-7 object-contain"
           priority
         />
-      </motion.span>
+      </span>
     </span>
   );
 }

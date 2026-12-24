@@ -58,6 +58,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (plan && plan.priceFcfa <= 0) {
+      return NextResponse.json(
+        { error: 'Cette offre n’est pas payable.' },
+        { status: 400 }
+      );
+    }
+
     if (
       course &&
       (course.isAvailable === false || course.status !== 'Publié')

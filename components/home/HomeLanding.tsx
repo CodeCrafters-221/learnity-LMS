@@ -10,6 +10,12 @@ import { api } from '@/convex/_generated/api';
 import { CourseArtwork } from '@/components/shared/CourseArtwork';
 import { useAppState } from '@/components/providers/AppProvider';
 import { computeCourseRealStats, formatCourseMetaLine } from '@/lib/core/course-stats';
+import {
+  formatFcfa,
+  getPlanCtaLabel,
+  getPlanDiscountPercent,
+  getPlansForDisplay,
+} from '@/lib/core/plans';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -743,124 +749,106 @@ export function HomeLanding() {
             Commence gratuitement, passe Premium quand tu veux.
           </h2>
           <p className="text-sm text-[#6E6B65]">
-            Paiement par Wave, Orange Money ou carte Visa. Sans engagement.
+            Paiement par Wave ou Orange Money via WhatsApp. Sans engagement.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-[1040px] mx-auto items-stretch">
-          {/* Gratuit */}
-          <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-6 shadow-none">
-            <div className="space-y-4">
-              <div>
-                <h3 className="text-sm font-bold text-[#141413]">Gratuit</h3>
-                <p className="text-3xl font-extrabold text-[#141413] mt-2 tabular-nums">
-                  0 FCFA
-                </p>
-                <p className="text-xs text-[#6E6B65] mt-1">Pour découvrir les cours.</p>
-              </div>
-              <ul className="space-y-2.5 text-sm text-[#3D3B37]">
-                <li className="flex items-start gap-2">
-                  <span className="text-[#141413]">•</span>
-                  <span>Les 3 premières leçons de chaque cours</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-[#141413]">•</span>
-                  <span>Questions sur les leçons</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-[#141413]">•</span>
-                  <span>Fiches, programmes et avis</span>
-                </li>
-              </ul>
-            </div>
-            <Button
-              nativeButton={false}
-              variant="outline"
-              render={<Link href="/inscription" />}
-              className="w-full h-11 rounded-xl border-[#D8D4CC] hover:bg-[#FAF8F5] text-sm font-bold text-[#141413]"
-            >
-              Créer mon compte
-            </Button>
-          </Card>
+          {getPlansForDisplay(state?.plans, 'public')
+            .slice()
+            .sort((a, b) => a.priceFcfa - b.priceFcfa)
+            .map((plan) => {
+              const highlighted = Boolean(plan.highlighted);
+              const isFree = plan.priceFcfa <= 0 || plan.id === 'free';
+              const discount = getPlanDiscountPercent(plan, state?.plans);
+              const badge = highlighted
+                ? `LE PLUS AVANTAGEUX${discount ? ` · −${discount} %` : ''}`
+                : discount
+                  ? `−${discount} %`
+                  : null;
+              const href = isFree ? '/inscription' : `/paiement?plan=${plan.id}`;
 
-          {/* Premium mensuel */}
-          <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-6 shadow-none">
-            <div className="space-y-4">
-              <div>
-                <h3 className="text-sm font-bold text-[#141413]">Premium mensuel</h3>
-                <p className="text-3xl font-extrabold text-[#141413] mt-2 tabular-nums">
-                  3 500 FCFA <span className="text-xs font-medium text-[#6E6B65]">/ mois</span>
-                </p>
-                <p className="text-xs text-[#6E6B65] mt-1">
-                  Tous les cours, quiz et exercices corrigés, PDF et code source.
-                </p>
-              </div>
-              <ul className="space-y-2.5 text-sm text-[#3D3B37]">
-                <li className="flex items-start gap-2">
-                  <span className="text-[#141413]">•</span>
-                  <span>Tous les cours en entier</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-[#141413]">•</span>
-                  <span>Quiz et exercices corrigés</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-[#141413]">•</span>
-                  <span>PDF et code source</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-[#141413]">•</span>
-                  <span>XP et classements</span>
-                </li>
-              </ul>
-            </div>
-            <Button
-              nativeButton={false}
-              render={<Link href="/paiement?plan=premium_monthly" />}
-              className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-sm font-bold text-white"
-            >
-              Choisir le mensuel
-            </Button>
-          </Card>
-
-          {/* Premium annuel */}
-          <Card className="relative rounded-2xl bg-[#141413] text-white border-0 ring-0 p-7 flex flex-col justify-between gap-6 shadow-none overflow-visible">
-            <Badge className="absolute -top-3 right-5 h-auto px-3 py-1 rounded-full bg-[#FF5218] text-white text-[10px] font-bold uppercase tracking-wider">
-              LE PLUS AVANTAGEUX · −31 %
-            </Badge>
-            <div className="space-y-4">
-              <div>
-                <h3 className="text-sm font-bold text-white">Premium annuel</h3>
-                <p className="text-3xl font-extrabold text-white mt-2 tabular-nums">
-                  29 000 FCFA <span className="text-xs font-medium text-[#A6A199]">/ an</span>
-                </p>
-                <p className="text-xs text-[#A6A199] mt-1">
-                  Soit 2 417 FCFA par mois, 12 mois pour apprendre à ton rythme.
-                </p>
-              </div>
-              <ul className="space-y-2.5 text-sm text-[#E8E5DE]">
-                <li className="flex items-start gap-2">
-                  <span className="text-[#FF5218]">•</span>
-                  <span>Tout le Premium mensuel</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-[#FF5218]">•</span>
-                  <span>12 mois d&apos;accès</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-[#FF5218]">•</span>
-                  <span>Un seul paiement</span>
-                </li>
-              </ul>
-            </div>
-            <Button
-              nativeButton={false}
-              render={<Link href="/paiement?plan=premium_annual" />}
-              className="w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-sm font-bold text-white"
-            >
-              Choisir l&apos;annuel
-            </Button>
-          </Card>
+              return (
+                <Card
+                  key={plan.id}
+                  className={
+                    highlighted
+                      ? 'relative rounded-2xl bg-[#141413] text-white border-0 ring-0 p-7 flex flex-col justify-between gap-6 shadow-none overflow-visible'
+                      : 'rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-6 shadow-none'
+                  }
+                >
+                  {badge && (
+                    <Badge className="absolute -top-3 right-5 h-auto px-3 py-1 rounded-full bg-[#FF5218] text-white text-[10px] font-bold uppercase tracking-wider">
+                      {badge}
+                    </Badge>
+                  )}
+                  <div className="space-y-4">
+                    <div>
+                      <h3
+                        className={`text-sm font-bold ${
+                          highlighted ? 'text-white' : 'text-[#141413]'
+                        }`}
+                      >
+                        {plan.name}
+                      </h3>
+                      <p
+                        className={`text-3xl font-extrabold mt-2 tabular-nums ${
+                          highlighted ? 'text-white' : 'text-[#141413]'
+                        }`}
+                      >
+                        {formatFcfa(plan.priceFcfa)}{' '}
+                        {plan.periodLabel && (
+                          <span
+                            className={`text-xs font-medium ${
+                              highlighted ? 'text-[#A6A199]' : 'text-[#6E6B65]'
+                            }`}
+                          >
+                            {plan.periodLabel}
+                          </span>
+                        )}
+                      </p>
+                      <p
+                        className={`text-xs mt-1 ${
+                          highlighted ? 'text-[#A6A199]' : 'text-[#6E6B65]'
+                        }`}
+                      >
+                        {plan.description}
+                      </p>
+                    </div>
+                    {plan.features.length > 0 && (
+                      <ul
+                        className={`space-y-2.5 text-sm ${
+                          highlighted ? 'text-[#E8E5DE]' : 'text-[#3D3B37]'
+                        }`}
+                      >
+                        {plan.features.map((feature) => (
+                          <li key={feature} className="flex items-start gap-2">
+                            <span className={highlighted ? 'text-[#FF5218]' : 'text-[#141413]'}>
+                              •
+                            </span>
+                            <span>{feature}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <Button
+                    nativeButton={false}
+                    variant={isFree ? 'outline' : undefined}
+                    render={<Link href={href} />}
+                    className={
+                      isFree
+                        ? 'w-full h-11 rounded-xl border-[#D8D4CC] hover:bg-[#FAF8F5] text-sm font-bold text-[#141413]'
+                        : highlighted
+                          ? 'w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-sm font-bold text-white'
+                          : 'w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-sm font-bold text-white'
+                    }
+                  >
+                    {getPlanCtaLabel(plan)}
+                  </Button>
+                </Card>
+              );
+            })}
         </div>
 
         <p className="text-center text-xs text-[#6E6B65] mt-8">

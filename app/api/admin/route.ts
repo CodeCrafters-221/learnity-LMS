@@ -28,6 +28,7 @@ import type {
   WorkspaceFiles,
   WorkspaceTabKey,
 } from '@/lib/core/lab-types';
+import type { LessonContentBlock } from '@/lib/core/lesson-blocks';
 import type {
   Course,
   CourseStatus,
@@ -473,6 +474,25 @@ export async function POST(req: NextRequest) {
             l.contentMarkdown = String(body.lessonContentMarkdown).trim()
               ? String(body.lessonContentMarkdown)
               : undefined;
+          }
+          if (body.lessonContentBlocks !== undefined) {
+            if (body.lessonContentBlocks === null) {
+              l.contentBlocks = undefined;
+            } else if (Array.isArray(body.lessonContentBlocks)) {
+              const sanitized = (body.lessonContentBlocks as LessonContentBlock[]).filter((b) => {
+                if (!b || typeof b !== 'object' || !('type' in b)) return false;
+                if (b.type === 'image') {
+                  const u = String(b.url ?? '').trim();
+                  return (
+                    /^https?:\/\//i.test(u) ||
+                    u.startsWith('/') ||
+                    /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(u)
+                  );
+                }
+                return true;
+              });
+              l.contentBlocks = sanitized.length > 0 ? sanitized : undefined;
+            }
           }
           if (body.lessonCodeLanguage !== undefined) {
             l.codeLanguage = String(body.lessonCodeLanguage).trim() || undefined;
@@ -1187,8 +1207,10 @@ export async function POST(req: NextRequest) {
     }
     logAudit('Modification offre', `${plan.name} · ${plan.priceFcfa} FCFA`);
     await saveStoreAsync(store);
-    // Persist to Convex (best-effort)
-    void syncPlanToConvex({
+    // Persist to Convex. Awaited so the admin UI can warn when the DB did not
+    // actually receive the new price (the store alone is not the source of
+    // truth for Convex-side checkout pricing).
+    const convexSynced = await syncPlanToConvex({
       planId: plan.id,
       name: plan.name,
       priceFcfa: plan.priceFcfa,
@@ -1204,7 +1226,12 @@ export async function POST(req: NextRequest) {
       highlighted: plan.highlighted,
       updatedBy: actor.name,
     });
-    return NextResponse.json({ state: serializeClientState(store, actor) });
+    if (!convexSynced) {
+      console.error(
+        `[admin] update_plan: échec de synchronisation Convex pour ${plan.id}`
+      );
+    }
+    return NextResponse.json({ state: serializeClientState(store, actor), convexSynced });
   }
 
   /* -------------------- PAYMENTS & LEARNERS -------------------- */

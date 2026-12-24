@@ -1,6 +1,7 @@
 import { internalMutation } from './_generated/server';
 import type { Id } from './_generated/dataModel';
 import { ROLE_DEFINITIONS, type PlatformRole } from '../lib/core/rbac';
+import { LEARNITY_PLANS } from '../lib/core/plans';
 import {
   CODING_CHALLENGES,
   CODING_EXERCISES,
@@ -140,59 +141,27 @@ const INITIAL_UES = [
   },
 ];
 
-const INITIAL_PLANS = [
-  {
-    planId: 'free',
-    name: 'Découverte',
-    priceFcfa: 0,
-    durationDays: 3650,
-    periodLabel: 'Gratuit',
-    description: 'Accès aux 2 premières leçons gratuites de chaque formation.',
-    features: [
-      '2 premières leçons gratuites par cours',
-      'Aperçu des quiz et exercices',
-      'Suivi de progression de base',
-    ],
-    scopes: ['all_courses'] as ('all_courses' | 'reinforcement')[],
-    displayOn: 'public' as const,
-    highlighted: false,
-  },
-  {
-    planId: 'premium_monthly',
-    name: 'Pass Mensuel',
-    priceFcfa: 5000,
-    durationDays: 30,
-    periodLabel: '/ mois',
-    description: 'Accès illimité à toutes les formations, quiz, projets et tuteur IA.',
-    features: [
-      'Toutes les formations du catalogue',
-      'Quiz illimités & certificats vérifiés',
-      'Tuteur IA & Lab de code interactif',
-    ],
-    scopes: ['all_courses', 'reinforcement'] as ('all_courses' | 'reinforcement')[],
-    displayOn: 'public' as const,
-    highlighted: true,
-  },
-  {
-    planId: 'premium_annual',
-    name: 'Pass Annuel',
-    priceFcfa: 45000,
-    originalPriceFcfa: 60000,
-    discountBadge: '-25%',
-    durationDays: 365,
-    periodLabel: '/ an',
-    monthlyEquivalent: '3 750 F / mois',
-    description: 'Un an d’accès complet aux formations et au Renforcement UNCHK.',
-    features: [
-      'Catalogue complet + Renforcement UNCHK',
-      'Séances live & replays',
-      'Certificats & portfolio public',
-    ],
-    scopes: ['all_courses', 'reinforcement'] as ('all_courses' | 'reinforcement')[],
-    displayOn: 'public' as const,
-    highlighted: false,
-  },
-];
+// Derived from the canonical catalog (lib/core/plans.ts) so a fresh Convex
+// deployment can never expose outdated prices on the pricing page.
+const INITIAL_PLANS = LEARNITY_PLANS.map((plan) => ({
+  planId: plan.id,
+  name: plan.name,
+  priceFcfa: plan.priceFcfa,
+  ...(plan.originalPriceFcfa !== undefined
+    ? { originalPriceFcfa: plan.originalPriceFcfa }
+    : {}),
+  ...(plan.discountBadge !== undefined ? { discountBadge: plan.discountBadge } : {}),
+  durationDays: plan.durationDays,
+  periodLabel: plan.periodLabel,
+  ...(plan.monthlyEquivalent !== undefined
+    ? { monthlyEquivalent: plan.monthlyEquivalent }
+    : {}),
+  description: plan.description,
+  features: plan.features,
+  scopes: plan.scopes,
+  displayOn: plan.displayOn,
+  highlighted: plan.highlighted ?? false,
+}));
 
 export const seedLearnity = internalMutation({
   args: {},
@@ -215,6 +184,7 @@ export const seedLearnity = internalMutation({
     let probableQuestionsCreated = 0;
     let flashcardsCreated = 0;
     let plansCreated = 0;
+    let plansUpdated = 0;
     let exercisesCreated = 0;
     let challengesCreated = 0;
     let projectsCreated = 0;
@@ -304,6 +274,7 @@ export const seedLearnity = internalMutation({
         probableQuestionsCreated,
         flashcardsCreated,
         plansCreated,
+        plansUpdated,
         exercisesCreated,
         challengesCreated,
         projectsCreated,
@@ -1034,7 +1005,12 @@ export const seedLearnity = internalMutation({
         });
         plansCreated += 1;
       } else {
-        skippedExisting += 1;
+        // Re-seeding repairs outdated prices/features from older seeds.
+        await ctx.db.patch('plans', existing._id, {
+          ...plan,
+          updatedAt: now,
+        });
+        plansUpdated += 1;
       }
     }
 
@@ -1157,6 +1133,7 @@ export const seedLearnity = internalMutation({
       probableQuestionsCreated,
       flashcardsCreated,
       plansCreated,
+      plansUpdated,
       exercisesCreated,
       challengesCreated,
       projectsCreated,

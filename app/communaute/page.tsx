@@ -75,7 +75,45 @@ export default function CommunityPage() {
 
   const createDiscussion = useMutation(api.community.createDiscussion);
   const createReply = useMutation(api.community.createReply);
-  const upvoteDiscussion = useMutation(api.community.upvoteDiscussion);
+  const upvoteDiscussion = useMutation(api.community.upvoteDiscussion).withOptimisticUpdate(
+    (store, args) => {
+      if (!currentUserId) return;
+      const togglePost = <T extends { _id: string; upvotesCount: number; upvotedUserIds: string[] }>(post: T): T => {
+        if (post._id !== args.discussionId) return post;
+        const hasUpvoted = post.upvotedUserIds.includes(currentUserId);
+        return {
+          ...post,
+          upvotesCount: Math.max(0, post.upvotesCount + (hasUpvoted ? -1 : 1)),
+          upvotedUserIds: hasUpvoted
+            ? post.upvotedUserIds.filter((id) => id !== currentUserId)
+            : [...post.upvotedUserIds, currentUserId],
+        };
+      };
+
+      const listArgs = {
+        category: selectedCategory === 'Tous' ? undefined : selectedCategory,
+      };
+      const posts = store.getQuery(api.community.listDiscussions, listArgs);
+      if (posts) {
+        store.setQuery(
+          api.community.listDiscussions,
+          listArgs,
+          posts.map((post) => togglePost(post))
+        );
+      }
+
+      const thread = store.getQuery(api.community.getDiscussionWithReplies, {
+        discussionId: args.discussionId,
+      });
+      if (thread) {
+        store.setQuery(
+          api.community.getDiscussionWithReplies,
+          { discussionId: args.discussionId },
+          { ...thread, post: togglePost(thread.post) }
+        );
+      }
+    }
+  );
   const setDiscussionStatus = useMutation(api.community.setDiscussionStatus);
   const deleteDiscussion = useMutation(api.community.deleteDiscussion);
   const deleteReply = useMutation(api.community.deleteReply);

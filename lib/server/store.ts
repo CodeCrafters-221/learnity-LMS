@@ -29,6 +29,7 @@ import type {
   AiStudentAnalysis,
 } from '@/lib/core/ai-types';
 import type { StoredAiUsageEntry } from '@/lib/core/ai-quota';
+import { LEARNITY_PLANS } from '@/lib/core/plans';
 import type {
   CodingChallenge,
   CodingExercise,
@@ -60,7 +61,6 @@ import {
   INITIAL_XP_EVENTS,
   LEADERBOARD_PEERS,
   LIVE_SESSIONS,
-  PLANS,
   PROBABLE_QUESTIONS,
   QUIZZES,
   RENFORCEMENT_COURSES,
@@ -138,6 +138,23 @@ export interface ServerStore {
 
 const STORE_PATH = path.join(os.tmpdir(), 'learnity-v2-store.json');
 
+/**
+ * Seeds the canonical plan catalog when the store has none (fresh store, legacy
+ * store written before plans existed, or stale in-memory cache). Returns true
+ * when the store was modified.
+ */
+function ensurePlansHydrated(store: ServerStore): boolean {
+  if (!Array.isArray(store.plans) || store.plans.length === 0) {
+    store.plans = LEARNITY_PLANS.map((plan) => ({
+      ...plan,
+      features: [...plan.features],
+      scopes: [...plan.scopes],
+    }));
+    return true;
+  }
+  return false;
+}
+
 function hydrateStoreMigrations(store: ServerStore): ServerStore {
   if (!store.passwordHashes || typeof store.passwordHashes !== 'object') {
     store.passwordHashes = {};
@@ -157,7 +174,7 @@ function hydrateStoreMigrations(store: ServerStore): ServerStore {
   if (!Array.isArray(store.probableQuestions)) store.probableQuestions = [];
   if (!Array.isArray(store.flashcards)) store.flashcards = [];
   if (!Array.isArray(store.liveSessions)) store.liveSessions = [];
-  if (!Array.isArray(store.plans)) store.plans = [];
+  ensurePlansHydrated(store);
   if (!store.prepaChecklistIds || typeof store.prepaChecklistIds !== 'object') {
     store.prepaChecklistIds = {};
   }
@@ -372,7 +389,11 @@ export function getStore(): ServerStore {
     if (fs.existsSync(STORE_PATH)) {
       const stat = fs.statSync(STORE_PATH);
       if (cache.store && cache.mtimeMs >= stat.mtimeMs) {
-        if (pruneOrphanedCourseArtifacts(cache.store)) {
+        // A long-lived process can keep a store cached from before plans were
+        // seeded: hydrate it in place so admin/gestion?tab=offres never renders
+        // an empty catalog.
+        const plansSeeded = ensurePlansHydrated(cache.store);
+        if (pruneOrphanedCourseArtifacts(cache.store) || plansSeeded) {
           saveStore(cache.store);
         }
         return cache.store;
@@ -385,10 +406,12 @@ export function getStore(): ServerStore {
       const beforeQuestions = parsed.lessonQuestions?.length ?? 0;
       const beforePayments = parsed.payments?.length ?? 0;
       const beforeAudits = parsed.auditLogs?.length ?? 0;
+      const needsPlanSeed = !Array.isArray(parsed.plans) || parsed.plans.length === 0;
       const hydrated = hydrateStoreMigrations(parsed);
       cache.store = hydrated;
       cache.mtimeMs = stat.mtimeMs;
       if (
+        needsPlanSeed ||
         hydrated.quizzes.length !== beforeQuizzes ||
         hydrated.aiQuizDrafts.length !== beforeDrafts ||
         hydrated.reviews.length !== beforeReviews ||
@@ -404,7 +427,7 @@ export function getStore(): ServerStore {
     if (cache.store) return cache.store;
   }
   if (cache.store) return cache.store;
-  const initial = buildInitialStore();
+  const initial = hydrateStoreMigrations(buildInitialStore());
   saveStore(initial);
   return initial;
 }
@@ -429,7 +452,7 @@ export async function saveStoreAsync(store: ServerStore): Promise<void> {
 }
 
 export function resetStore(): ServerStore {
-  const fresh = buildInitialStore();
+  const fresh = hydrateStoreMigrations(buildInitialStore());
   saveStore(fresh);
   return fresh;
 }

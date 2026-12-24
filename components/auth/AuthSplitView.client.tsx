@@ -1473,6 +1473,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                 <Button
                   type="submit"
                   disabled={anyBusy}
+                  loading={submitting}
                   className="flex-1 h-12 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer whitespace-nowrap"
                 >
                   {submitting ? 'Création du compte…' : 'Créer mon compte gratuit'}
@@ -1482,6 +1483,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
               <Button
                 type="submit"
                 disabled={anyBusy}
+                loading={submitting}
                 className="w-full h-12 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer whitespace-nowrap"
               >
                 {submitting ? 'Connexion en cours…' : 'Se connecter'}

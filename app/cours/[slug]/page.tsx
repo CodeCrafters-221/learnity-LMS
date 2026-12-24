@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, Check, Code2, FolderGit2, Play } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, Code2, FolderGit2, Play } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
-import { Footer } from '@/components/layout/Footer';
+import { FooterServer } from '@/components/layout/FooterServer';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,8 @@ import {
 import { buildMetadata } from '@/lib/seo/metadata';
 import { getCourseSeoData } from '@/lib/seo/server';
 import { getCourseDetailPageData } from '@/lib/server/course-page';
+import { loadStoreAsync } from '@/lib/server/store';
+import { formatFcfa, getPremiumMonthlyPlan } from '@/lib/core/plans';
 import { CourseFavoriteButton } from './_components/CourseFavoriteButton';
 import { CourseProgramAccordion } from './_components/CourseProgramAccordion';
 import { CourseReviewsSection } from './_components/CourseReviewsSection';
@@ -89,13 +91,24 @@ export default async function CourseDetailPage({ params }: PageProps) {
             </div>
           </Card>
         </main>
-        <Footer />
+        <FooterServer />
       </div>
     );
   }
 
   const isCourseUnavailable =
     course.status === 'Bientôt' || !course.isAvailable;
+  const store = await loadStoreAsync();
+  const premiumMonthlyPlan = getPremiumMonthlyPlan(store.plans);
+  const hasFullAccess = !isCourseUnavailable && course.hasFullAccess;
+  const accessEyebrow =
+    course.accessKind === 'lifetime'
+      ? 'ACHETÉ À VIE'
+      : course.accessKind === 'free'
+        ? 'COURS GRATUIT'
+        : course.accessKind === 'staff'
+          ? 'ACCÈS ÉQUIPE'
+          : 'TON ABONNEMENT PREMIUM';
 
   return (
     <>
@@ -396,7 +409,11 @@ export default async function CourseDetailPage({ params }: PageProps) {
                 <div className="p-6 space-y-4">
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                      {isCourseUnavailable ? 'STATUT DU COURS' : 'INCLUS DANS PREMIUM'}
+                      {isCourseUnavailable
+                        ? 'STATUT DU COURS'
+                        : hasFullAccess
+                          ? accessEyebrow
+                          : 'INCLUS DANS PREMIUM'}
                     </p>
                     <p className="text-3xl font-extrabold text-[#141413] mt-1 tabular-nums">
                       {isCourseUnavailable ? (
@@ -405,11 +422,20 @@ export default async function CourseDetailPage({ params }: PageProps) {
                             ? 'Bientôt disponible'
                             : 'Inscriptions fermées'}
                         </span>
-                      ) : (
+                      ) : hasFullAccess ? (
+                        <span className="inline-flex items-center gap-2 text-2xl">
+                          <CheckCircle2 className="w-6 h-6 text-[#1D9A56] shrink-0" />
+                          Tu as accès à tout
+                        </span>
+                      ) : premiumMonthlyPlan ? (
                         <>
-                          3 500 FCFA{' '}
-                          <span className="text-xs font-medium text-[#6E6B65]">/ mois</span>
+                          {formatFcfa(premiumMonthlyPlan.priceFcfa)}{' '}
+                          <span className="text-xs font-medium text-[#6E6B65]">
+                            {premiumMonthlyPlan.periodLabel || '/ mois'}
+                          </span>
                         </>
+                      ) : (
+                        <span className="text-2xl text-[#6E6B65]">Premium</span>
                       )}
                     </p>
                   </div>
@@ -431,12 +457,50 @@ export default async function CourseDetailPage({ params }: PageProps) {
                           : 'Ce cours est temporairement indisponible. Les inscriptions et paiements sont suspendus.'}
                       </p>
                     </div>
+                  ) : hasFullAccess ? (
+                    <div className="space-y-2.5">
+                      {course.firstLessonId ? (
+                        <Button
+                          nativeButton={false}
+                          render={
+                            <Link href={`/cours/${course.slug}/lecons/${course.firstLessonId}`} />
+                          }
+                          className="w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold"
+                        >
+                          {course.initialProgressPct > 0 ? 'Reprendre le cours' : 'Commencer le cours'}
+                        </Button>
+                      ) : (
+                        <p className="text-xs text-center font-semibold text-[#6E6B65] py-1">
+                          Leçons bientôt disponibles
+                        </p>
+                      )}
+                      {(course.accessKind === 'premium' || course.accessKind === 'lifetime') && (
+                        <Button
+                          nativeButton={false}
+                          variant="outline"
+                          render={<Link href="/abonnement" />}
+                          className="w-full h-11 rounded-xl border-[#D8D4CC] hover:bg-[#FAF8F5] text-[#141413] text-sm font-bold"
+                        >
+                          {course.accessKind === 'lifetime'
+                            ? 'Voir mes achats à vie'
+                            : 'Gérer mon abonnement'}
+                        </Button>
+                      )}
+                      <p className="text-xs text-center text-[#6E6B65] leading-relaxed">
+                        Toutes les leçons, quiz, exercices et supports (PDF et code source) sont
+                        débloqués pour ton compte.
+                      </p>
+                    </div>
                   ) : (
                     <>
                       <div className="space-y-2.5">
                         <Button
                           nativeButton={false}
-                          render={<Link href="/paiement?plan=premium_monthly" />}
+                          render={
+                            <Link
+                              href={`/paiement?plan=${premiumMonthlyPlan?.id ?? 'premium_monthly'}`}
+                            />
+                          }
                           className="w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold"
                         >
                           Passer Premium
@@ -485,11 +549,11 @@ export default async function CourseDetailPage({ params }: PageProps) {
                     <li>• Exercices corrigés, XP et classement</li>
                   </ul>
 
-                  {!isCourseUnavailable && (
+                  {!isCourseUnavailable && !hasFullAccess && (
                     <>
                       <Separator className="bg-[#F1EFEA]" />
                       <p className="text-[11px] text-[#8D8982]">
-                        Paiement par Wave, Orange Money ou Visa.
+                        Paiement par Wave ou Orange Money via WhatsApp.
                       </p>
                     </>
                   )}
@@ -499,7 +563,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
           </div>
         </main>
 
-        <Footer />
+        <FooterServer />
       </div>
     </>
   );

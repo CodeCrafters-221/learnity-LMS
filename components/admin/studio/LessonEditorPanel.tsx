@@ -15,13 +15,27 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { VideoSourceInput } from '@/components/admin/VideoSourceInput';
 import { ResourceSourceInput } from '@/components/admin/ResourceSourceInput';
-import { LessonContentEditor } from '@/components/admin/LessonContentEditor';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
+
+// Éditeur de contenu (gros chunk) : chargé seulement quand une leçon est sélectionnée.
+const LessonContentEditor = dynamic(
+  () => import('@/components/admin/LessonContentEditor').then((mod) => mod.LessonContentEditor),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-xl border border-[#E8E5DE] bg-white p-6 text-xs text-[#6E6B65]">
+        Chargement de l’éditeur de contenu…
+      </div>
+    ),
+  }
+);
 import type { ClientQuiz } from '@/components/providers/AppProvider';
 import { validateVideoUrl } from '@/lib/core/video';
 import { validateResourceUrl } from '@/lib/core/resource';
+import type { LessonContentBlock } from '@/lib/core/lesson-blocks';
 import type { Course, Lesson } from '@/lib/core/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -61,6 +75,7 @@ export interface LessonDraftPayload {
   lessonVideoSourceType: 'upload' | 'url';
   lessonSummary: string;
   lessonContentMarkdown: string;
+  lessonContentBlocks?: LessonContentBlock[] | null;
   lessonCodeLanguage: string;
   lessonCodeSnippet: string;
   lessonKeyTakeaway: string;
@@ -131,6 +146,9 @@ export function LessonEditorPanel({
   const [xpReward, setXpReward] = useState<number>(lesson.xpReward ?? 10);
   const [summary, setSummary] = useState(lesson.summary ?? '');
   const [contentMarkdown, setContentMarkdown] = useState(lesson.contentMarkdown ?? '');
+  const [contentBlocks, setContentBlocks] = useState<LessonContentBlock[] | undefined>(
+    lesson.contentBlocks && lesson.contentBlocks.length > 0 ? lesson.contentBlocks : undefined
+  );
   const [codeLanguage, setCodeLanguage] = useState(lesson.codeLanguage ?? 'JSX');
   const [codeSnippet, setCodeSnippet] = useState(lesson.codeSnippet ?? '');
   const [keyTakeaway, setKeyTakeaway] = useState(lesson.keyTakeaway ?? '');
@@ -174,6 +192,10 @@ export function LessonEditorPanel({
       lessonVideoSourceType: overrides?.lessonVideoSourceType ?? videoSourceType,
       lessonSummary: overrides?.lessonSummary ?? summary,
       lessonContentMarkdown: overrides?.lessonContentMarkdown ?? contentMarkdown,
+      lessonContentBlocks:
+        overrides?.lessonContentBlocks !== undefined
+          ? overrides.lessonContentBlocks
+          : contentBlocks ?? null,
       lessonCodeLanguage: overrides?.lessonCodeLanguage ?? codeLanguage,
       lessonCodeSnippet: overrides?.lessonCodeSnippet ?? codeSnippet,
       lessonKeyTakeaway: overrides?.lessonKeyTakeaway ?? keyTakeaway,
@@ -202,6 +224,7 @@ export function LessonEditorPanel({
       videoSourceType,
       summary,
       contentMarkdown,
+      contentBlocks,
       codeLanguage,
       codeSnippet,
       keyTakeaway,
@@ -579,9 +602,15 @@ export function LessonEditorPanel({
                 </div>
 
                 <LessonContentEditor
+                  lessonId={lesson.id}
                   value={contentMarkdown}
                   onChange={(next) => {
                     setContentMarkdown(next);
+                    scheduleAutoSave();
+                  }}
+                  contentBlocks={contentBlocks}
+                  onContentBlocksChange={(next) => {
+                    setContentBlocks(next);
                     scheduleAutoSave();
                   }}
                   isTextLesson={type === 'Texte'}

@@ -73,7 +73,7 @@ export async function proxy(request: NextRequest) {
 
   if (!authenticated) {
     const loginUrl = new URL('/connexion', request.url);
-    loginUrl.searchParams.set('redirect', pathname);
+    loginUrl.searchParams.set('redirect', `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(loginUrl);
   }
 
