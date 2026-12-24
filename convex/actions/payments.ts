@@ -1,7 +1,7 @@
 'use node';
 
 import { v } from 'convex/values';
-import { action } from '../_generated/server';
+import { action, internalAction, type ActionCtx } from '../_generated/server';
 import { internal } from '../_generated/api';
 import { paymentProviderValidator } from '../schema';
 import { throwAppError } from '../lib/errors';
@@ -254,35 +254,27 @@ export const initiateCheckout = action({
   },
 });
 
+type ProviderPayment = {
+  reference: string;
+  provider: 'paydunya' | 'wave' | 'orange_money' | 'visa' | 'whatsapp';
+  status: string;
+  externalTransactionId?: string;
+  amountFcfa: number;
+};
+
 /**
- * Server-to-server transaction verification against the upstream payment provider API.
- * Client can call this to trigger a server check; NEVER trusts client assertions.
+ * Server-to-server transaction verification against the upstream payment
+ * provider API. Shared by the client-triggered check and the 15-minute
+ * reconciliation cron; NEVER trusts client assertions.
  */
-export const verifyProviderTransaction = action({
-  args: {
-    reference: v.string(),
-  },
-  handler: async (
-    ctx,
-    args
-  ): Promise<{
-    verified: boolean;
-    status: string;
-    message: string;
-  }> => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) {
-      throwAppError('UNAUTHENTICATED', 'Authentification requise.');
-    }
-
-    const payment = await ctx.runQuery(
-      internal.payments.getByReferenceInternal,
-      { reference: args.reference }
-    );
-    if (!payment) {
-      throwAppError('NOT_FOUND', 'Transaction introuvable.');
-    }
-
+async function verifyWithProvider(
+  ctx: ActionCtx,
+  payment: ProviderPayment
+): Promise<{
+  verified: boolean;
+  status: string;
+  message: string;
+}> {
     if (payment.status === 'paid') {
       return {
         verified: true,
@@ -383,5 +375,76 @@ export const verifyProviderTransaction = action({
       message:
         'En attente de confirmation serveur par le fournisseur de paiement (webhook signé).',
     };
+}
+
+export const verifyProviderTransaction = action({
+  args: {
+    reference: v.string(),
+  },
+  handler: async (
+    ctx,
+    args
+  ): Promise<{
+    verified: boolean;
+    status: string;
+    message: string;
+  }> => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) {
+      throwAppError('UNAUTHENTICATED', 'Authentification requise.');
+    }
+
+    const payment = await ctx.runQuery(
+      internal.payments.getByReferenceInternal,
+      { reference: args.reference }
+    );
+    if (!payment) {
+      throwAppError('NOT_FOUND', 'Transaction introuvable.');
+    }
+
+    return await verifyWithProvider(ctx, payment);
+  },
+});
+
+/**
+ * Reconciliation cron (every 15 minutes, see convex/crons.ts): re-verifies
+ * each pending PayDunya/Wave payment directly with the provider, so a lost
+ * webhook or a closed browser tab never leaves a paid learner without access.
+ * Idempotent: already-paid payments are skipped by verifyWithProvider and
+ * confirmVerifiedPaymentInternal.
+ */
+export const reconcilePendingPayments = internalAction({
+  args: {},
+  handler: async (
+    ctx
+  ): Promise<{
+    checked: number;
+    confirmed: number;
+    stillPending: number;
+    errors: number;
+  }> => {
+    const pending: ProviderPayment[] = await ctx.runQuery(
+      internal.payments.listPendingForReconciliationInternal,
+      {}
+    );
+
+    let confirmed = 0;
+    let stillPending = 0;
+    let errors = 0;
+
+    for (const payment of pending) {
+      try {
+        const result = await verifyWithProvider(ctx, payment);
+        if (result.verified) {
+          confirmed += 1;
+        } else {
+          stillPending += 1;
+        }
+      } catch {
+        errors += 1;
+      }
+    }
+
+    return { checked: pending.length, confirmed, stillPending, errors };
   },
 });

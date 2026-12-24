@@ -269,7 +269,7 @@ Critères AUTH-01 : e-mail déjà utilisé → erreur claire ; mot de passe hach
 | PAY-02 | Tunnel : offre, Wave / Orange Money / PayDunya / carte, redirection prestataire | P0 | ✅ + **WhatsApp manuel** (preuve envoyée, validation admin auditée) |
 | PAY-03 | « Confirmation en cours » jusqu'au statut serveur | P0 | ✅ |
 | PAY-04 | Webhook signé, idempotent, droits en une mutation | P0 | ✅ `convex/http.ts` (`/webhooks/paydunya|wave|orange-money|visa`) → `confirmVerifiedPaymentInternal` ; signature invalide → 401 ; payload brut stocké (`rawWebhookPayload`) |
-| PAY-05 | Rapprochement des paiements en attente | P0 | 🟡 Cron quotidien abonnements ; job 15 min à confirmer (§11) |
+| PAY-05 | Rapprochement des paiements en attente | P0 | ✅ Cron Convex toutes les 15 min (`convex/crons.ts` → `reconcilePendingPayments`) re-vérifiant PayDunya/Wave côté serveur ; OM/Visa restent webhook-dépendants |
 | PAY-06 | Achat à vie d'un cours | P0 | ✅ scope `course` |
 | PAY-07 | Cycle J‑3 / grâce / expiration | P0 | ✅ Cron Convex quotidien |
 | PAY-08 | Reçu PDF par paiement réussi | P1 | ✅ `jspdf` |
@@ -397,7 +397,7 @@ Vérifiés le 24/12/2026 dans le dépôt — ce sont les vrais chantiers restant
 2. **Vidéo non adaptative** : pas de HLS/DASH ni d'URLs signées courtes (BR-03 v1.4) ; téléchargement progressif seulement. Décider Bunny/Mux/Cloudflare Stream et brancher derrière le contrôle d'accès.
 3. **Documentation datée** : `docs/CONVEX_ARCHITECTURE.md` annonce 29 tables et un modèle IA provisoire ; `README.md` annonce 38 tables. Le schéma réel en compte **56** (+ composant Better Auth). Aligner ces docs sur `convex/schema.ts`.
 4. **E-mails transactionnels partiels** : Brevo couvre vérification/reset ; reçus NTF-02, rappels de séance live et newsletter (WEB-05) restent à confirmer/branche­r.
-5. **Rapprochement paiement** : le job toutes les 15 min (PAY-05) n'est pas visible ; seul le cron quotidien d'abonnements existe (`convex/crons.ts`).
+5. **Rapprochement paiement** : ✅ résolu — cron Convex toutes les 15 min (`payment reconciliation`) re-vérifiant les paiements `pending` PayDunya/Wave auprès du prestataire (`internal.actions.payments.reconcilePendingPayments`), en complément du cron quotidien d'abonnements. OM/Visa n'ont pas encore de vérification serveur équivalente (webhook seul).
 6. **Observabilité** : pas de Sentry ni d'alerte « paiement en attente > 1 h » (NFR-06) ; rate-limit distribué à compléter (NFR-04).
 7. **Tests** : unitaires présents, pas de tests E2E du parcours inscription → paiement → leçon → IDE → certificat (NFR-09).
 8. **Repli legacy** : des routes Next lisent encore le store local (`lib/server/store.ts`) ; toute nouvelle fonctionnalité doit viser Convex uniquement.
