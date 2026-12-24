@@ -1,4 +1,3 @@
-import { normalizeExternalSandboxUrl } from './codesandbox-embed.ts';
 import type {
   CoursePracticeRuntime,
   CourseProjectWorkspace,
@@ -1651,6 +1650,33 @@ const BROWSER_EXECUTABLE_STACK_REGEX =
 const BROWSER_CODE_LANG_REGEX =
   /^(html|htm|css|scss|tailwind|javascript|js|jsx|typescript|ts|tsx|react|nextjs|next\.js)$/i;
 
+function hasValidExternalSandboxUrl(rawUrl: string | undefined | null): boolean {
+  const trimmed = (rawUrl ?? '').trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname.replace(/\/+$/, '');
+    if (host === 'codesandbox.io' || host === 'www.codesandbox.io') {
+      return (
+        path.startsWith('/p/') ||
+        path.startsWith('/s/') ||
+        path.startsWith('/embed/')
+      );
+    }
+    if (host === 'github.com' || host === 'www.github.com') {
+      return path.split('/').filter(Boolean).length >= 2;
+    }
+    if (host === 'stackblitz.com' || host === 'www.stackblitz.com') {
+      return path.startsWith('/edit/') || path.startsWith('/github/');
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Determines which runtime executes a course's practice studio:
  * - 'codesandbox-embed' when the lesson specifies a valid external sandbox URL
@@ -1662,7 +1688,7 @@ export function detectCoursePracticeRuntime(
   course: Pick<Course, 'technology'>,
   lesson?: Pick<Lesson, 'codeLanguage' | 'sandboxUrl'>
 ): CoursePracticeRuntime {
-  if (lesson?.sandboxUrl && normalizeExternalSandboxUrl(lesson.sandboxUrl)) {
+  if (hasValidExternalSandboxUrl(lesson?.sandboxUrl)) {
     return 'codesandbox-embed';
   }
   const tech = (course.technology ?? '').trim();
@@ -1691,7 +1717,7 @@ export function isLessonEligibleForBrowserIde(
 ): boolean {
   if (lesson.type === 'Quiz') return false;
 
-  if (lesson.sandboxUrl && normalizeExternalSandboxUrl(lesson.sandboxUrl)) {
+  if (hasValidExternalSandboxUrl(lesson.sandboxUrl)) {
     return true;
   }
 

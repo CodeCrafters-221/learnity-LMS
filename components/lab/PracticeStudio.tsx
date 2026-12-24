@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Code2,
+  ExternalLink,
   Eye,
   Lightbulb,
   Loader2,
@@ -58,9 +59,12 @@ import { CodeBlock } from '@/components/shared/CodeBlock';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { AiCodeAction } from '@/lib/core/ai-types';
+import { openWorkspaceInCodeSandbox } from '@/lib/core/codesandbox-export';
 import type {
   AutomatedTestCase,
   CodeLanguage,
+  CoursePracticeRuntime,
+  CourseWorkspaceFile,
   ExecutionResult,
   LabDifficulty,
   ScrimCheckpoint,
@@ -74,6 +78,8 @@ export interface CodeWorkspaceProps {
   targetSlug: string;
   title: string;
   description: string;
+  category?: string;
+  tags?: string[];
   difficulty: LabDifficulty;
   durationLabel: string;
   xpReward: number;
@@ -609,6 +615,78 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [saving, running, handleSaveDraft, runInSandbox]);
 
+  const csbRuntime = useMemo<CoursePracticeRuntime>(() => {
+    const hints = `${props.category ?? ''} ${(props.tags ?? []).join(' ')} ${props.title}`.toLowerCase();
+    if (/\bnext\.?js|nextjs\b/.test(hints)) return 'nextjs-sandbox';
+    if (/\breact\b/.test(hints)) return 'react-sandpack';
+    return 'web-static';
+  }, [props.category, props.tags, props.title]);
+
+  const handleOpenInCodeSandbox = useCallback(() => {
+    const now = new Date().toISOString();
+    const csbFiles: CourseWorkspaceFile[] = [];
+
+    if (csbRuntime === 'nextjs-sandbox') {
+      const mainCode = (files.ts || files.js || '').trim();
+      const pageCode = /\bexport\s+default\b/.test(mainCode)
+        ? mainCode
+        : `${mainCode}\n\nexport default function Page() {\n  return (\n    <main style={{ padding: 24, fontFamily: 'system-ui, sans-serif' }}>\n      <h1>${props.title.replace(/`/g, "'")}</h1>\n      <p>Ouvre la console ou modifie app/page.tsx pour tester ton exercice Next.js.</p>\n    </main>\n  );\n}\n`;
+      csbFiles.push({
+        path: 'app/page.tsx',
+        language: 'tsx',
+        content: pageCode,
+        updatedAt: now,
+      });
+      if (files.css.trim()) {
+        csbFiles.push({
+          path: 'app/globals.css',
+          language: 'css',
+          content: files.css,
+          updatedAt: now,
+        });
+      }
+    } else if (csbRuntime === 'react-sandpack') {
+      const isTs = Boolean(files.ts.trim()) || props.primaryLanguage === 'typescript';
+      const mainCode = (isTs ? files.ts || files.js : files.js || files.ts).trim();
+      const appCode = /\bexport\s+default\b/.test(mainCode)
+        ? mainCode
+        : `import './styles.css';\n\n${mainCode}\n\nexport default function App() {\n  return (\n    <main style={{ padding: 24, fontFamily: 'system-ui, sans-serif' }}>\n      <h1>${props.title.replace(/`/g, "'")}</h1>\n      <p>Atelier React exporté depuis Learnity LMS.</p>\n    </main>\n  );\n}\n`;
+      csbFiles.push({
+        path: isTs ? 'App.tsx' : 'App.jsx',
+        language: isTs ? 'tsx' : 'jsx',
+        content: appCode,
+        updatedAt: now,
+      });
+      csbFiles.push({
+        path: 'styles.css',
+        language: 'css',
+        content: files.css || 'body { font-family: system-ui, sans-serif; padding: 24px; }',
+        updatedAt: now,
+      });
+    } else {
+      if (files.html.trim()) {
+        csbFiles.push({ path: 'index.html', language: 'html', content: files.html, updatedAt: now });
+      }
+      if (files.css.trim()) {
+        csbFiles.push({ path: 'style.css', language: 'css', content: files.css, updatedAt: now });
+      }
+      if (files.ts.trim()) {
+        csbFiles.push({ path: 'main.ts', language: 'typescript', content: files.ts, updatedAt: now });
+      }
+      if (files.js.trim() || csbFiles.length === 0) {
+        csbFiles.push({ path: 'script.js', language: 'javascript', content: files.js, updatedAt: now });
+      }
+    }
+
+    openWorkspaceInCodeSandbox({
+      files: csbFiles,
+      runtime: csbRuntime,
+      projectFolder: props.targetSlug,
+      useTailwind: false,
+    });
+    toast.success('Ouverture de l’exercice dans CodeSandbox…', { duration: 1800 });
+  }, [csbRuntime, files, props.primaryLanguage, props.targetSlug, props.title]);
+
   const toggleAiPanel = () => {
     setDrawerOpen((prev) => {
       const next = !prev;
@@ -727,6 +805,17 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
           >
             <Bot className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">Tuteur IA</span>
+          </button>
+
+          {/* Open in CodeSandbox */}
+          <button
+            type="button"
+            onClick={handleOpenInCodeSandbox}
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[11px] font-semibold bg-[#1F1E1B] border border-[#2F2D28] text-[#C7C2B8] hover:text-white hover:border-[#4A4740] transition-colors cursor-pointer"
+            title="Ouvrir cet exercice dans CodeSandbox"
+          >
+            <ExternalLink className="w-3 h-3" />
+            <span>CodeSandbox</span>
           </button>
 
           {/* Save indicator */}

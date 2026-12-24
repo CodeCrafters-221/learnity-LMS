@@ -82,7 +82,7 @@ export interface CodingExercise {
   slug: string;
   title: string;
   description: string;
-  category: 'HTML/CSS' | 'JavaScript' | 'TypeScript' | 'DOM';
+  category: 'HTML/CSS' | 'JavaScript' | 'TypeScript' | 'DOM' | 'React' | 'Next.js';
   primaryLanguage: CodeLanguage;
   difficulty: LabDifficulty;
   durationMinutes: number;

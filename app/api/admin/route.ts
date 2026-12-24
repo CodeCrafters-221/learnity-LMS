@@ -2220,7 +2220,9 @@ export async function POST(req: NextRequest) {
       rawCategory === 'HTML/CSS' ||
       rawCategory === 'JavaScript' ||
       rawCategory === 'TypeScript' ||
-      rawCategory === 'DOM'
+      rawCategory === 'DOM' ||
+      rawCategory === 'React' ||
+      rawCategory === 'Next.js'
         ? rawCategory
         : 'JavaScript';
 

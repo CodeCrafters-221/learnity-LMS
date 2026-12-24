@@ -725,6 +725,496 @@ if (typeof document !== 'undefined') {
       'Séparer la règle métier pure bornerValeur() de la mise à jour DOM (textContent) rend l’interface testable automatiquement et prévient toute faille XSS.',
     isPublished: true,
   },
+  {
+    id: 'ex_react_carte_props',
+    slug: 'react-carte-cours-props',
+    title: 'React · Préparer et valider les props d’une carte de cours',
+    description:
+      'Écris la logique pure d’un composant React CarteCours (normalisation des props, badge de niveau et durée formatée), testable ici et exportable en 1 clic vers CodeSandbox.',
+    category: 'React',
+    primaryLanguage: 'javascript',
+    difficulty: 'Débutant',
+    durationMinutes: 15,
+    xpReward: 45,
+    courseSlug: 'react-zero-premiere-app',
+    chapterId: 'react_ch1',
+    lessonId: 'react_l3',
+    objectives: [
+      'Déstructurer des props avec des valeurs par défaut propres',
+      'Calculer un libellé de badge en fonction du prix (Gratuit vs Premium)',
+      'Retourner un objet de props immuable prêt pour le rendu JSX',
+    ],
+    instructions: [
+      'Implémente formatCourseCardProps({ titre, duree, prixFcfa, niveau }) dans script.js.',
+      'Applique les valeurs par défaut : niveau = "Débutant", prixFcfa = 0.',
+      'Définis badge à "Gratuit" si prixFcfa <= 0, sinon "Premium".',
+      'Retourne { titre: titre.trim(), duree, niveau, badge, estGratuit: prixFcfa <= 0 }.',
+    ],
+    validationCriteria: [
+      'formatCourseCardProps nettoie les espaces autour du titre',
+      'prixFcfa <= 0 retourne badge: "Gratuit" et estGratuit: true',
+      'prixFcfa > 0 retourne badge: "Premium" et estGratuit: false',
+      'niveau vaut "Débutant" par défaut',
+    ],
+    starterFiles: {
+      html: '',
+      css: `.carte {
+  max-width: 420px;
+  padding: 20px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e8e5de;
+}`,
+      js: `// Logique de props pour un composant React <CarteCours />
+function formatCourseCardProps(props) {
+  // TODO : déstructurer avec valeurs par défaut et calculer badge + estGratuit
+  return {
+    titre: '',
+    duree: '',
+    niveau: '',
+    badge: '',
+    estGratuit: false,
+  };
+}
+
+console.log(
+  formatCourseCardProps({ titre: '  React Moderne ', duree: '4h30', prixFcfa: 0 })
+);`,
+      ts: '',
+    },
+    tests: [
+      {
+        id: 't_react_props_free',
+        label: 'Un cours à 0 FCFA obtient le badge "Gratuit" et niveau "Débutant"',
+        kind: 'js_eval',
+        assertionCode: `(() => { const r = formatCourseCardProps({ titre: '  React Bases ', duree: '2h', prixFcfa: 0 }); return r.titre === 'React Bases' && r.badge === 'Gratuit' && r.estGratuit === true && r.niveau === 'Débutant'; })()`,
+        hint: 'Utilise titre.trim() et des valeurs par défaut dans la déstructuration.',
+      },
+      {
+        id: 't_react_props_premium',
+        label: 'Un cours payant obtient le badge "Premium" et conserve son niveau',
+        kind: 'js_eval',
+        assertionCode: `(() => { const r = formatCourseCardProps({ titre: 'Hooks Avancés', duree: '3h', prixFcfa: 18000, niveau: 'Avancé' }); return r.badge === 'Premium' && r.estGratuit === false && r.niveau === 'Avancé' && r.duree === '3h'; })()`,
+        hint: 'Vérifie que prixFcfa <= 0 décide du badge "Gratuit" vs "Premium".',
+      },
+      {
+        id: 't_react_props_default_price',
+        label: 'Si prixFcfa est omis, le cours est considéré gratuit',
+        kind: 'js_eval',
+        assertionCode: `(() => { const r = formatCourseCardProps({ titre: 'JSX', duree: '45m' }); return r.estGratuit === true && r.badge === 'Gratuit'; })()`,
+        hint: 'Donne prixFcfa = 0 comme valeur par défaut.',
+      },
+    ],
+    solutionFiles: {
+      html: '',
+      css: `.carte {
+  max-width: 420px;
+  padding: 20px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e8e5de;
+}`,
+      js: `function formatCourseCardProps({
+  titre = '',
+  duree = '',
+  prixFcfa = 0,
+  niveau = 'Débutant',
+} = {}) {
+  const estGratuit = prixFcfa <= 0;
+  return {
+    titre: String(titre).trim(),
+    duree,
+    niveau,
+    badge: estGratuit ? 'Gratuit' : 'Premium',
+    estGratuit,
+  };
+}
+
+console.log(
+  formatCourseCardProps({ titre: '  React Moderne ', duree: '4h30', prixFcfa: 0 })
+);`,
+      ts: '',
+    },
+    solutionExplanation:
+      'En React, garder les transformations de props dans une fonction pure rend les composants lisibles, prévisibles et simples à tester unitairement.',
+    isPublished: true,
+  },
+  {
+    id: 'ex_react_panier_reducer',
+    slug: 'react-etat-panier-reducer',
+    title: 'React · Reducer immuable de panier (useReducer)',
+    description:
+      'Conçois un reducer TypeScript immuable pour gérer un panier de formations React (ajout, incrément de quantité, suppression et total).',
+    category: 'React',
+    primaryLanguage: 'typescript',
+    difficulty: 'Intermédiaire',
+    durationMinutes: 25,
+    xpReward: 60,
+    courseSlug: 'react-zero-premiere-app',
+    objectives: [
+      'Typer un état et une union discriminée d’actions pour useReducer',
+      'Mettre à jour un tableau sans jamais muter l’état précédent',
+      'Calculer un sélecteur dérivé getCartTotal(items)',
+    ],
+    instructions: [
+      'Implémente cartReducer(state, action) pour les actions ADD_ITEM, REMOVE_ITEM et CLEAR.',
+      'Sur ADD_ITEM : si l’id existe déjà, incrémente qty de 1 ; sinon ajoute l’article avec qty: 1.',
+      'Sur REMOVE_ITEM : retire l’article correspondant à action.id.',
+      'Implémente getCartTotal(state) qui retourne la somme de price * qty.',
+    ],
+    validationCriteria: [
+      'Aucun push() ou mutation directe sur state',
+      'ADD_ITEM incrémente qty si le cours est déjà présent',
+      'REMOVE_ITEM supprime proprement l’article ciblé',
+      'getCartTotal calcule correctement le total en FCFA',
+    ],
+    starterFiles: {
+      html: '',
+      css: '',
+      js: '',
+      ts: `interface CartItem {
+  id: string;
+  title: string;
+  price: number;
+  qty: number;
+}
+
+type CartAction =
+  | { type: 'ADD_ITEM'; item: { id: string; title: string; price: number } }
+  | { type: 'REMOVE_ITEM'; id: string }
+  | { type: 'CLEAR' };
+
+function cartReducer(state: CartItem[], action: CartAction): CartItem[] {
+  // TODO : gérer ADD_ITEM, REMOVE_ITEM et CLEAR de façon immuable
+  return state;
+}
+
+function getCartTotal(state: CartItem[]): number {
+  // TODO : retourner la somme de item.price * item.qty
+  return 0;
+}
+
+const s1 = cartReducer([], {
+  type: 'ADD_ITEM',
+  item: { id: 'react', title: 'React Pro', price: 18000 },
+});
+console.log('Total:', getCartTotal(s1));`,
+    },
+    tests: [
+      {
+        id: 't_reducer_add',
+        label: 'ADD_ITEM ajoute un nouvel article avec qty: 1 sans muter state',
+        kind: 'js_eval',
+        assertionCode: `(() => { const init = []; const next = cartReducer(init, { type: 'ADD_ITEM', item: { id: 'c1', title: 'React', price: 18000 } }); return init.length === 0 && next.length === 1 && next[0].qty === 1; })()`,
+        hint: 'Retourne un nouveau tableau [...state, { ...action.item, qty: 1 }].',
+      },
+      {
+        id: 't_reducer_increment',
+        label: 'ADD_ITEM sur un id existant incrémente qty à 2',
+        kind: 'js_eval',
+        assertionCode: `(() => { const s1 = cartReducer([], { type: 'ADD_ITEM', item: { id: 'c1', title: 'React', price: 18000 } }); const s2 = cartReducer(s1, { type: 'ADD_ITEM', item: { id: 'c1', title: 'React', price: 18000 } }); return s2.length === 1 && s2[0].qty === 2 && getCartTotal(s2) === 36000; })()`,
+        hint: 'Utilise state.map(...) pour retourner un nouvel objet { ...it, qty: it.qty + 1 }.',
+      },
+      {
+        id: 't_reducer_remove_clear',
+        label: 'REMOVE_ITEM et CLEAR mettent à jour le panier correctement',
+        kind: 'js_eval',
+        assertionCode: `(() => { const s1 = [{ id: 'a', title: 'A', price: 5000, qty: 1 }, { id: 'b', title: 'B', price: 10000, qty: 2 }]; const s2 = cartReducer(s1, { type: 'REMOVE_ITEM', id: 'a' }); const s3 = cartReducer(s2, { type: 'CLEAR' }); return s2.length === 1 && getCartTotal(s2) === 20000 && s3.length === 0; })()`,
+        hint: 'Utilise state.filter((i) => i.id !== action.id) pour REMOVE_ITEM et [] pour CLEAR.',
+      },
+    ],
+    solutionFiles: {
+      html: '',
+      css: '',
+      js: '',
+      ts: `interface CartItem {
+  id: string;
+  title: string;
+  price: number;
+  qty: number;
+}
+
+type CartAction =
+  | { type: 'ADD_ITEM'; item: { id: string; title: string; price: number } }
+  | { type: 'REMOVE_ITEM'; id: string }
+  | { type: 'CLEAR' };
+
+function cartReducer(state: CartItem[], action: CartAction): CartItem[] {
+  switch (action.type) {
+    case 'ADD_ITEM': {
+      const exists = state.some((i) => i.id === action.item.id);
+      if (exists) {
+        return state.map((i) =>
+          i.id === action.item.id ? { ...i, qty: i.qty + 1 } : i
+        );
+      }
+      return [...state, { ...action.item, qty: 1 }];
+    }
+    case 'REMOVE_ITEM':
+      return state.filter((i) => i.id !== action.id);
+    case 'CLEAR':
+      return [];
+    default:
+      return state;
+  }
+}
+
+function getCartTotal(state: CartItem[]): number {
+  return state.reduce((sum, item) => sum + item.price * item.qty, 0);
+}
+
+const s1 = cartReducer([], {
+  type: 'ADD_ITEM',
+  item: { id: 'react', title: 'React Pro', price: 18000 },
+});
+console.log('Total:', getCartTotal(s1));`,
+    },
+    solutionExplanation:
+      'React détecte les changements d’état par comparaison de référence : retourner de nouveaux tableaux/objets via map, filter et spread garantit des re-rendus fiables avec useReducer.',
+    isPublished: true,
+  },
+  {
+    id: 'ex_nextjs_metadata_seo',
+    slug: 'nextjs-generate-metadata-seo',
+    title: 'Next.js · Construire generateMetadata dynamique (SEO)',
+    description:
+      'Implémente la fonction de métadonnées d’une page cours Next.js App Router : titre canonique, description tronquée à 160 caractères et noIndex sur les brouillons.',
+    category: 'Next.js',
+    primaryLanguage: 'typescript',
+    difficulty: 'Intermédiaire',
+    durationMinutes: 20,
+    xpReward: 55,
+    courseSlug: 'nextjs-site-pro-rapide',
+    chapterId: 'nx_ch1',
+    lessonId: 'nx_l1',
+    objectives: [
+      'Structurer un objet Metadata conforme à Next.js App Router',
+      'Limiter automatiquement la meta description à 160 caractères',
+      'Empêcher l’indexation Google des cours non publiés (robots.index = false)',
+    ],
+    instructions: [
+      'Implémente buildCourseMetadata(course) dans main.ts.',
+      'Le champ title doit être "${course.title} | Learnity".',
+      'Tronque course.summary à 160 caractères maximum (si > 160, coupe à 157 caractères + "...").',
+      'Ajoute robots: { index: course.published, follow: course.published } et alternates.canonical = "https://learnity.sn/cours/" + course.slug.',
+    ],
+    validationCriteria: [
+      'title formaté avec le suffixe " | Learnity"',
+      'description tronquée proprement à 160 caractères max',
+      'robots.index vaut false pour un brouillon',
+      'URL canonique générée depuis course.slug',
+    ],
+    starterFiles: {
+      html: '',
+      css: '',
+      js: '',
+      ts: `interface CourseSeoInput {
+  slug: string;
+  title: string;
+  summary: string;
+  published: boolean;
+}
+
+function buildCourseMetadata(course: CourseSeoInput) {
+  // TODO : retourner { title, description, alternates: { canonical }, robots: { index, follow } }
+  return {
+    title: '',
+    description: '',
+    alternates: { canonical: '' },
+    robots: { index: false, follow: false },
+  };
+}
+
+console.log(
+  buildCourseMetadata({
+    slug: 'nextjs-site-pro-rapide',
+    title: 'Next.js : un site pro et rapide',
+    summary: 'App Router, Server Components et SEO.',
+    published: true,
+  })
+);`,
+    },
+    tests: [
+      {
+        id: 't_next_meta_published',
+        label: 'Titre, URL canonique et robots corrects pour un cours publié',
+        kind: 'js_eval',
+        assertionCode: `(() => { const m = buildCourseMetadata({ slug: 'nextjs-pro', title: 'Next.js Pro', summary: 'Guide complet.', published: true }); return m.title === 'Next.js Pro | Learnity' && m.description === 'Guide complet.' && m.alternates.canonical === 'https://learnity.sn/cours/nextjs-pro' && m.robots.index === true && m.robots.follow === true; })()`,
+        hint: 'Vérifie le format exact du titre et de alternates.canonical.',
+      },
+      {
+        id: 't_next_meta_draft',
+        label: 'Un cours brouillon bloque l’indexation (robots.index === false)',
+        kind: 'js_eval',
+        assertionCode: `(() => { const m = buildCourseMetadata({ slug: 'draft', title: 'Brouillon', summary: 'Test', published: false }); return m.robots.index === false && m.robots.follow === false; })()`,
+        hint: 'Passe course.published directement à index et follow.',
+      },
+      {
+        id: 't_next_meta_truncate',
+        label: 'Une description de plus de 160 caractères est tronquée avec "..."',
+        kind: 'js_eval',
+        assertionCode: `(() => { const long = 'a'.repeat(200); const m = buildCourseMetadata({ slug: 'long', title: 'Long', summary: long, published: true }); return m.description.length === 160 && m.description.endsWith('...'); })()`,
+        hint: 'Si summary.length > 160, retourne summary.slice(0, 157) + "...".',
+      },
+    ],
+    solutionFiles: {
+      html: '',
+      css: '',
+      js: '',
+      ts: `interface CourseSeoInput {
+  slug: string;
+  title: string;
+  summary: string;
+  published: boolean;
+}
+
+function buildCourseMetadata(course: CourseSeoInput) {
+  const cleanSummary = course.summary.trim();
+  const description =
+    cleanSummary.length > 160
+      ? cleanSummary.slice(0, 157) + '...'
+      : cleanSummary;
+
+  return {
+    title: \`\${course.title.trim()} | Learnity\`,
+    description,
+    alternates: {
+      canonical: \`https://learnity.sn/cours/\${course.slug}\`,
+    },
+    robots: {
+      index: course.published,
+      follow: course.published,
+    },
+  };
+}
+
+console.log(
+  buildCourseMetadata({
+    slug: 'nextjs-site-pro-rapide',
+    title: 'Next.js : un site pro et rapide',
+    summary: 'App Router, Server Components et SEO.',
+    published: true,
+  })
+);`,
+    },
+    solutionExplanation:
+      'Dans Next.js App Router, isoler la construction de Metadata dans un helper pur permet de réutiliser les mêmes règles SEO et de les tester avant le déploiement.',
+    isPublished: true,
+  },
+  {
+    id: 'ex_nextjs_route_handler',
+    slug: 'nextjs-route-handler-validation',
+    title: 'Next.js · Route Handler API : validation & statuts HTTP',
+    description:
+      'Implémente la logique d’un Route Handler Next.js (POST /api/lessons) : validation du payload JSON, gestion des erreurs 400 et réponse 201 normalisée.',
+    category: 'Next.js',
+    primaryLanguage: 'typescript',
+    difficulty: 'Intermédiaire',
+    durationMinutes: 25,
+    xpReward: 65,
+    courseSlug: 'nextjs-site-pro-rapide',
+    objectives: [
+      'Valider les champs obligatoires côté serveur avant toute écriture en base',
+      'Retourner des codes HTTP sémantiques (400 Bad Request, 201 Created)',
+      'Normaliser un slug URL propre à partir du titre',
+    ],
+    instructions: [
+      'Implémente handleCreateLesson(payload) dans main.ts.',
+      'Si title (après trim) fait moins de 3 caractères, retourne { status: 400, body: { error: "Titre trop court" } }.',
+      'Si durationMin n’est pas un nombre entre 1 et 180, retourne { status: 400, body: { error: "Durée invalide" } }.',
+      'Sinon retourne { status: 201, body: { title: cleanTitle, slug, durationMin } } avec un slug en minuscules séparé par des tirets.',
+    ],
+    validationCriteria: [
+      'Rejet 400 si le titre est vide ou < 3 caractères',
+      'Rejet 400 si durationMin <= 0 ou > 180',
+      'Statut 201 avec slug propre pour un payload valide',
+    ],
+    starterFiles: {
+      html: '',
+      css: '',
+      js: '',
+      ts: `interface CreateLessonPayload {
+  title?: unknown;
+  durationMin?: unknown;
+}
+
+function handleCreateLesson(payload: CreateLessonPayload) {
+  // TODO : valider title et durationMin puis retourner { status, body }
+  return { status: 500, body: { error: 'Non implémenté' } };
+}
+
+console.log(handleCreateLesson({ title: 'Server Actions', durationMin: 15 }));`,
+    },
+    tests: [
+      {
+        id: 't_next_api_valid',
+        label: 'Payload valide retourne 201 avec titre nettoyé et slug normalisé',
+        kind: 'js_eval',
+        assertionCode: `(() => { const res = handleCreateLesson({ title: '  Server Actions Next  ', durationMin: 20 }); return res.status === 201 && res.body.title === 'Server Actions Next' && res.body.slug === 'server-actions-next' && res.body.durationMin === 20; })()`,
+        hint: 'Normalise le slug avec toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").',
+      },
+      {
+        id: 't_next_api_short_title',
+        label: 'Un titre trop court retourne 400',
+        kind: 'js_eval',
+        assertionCode: `(() => { const res = handleCreateLesson({ title: 'ab', durationMin: 10 }); return res.status === 400 && Boolean(res.body.error); })()`,
+        hint: 'Vérifie typeof payload?.title === "string" && payload.title.trim().length >= 3.',
+      },
+      {
+        id: 't_next_api_bad_duration',
+        label: 'Une durée hors [1, 180] retourne 400',
+        kind: 'js_eval',
+        assertionCode: `(() => { const r1 = handleCreateLesson({ title: 'Routing', durationMin: 0 }); const r2 = handleCreateLesson({ title: 'Routing', durationMin: 300 }); return r1.status === 400 && r2.status === 400; })()`,
+        hint: 'Vérifie typeof durationMin === "number" && Number.isFinite(durationMin) && durationMin >= 1 && durationMin <= 180.',
+      },
+    ],
+    solutionFiles: {
+      html: '',
+      css: '',
+      js: '',
+      ts: `interface CreateLessonPayload {
+  title?: unknown;
+  durationMin?: unknown;
+}
+
+function handleCreateLesson(payload: CreateLessonPayload) {
+  const cleanTitle =
+    typeof payload?.title === 'string' ? payload.title.trim() : '';
+  if (cleanTitle.length < 3) {
+    return { status: 400, body: { error: 'Titre trop court' } };
+  }
+
+  const durationMin = payload?.durationMin;
+  if (
+    typeof durationMin !== 'number' ||
+    !Number.isFinite(durationMin) ||
+    durationMin < 1 ||
+    durationMin > 180
+  ) {
+    return { status: 400, body: { error: 'Durée invalide' } };
+  }
+
+  const slug = cleanTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  return {
+    status: 201,
+    body: {
+      title: cleanTitle,
+      slug,
+      durationMin,
+    },
+  };
+}
+
+console.log(handleCreateLesson({ title: 'Server Actions', durationMin: 15 }));`,
+    },
+    solutionExplanation:
+      'Extraire la validation d’un Route Handler (app/api/.../route.ts) dans une fonction pure permet de tester les cas limites 400/201 sans démarrer de serveur HTTP.',
+    isPublished: true,
+  },
 ];
 
 export const CODING_CHALLENGES: CodingChallenge[] = [
@@ -1031,6 +1521,278 @@ function calculerBulletin(ues: UeNote[]): BulletinResult {
     },
     solutionExplanation:
       'Object.create(null) protège contre les collisions avec des mots réservés comme constructor ou toString pendant le comptage.',
+    isPublished: true,
+  },
+  {
+    id: 'ch_react_filtre_catalogue',
+    slug: 'defi-react-filtre-catalogue',
+    title: 'Défi React · Moteur de recherche & tri (useMemo)',
+    description:
+      'Implémente une fonction de filtrage multi-critères immuable conçue pour alimenter un useMemo() dans un catalogue React.',
+    primaryLanguage: 'typescript',
+    difficulty: 'Intermédiaire',
+    estimatedMinutes: 25,
+    xpReward: 85,
+    tags: ['react', 'hooks', 'filtres', 'typescript'],
+    objectives: [
+      'Filtrer par recherche texte insensible à la casse (titre ou tag)',
+      'Filtrer par niveau optionnel ("Débutant", "Intermédiaire", "Avancé")',
+      'Trier par XP décroissant sans jamais muter le tableau initial',
+    ],
+    instructions: [
+      'Implémente filterReactCatalog(items, filters) dans main.ts.',
+      'Ne mute jamais items (crée toujours un nouveau tableau).',
+      'Si filters.search est non vide, garde les éléments dont le titre ou un tag contient la recherche (insensible à la casse).',
+      'Si filters.level est défini et différent de "tous", filtre sur item.level === filters.level.',
+      'Trie le résultat par xp décroissant (puis titre alphabétique en cas d’égalité).',
+    ],
+    validationCriteria: [
+      'Tableau source jamais muté',
+      'Recherche insensible à la casse sur title et tags',
+      'Filtre level optionnel respecté',
+      'Tri décroissant par xp',
+    ],
+    starterFiles: {
+      html: '',
+      css: '',
+      js: '',
+      ts: `interface CatalogItem {
+  id: string;
+  title: string;
+  level: 'Débutant' | 'Intermédiaire' | 'Avancé';
+  tags: string[];
+  xp: number;
+}
+
+interface CatalogFilters {
+  search?: string;
+  level?: 'tous' | 'Débutant' | 'Intermédiaire' | 'Avancé';
+}
+
+function filterReactCatalog(
+  items: CatalogItem[],
+  filters: CatalogFilters = {}
+): CatalogItem[] {
+  // TODO : filtrer et trier sans muter items
+  return items;
+}
+
+console.log(
+  filterReactCatalog(
+    [
+      { id: '1', title: 'React Hooks', level: 'Intermédiaire', tags: ['react'], xp: 60 },
+      { id: '2', title: 'JSX Bases', level: 'Débutant', tags: ['react', 'jsx'], xp: 30 },
+    ],
+    { search: 'react' }
+  )
+);`,
+    },
+    tests: [
+      {
+        id: 't_ch_react_sort_immutable',
+        label: 'Trie par XP décroissant sans muter le tableau source',
+        kind: 'js_eval',
+        assertionCode: `(() => { const src = [{ id: '1', title: 'B', level: 'Débutant', tags: ['react'], xp: 20 }, { id: '2', title: 'A', level: 'Débutant', tags: ['react'], xp: 80 }]; const out = filterReactCatalog(src); return src[0].id === '1' && out[0].id === '2' && out[1].id === '1'; })()`,
+        hint: 'Utilise [...filtered].sort((a, b) => b.xp - a.xp || a.title.localeCompare(b.title)).',
+      },
+      {
+        id: 't_ch_react_search_tags',
+        label: 'Recherche insensible à la casse dans title et tags',
+        kind: 'js_eval',
+        assertionCode: `(() => { const src = [{ id: '1', title: 'Formulaires', level: 'Intermédiaire', tags: ['useState', 'react'], xp: 50 }, { id: '2', title: 'CSS Grid', level: 'Débutant', tags: ['css'], xp: 40 }]; const out = filterReactCatalog(src, { search: 'USESTATE' }); return out.length === 1 && out[0].id === '1'; })()`,
+        hint: 'Teste item.title.toLowerCase().includes(q) || item.tags.some((t) => t.toLowerCase().includes(q)).',
+      },
+      {
+        id: 't_ch_react_level',
+        label: 'Filtre sur le niveau quand filters.level !== "tous"',
+        kind: 'js_eval',
+        assertionCode: `(() => { const src = [{ id: '1', title: 'A', level: 'Débutant', tags: [], xp: 20 }, { id: '2', title: 'B', level: 'Avancé', tags: [], xp: 90 }]; const out = filterReactCatalog(src, { level: 'Avancé' }); return out.length === 1 && out[0].id === '2'; })()`,
+        hint: 'Ignore le filtre si !filters.level || filters.level === "tous".',
+      },
+    ],
+    solutionFiles: {
+      html: '',
+      css: '',
+      js: '',
+      ts: `interface CatalogItem {
+  id: string;
+  title: string;
+  level: 'Débutant' | 'Intermédiaire' | 'Avancé';
+  tags: string[];
+  xp: number;
+}
+
+interface CatalogFilters {
+  search?: string;
+  level?: 'tous' | 'Débutant' | 'Intermédiaire' | 'Avancé';
+}
+
+function filterReactCatalog(
+  items: CatalogItem[],
+  filters: CatalogFilters = {}
+): CatalogItem[] {
+  const query = (filters.search ?? '').trim().toLowerCase();
+  const level = filters.level;
+
+  return items
+    .filter((item) => {
+      if (level && level !== 'tous' && item.level !== level) {
+        return false;
+      }
+      if (!query) return true;
+      const inTitle = item.title.toLowerCase().includes(query);
+      const inTags = item.tags.some((t) => t.toLowerCase().includes(query));
+      return inTitle || inTags;
+    })
+    .sort((a, b) => b.xp - a.xp || a.title.localeCompare(b.title));
+}
+
+console.log(
+  filterReactCatalog(
+    [
+      { id: '1', title: 'React Hooks', level: 'Intermédiaire', tags: ['react'], xp: 60 },
+      { id: '2', title: 'JSX Bases', level: 'Débutant', tags: ['react', 'jsx'], xp: 30 },
+    ],
+    { search: 'react' }
+  )
+);`,
+    },
+    solutionExplanation:
+      'filter() renvoie déjà une copie superficielle qu’on peut trier sans muter la prop items, ce qui rend la fonction idéale dans un useMemo() React.',
+    isPublished: true,
+  },
+  {
+    id: 'ch_nextjs_middleware_rbac',
+    slug: 'defi-nextjs-middleware-rbac',
+    title: 'Défi Next.js · Garde de routes Middleware & RBAC',
+    description:
+      'Écris la règle de décision d’un middleware Next.js qui protège les routes /admin et /tableau-de-bord selon la session et le rôle utilisateur.',
+    primaryLanguage: 'typescript',
+    difficulty: 'Avancé',
+    estimatedMinutes: 30,
+    xpReward: 110,
+    tags: ['nextjs', 'middleware', 'sécurité', 'rbac'],
+    objectives: [
+      'Rediriger les visiteurs anonymes vers /connexion sur les routes privées',
+      'Restreindre /admin aux rôles Admin et SuperAdmin uniquement',
+      'Rediriger les utilisateurs déjà connectés qui visitent /connexion vers /tableau-de-bord',
+    ],
+    instructions: [
+      'Implémente evaluateNextMiddleware(pathname, session) dans main.ts.',
+      'Routes publiques : tout ce qui ne commence pas par /admin ou /tableau-de-bord est autorisé, sauf /connexion quand session !== null (redirige vers /tableau-de-bord).',
+      'Si pathname commence par /tableau-de-bord et session === null → { action: "redirect", destination: "/connexion" }.',
+      'Si pathname commence par /admin : si session === null → redirect "/connexion" ; si role n’est ni "Admin" ni "SuperAdmin" → redirect "/tableau-de-bord" ; sinon { action: "allow" }.',
+    ],
+    validationCriteria: [
+      'Visiteur anonyme redirigé vers /connexion sur /admin et /tableau-de-bord',
+      'Un Student sur /admin est redirigé vers /tableau-de-bord',
+      'Un Admin sur /admin/cours est autorisé',
+      'Un utilisateur connecté sur /connexion est redirigé vers /tableau-de-bord',
+    ],
+    starterFiles: {
+      html: '',
+      css: '',
+      js: '',
+      ts: `type UserRole = 'Student' | 'Instructor' | 'Admin' | 'SuperAdmin';
+
+interface SessionInfo {
+  userId: string;
+  role: UserRole;
+}
+
+interface MiddlewareDecision {
+  action: 'allow' | 'redirect';
+  destination?: string;
+}
+
+function evaluateNextMiddleware(
+  pathname: string,
+  session: SessionInfo | null
+): MiddlewareDecision {
+  // TODO : implémenter les règles RBAC Next.js
+  return { action: 'allow' };
+}
+
+console.log(evaluateNextMiddleware('/admin/cours', null));`,
+    },
+    tests: [
+      {
+        id: 't_mw_anon_private',
+        label: 'Anonyme sur /tableau-de-bord ou /admin est redirigé vers /connexion',
+        kind: 'js_eval',
+        assertionCode: `(() => { const r1 = evaluateNextMiddleware('/tableau-de-bord', null); const r2 = evaluateNextMiddleware('/admin/cours', null); return r1.action === 'redirect' && r1.destination === '/connexion' && r2.action === 'redirect' && r2.destination === '/connexion'; })()`,
+        hint: 'Vérifie pathname.startsWith("/tableau-de-bord") et pathname.startsWith("/admin").',
+      },
+      {
+        id: 't_mw_student_admin',
+        label: 'Un Student sur /admin est redirigé vers /tableau-de-bord',
+        kind: 'js_eval',
+        assertionCode: `(() => { const r = evaluateNextMiddleware('/admin', { userId: 'u1', role: 'Student' }); return r.action === 'redirect' && r.destination === '/tableau-de-bord'; })()`,
+        hint: 'Seuls Admin et SuperAdmin peuvent accéder à /admin.',
+      },
+      {
+        id: 't_mw_admin_allow',
+        label: 'Un Admin sur /admin/pratique est autorisé',
+        kind: 'js_eval',
+        assertionCode: `(() => { const r = evaluateNextMiddleware('/admin/pratique', { userId: 'a1', role: 'Admin' }); return r.action === 'allow'; })()`,
+        hint: 'Autorise Admin et SuperAdmin sur /admin*.',
+      },
+      {
+        id: 't_mw_logged_login',
+        label: 'Un utilisateur connecté sur /connexion est redirigé vers /tableau-de-bord',
+        kind: 'js_eval',
+        assertionCode: `(() => { const r = evaluateNextMiddleware('/connexion', { userId: 'u1', role: 'Student' }); return r.action === 'redirect' && r.destination === '/tableau-de-bord'; })()`,
+        hint: 'Si pathname === "/connexion" && session, retourne redirect "/tableau-de-bord".',
+      },
+    ],
+    solutionFiles: {
+      html: '',
+      css: '',
+      js: '',
+      ts: `type UserRole = 'Student' | 'Instructor' | 'Admin' | 'SuperAdmin';
+
+interface SessionInfo {
+  userId: string;
+  role: UserRole;
+}
+
+interface MiddlewareDecision {
+  action: 'allow' | 'redirect';
+  destination?: string;
+}
+
+function evaluateNextMiddleware(
+  pathname: string,
+  session: SessionInfo | null
+): MiddlewareDecision {
+  if (pathname === '/connexion' && session) {
+    return { action: 'redirect', destination: '/tableau-de-bord' };
+  }
+
+  if (pathname.startsWith('/admin')) {
+    if (!session) {
+      return { action: 'redirect', destination: '/connexion' };
+    }
+    if (session.role !== 'Admin' && session.role !== 'SuperAdmin') {
+      return { action: 'redirect', destination: '/tableau-de-bord' };
+    }
+    return { action: 'allow' };
+  }
+
+  if (pathname.startsWith('/tableau-de-bord')) {
+    if (!session) {
+      return { action: 'redirect', destination: '/connexion' };
+    }
+    return { action: 'allow' };
+  }
+
+  return { action: 'allow' };
+}
+
+console.log(evaluateNextMiddleware('/admin/cours', null));`,
+    },
+    solutionExplanation:
+      'Séparer la matrice de décision RBAC du middleware Next.js permet de couvrir tous les cas de sécurité (anonyme, rôle insuffisant, redirection post-login) par des tests automatisés rapides.',
     isPublished: true,
   },
 ];

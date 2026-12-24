@@ -85,7 +85,9 @@ export const upsertExercise = mutation({
       v.literal('HTML/CSS'),
       v.literal('JavaScript'),
       v.literal('TypeScript'),
-      v.literal('DOM')
+      v.literal('DOM'),
+      v.literal('React'),
+      v.literal('Next.js')
     ),
     primaryLanguage: codeLanguageValidator,
     difficulty: courseLevelValidator,

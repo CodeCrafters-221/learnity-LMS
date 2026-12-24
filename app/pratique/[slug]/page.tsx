@@ -71,6 +71,7 @@ export default async function PracticeExercisePage({ params }: PageProps) {
           targetSlug={exercise.slug}
           title={exercise.title}
           description={exercise.description}
+          category={exercise.category}
           difficulty={exercise.difficulty}
           durationLabel={`${exercise.durationMinutes} min`}
           xpReward={exercise.xpReward}
@@ -102,6 +103,7 @@ export default async function PracticeExercisePage({ params }: PageProps) {
         targetSlug={challenge.slug}
         title={challenge.title}
         description={challenge.description}
+        tags={challenge.tags}
         difficulty={challenge.difficulty}
         durationLabel={`${challenge.estimatedMinutes} min`}
         xpReward={challenge.xpReward}
