@@ -7,6 +7,7 @@ import {
   mutation,
   query,
   type MutationCtx,
+  type QueryCtx,
 } from './_generated/server';
 import {
   paymentProviderValidator,
@@ -17,6 +18,46 @@ import { throwAppError } from './lib/errors';
 import { findPlanById } from '../lib/core/plans';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Resolves the authoritative price for a plan: the admin-managed `plans`
+ * table first (kept in sync by the admin UI), then the static bootstrap
+ * catalog. Returns null when the plan is missing or not payable.
+ */
+async function resolvePayablePlan(
+  ctx: QueryCtx | MutationCtx,
+  planId: string
+): Promise<{
+  id: string;
+  name: string;
+  priceFcfa: number;
+  durationDays: number;
+  scopes: readonly ('all_courses' | 'reinforcement')[];
+} | null> {
+  const row = await ctx.db
+    .query('plans')
+    .withIndex('by_plan_id', (q) => q.eq('planId', planId))
+    .unique();
+  if (row) {
+    if (row.priceFcfa <= 0) return null;
+    return {
+      id: row.planId,
+      name: row.name,
+      priceFcfa: Math.round(row.priceFcfa),
+      durationDays: row.durationDays,
+      scopes: row.scopes,
+    };
+  }
+  const plan = findPlanById(planId);
+  if (!plan || plan.priceFcfa <= 0) return null;
+  return {
+    id: plan.id,
+    name: plan.name,
+    priceFcfa: Math.round(plan.priceFcfa),
+    durationDays: plan.durationDays,
+    scopes: plan.scopes,
+  };
+}
 
 function generatePaymentReference(): string {
   const ts = Date.now().toString(36).toUpperCase();
@@ -97,7 +138,7 @@ async function applyVerifiedPayment(
       });
     }
   } else if (payment.planId) {
-    const plan = findPlanById(payment.planId);
+    const plan = await resolvePayablePlan(ctx, payment.planId);
     if (plan) {
       for (const scope of plan.scopes) {
         const existingSubs = await ctx.db
@@ -233,8 +274,8 @@ export const getCheckoutTargetInternal = internalQuery({
     }
 
     if (args.planId) {
-      const plan = findPlanById(args.planId);
-      if (!plan || plan.priceFcfa <= 0) {
+      const plan = await resolvePayablePlan(ctx, args.planId);
+      if (!plan) {
         throwAppError(
           'VALIDATION_ERROR',
           'Plan payant introuvable dans le catalogue serveur.'
@@ -242,7 +283,7 @@ export const getCheckoutTargetInternal = internalQuery({
       }
       return {
         user,
-        amountFcfa: Math.round(plan.priceFcfa),
+        amountFcfa: plan.priceFcfa,
         label: plan.name,
         planId: plan.id,
         courseId: undefined,
@@ -427,14 +468,14 @@ export const requestWhatsApp = mutation({
     let courseId: Id<'courses'> | undefined;
 
     if (args.planId) {
-      const plan = findPlanById(args.planId);
-      if (!plan || plan.priceFcfa <= 0) {
+      const plan = await resolvePayablePlan(ctx, args.planId);
+      if (!plan) {
         throwAppError(
           'VALIDATION_ERROR',
           'Plan payant introuvable dans le catalogue serveur.'
         );
       }
-      amountFcfa = Math.round(plan.priceFcfa);
+      amountFcfa = plan.priceFcfa;
       label = plan.name;
       planId = plan.id;
     } else if (args.courseId) {
@@ -680,9 +721,9 @@ export const syncPendingByReference = mutation({
     let planId = args.planId;
 
     if (planId) {
-      const plan = findPlanById(planId);
-      if (plan && plan.priceFcfa > 0) {
-        amountFcfa = Math.round(plan.priceFcfa);
+      const plan = await resolvePayablePlan(ctx, planId);
+      if (plan) {
+        amountFcfa = plan.priceFcfa;
         label = plan.name;
       }
     } else if (args.courseSlug) {

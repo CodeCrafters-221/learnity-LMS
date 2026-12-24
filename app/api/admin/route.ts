@@ -1187,8 +1187,10 @@ export async function POST(req: NextRequest) {
     }
     logAudit('Modification offre', `${plan.name} · ${plan.priceFcfa} FCFA`);
     await saveStoreAsync(store);
-    // Persist to Convex (best-effort)
-    void syncPlanToConvex({
+    // Persist to Convex. Awaited so the admin UI can warn when the DB did not
+    // actually receive the new price (the store alone is not the source of
+    // truth for Convex-side checkout pricing).
+    const convexSynced = await syncPlanToConvex({
       planId: plan.id,
       name: plan.name,
       priceFcfa: plan.priceFcfa,
@@ -1204,7 +1206,12 @@ export async function POST(req: NextRequest) {
       highlighted: plan.highlighted,
       updatedBy: actor.name,
     });
-    return NextResponse.json({ state: serializeClientState(store, actor) });
+    if (!convexSynced) {
+      console.error(
+        `[admin] update_plan: échec de synchronisation Convex pour ${plan.id}`
+      );
+    }
+    return NextResponse.json({ state: serializeClientState(store, actor), convexSynced });
   }
 
   /* -------------------- PAYMENTS & LEARNERS -------------------- */

@@ -695,7 +695,13 @@ function AdminGestionInner({
       const data = await res.json();
       setStateDirect(data.state);
       setEditPlan(null);
-      toast.success('Offre tarifaire mise à jour.');
+      if (data.convexSynced === false) {
+        toast.warning(
+          'Tarif enregistré localement, mais la synchronisation avec la base Convex a échoué. Vérifie les logs serveur.'
+        );
+      } else {
+        toast.success('Offre tarifaire mise à jour.');
+      }
     } else {
       toast.error("Impossible de mettre à jour l'offre.");
     }
