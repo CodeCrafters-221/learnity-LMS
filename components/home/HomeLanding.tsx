@@ -11,6 +11,7 @@ import { CourseArtwork } from '@/components/shared/CourseArtwork';
 import { NewsletterBanner } from '@/components/shared/NewsletterBanner';
 import { useAppState } from '@/components/providers/AppProvider';
 import { computeCourseRealStats, formatCourseMetaLine } from '@/lib/core/course-stats';
+import { isStaffRole } from '@/lib/core/rbac';
 import {
   formatFcfa,
   getPlanCtaLabel,
@@ -153,6 +154,41 @@ export function HomeLanding() {
     if (c.showOnLanding === true) return true;
     return defaultFeaturedIds.has(c.id);
   });
+
+  const allCatalogCourses = [
+    ...(state?.courses ?? []),
+    ...(state?.renforcementCourses ?? []),
+  ];
+  const quizzesWithQuestions = (state?.quizzes ?? []).filter((q) => q.questions.length > 0);
+  const candidateQuizzes =
+    quizzesWithQuestions.length > 0 ? quizzesWithQuestions : (state?.quizzes ?? []);
+
+  const accessibleQuiz = candidateQuizzes.find((quiz) => {
+    const course = allCatalogCourses.find((c) => c.id === quiz.courseId);
+    const hasPreviewLessonUnlock =
+      course?.chapters.some((ch) =>
+        ch.lessons.some((l) => {
+          if (l.type !== 'Quiz' || l.quizId !== quiz.id) return false;
+          const unlocked =
+            (l as unknown as { unlocked?: boolean }).unlocked ?? l.previewRank === 1;
+          return unlocked;
+        })
+      ) ?? false;
+
+    return (
+      isStaffRole(state?.user?.role) ||
+      Boolean(course?.accessInfo.canAccessQuiz) ||
+      hasPreviewLessonUnlock
+    );
+  });
+
+  const tryQuizHref = accessibleQuiz
+    ? `/quiz/${accessibleQuiz.id}`
+    : candidateQuizzes.length > 0
+      ? state?.user
+        ? '/mes-quiz'
+        : `/quiz/${candidateQuizzes[0].id}`
+      : '/formations';
 
   return (
     <div>
@@ -674,7 +710,7 @@ export function HomeLanding() {
               </p>
               <Button
                 nativeButton={false}
-                render={<Link href="/quiz/quiz_react_hooks" />}
+                render={<Link href={tryQuizHref} />}
                 className="h-auto inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold"
               >
                 <span>Essayer un quiz →</span>

@@ -28,6 +28,7 @@ export default function TableauDeBordPage() {
   const totalXp = state?.totalXp ?? 0;
   const subStatus = state?.trainingSubStatus;
   const completedIds = state?.completedLessonIds ?? [];
+  const lastLessonsByCourse = state?.lastLessonsByCourse ?? {};
   const favIds = state?.favoriteCourseIds ?? [];
   const lifetimeIds = (state?.entitlements ?? [])
     .filter((e) => e.scope === 'course' && e.active && e.courseId)
@@ -43,6 +44,7 @@ export default function TableauDeBordPage() {
   const myCourses = allPublished.filter(
     (c) =>
       (progressByCourseId[c.id] ?? 0) > 0 ||
+      Boolean(lastLessonsByCourse[c.slug]) ||
       favIds.includes(c.id) ||
       lifetimeIds.includes(c.id)
   );
@@ -54,16 +56,30 @@ export default function TableauDeBordPage() {
     return true;
   });
 
-  // Dynamic resume target: first uncompleted lesson of the most advanced active course
+  // Dynamic resume target: most recently visited active course & exact last lesson
+  const mostRecentlyVisitedCourse = [...myCourses]
+    .filter((c) => Boolean(lastLessonsByCourse[c.slug]) && (progressByCourseId[c.id] ?? 0) < 100)
+    .sort(
+      (a, b) =>
+        (lastLessonsByCourse[b.slug]?.updatedAt ?? 0) -
+        (lastLessonsByCourse[a.slug]?.updatedAt ?? 0)
+    )[0];
+
   const resumeCourse =
+    mostRecentlyVisitedCourse ??
     myCourses.find((c) => {
       const pct = progressByCourseId[c.id] ?? 0;
       return pct > 0 && pct < 100;
-    }) ?? myCourses[0];
+    }) ??
+    myCourses[0];
   const resumeLessons = resumeCourse?.chapters.flatMap((ch) => ch.lessons) ?? [];
+  const savedResumeKey = resumeCourse ? lastLessonsByCourse[resumeCourse.slug]?.lessonKey : undefined;
   const resumeNextLesson =
-    resumeLessons.find((l) => !completedIds.includes(l.id)) ?? resumeLessons[0];
+    (savedResumeKey ? resumeLessons.find((l) => l.id === savedResumeKey) : undefined) ??
+    resumeLessons.find((l) => !completedIds.includes(l.id)) ??
+    resumeLessons[0];
   const resumePct = resumeCourse ? (progressByCourseId[resumeCourse.id] ?? 0) : 0;
+  const hasResumeActivity = Boolean(savedResumeKey) || resumePct > 0;
 
   const userSemester = user?.academic.semester ?? 'S5';
   const userLevel = user?.academic.level ?? 'L3';
@@ -252,7 +268,7 @@ export default function TableauDeBordPage() {
                 </div>
                 <div className="space-y-1.5 min-w-0">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
-                    {resumePct > 0 ? 'REPRENDRE' : 'COMMENCER'}
+                    {hasResumeActivity ? 'REPRENDRE' : 'COMMENCER'}
                   </p>
                   <h2 className="text-lg font-extrabold truncate">{resumeCourse.title}</h2>
                   <p className="text-xs text-[#A6A199] truncate">
@@ -280,14 +296,16 @@ export default function TableauDeBordPage() {
                   <Link
                     href={
                       resumeNextLesson
-                        ? `/cours/${resumeCourse.slug}/lecons/${resumeNextLesson.id}`
+                        ? resumeNextLesson.type === 'Quiz' && resumeNextLesson.quizId
+                          ? `/quiz/${resumeNextLesson.quizId}`
+                          : `/cours/${resumeCourse.slug}/lecons/${resumeNextLesson.id}`
                         : `/cours/${resumeCourse.slug}`
                     }
                     className="relative z-10 px-5 h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs sm:text-sm font-bold whitespace-nowrap shrink-0"
                   />
                 }
               >
-                {resumePct > 0 ? 'Continuer →' : 'Démarrer →'}
+                {hasResumeActivity ? 'Continuer →' : 'Démarrer →'}
               </Button>
             </CardContent>
           </Card>

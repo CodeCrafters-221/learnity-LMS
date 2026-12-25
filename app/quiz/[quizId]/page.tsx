@@ -1,10 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { BookOpen, Check, Clock, Lightbulb, Loader2, Lock, Sparkles, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, Clock, Lightbulb, Loader2, Lock, Sparkles, X } from 'lucide-react';
+import { useMutation } from 'convex/react';
 import { toast } from 'sonner';
+import { api } from '@/convex/_generated/api';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import {
@@ -183,11 +185,14 @@ function QuizRunnerInner({
   setStateDirect: (next: AppState) => void;
 }) {
   const router = useRouter();
+  const markLessonMutation = useMutation(api.learning.markLessonComplete);
 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedChoiceId, setSelectedChoiceId] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [evaluation, setEvaluation] = useState<QuestionEvaluation | null>(null);
+  const [isValidating, setIsValidating] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [scorePoints, setScorePoints] = useState(0);
   const [finalResult, setFinalResult] = useState<{
     result: QuizSubmissionResult;
@@ -195,6 +200,35 @@ function QuizRunnerInner({
     recommendedLessons: RecommendedLesson[];
   } | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(quiz.durationSeconds);
+  const timeUpNotifiedRef = useRef(false);
+
+  // Locate this quiz inside the course curriculum so passing unlocks direct "Next lesson" flow
+  const { quizLesson, nextLesson, nextLessonHref } = useMemo(() => {
+    if (!course) {
+      return { quizLesson: null, nextLesson: null, nextLessonHref: null };
+    }
+    const flatLessons = course.chapters.flatMap((ch) =>
+      ch.lessons.map((l) => ({ ...l, chapterId: ch.id }))
+    );
+    let idx = flatLessons.findIndex((l) => l.type === 'Quiz' && l.quizId === quiz.id);
+    if (idx < 0 && quiz.chapterId) {
+      for (let i = flatLessons.length - 1; i >= 0; i--) {
+        if (flatLessons[i].chapterId === quiz.chapterId) {
+          idx = i;
+          break;
+        }
+      }
+    }
+    const matchedQuizLesson =
+      idx >= 0 && flatLessons[idx].type === 'Quiz' ? flatLessons[idx] : null;
+    const next = idx >= 0 ? (flatLessons[idx + 1] ?? null) : null;
+    const href = next
+      ? next.type === 'Quiz' && next.quizId
+        ? `/quiz/${next.quizId}`
+        : `/cours/${course.slug}/lecons/${next.id}`
+      : null;
+    return { quizLesson: matchedQuizLesson, nextLesson: next, nextLessonHref: href };
+  }, [course, quiz.chapterId, quiz.id]);
 
   // Course-grounded AI hint & personalized explanation per question
   const [aiHint, setAiHint] = useState<string | null>(null);
@@ -212,6 +246,13 @@ function QuizRunnerInner({
     }, 1000);
     return () => clearInterval(timer);
   }, [finalResult]);
+
+  useEffect(() => {
+    if (secondsLeft === 0 && !finalResult && !timeUpNotifiedRef.current) {
+      timeUpNotifiedRef.current = true;
+      toast.warning('Temps écoulé ! Tu peux quand même terminer et soumettre tes réponses.');
+    }
+  }, [secondsLeft, finalResult]);
 
   const currentQuestion = quiz?.questions[currentIdx];
 
@@ -270,38 +311,45 @@ function QuizRunnerInner({
   };
 
   const handleValidate = useCallback(async () => {
-    if (!quiz || !currentQuestion || !selectedChoiceId || evaluation) return;
+    if (!quiz || !currentQuestion || !selectedChoiceId || evaluation || isValidating) return;
 
     const updatedAnswers = {
       ...answers,
       [currentQuestion.id]: [selectedChoiceId],
     };
     setAnswers(updatedAnswers);
+    setIsValidating(true);
 
-    const res = await fetch('/api/quiz/submit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'check_question',
-        quizId: quiz.id,
-        questionId: currentQuestion.id,
-        selectedChoiceIds: [selectedChoiceId],
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setEvaluation(data.evaluation);
-      if (data.evaluation.isCorrect) {
-        setScorePoints((s) => s + 1);
+    try {
+      const res = await fetch('/api/quiz/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'check_question',
+          quizId: quiz.id,
+          questionId: currentQuestion.id,
+          selectedChoiceIds: [selectedChoiceId],
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setEvaluation(data.evaluation);
+        if (data.evaluation.isCorrect) {
+          setScorePoints((s) => s + 1);
+        }
+      } else {
+        const err = await res.json().catch(() => null);
+        toast.error(err?.error ?? 'Impossible de vérifier cette réponse.');
       }
-    } else {
-      const err = await res.json().catch(() => null);
-      toast.error(err?.error ?? 'Impossible de vérifier cette réponse.');
+    } catch {
+      toast.error('Erreur réseau lors de la vérification. Réessaie.');
+    } finally {
+      setIsValidating(false);
     }
-  }, [answers, currentQuestion, evaluation, quiz, selectedChoiceId]);
+  }, [answers, currentQuestion, evaluation, isValidating, quiz, selectedChoiceId]);
 
   const handleNext = useCallback(async () => {
-    if (!quiz) return;
+    if (!quiz || isSubmitting) return;
     if (currentIdx + 1 < quiz.questions.length) {
       setCurrentIdx((i) => i + 1);
       setSelectedChoiceId(null);
@@ -309,34 +357,49 @@ function QuizRunnerInner({
       setAiHint(null);
       setAiExplain(null);
     } else {
-      const res = await fetch('/api/quiz/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'submit_quiz',
-          quizId: quiz.id,
-          answers,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setFinalResult({
-          result: data.result,
-          xpEarned: data.xpEarned,
-          recommendedLessons: Array.isArray(data.recommendedLessons) ? data.recommendedLessons : [],
+      setIsSubmitting(true);
+      try {
+        const res = await fetch('/api/quiz/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'submit_quiz',
+            quizId: quiz.id,
+            answers,
+          }),
         });
-        setStateDirect(data.state);
-      } else {
-        const err = await res.json().catch(() => null);
-        toast.error(err?.error ?? 'Impossible de soumettre ce quiz.');
+        if (res.ok) {
+          const data = await res.json();
+          setFinalResult({
+            result: data.result,
+            xpEarned: data.xpEarned,
+            recommendedLessons: Array.isArray(data.recommendedLessons)
+              ? data.recommendedLessons
+              : [],
+          });
+          setStateDirect(data.state);
+          if (data.result?.passed && quizLesson && course) {
+            void markLessonMutation({
+              lessonKey: quizLesson.id,
+              courseSlug: course.slug,
+            }).catch(() => {});
+          }
+        } else {
+          const err = await res.json().catch(() => null);
+          toast.error(err?.error ?? 'Impossible de soumettre ce quiz.');
+        }
+      } catch {
+        toast.error('Erreur réseau lors de la soumission du quiz.');
+      } finally {
+        setIsSubmitting(false);
       }
     }
-  }, [answers, currentIdx, quiz, setStateDirect]);
+  }, [answers, course, currentIdx, isSubmitting, markLessonMutation, quiz, quizLesson, setStateDirect]);
 
   // Keyboard navigation (A-D, Enter)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!currentQuestion || finalResult) return;
+      if (!currentQuestion || finalResult || isValidating || isSubmitting) return;
       const key = e.key.toUpperCase();
       const idx = ['A', 'B', 'C', 'D'].indexOf(key);
       if (idx >= 0 && currentQuestion.choices[idx] && !evaluation) {
@@ -351,7 +414,16 @@ function QuizRunnerInner({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentQuestion, evaluation, finalResult, handleNext, handleValidate, selectedChoiceId]);
+  }, [
+    currentQuestion,
+    evaluation,
+    finalResult,
+    handleNext,
+    handleValidate,
+    isSubmitting,
+    isValidating,
+    selectedChoiceId,
+  ]);
 
   if (!quiz) {
     return <div className="p-8 text-sm text-[#6E6B65]">Chargement du quiz…</div>;
@@ -480,10 +552,25 @@ function QuizRunnerInner({
               )}
 
               <div className="flex flex-wrap justify-center gap-3 pt-2">
+                {finalResult.result.passed && nextLesson && nextLessonHref && (
+                  <Button
+                    nativeButton={false}
+                    render={
+                      <Link
+                        href={nextLessonHref}
+                        className="px-6 h-12 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold inline-flex items-center gap-2"
+                      />
+                    }
+                  >
+                    <span>Leçon suivante</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => {
+                    timeUpNotifiedRef.current = false;
                     setCurrentIdx(0);
                     setSelectedChoiceId(null);
                     setAnswers({});
@@ -500,16 +587,30 @@ function QuizRunnerInner({
                 </Button>
                 <Button
                   nativeButton={false}
+                  variant={
+                    finalResult.result.passed && nextLesson && nextLessonHref
+                      ? 'outline'
+                      : 'default'
+                  }
                   render={
                     <Link
                       href={courseBackHref}
-                      className="px-6 h-12 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold"
+                      className={
+                        finalResult.result.passed && nextLesson && nextLessonHref
+                          ? 'px-6 h-12 rounded-xl border-[#D8D4CC] hover:border-[#141413] text-sm font-bold text-[#141413]'
+                          : 'px-6 h-12 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold'
+                      }
                     />
                   }
                 >
                   Retour à la formation
                 </Button>
               </div>
+              {finalResult.result.passed && nextLesson && (
+                <p className="text-xs text-[#6E6B65]">
+                  Prochaine étape : <strong className="text-[#141413]">{nextLesson.title}</strong>
+                </p>
+              )}
             </CardContent>
           </Card>
         ) : (
@@ -585,7 +686,7 @@ function QuizRunnerInner({
                     <button
                       key={choice.id}
                       type="button"
-                      disabled={Boolean(evaluation)}
+                      disabled={Boolean(evaluation) || isValidating}
                       onClick={() => setSelectedChoiceId(choice.id)}
                       className={`w-full px-5 sm:px-6 py-4 sm:py-5 rounded-2xl border flex items-center justify-between gap-4 text-left transition-all cursor-pointer disabled:cursor-default ${cardClass}`}
                     >
@@ -714,27 +815,34 @@ function QuizRunnerInner({
 
                     <Button
                       type="button"
-                      disabled={!selectedChoiceId}
+                      disabled={!selectedChoiceId || isValidating}
                       onClick={handleValidate}
-                      className={`px-8 h-12 rounded-xl text-sm font-bold text-white cursor-pointer ${
-                        selectedChoiceId
+                      className={`px-8 h-12 rounded-xl text-sm font-bold text-white cursor-pointer inline-flex items-center gap-2 ${
+                        selectedChoiceId && !isValidating
                           ? 'bg-[#FF5218] hover:bg-[#E0430F]'
                           : 'bg-[#F89D7D] opacity-80'
                       }`}
                     >
-                      Valider la réponse
+                      {isValidating && <Loader2 className="w-4 h-4 animate-spin" />}
+                      <span>{isValidating ? 'Validation en cours…' : 'Valider la réponse'}</span>
                     </Button>
                   </>
                 ) : (
                   <div className="w-full flex justify-end">
                     <Button
                       type="button"
+                      disabled={isSubmitting}
                       onClick={handleNext}
-                      className="px-8 h-12 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer"
+                      className="px-8 h-12 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer inline-flex items-center gap-2 disabled:opacity-80"
                     >
-                      {currentIdx + 1 < quiz.questions.length
-                        ? 'Question suivante →'
-                        : 'Voir mon résultat →'}
+                      {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                      <span>
+                        {isSubmitting
+                          ? 'Calcul du résultat…'
+                          : currentIdx + 1 < quiz.questions.length
+                            ? 'Question suivante →'
+                            : 'Voir mon résultat →'}
+                      </span>
                     </Button>
                   </div>
                 )}

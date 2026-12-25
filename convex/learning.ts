@@ -243,6 +243,33 @@ export const getMyLearningState = query({
         knownFlashcardKeys: [] as string[],
         reviewFlashcardKeys: [] as string[],
         prepaChecklistKeys: [] as string[],
+        lastLessonsByCourse: {} as Record<
+          string,
+          {
+            lessonKey: string;
+            updatedAt: number;
+            scrollPercent?: number;
+            videoTimeSec?: number;
+          }
+        >,
+      };
+    }
+
+    const lastLessonsByCourse: Record<
+      string,
+      {
+        lessonKey: string;
+        updatedAt: number;
+        scrollPercent?: number;
+        videoTimeSec?: number;
+      }
+    > = {};
+    for (const entry of state.lastLessons ?? []) {
+      lastLessonsByCourse[entry.courseSlug] = {
+        lessonKey: entry.lessonKey,
+        updatedAt: entry.updatedAt,
+        scrollPercent: entry.scrollPercent,
+        videoTimeSec: entry.videoTimeSec,
       };
     }
 
@@ -254,6 +281,7 @@ export const getMyLearningState = query({
       knownFlashcardKeys: state.knownFlashcardKeys ?? [],
       reviewFlashcardKeys: state.reviewFlashcardKeys ?? [],
       prepaChecklistKeys: state.prepaChecklistKeys,
+      lastLessonsByCourse,
     };
   },
 });
@@ -315,6 +343,97 @@ export const markLessonComplete = mutation({
       alreadyCompleted: alreadyDone,
       xpAdded,
     };
+  },
+});
+
+export const unmarkLessonComplete = mutation({
+  args: {
+    lessonKey: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const lessonKey = args.lessonKey.trim();
+    if (!lessonKey) {
+      throwAppError('VALIDATION_ERROR', 'Identifiant de leçon invalide.');
+    }
+
+    const state = await getOrCreateLearningState(ctx, auth.appUser._id);
+    const exists = state.completedLessonKeys.includes(lessonKey);
+    if (exists) {
+      await ctx.db.patch(state._id, {
+        completedLessonKeys: state.completedLessonKeys.filter(
+          (k: string) => k !== lessonKey
+        ),
+        updatedAt: Date.now(),
+      });
+    }
+
+    return {
+      lessonKey,
+      removed: exists,
+    };
+  },
+});
+
+export const recordLessonVisit = mutation({
+  args: {
+    courseSlug: v.string(),
+    lessonKey: v.string(),
+    scrollPercent: v.optional(v.number()),
+    videoTimeSec: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const courseSlug = args.courseSlug.trim();
+    const lessonKey = args.lessonKey.trim();
+    if (!courseSlug || !lessonKey) {
+      throwAppError('VALIDATION_ERROR', 'Paramètres de suivi de leçon invalides.');
+    }
+
+    const now = Date.now();
+    const state = await getOrCreateLearningState(ctx, auth.appUser._id);
+    const currentList: Array<{
+      courseSlug: string;
+      lessonKey: string;
+      updatedAt: number;
+      scrollPercent?: number;
+      videoTimeSec?: number;
+    }> = state.lastLessons ?? [];
+
+    const existing = currentList.find((item) => item.courseSlug === courseSlug);
+    const sameLesson = existing?.lessonKey === lessonKey;
+    const clampedScroll =
+      args.scrollPercent !== undefined
+        ? Math.max(0, Math.min(100, Math.round(args.scrollPercent)))
+        : sameLesson
+          ? existing?.scrollPercent
+          : 0;
+    const clampedVideo =
+      args.videoTimeSec !== undefined
+        ? Math.max(0, Math.min(86400, Math.round(args.videoTimeSec)))
+        : sameLesson
+          ? existing?.videoTimeSec
+          : undefined;
+
+    const nextEntry = {
+      courseSlug,
+      lessonKey,
+      updatedAt: now,
+      ...(clampedScroll !== undefined ? { scrollPercent: clampedScroll } : {}),
+      ...(clampedVideo !== undefined ? { videoTimeSec: clampedVideo } : {}),
+    };
+
+    const nextList = [
+      ...currentList.filter((item) => item.courseSlug !== courseSlug),
+      nextEntry,
+    ];
+
+    await ctx.db.patch(state._id, {
+      lastLessons: nextList,
+      updatedAt: now,
+    });
+
+    return nextEntry;
   },
 });
 

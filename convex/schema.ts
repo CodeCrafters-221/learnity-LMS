@@ -1154,6 +1154,17 @@ export default defineSchema({
     knownFlashcardKeys: v.optional(v.array(v.string())),
     reviewFlashcardKeys: v.optional(v.array(v.string())),
     prepaChecklistKeys: v.array(v.string()),
+    lastLessons: v.optional(
+      v.array(
+        v.object({
+          courseSlug: v.string(),
+          lessonKey: v.string(),
+          updatedAt: v.number(),
+          scrollPercent: v.optional(v.number()),
+          videoTimeSec: v.optional(v.number()),
+        })
+      )
+    ),
     updatedAt: v.number(),
   }).index('by_user', ['userId']),
 

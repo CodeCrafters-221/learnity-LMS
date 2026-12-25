@@ -106,10 +106,18 @@ export interface RoleDefinitionItem {
   updatedAt: number;
 }
 
+export interface CourseLastLessonEntry {
+  lessonKey: string;
+  updatedAt: number;
+  scrollPercent?: number;
+  videoTimeSec?: number;
+}
+
 export interface AppState {
   user: User | null;
   totalXp: number;
   courseXpByCourseId?: Record<string, number>;
+  lastLessonsByCourse?: Record<string, CourseLastLessonEntry>;
   entitlements: Entitlement[];
   trainingSubStatus: SubStatusSummary;
   renfoSubStatus: SubStatusSummary;
@@ -170,6 +178,7 @@ export interface AppState {
 interface AppContextValue {
   state: AppState | null;
   loading: boolean;
+  baseVersion: number;
   refreshState: (options?: { force?: boolean }) => Promise<void>;
   setStateDirect: (next: AppState) => void;
   updateState: (updater: (prev: AppState | null) => AppState | null) => void;
@@ -178,6 +187,7 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue>({
   state: null,
   loading: true,
+  baseVersion: 0,
   refreshState: async () => {},
   setStateDirect: () => {},
   updateState: () => {},
@@ -186,6 +196,7 @@ const AppContext = createContext<AppContextValue>({
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState | null>(null);
   const [loading, setLoading] = useState(true);
+  const [baseVersion, setBaseVersion] = useState(0);
 
   const refreshState = useCallback(async (options?: { force?: boolean }) => {
     try {
@@ -193,7 +204,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch(url, { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as AppState;
-        setState(data);
+        setState((prev) => {
+          const sameUser =
+            Boolean(prev?.user?.id) &&
+            Boolean(data.user?.id) &&
+            prev!.user!.id === data.user!.id;
+          if (!sameUser || !prev) return data;
+          // Preserve live Convex-synced XP & learning progress across /api/state
+          // refreshes to avoid flashing or wiping back to legacy /tmp values.
+          return {
+            ...data,
+            totalXp: prev.totalXp,
+            courseXpByCourseId: prev.courseXpByCourseId ?? data.courseXpByCourseId,
+            completedLessonIds: prev.completedLessonIds,
+            completedExerciseIds: prev.completedExerciseIds,
+            knownQuestionIds: prev.knownQuestionIds,
+            reviewQuestionIds: prev.reviewQuestionIds,
+            prepaChecklistIds: prev.prepaChecklistIds ?? data.prepaChecklistIds,
+            lastLessonsByCourse: prev.lastLessonsByCourse ?? data.lastLessonsByCourse,
+          };
+        });
+        setBaseVersion((v) => v + 1);
       }
     } finally {
       setLoading(false);
@@ -205,7 +236,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [refreshState]);
 
   const setStateDirect = useCallback((next: AppState) => {
-    setState(next);
+    setState((prev) => {
+      const sameUser =
+        Boolean(prev?.user?.id) &&
+        Boolean(next.user?.id) &&
+        prev!.user!.id === next.user!.id;
+      if (!sameUser || !prev) return next;
+      return {
+        ...next,
+        totalXp: Math.max(prev.totalXp, next.totalXp),
+        courseXpByCourseId: prev.courseXpByCourseId ?? next.courseXpByCourseId,
+        completedLessonIds:
+          prev.completedLessonIds.length >= next.completedLessonIds.length
+            ? prev.completedLessonIds
+            : next.completedLessonIds,
+        lastLessonsByCourse: prev.lastLessonsByCourse ?? next.lastLessonsByCourse,
+      };
+    });
+    setBaseVersion((v) => v + 1);
   }, []);
 
   const updateState = useCallback((updater: (prev: AppState | null) => AppState | null) => {
@@ -213,7 +261,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AppContext.Provider value={{ state, loading, refreshState, setStateDirect, updateState }}>
+    <AppContext.Provider
+      value={{ state, loading, baseVersion, refreshState, setStateDirect, updateState }}
+    >
       {children}
     </AppContext.Provider>
   );

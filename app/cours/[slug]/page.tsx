@@ -20,6 +20,7 @@ import { loadStoreAsync } from '@/lib/server/store';
 import { formatFcfa, getPremiumMonthlyPlan } from '@/lib/core/plans';
 import { CourseFavoriteButton } from './_components/CourseFavoriteButton';
 import { CourseProgramAccordion } from './_components/CourseProgramAccordion';
+import { CourseResumeButton } from './_components/CourseResumeButton';
 import { CourseReviewsSection } from './_components/CourseReviewsSection';
 
 interface PageProps {
@@ -74,6 +75,14 @@ export default async function CourseDetailPage({ params }: PageProps) {
 
   const isCourseUnavailable =
     course.status === 'Bientôt' || !course.isAvailable;
+  const flatLessonsForResume = course.chapters.flatMap((ch) =>
+    ch.lessons.map((l) => ({
+      id: l.id,
+      title: l.title,
+      type: l.type,
+      quizId: l.quizId,
+    }))
+  );
   const store = await loadStoreAsync();
   const premiumMonthlyPlan = getPremiumMonthlyPlan(store.plans);
   const hasFullAccess = !isCourseUnavailable && course.hasFullAccess;
@@ -436,15 +445,13 @@ export default async function CourseDetailPage({ params }: PageProps) {
                   ) : hasFullAccess ? (
                     <div className="space-y-2.5">
                       {course.firstLessonId ? (
-                        <Button
-                          nativeButton={false}
-                          render={
-                            <Link href={`/cours/${course.slug}/lecons/${course.firstLessonId}`} />
-                          }
-                          className="w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold"
-                        >
-                          {course.initialProgressPct > 0 ? 'Reprendre le cours' : 'Commencer le cours'}
-                        </Button>
+                        <CourseResumeButton
+                          courseSlug={course.slug}
+                          lessons={flatLessonsForResume}
+                          initialProgressPct={course.initialProgressPct}
+                          variant="primary"
+                          defaultLabel="Commencer le cours"
+                        />
                       ) : (
                         <p className="text-xs text-center font-semibold text-[#6E6B65] py-1">
                           Leçons bientôt disponibles
@@ -482,16 +489,13 @@ export default async function CourseDetailPage({ params }: PageProps) {
                           Passer Premium
                         </Button>
                         {course.firstLessonId ? (
-                          <Button
-                            nativeButton={false}
+                          <CourseResumeButton
+                            courseSlug={course.slug}
+                            lessons={flatLessonsForResume}
+                            initialProgressPct={course.initialProgressPct}
                             variant="outline"
-                            render={
-                              <Link href={`/cours/${course.slug}/lecons/${course.firstLessonId}`} />
-                            }
-                            className="w-full h-11 rounded-xl border-[#D8D4CC] hover:bg-[#FAF8F5] text-[#141413] text-sm font-bold"
-                          >
-                            Commencer les 3 leçons gratuites
-                          </Button>
+                            defaultLabel="Commencer les 3 leçons gratuites"
+                          />
                         ) : (
                           <p className="text-xs text-center font-semibold text-[#6E6B65] py-1">
                             Leçons bientôt disponibles

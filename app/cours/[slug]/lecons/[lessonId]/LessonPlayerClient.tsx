@@ -63,6 +63,20 @@ export default function LessonPlayerPage() {
       }
     }
   );
+  const unmarkLessonMutation = useMutation(
+    api.learning.unmarkLessonComplete
+  ).withOptimisticUpdate((store, args) => {
+    const current = store.getQuery(api.learning.getMyLearningState, {});
+    if (current) {
+      store.setQuery(api.learning.getMyLearningState, {}, {
+        ...current,
+        completedLessonKeys: current.completedLessonKeys.filter(
+          (k) => k !== args.lessonKey
+        ),
+      });
+    }
+  });
+  const recordLessonVisitMutation = useMutation(api.learning.recordLessonVisit);
   const markExerciseMutation = useMutation(api.learning.markExerciseComplete).withOptimisticUpdate(
     (store, args) => {
       const current = store.getQuery(api.learning.getMyLearningState, {});
@@ -87,6 +101,13 @@ export default function LessonPlayerPage() {
   const [aiExerciseLoading, setAiExerciseLoading] = useState(false);
   const [resyncDoneKey, setResyncDoneKey] = useState<string | null>(null);
   const resyncStartedKeyRef = useRef<string | null>(null);
+  const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
+  const manuallyUnmarkedRef = useRef<Set<string>>(new Set());
+  const autoCompletedRef = useRef<Set<string>>(new Set());
+  const lessonEnteredAtRef = useRef<number>(Date.now());
+  const visitedRouteRef = useRef<string | null>(null);
+  const restoredScrollRouteRef = useRef<string | null>(null);
+  const lastSavedScrollPctRef = useRef<number>(0);
 
   const routeKey = `${params.slug}:${params.lessonId}`;
   const allCourses = state ? [...state.courses, ...state.renforcementCourses] : [];
@@ -94,6 +115,25 @@ export default function LessonPlayerPage() {
   const matchedCourseLessons = matchedCourse
     ? matchedCourse.chapters.flatMap((ch) => ch.lessons)
     : [];
+  const resolvedLessonForEffects =
+    matchedCourseLessons.find((l) => l.id === params.lessonId) ??
+    (params.lessonId === 'start' ? matchedCourseLessons[0] : undefined);
+  const effectCourseSlug = matchedCourse?.slug ?? null;
+  const effectLessonId = resolvedLessonForEffects?.id ?? null;
+  const effectLessonType = resolvedLessonForEffects?.type ?? null;
+  const effectIsUnlocked = resolvedLessonForEffects
+    ? ((resolvedLessonForEffects as unknown as { unlocked?: boolean }).unlocked ??
+        resolvedLessonForEffects.previewRank === 1)
+    : false;
+  const effectCompletedIds =
+    learningState?.completedLessonKeys ?? state?.completedLessonIds ?? [];
+  const effectIsCompleted = effectLessonId
+    ? effectCompletedIds.includes(effectLessonId)
+    : false;
+  const savedCourseVisit = effectCourseSlug
+    ? (learningState?.lastLessonsByCourse?.[effectCourseSlug] ??
+        state?.lastLessonsByCourse?.[effectCourseSlug])
+    : undefined;
   const isLessonMissing =
     Boolean(state) &&
     (!matchedCourse ||
@@ -111,6 +151,199 @@ export default function LessonPlayerPage() {
       active = false;
     };
   }, [isLessonMissing, routeKey, refreshState]);
+
+  // Reset per-lesson transient UI state when navigating between lessons
+  useEffect(() => {
+    lessonEnteredAtRef.current = Date.now();
+    lastSavedScrollPctRef.current = 0;
+    setTab('resume');
+    setShowHint(false);
+    setShowSolution(false);
+    setFeedbackMsg('');
+    setAiExerciseFeedback(null);
+  }, [routeKey]);
+
+  // Persist last visited lesson (Convex + localStorage fallback) for "Resume where left off"
+  useEffect(() => {
+    if (!effectCourseSlug || !effectLessonId || !effectIsUnlocked) return;
+    const visitKey = `${effectCourseSlug}:${effectLessonId}`;
+    if (visitedRouteRef.current === visitKey) return;
+    visitedRouteRef.current = visitKey;
+
+    try {
+      window.localStorage.setItem(
+        `learnity_last_lesson:${effectCourseSlug}`,
+        JSON.stringify({ lessonKey: effectLessonId, updatedAt: Date.now() })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+
+    if (state?.user) {
+      void recordLessonVisitMutation({
+        courseSlug: effectCourseSlug,
+        lessonKey: effectLessonId,
+      }).catch(() => {
+        // non-blocking resume tracking
+      });
+    }
+  }, [effectCourseSlug, effectLessonId, effectIsUnlocked, state?.user, recordLessonVisitMutation]);
+
+  // Restore saved scroll position when returning to the exact lesson the learner left off on
+  useEffect(() => {
+    if (!effectCourseSlug || !effectLessonId || !effectIsUnlocked) return;
+    const restoreKey = `${effectCourseSlug}:${effectLessonId}`;
+    if (restoredScrollRouteRef.current === restoreKey) return;
+    if (
+      !savedCourseVisit ||
+      savedCourseVisit.lessonKey !== effectLessonId ||
+      !savedCourseVisit.scrollPercent ||
+      savedCourseVisit.scrollPercent < 8 ||
+      savedCourseVisit.scrollPercent >= 96
+    ) {
+      return;
+    }
+    restoredScrollRouteRef.current = restoreKey;
+    const targetPct = savedCourseVisit.scrollPercent;
+    const timer = window.setTimeout(() => {
+      const maxScroll = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      if (maxScroll > 200) {
+        window.scrollTo({
+          top: Math.round((targetPct / 100) * maxScroll),
+          behavior: 'smooth',
+        });
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [effectCourseSlug, effectLessonId, effectIsUnlocked, savedCourseVisit]);
+
+  // Throttled scroll progress persistence so learners return to the exact spot
+  useEffect(() => {
+    if (!state?.user || !effectCourseSlug || !effectLessonId || !effectIsUnlocked) return;
+    let throttleTimer: number | null = null;
+    const saveScroll = () => {
+      const maxScroll = Math.max(
+        1,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      const pct = Math.min(100, Math.max(0, Math.round((window.scrollY / maxScroll) * 100)));
+      if (Math.abs(pct - lastSavedScrollPctRef.current) < 10) return;
+      lastSavedScrollPctRef.current = pct;
+      void recordLessonVisitMutation({
+        courseSlug: effectCourseSlug,
+        lessonKey: effectLessonId,
+        scrollPercent: pct,
+      }).catch(() => {});
+    };
+    const onScroll = () => {
+      if (throttleTimer !== null) return;
+      throttleTimer = window.setTimeout(() => {
+        throttleTimer = null;
+        saveScroll();
+      }, 2500);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (throttleTimer !== null) window.clearTimeout(throttleTimer);
+    };
+  }, [state?.user, effectCourseSlug, effectLessonId, effectIsUnlocked, recordLessonVisitMutation]);
+
+  // Auto-mark lesson as completed when scrolling to the bottom of the content
+  useEffect(() => {
+    if (
+      !state?.user ||
+      !effectCourseSlug ||
+      !effectLessonId ||
+      !effectIsUnlocked ||
+      effectIsCompleted ||
+      effectLessonType === 'Quiz' ||
+      tab !== 'resume'
+    ) {
+      return;
+    }
+    const sentinel = bottomSentinelRef.current;
+    if (!sentinel) return;
+
+    let dwellTimer: number | null = null;
+    const MIN_DWELL_MS = 3500;
+
+    const triggerAutoComplete = () => {
+      if (
+        manuallyUnmarkedRef.current.has(effectLessonId) ||
+        autoCompletedRef.current.has(effectLessonId)
+      ) {
+        return;
+      }
+      autoCompletedRef.current.add(effectLessonId);
+      void markLessonMutation({
+        lessonKey: effectLessonId,
+        courseSlug: effectCourseSlug,
+      })
+        .then((data) => {
+          const msg =
+            data.xpAdded > 0
+              ? `Leçon terminée automatiquement (+${data.xpAdded} XP) !`
+              : 'Leçon marquée comme terminée.';
+          setFeedbackMsg(msg);
+          toast.success(msg, {
+            action: {
+              label: 'Annuler',
+              onClick: () => {
+                manuallyUnmarkedRef.current.add(effectLessonId);
+                setFeedbackMsg('');
+                void unmarkLessonMutation({ lessonKey: effectLessonId }).catch(() => {});
+              },
+            },
+          });
+        })
+        .catch(() => {
+          autoCompletedRef.current.delete(effectLessonId);
+        });
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        if (entry.isIntersecting) {
+          const elapsed = Date.now() - lessonEnteredAtRef.current;
+          const remaining = Math.max(0, MIN_DWELL_MS - elapsed);
+          if (remaining === 0) {
+            triggerAutoComplete();
+          } else if (dwellTimer === null) {
+            dwellTimer = window.setTimeout(() => {
+              dwellTimer = null;
+              triggerAutoComplete();
+            }, remaining);
+          }
+        } else if (dwellTimer !== null) {
+          window.clearTimeout(dwellTimer);
+          dwellTimer = null;
+        }
+      },
+      { threshold: 0.1 }
+    );
+
+    observer.observe(sentinel);
+    return () => {
+      observer.disconnect();
+      if (dwellTimer !== null) window.clearTimeout(dwellTimer);
+    };
+  }, [
+    state?.user,
+    effectCourseSlug,
+    effectLessonId,
+    effectIsUnlocked,
+    effectIsCompleted,
+    effectLessonType,
+    tab,
+    markLessonMutation,
+    unmarkLessonMutation,
+  ]);
 
   if (!state || (isLessonMissing && resyncDoneKey !== routeKey)) {
     return (
@@ -320,8 +553,21 @@ export default function LessonPlayerPage() {
     (q) => q.lessonId === currentLesson.id
   );
 
-  const handleMarkComplete = async () => {
+  const handleToggleComplete = async () => {
+    if (isCompleted) {
+      try {
+        manuallyUnmarkedRef.current.add(currentLesson.id);
+        await unmarkLessonMutation({ lessonKey: currentLesson.id });
+        setFeedbackMsg('');
+        toast.info('Validation de la leçon retirée.');
+      } catch {
+        toast.error('Connecte-toi pour modifier ta progression.');
+      }
+      return;
+    }
+
     try {
+      manuallyUnmarkedRef.current.delete(currentLesson.id);
       const data = await markLessonMutation({
         lessonKey: currentLesson.id,
         courseSlug: course.slug,
@@ -551,7 +797,7 @@ export default function LessonPlayerPage() {
                 <div className="space-y-1">
                   {ch.lessons.map((lesson) => {
                     const active = lesson.id === currentLesson.id;
-                    const done = state.completedLessonIds.includes(lesson.id);
+                    const done = completedLessonIds.includes(lesson.id);
                     const unlocked =
                       (lesson as unknown as { unlocked?: boolean }).unlocked ??
                       lesson.previewRank === 1;
@@ -702,6 +948,42 @@ export default function LessonPlayerPage() {
                   fallbackHeadline={currentLesson.videoHeadline ?? course.technology}
                   duration={currentLesson.duration}
                   isCompleted={isCompleted}
+                  initialTimeSec={
+                    savedCourseVisit?.lessonKey === currentLesson.id
+                      ? savedCourseVisit.videoTimeSec
+                      : undefined
+                  }
+                  onProgressTime={(sec) => {
+                    if (!state.user) return;
+                    void recordLessonVisitMutation({
+                      courseSlug: course.slug,
+                      lessonKey: currentLesson.id,
+                      videoTimeSec: sec,
+                    }).catch(() => {});
+                  }}
+                  onEnded={() => {
+                    if (
+                      !state.user ||
+                      isCompleted ||
+                      manuallyUnmarkedRef.current.has(currentLesson.id)
+                    ) {
+                      return;
+                    }
+                    autoCompletedRef.current.add(currentLesson.id);
+                    void markLessonMutation({
+                      lessonKey: currentLesson.id,
+                      courseSlug: course.slug,
+                    })
+                      .then((data) => {
+                        const msg =
+                          data.xpAdded > 0
+                            ? `Vidéo terminée (+${data.xpAdded} XP) !`
+                            : 'Leçon marquée comme terminée.';
+                        setFeedbackMsg(msg);
+                        toast.success(msg);
+                      })
+                      .catch(() => {});
+                  }}
                 />
               )}
 
@@ -746,15 +1028,27 @@ export default function LessonPlayerPage() {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={handleMarkComplete}
-                    className={`px-4 h-10 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer ${
+                    onClick={handleToggleComplete}
+                    title={
                       isCompleted
-                        ? 'bg-[#EAF7EF] border-[#28A766] text-[#1D9A56] hover:bg-[#EAF7EF] hover:text-[#1D9A56]'
+                        ? 'Cliquer pour retirer la validation'
+                        : 'Marquer cette leçon comme terminée'
+                    }
+                    className={`group px-4 h-10 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-colors ${
+                      isCompleted
+                        ? 'bg-[#EAF7EF] border-[#28A766] text-[#1D9A56] hover:bg-[#FEECEE] hover:border-[#D9383A] hover:text-[#D9383A]'
                         : 'bg-white border-[#D8D4CC] text-[#141413] hover:border-[#141413] hover:bg-white'
                     }`}
                   >
                     {isCompleted && <Check className="w-4 h-4" />}
-                    <span>{isCompleted ? 'Terminée' : 'Marquer comme terminée'}</span>
+                    {isCompleted ? (
+                      <>
+                        <span className="group-hover:hidden">Terminée</span>
+                        <span className="hidden group-hover:inline">Retirer la validation</span>
+                      </>
+                    ) : (
+                      <span>Marquer comme terminée</span>
+                    )}
                   </Button>
 
                   {nextLesson && (
@@ -1148,6 +1442,9 @@ export default function LessonPlayerPage() {
                       </div>
                     )
                   )}
+
+                  {/* Sentinel for automatic completion on scroll-to-bottom */}
+                  <div ref={bottomSentinelRef} className="h-1 w-full" aria-hidden="true" />
                 </TabsContent>
 
                 <TabsContent value="ressources" className="space-y-4 mt-0">
@@ -1288,17 +1585,60 @@ export default function LessonPlayerPage() {
                   </div>
                 </TabsContent>
 
-                <TabsContent value="programme" className="space-y-3 mt-0">
-                  {flatLessons.map((l) => (
-                    <Link
-                      key={l.id}
-                      href={`/cours/${course.slug}/lecons/${l.id}`}
-                      className="flex items-center justify-between p-3.5 rounded-xl bg-white border border-[#E8E5DE] text-xs font-semibold hover:border-[#141413]"
-                    >
-                      <span>{l.title}</span>
-                      <span className="text-[#6E6B65]">{l.duration}</span>
-                    </Link>
-                  ))}
+                <TabsContent value="programme" className="space-y-2.5 mt-0">
+                  {flatLessons.map((l) => {
+                    const active = l.id === currentLesson.id;
+                    const done = completedLessonIds.includes(l.id);
+                    const unlocked =
+                      (l as unknown as { unlocked?: boolean }).unlocked ?? l.previewRank === 1;
+                    const isQuiz = l.type === 'Quiz';
+                    const href =
+                      isQuiz && l.quizId
+                        ? `/quiz/${l.quizId}`
+                        : `/cours/${course.slug}/lecons/${l.id}`;
+
+                    return (
+                      <Link
+                        key={l.id}
+                        href={href}
+                        className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border text-xs transition-colors ${
+                          active
+                            ? 'bg-[#FFEFE8] border-[#FF5218] text-[#141413] font-bold'
+                            : 'bg-white border-[#E8E5DE] font-semibold hover:border-[#141413]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                              done
+                                ? 'bg-[#1D9A56] text-white'
+                                : active
+                                  ? 'bg-[#FF5218] text-white'
+                                  : isQuiz
+                                    ? 'border border-[#D8D4CC] text-[#6E6B65]'
+                                    : !unlocked
+                                      ? 'bg-[#EFECE6] text-[#8D8982]'
+                                      : 'border border-[#BDB8AF] text-[#6E6B65]'
+                            }`}
+                          >
+                            {done ? (
+                              <Check className="w-3 h-3" />
+                            ) : active ? (
+                              <Play className="w-2.5 h-2.5 fill-current" />
+                            ) : isQuiz ? (
+                              '?'
+                            ) : !unlocked ? (
+                              <Lock className="w-2.5 h-2.5" />
+                            ) : (
+                              ''
+                            )}
+                          </span>
+                          <span className="truncate">{l.title}</span>
+                        </span>
+                        <span className="text-[#6E6B65] shrink-0">{l.duration}</span>
+                      </Link>
+                    );
+                  })}
                 </TabsContent>
               </Tabs>
             </>
