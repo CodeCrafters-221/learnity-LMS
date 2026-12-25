@@ -723,9 +723,14 @@ function AdminGestionInner({
 
   const handlePaymentAction = async (
     action: 'verify_payment' | 'reject_payment' | 'refund_payment',
-    paymentId: string
+    paymentId: string,
+    reference?: string
   ) => {
-    const res = await postAdminAction(`${action}:${paymentId}`, { action, paymentId });
+    const res = await postAdminAction(`${action}:${paymentId}`, {
+      action,
+      paymentId,
+      reference,
+    });
     if (res.ok) {
       const data = await res.json();
       setStateDirect(data.state);
@@ -1539,7 +1544,7 @@ function AdminGestionInner({
                               type="button"
                               size="xs"
                               loading={busyAction === `verify_payment:${p.id}`}
-                              onClick={() => handlePaymentAction('verify_payment', p.id)}
+                              onClick={() => handlePaymentAction('verify_payment', p.id, p.reference)}
                               className="px-3 h-8 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
                             >
                               Valider (argent reçu)
@@ -1549,7 +1554,7 @@ function AdminGestionInner({
                               variant="outline"
                               size="xs"
                               loading={busyAction === `reject_payment:${p.id}`}
-                              onClick={() => handlePaymentAction('reject_payment', p.id)}
+                              onClick={() => handlePaymentAction('reject_payment', p.id, p.reference)}
                               className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
                             >
                               Rejeter
@@ -1579,7 +1584,7 @@ function AdminGestionInner({
                               variant="outline"
                               size="xs"
                               loading={busyAction === `refund_payment:${p.id}`}
-                              onClick={() => handlePaymentAction('refund_payment', p.id)}
+                              onClick={() => handlePaymentAction('refund_payment', p.id, p.reference)}
                               className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
                             >
                               Rembourser

@@ -226,18 +226,19 @@ export default function AdminDashboardPage() {
 
   const recentActivity = (state?.auditLogs ?? []).slice(0, 6);
 
-  const handleVerifyPayment = async (paymentId: string) => {
+  const handleVerifyPayment = async (paymentId: string, reference?: string) => {
     const res = await fetch('/api/admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'verify_payment', paymentId }),
+      body: JSON.stringify({ action: 'verify_payment', paymentId, reference }),
     });
     if (res.ok) {
       const data = await res.json();
       setStateDirect(data.state);
       toast.success('Paiement vérifié et synchronisé.');
     } else {
-      toast.error('Impossible de revérifier ce paiement.');
+      const err = await res.json().catch(() => null);
+      toast.error(err?.error ?? 'Impossible de revérifier ce paiement.');
     }
   };
 
@@ -509,7 +510,7 @@ export default function AdminDashboardPage() {
                       <Button
                         type="button"
                         size="sm"
-                        onClick={() => handleVerifyPayment(p.id)}
+                        onClick={() => handleVerifyPayment(p.id, p.reference)}
                         className="px-3.5 h-8 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-semibold cursor-pointer"
                       >
                         Valider (reçu)
