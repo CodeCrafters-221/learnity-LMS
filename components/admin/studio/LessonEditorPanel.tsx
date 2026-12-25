@@ -109,6 +109,7 @@ interface LessonEditorPanelProps {
       type: 'pdf' | 'zip' | 'code';
       size: string;
       fileUrl?: string;
+      storageId?: string;
       sourceType: 'upload' | 'url';
     }
   ) => Promise<boolean>;
@@ -181,6 +182,7 @@ export function LessonEditorPanel({
   const [resType, setResType] = useState<'pdf' | 'zip' | 'code'>('pdf');
   const [resSize, setResSize] = useState('420 Ko');
   const [resFileUrl, setResFileUrl] = useState('');
+  const [resStorageId, setResStorageId] = useState<string | undefined>(undefined);
   const [resSourceType, setResSourceType] = useState<'upload' | 'url'>('upload');
 
   const isDirtyRef = useRef(false);
@@ -305,12 +307,14 @@ export function LessonEditorPanel({
       type: resType,
       size: resSize.trim() || '450 Ko',
       fileUrl: resFileUrl.trim() || undefined,
+      storageId: resStorageId,
       sourceType: resSourceType,
     });
     if (ok) {
       setResTitle('');
       setResFileName('');
       setResFileUrl('');
+      setResStorageId(undefined);
       setResType('pdf');
       setResSize('420 Ko');
       setResourceModalOpen(false);
@@ -1083,6 +1087,7 @@ export function LessonEditorPanel({
               sourceType={resSourceType}
               onChange={(next) => {
                 setResFileUrl(next.fileUrl);
+                setResStorageId(next.storageId);
                 setResSourceType(next.sourceType);
                 if (next.fileName) setResFileName(next.fileName);
                 setResType(next.type);

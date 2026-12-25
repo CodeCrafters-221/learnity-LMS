@@ -3,6 +3,10 @@ import { computeCourseRealStats } from '@/lib/core/course-stats';
 import { isStaffRole } from '@/lib/core/rbac';
 import type { CourseReview, Lesson } from '@/lib/core/types';
 import { calculateCourseProgress } from '@/lib/core/xp';
+import {
+  hydrateStorePlansFromConvex,
+  hydrateUserSubscriptionsFromConvex,
+} from './convex-sync';
 import { hydrateStoreCoursesFromConvex } from './course-catalog-sync';
 import { getSessionUser } from './session';
 import { loadStoreAsync } from './store';
@@ -87,9 +91,13 @@ export async function getCourseDetailPageData(
   const store = await loadStoreAsync();
   const user = await getSessionUser(store);
 
-  await hydrateStoreCoursesFromConvex(store, {
-    isStaff: isStaffRole(user?.role),
-  });
+  await Promise.all([
+    hydrateStoreCoursesFromConvex(store, {
+      isStaff: isStaffRole(user?.role),
+    }),
+    hydrateStorePlansFromConvex(store),
+  ]);
+  await hydrateUserSubscriptionsFromConvex(store, user);
 
   const allCourses = [...(store.courses ?? []), ...(store.renforcementCourses ?? [])];
   const course = allCourses.find((c) => c.slug === slug || c.id === slug);

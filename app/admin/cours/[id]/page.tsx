@@ -360,6 +360,7 @@ function AdminCourseStudio({
       type: 'pdf' | 'zip' | 'code';
       size: string;
       fileUrl?: string;
+      storageId?: string;
       sourceType: 'upload' | 'url';
     }
   ): Promise<boolean> => {

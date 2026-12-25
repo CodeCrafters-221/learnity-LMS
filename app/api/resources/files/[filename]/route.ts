@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAccess } from '@/lib/core/access';
+import { hydrateUserSubscriptionsFromConvex } from '@/lib/server/convex-sync';
+import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import { loadStoreAsync } from '@/lib/server/store';
 import { getSessionUser } from '@/lib/server/session';
 import { isStaffRole } from '@/lib/core/rbac';
@@ -20,6 +22,9 @@ export async function GET(
 
   const store = await loadStoreAsync();
   const user = await getSessionUser(store);
+
+  await hydrateStoreCoursesFromConvex(store, { isStaff: isStaffRole(user?.role) });
+  await hydrateUserSubscriptionsFromConvex(store, user);
 
   let downloadName = filename;
   let allowed = isStaffRole(user?.role);

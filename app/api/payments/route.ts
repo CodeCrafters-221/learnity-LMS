@@ -3,9 +3,14 @@ import {
   buildWhatsAppPaymentUrl,
   resolveCheckoutPrice,
 } from '@/lib/core/payment';
+import { isStaffRole } from '@/lib/core/rbac';
 import type { PaymentRecord, PlanId } from '@/lib/core/types';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
-import { syncPaymentPendingToConvex } from '@/lib/server/convex-sync';
+import {
+  hydrateStorePlansFromConvex,
+  syncPaymentPendingToConvex,
+} from '@/lib/server/convex-sync';
+import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
   getSessionUser,
@@ -41,9 +46,14 @@ export async function POST(req: NextRequest) {
 
     if (!whatsappNumber) {
       return NextResponse.json(
-        { error: 'Le paiement WhatsApp n\'est pas encore configurÃ©.' },
+        { error: 'Le paiement WhatsApp n\'est pas encore configuré.' },
         { status: 503 }
       );
+    }
+
+    await hydrateStorePlansFromConvex(store);
+    if (courseId) {
+      await hydrateStoreCoursesFromConvex(store, { isStaff: isStaffRole(user.role) });
     }
 
     const plan = planId ? store.plans.find((p) => p.id === planId) : null;

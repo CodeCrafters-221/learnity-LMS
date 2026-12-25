@@ -52,6 +52,7 @@ import {
 } from '@/lib/server/course-catalog-sync';
 import { invalidateLabCatalogCache } from '@/lib/server/lab-catalog-sync';
 import {
+  hydrateStorePlansFromConvex,
   syncPaymentConfirmToConvex,
   syncPaymentRefundToConvex,
   syncPaymentRejectToConvex,
@@ -800,6 +801,10 @@ export async function POST(req: NextRequest) {
       body.type === 'zip' ? 'zip' : body.type === 'code' ? 'code' : 'pdf';
     const size = String(body.size ?? '500 Ko').trim();
     const rawFileUrl = body.fileUrl ? String(body.fileUrl).trim() : '';
+    const storageId =
+      typeof body.storageId === 'string' && body.storageId.trim()
+        ? body.storageId.trim()
+        : undefined;
     const safeFileUrl = rawFileUrl ? validateResourceUrl(rawFileUrl) : null;
     if (rawFileUrl && !safeFileUrl) {
       return NextResponse.json(
@@ -824,12 +829,15 @@ export async function POST(req: NextRequest) {
           type,
           size,
           fileUrl: safeFileUrl ?? undefined,
-          sourceType: safeFileUrl
-            ? body.sourceType === 'upload' ||
-              safeFileUrl.startsWith('/api/resources/files/')
-              ? 'upload'
-              : 'url'
-            : undefined,
+          storageId,
+          sourceType: storageId
+            ? 'upload'
+            : safeFileUrl
+              ? body.sourceType === 'upload' ||
+                safeFileUrl.startsWith('/api/resources/files/')
+                ? 'upload'
+                : 'url'
+              : undefined,
         });
         break;
       }
@@ -1201,6 +1209,7 @@ export async function POST(req: NextRequest) {
   /* -------------------- PLANS / OFFERS -------------------- */
 
   if (action === 'update_plan') {
+    await hydrateStorePlansFromConvex(store, { force: true });
     const planId = String(body.planId ?? '');
     const plan = store.plans.find((p) => p.id === planId);
     if (!plan) {
@@ -1292,6 +1301,9 @@ export async function POST(req: NextRequest) {
         { error: `Paiement ${payment.status} : impossible de le valider.` },
         { status: 409 }
       );
+    }
+    if (payment.planId) {
+      await hydrateStorePlansFromConvex(store);
     }
     const plan = payment.planId
       ? store.plans.find((p) => p.id === payment.planId)

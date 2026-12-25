@@ -1,5 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { isStaffRole } from '@/lib/core/rbac';
+import {
+  hydrateStorePlansFromConvex,
+  hydrateUserSubscriptionsFromConvex,
+} from '@/lib/server/convex-sync';
 import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import { hydrateStoreLabFromConvex } from '@/lib/server/lab-catalog-sync';
 import { loadStoreAsync } from '@/lib/server/store';
@@ -17,7 +21,9 @@ export async function GET(req: NextRequest) {
   await Promise.all([
     hydrateStoreCoursesFromConvex(store, { isStaff, force }),
     hydrateStoreLabFromConvex(store, { isStaff, force }),
+    hydrateStorePlansFromConvex(store, { force }),
   ]);
+  await hydrateUserSubscriptionsFromConvex(store, user);
 
   const payload = serializeClientState(store, user);
   return NextResponse.json(payload);

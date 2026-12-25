@@ -3,6 +3,7 @@ import { getAccess } from '@/lib/core/access';
 import { isStaffRole } from '@/lib/core/rbac';
 import type { Course, LiveSession, UeDirectoryItem } from '@/lib/core/types';
 import { calculateCourseProgress } from '@/lib/core/xp';
+import { hydrateUserSubscriptionsFromConvex } from './convex-sync';
 import { hydrateStoreCoursesFromConvex } from './course-catalog-sync';
 import { getSessionUser } from './session';
 import { loadStoreAsync } from './store';
@@ -73,6 +74,7 @@ export async function getUeDetailPageData(
   await hydrateStoreCoursesFromConvex(store, {
     isStaff: isStaffRole(user?.role),
   });
+  await hydrateUserSubscriptionsFromConvex(store, user);
 
   const normalizedCode = code.toUpperCase();
   const ueItem = (store.ueDirectory ?? []).find(

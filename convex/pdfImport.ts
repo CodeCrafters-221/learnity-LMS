@@ -457,31 +457,50 @@ export const listCoursesForState = query({
               .withIndex('by_chapter_order', (q) => q.eq('chapterId', chapter._id))
               .collect();
 
+            const resolvedLessons = await Promise.all(
+              lessons.map(async (l) => {
+                const resolvedResources = l.resources
+                  ? await Promise.all(
+                      l.resources.map(async (r) => {
+                        if (!r.storageId) return r;
+                        const liveUrl = await ctx.storage.getUrl(r.storageId);
+                        return {
+                          ...r,
+                          fileUrl: liveUrl ?? r.fileUrl,
+                        };
+                      })
+                    )
+                  : undefined;
+
+                return {
+                  id: l._id.toString(),
+                  chapterId: chapter._id.toString(),
+                  order: l.order,
+                  title: l.title,
+                  type: l.type,
+                  duration: l.duration,
+                  previewRank: l.previewRank,
+                  xpReward: l.xpReward,
+                  summary: l.summary,
+                  contentMarkdown: l.contentMarkdown,
+                  contentBlocksJson: l.contentBlocksJson,
+                  codeLanguage: l.codeLanguage,
+                  codeSnippet: l.codeSnippet,
+                  keyTakeaway: l.keyTakeaway,
+                  exercise: l.exercise,
+                  resources: resolvedResources,
+                  quizId: l.quizId?.toString(),
+                };
+              })
+            );
+
             return {
               id: chapter._id.toString(),
               courseId: course._id.toString(),
               order: chapter.order,
               title: chapter.title,
               description: chapter.description,
-              lessons: lessons.map((l) => ({
-                id: l._id.toString(),
-                chapterId: chapter._id.toString(),
-                order: l.order,
-                title: l.title,
-                type: l.type,
-                duration: l.duration,
-                previewRank: l.previewRank,
-                xpReward: l.xpReward,
-                summary: l.summary,
-                contentMarkdown: l.contentMarkdown,
-                contentBlocksJson: l.contentBlocksJson,
-                codeLanguage: l.codeLanguage,
-                codeSnippet: l.codeSnippet,
-                keyTakeaway: l.keyTakeaway,
-                exercise: l.exercise,
-                resources: l.resources,
-                quizId: l.quizId?.toString(),
-              })),
+              lessons: resolvedLessons,
             };
           })
         );
