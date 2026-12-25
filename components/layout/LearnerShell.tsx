@@ -4,83 +4,30 @@ import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Award,
   BookOpen,
-  Briefcase,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Code2,
-  Compass,
-  CreditCard,
   Flame,
   FolderGit2,
-  GraduationCap,
   Home,
-  LayoutGrid,
-  Loader2,
-  LogOut,
   Menu,
-  Sparkles,
-  Trophy,
   User as UserIcon,
-  Users,
   Zap,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { NotificationsBell } from '@/components/shared/NotificationsBell';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
+import { SidebarNav } from '@/components/layout/SidebarNav';
+import { SidebarAccountMenu } from '@/components/layout/SidebarAccountMenu';
 import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
+import { LEARNER_ACCOUNT_LINKS, LEARNER_NAV_ENTRIES } from '@/lib/navigation/learner-nav';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getContrastTextColor } from '@/lib/utils';
-import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-
-type NavItem = {
-  href: string;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  badge?: string;
-};
-
-type NavGroup = {
-  title: string;
-  items: NavItem[];
-};
-
-const LEARNER_NAV_GROUPS: NavGroup[] = [
-  {
-    title: 'Apprendre',
-    items: [
-      { href: '/tableau-de-bord', label: 'Tableau de bord', icon: LayoutGrid },
-      { href: '/mes-cours', label: 'Mes cours', icon: BookOpen },
-      { href: '/mes-quiz', label: 'Mes quiz', icon: CheckCircle2 },
-      { href: '/tuteur-ia', label: 'Tuteur IA', icon: Sparkles, badge: 'IA' },
-      { href: '/parcours-ia', label: 'Parcours & Analyse', icon: Compass },
-    ],
-  },
-  {
-    title: 'Pratique & Carrière',
-    items: [
-      { href: '/pratique', label: 'Pratique & Code', icon: Code2 },
-      { href: '/projets', label: 'Projets guidés', icon: FolderGit2 },
-      { href: '/portfolio', label: 'Mon portfolio', icon: Briefcase },
-      { href: '/certificats', label: 'Certificats', icon: Award },
-    ],
-  },
-  {
-    title: 'Communauté & Compte',
-    items: [
-      { href: '/classement', label: 'Classement', icon: Trophy },
-      { href: '/communaute', label: 'Communauté', icon: Users },
-      { href: '/abonnement', label: 'Abonnement', icon: CreditCard },
-      { href: '/profil', label: 'Profil', icon: UserIcon },
-    ],
-  },
-];
 
 const STORAGE_KEY = 'learnity:learner-sidebar-collapsed';
 
@@ -154,183 +101,68 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const isRouteActive = (href: string) =>
-    href === '/tableau-de-bord'
-      ? pathname === href
-      : pathname === href || pathname.startsWith(`${href}/`);
-
-  const renderGroups = (isCompact: boolean, onNavigate?: () => void) => (
-    <div className={isCompact ? 'space-y-3' : 'space-y-5'}>
-      {LEARNER_NAV_GROUPS.map((group, groupIdx) => (
-        <div key={group.title} className="space-y-1.5">
-          {!isCompact ? (
-            <p className="px-3 text-[11px] font-bold uppercase tracking-[0.1em] text-[#6E6B65]">
-              {group.title}
+  const renderAccountMenu = (isCompact: boolean, onNavigate?: () => void) => {
+    const triggerContent = user ? (
+      <>
+        <Avatar className="w-8 h-8 shrink-0 ring-2 ring-white/15">
+          {user.avatarUrl && (
+            <AvatarImage src={user.avatarUrl} alt={user.name} referrerPolicy="no-referrer" />
+          )}
+          <AvatarFallback
+            style={{
+              backgroundColor: avatarColor,
+              color: getContrastTextColor(avatarColor),
+            }}
+            className="text-[11px] font-extrabold"
+          >
+            {initials}
+          </AvatarFallback>
+        </Avatar>
+        {!isCompact && (
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-extrabold text-white truncate leading-tight">
+              {user.name}
             </p>
-          ) : groupIdx > 0 ? (
-            <Separator className="mx-auto w-7 bg-[#E8E5DE] mb-2" />
-          ) : null}
-
-          <div className="space-y-0.5">
-            {group.items.map((item) => {
-              const Icon = item.icon;
-              const active = isRouteActive(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={onNavigate}
-                  aria-current={active ? 'page' : undefined}
-                  title={isCompact ? item.label : undefined}
-                  className={`group relative flex items-center rounded-xl text-[13px] transition-all duration-150 ${
-                    isCompact
-                      ? 'justify-center h-9 w-9 mx-auto'
-                      : 'justify-between px-3 py-2'
-                  } ${
-                    active
-                      ? 'bg-[#FFEFE8] text-[#C93B10] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
-                      : 'text-[#4A4741] font-medium hover:bg-[#F0EDE6] hover:text-[#141413]'
-                  }`}
-                >
-                  {active && !isCompact && (
-                    <span
-                      className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-[#FF5218]"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon
-                      className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
-                        active
-                          ? 'text-[#FF5218]'
-                          : 'text-[#736F67] group-hover:text-[#141413] group-hover:scale-105'
-                      }`}
-                    />
-                    {!isCompact && <span className="truncate">{item.label}</span>}
-                  </span>
-                  {!isCompact && item.badge && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tracking-wide leading-none ${
-                        active
-                          ? 'bg-[#FF5218] text-[#141413]'
-                          : 'bg-[#141413] text-[#FCE068]'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                  {isCompact && active && (
-                    <span
-                      className="absolute -right-1 top-1/2 -translate-y-1/2 w-1 h-4 rounded-full bg-[#FF5218]"
-                      aria-hidden="true"
-                    />
-                  )}
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-
-  const renderFooter = (isCompact: boolean, onNavigate?: () => void) => (
-    <div className="space-y-2.5">
-      {/* Quick Stats & User Card */}
-      {user && (
-        <Link
-          href="/profil"
-          onClick={onNavigate}
-          title={isCompact ? `${user.name} · ${totalXp} XP` : undefined}
-          className={`flex items-center rounded-2xl border border-[#2A2926] bg-[#141413] hover:bg-[#1F1E1C] hover:border-[#3A3834] transition-all shadow-[0_2px_8px_rgba(20,20,19,0.12)] ${
-            isCompact ? 'justify-center p-1.5 w-11 h-11 mx-auto' : 'gap-2.5 p-2.5'
-          }`}
-        >
-          <Avatar className="w-8 h-8 shrink-0 ring-2 ring-white/15">
-            {user.avatarUrl && (
-              <AvatarImage src={user.avatarUrl} alt={user.name} referrerPolicy="no-referrer" />
-            )}
-            <AvatarFallback
-              style={{
-                backgroundColor: avatarColor,
-                color: getContrastTextColor(avatarColor),
-              }}
-              className="text-[11px] font-extrabold"
-            >
-              {initials}
-            </AvatarFallback>
-          </Avatar>
-          {!isCompact && (
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-extrabold text-white truncate leading-tight">
-                {user.name}
-              </p>
-              <div className="flex items-center gap-2 mt-0.5 text-[11px] font-bold text-white/85 tabular-nums">
-                <span className="inline-flex items-center gap-1 text-white">
-                  <Zap className="w-3 h-3 fill-[#FF5218] text-[#FF5218]" />
-                  {totalXp.toLocaleString('fr-FR')} XP
-                </span>
-                <span className="text-white/35">·</span>
-                <span className="inline-flex items-center gap-1 text-white">
-                  <Flame className="w-3 h-3 text-[#FBBF24]" />
-                  {streakDays}j
-                </span>
-              </div>
+            <div className="flex items-center gap-2 mt-0.5 text-[11px] font-bold text-white/85 tabular-nums">
+              <span className="inline-flex items-center gap-1 text-white">
+                <Zap className="w-3 h-3 fill-[#FF5218] text-[#FF5218]" />
+                {totalXp.toLocaleString('fr-FR')} XP
+              </span>
+              <span className="text-white/35">·</span>
+              <span className="inline-flex items-center gap-1 text-white">
+                <Flame className="w-3 h-3 text-[#FBBF24]" />
+                {streakDays}j
+              </span>
             </div>
-          )}
-        </Link>
-      )}
+          </div>
+        )}
+      </>
+    ) : (
+      <>
+        <div className="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center shrink-0">
+          <UserIcon className="w-4 h-4" />
+        </div>
+        {!isCompact && (
+          <span className="text-xs font-bold text-white truncate">Mon compte</span>
+        )}
+      </>
+    );
 
-      <div className="space-y-0.5">
-        <ThemeToggle
-          variant={isCompact ? 'icon' : 'row'}
-          className={isCompact ? 'mx-auto border-transparent bg-transparent dark:bg-transparent' : ''}
-        />
-        <Link
-          href="/formations"
-          onClick={onNavigate}
-          title={isCompact ? 'Catalogue formations' : undefined}
-          className={`flex items-center rounded-xl text-xs font-medium text-[#6E6B65] hover:text-[#141413] hover:bg-[#F0EDE6] transition-colors ${
-            isCompact ? 'justify-center h-9 w-9 mx-auto' : 'gap-2.5 px-3 py-1.5'
-          }`}
-        >
-          <BookOpen className="w-3.5 h-3.5 shrink-0" />
-          {!isCompact && <span className="truncate">Catalogue formations</span>}
-        </Link>
-        <Link
-          href="/renforcement/mon-semestre"
-          onClick={onNavigate}
-          title={isCompact ? 'Mon semestre UNCHK' : undefined}
-          className={`flex items-center rounded-xl text-xs font-medium text-[#6E6B65] hover:text-[#141413] hover:bg-[#F0EDE6] transition-colors ${
-            isCompact ? 'justify-center h-9 w-9 mx-auto' : 'gap-2.5 px-3 py-1.5'
-          }`}
-        >
-          <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-          {!isCompact && <span className="truncate">Mon semestre UNCHK</span>}
-        </Link>
-        <button
-          type="button"
-          disabled={loggingOut}
-          aria-busy={loggingOut || undefined}
-          onClick={() => {
-            onNavigate?.();
-            void handleLogout();
-          }}
-          title={isCompact ? 'Déconnexion' : undefined}
-          className={`w-full flex items-center rounded-xl text-xs font-semibold text-[#C93B10] hover:bg-[#FFF0EB] cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-wait ${
-            isCompact ? 'justify-center h-9 w-9 mx-auto' : 'gap-2.5 px-3 py-1.5'
-          }`}
-        >
-          {loggingOut ? (
-            <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />
-          ) : (
-            <LogOut className="w-3.5 h-3.5 shrink-0" />
-          )}
-          {!isCompact && <span>{loggingOut ? 'Déconnexion...' : 'Déconnexion'}</span>}
-        </button>
-      </div>
-    </div>
-  );
+    return (
+      <SidebarAccountMenu
+        surface="light"
+        collapsed={isCompact}
+        triggerContent={triggerContent}
+        triggerAriaLabel="Ouvrir le menu du compte"
+        triggerTitle={user ? `${user.name} · ${totalXp} XP` : 'Mon compte'}
+        links={LEARNER_ACCOUNT_LINKS}
+        onNavigate={onNavigate}
+        showThemeToggle
+        onLogout={user ? () => void handleLogout() : undefined}
+        loggingOut={loggingOut}
+      />
+    );
+  };
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] flex flex-col lg:flex-row">
@@ -373,18 +205,23 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
             <NotificationsBell align="left" />
           </div>
 
-          <nav
-            className="flex-1 overflow-y-auto no-scrollbar"
-            aria-label="Espace apprenant"
-          >
-            {renderGroups(collapsed)}
-          </nav>
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
+            <SidebarNav
+              entries={LEARNER_NAV_ENTRIES}
+              pathname={pathname}
+              surface="light"
+              collapsed={collapsed}
+              ariaLabel="Espace apprenant"
+            />
+          </div>
         </div>
 
-        <div className="pt-3 border-t border-[#E8E5DE]/80">{renderFooter(collapsed)}</div>
+        <div className="pt-3 border-t border-[#E8E5DE]/80">
+          {renderAccountMenu(collapsed)}
+        </div>
       </aside>
 
-      {/* Mobile & Tablet Top Header (exposes Brand + ThemeToggle + NotificationsBell) */}
+      {/* Mobile & Tablet Top Header */}
       <header className="lg:hidden sticky top-0 z-30 bg-[#FAF8F5]/95 backdrop-blur-md border-b border-[#E8E5DE] px-4 h-14 flex items-center justify-between gap-3">
         <BrandLogo href="/tableau-de-bord" />
         <div className="flex items-center gap-2">
@@ -462,12 +299,18 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
               <div className="px-2 pt-1 shrink-0">
                 <BrandLogo />
               </div>
-              <nav className="flex-1 min-h-0 overflow-y-auto no-scrollbar" aria-label="Menu complet mobile">
-                {renderGroups(false, () => setMobileMenuOpen(false))}
-              </nav>
+              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
+                <SidebarNav
+                  entries={LEARNER_NAV_ENTRIES}
+                  pathname={pathname}
+                  surface="light"
+                  onNavigate={() => setMobileMenuOpen(false)}
+                  ariaLabel="Menu complet mobile"
+                />
+              </div>
             </div>
             <div className="pt-3 border-t border-[#E8E5DE] shrink-0">
-              {renderFooter(false, () => setMobileMenuOpen(false))}
+              {renderAccountMenu(false, () => setMobileMenuOpen(false))}
             </div>
           </SheetContent>
         </Sheet>
