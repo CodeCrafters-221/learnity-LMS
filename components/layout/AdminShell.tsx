@@ -6,55 +6,32 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQuery } from 'convex/react';
 import {
   AlertCircle,
-  BookOpen,
   ChevronLeft,
   ChevronRight,
-  Code2,
-  CreditCard,
-  ExternalLink,
   Eye,
   EyeOff,
-  FolderTree,
-  GraduationCap,
-  HelpCircle,
-  LayoutDashboard,
-  Loader2,
   Lock,
-  LogOut,
   Mail,
   Menu,
-  MessageSquare,
-  Newspaper,
-  Search,
-  ShieldAlert,
   ShieldCheck,
-  Tag,
   User as UserIcon,
-  Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/convex/_generated/api';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
+import { SidebarNav } from '@/components/layout/SidebarNav';
+import { SidebarAccountMenu } from '@/components/layout/SidebarAccountMenu';
 import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { isStaffRole } from '@/lib/core/rbac';
+import { ADMIN_ACCOUNT_LINKS, ADMIN_NAV_ENTRIES } from '@/lib/navigation/admin-nav';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-
-type AdminNavItem = {
-  href: string;
-  label: string;
-  matchTab?: string;
-  badge?: 'moderation' | 'payments';
-  icon: React.ComponentType<{ className?: string }>;
-};
 
 const ADMIN_SIDEBAR_STORAGE_KEY = 'learnity:admin-sidebar-collapsed';
 
@@ -74,53 +51,6 @@ function getAdminCollapsedSnapshot() {
     return false;
   }
 }
-
-const ADMIN_NAV_GROUPS: { title: string; items: AdminNavItem[] }[] = [
-  {
-    title: 'Vue d’ensemble',
-    items: [
-      { href: '/admin', label: 'Indicateurs', icon: LayoutDashboard },
-      { href: '/admin/formations', label: 'Formations', icon: BookOpen },
-      { href: '/admin/renforcement', label: 'Renforcement', icon: GraduationCap },
-      { href: '/admin/pratique', label: 'Pratique & Projets', icon: Code2 },
-    ],
-  },
-  {
-    title: 'Catalogue & Contenu',
-    items: [
-      { href: '/admin/gestion?tab=quiz', label: 'Quiz & questions', matchTab: 'quiz', icon: HelpCircle },
-      { href: '/admin/gestion?tab=categories', label: 'Catégories', matchTab: 'categories', icon: FolderTree },
-      { href: '/admin/gestion?tab=offres', label: 'Offres & tarifs', matchTab: 'offres', icon: Tag },
-      { href: '/admin/gestion?tab=blog', label: 'Blog', matchTab: 'blog', icon: Newspaper },
-    ],
-  },
-  {
-    title: 'Suivi & Communauté',
-    items: [
-      { href: '/admin/gestion?tab=apprenants', label: 'Utilisateurs', matchTab: 'apprenants', icon: Users },
-      {
-        href: '/admin/gestion?tab=paiements',
-        label: 'Paiements',
-        matchTab: 'paiements',
-        badge: 'payments',
-        icon: CreditCard,
-      },
-      {
-        href: '/admin/gestion?tab=moderation',
-        label: 'Modération',
-        matchTab: 'moderation',
-        badge: 'moderation',
-        icon: ShieldAlert,
-      },
-      {
-        href: '/admin/gestion?tab=communaute',
-        label: 'Communauté',
-        matchTab: 'communaute',
-        icon: MessageSquare,
-      },
-    ],
-  },
-];
 
 export function AdminShell({
   children,
@@ -205,7 +135,6 @@ function AdminShellInner({
     getAdminCollapsedSnapshot,
     () => false
   );
-  const [navQuery, setNavQuery] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
 
   const toggleCollapsed = () => {
@@ -397,238 +326,68 @@ function AdminShellInner({
     }
   };
 
-  const renderNavGroups = (isCompact = false, onNavigate?: () => void) => {
-    const query = isCompact ? '' : navQuery.trim().toLowerCase();
-    const visibleGroups = ADMIN_NAV_GROUPS.map((group) => ({
-      ...group,
-      items: query
-        ? group.items.filter((item) => item.label.toLowerCase().includes(query))
-        : group.items,
-    })).filter((group) => group.items.length > 0);
-
-    return (
-      <div className={isCompact ? 'space-y-3' : 'space-y-5'}>
-        {!isCompact && (
-          <div className="relative px-1">
-            <Search className="w-3.5 h-3.5 text-[#7D7870] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <Input
-              type="text"
-              value={navQuery}
-              onChange={(e) => setNavQuery(e.target.value)}
-              placeholder="Filtrer un module..."
-              aria-label="Filtrer les modules d'administration"
-              className="w-full h-9 pl-8 pr-3 rounded-xl bg-[#1E1D1B] border-[#2C2A27] text-xs text-white placeholder:text-[#9C978F] focus-visible:border-[#FF5218]/60 focus-visible:ring-[#FF5218]/20 transition-colors"
-            />
-          </div>
-        )}
-
-        {!isCompact && totalAlertCount > 0 && !query && (
-          <Link
-            href={
-              pendingModerationCount > 0
-                ? '/admin/gestion?tab=moderation'
-                : '/admin/gestion?tab=paiements'
-            }
-            onClick={onNavigate}
-            className="mx-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#FF5218]/12 border border-[#FF5218]/30 hover:bg-[#FF5218]/20 transition-colors"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-2 h-2 rounded-full bg-[#FF5218] animate-pulse shrink-0" />
-              <span className="text-[11px] font-semibold text-[#FFD5C4] truncate">
-                {totalAlertCount} action{totalAlertCount > 1 ? 's' : ''} en attente
-              </span>
-            </div>
-            <ChevronRight className="w-3.5 h-3.5 text-[#FF8C66] shrink-0" />
-          </Link>
-        )}
-
-        {visibleGroups.length === 0 ? (
-          <p className="px-3 text-xs text-[#7D7870]">Aucun module trouvé.</p>
-        ) : (
-          visibleGroups.map((group, groupIdx) => (
-            <div key={group.title} className="space-y-1.5">
-              {!isCompact ? (
-                <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D7870]">
-                  {group.title}
-                </p>
-              ) : groupIdx > 0 ? (
-                <Separator className="mx-auto w-7 bg-[#262522] mb-2" />
-              ) : null}
-              <div className="space-y-0.5">
-                {group.items.map((link) => {
-                  const Icon = link.icon;
-                  const isCurrent = link.matchTab
-                    ? pathname.startsWith('/admin/gestion') && activeTab === link.matchTab
-                    : link.href === '/admin'
-                      ? pathname === '/admin'
-                      : link.href === '/admin/formations' &&
-                          (pathname.startsWith('/admin/formations') ||
-                            pathname.startsWith('/admin/cours'))
-                        ? true
-                        : link.href === '/admin/pratique' &&
-                            pathname.startsWith('/admin/pratique')
-                          ? true
-                          : pathname === link.href;
-                  const badgeCount =
-                    link.badge === 'moderation'
-                      ? pendingModerationCount
-                      : link.badge === 'payments'
-                        ? pendingPaymentsCount
-                        : 0;
-
-                  return (
-                    <Link
-                      key={link.label}
-                      href={link.href}
-                      onClick={onNavigate}
-                      aria-current={isCurrent ? 'page' : undefined}
-                      title={isCompact ? link.label : undefined}
-                      className={`group relative flex items-center rounded-xl text-[13px] transition-all duration-150 ${
-                        isCompact
-                          ? 'justify-center h-9 w-9 mx-auto'
-                          : 'justify-between px-3 py-2'
-                      } ${
-                        isCurrent
-                          ? 'bg-[#262420] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-                          : 'text-[#B5B0A8] font-medium hover:text-white hover:bg-[#1E1D1B]'
-                      }`}
-                    >
-                      {isCurrent && !isCompact && (
-                        <span
-                          className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-[#FF5218]"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <Icon
-                          className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
-                            isCurrent
-                              ? 'text-[#FF6D3D]'
-                              : 'text-[#8C877E] group-hover:text-[#E5E0D7] group-hover:scale-105'
-                          }`}
-                        />
-                        {!isCompact && <span className="truncate">{link.label}</span>}
-                      </span>
-                      {!isCompact && link.badge === 'moderation' && badgeCount > 0 && (
-                        <Badge className="ml-2 h-5 min-w-5 px-1.5 rounded-full bg-[#FF5218] text-[10px] font-bold text-white leading-none tabular-nums flex items-center justify-center">
-                          {badgeCount}
-                        </Badge>
-                      )}
-                      {!isCompact && link.badge === 'payments' && badgeCount > 0 && (
-                        <Badge className="ml-2 h-5 min-w-5 px-1.5 rounded-full bg-[#F59E0B] text-[10px] font-bold text-[#141413] leading-none tabular-nums flex items-center justify-center">
-                          {badgeCount}
-                        </Badge>
-                      )}
-                      {isCompact && badgeCount > 0 && (
-                        <span
-                          className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-[#141413] ${
-                            link.badge === 'moderation' ? 'bg-[#FF5218]' : 'bg-[#F59E0B]'
-                          }`}
-                        />
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    );
+  const adminBadges = {
+    moderation: pendingModerationCount,
+    payments: pendingPaymentsCount,
   };
 
   const renderSidebarFooter = (isCompact = false, onNavigate?: () => void) => {
     const adminUser = state?.user;
-    return (
-      <div className="space-y-2">
-        <Separator className="mb-2.5 bg-[#262522]" />
-        {isAdmin && adminUser && (
-          <div
-            className={`flex items-center rounded-xl bg-[#1D1C19] border border-[#2C2A27] ${
-              isCompact ? 'justify-center p-1.5 w-10 h-10 mx-auto' : 'gap-2.5 p-2.5'
-            }`}
-            title={isCompact ? `${adminUser.name} · ${adminUser.role}` : undefined}
-          >
-            <Avatar className="w-7 h-7 shrink-0">
-              {adminUser.avatarUrl && (
-                <AvatarImage
-                  src={adminUser.avatarUrl}
-                  alt={adminUser.name}
-                  referrerPolicy="no-referrer"
-                />
-              )}
-              <AvatarFallback
-                style={{ backgroundColor: adminUser.avatarColor || '#FF5218' }}
-                className="text-white text-[10px] font-extrabold"
-              >
-                {adminUser.initials}
-              </AvatarFallback>
-            </Avatar>
-            {!isCompact && (
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-white truncate leading-tight">
-                  {adminUser.name}
-                </p>
-                <p className="text-[10px] font-semibold text-[#FF8C66] truncate">
-                  {adminUser.role}
-                </p>
-              </div>
+    const triggerContent =
+      isAdmin && adminUser ? (
+        <>
+          <Avatar className="w-7 h-7 shrink-0">
+            {adminUser.avatarUrl && (
+              <AvatarImage
+                src={adminUser.avatarUrl}
+                alt={adminUser.name}
+                referrerPolicy="no-referrer"
+              />
             )}
-          </div>
-        )}
-
-        <div className="space-y-0.5">
-          <ThemeToggle
-            variant={isCompact ? 'icon' : 'row'}
-            surface="dark"
-            className={isCompact ? 'mx-auto border-transparent bg-transparent' : ''}
-          />
-          <Link
-            href="/"
-            onClick={onNavigate}
-            title={isCompact ? 'Site public' : undefined}
-            className={`flex items-center rounded-xl text-xs font-medium text-[#A6A199] hover:text-white hover:bg-[#1E1D1B] transition-colors ${
-              isCompact ? 'justify-center h-9 w-9 mx-auto' : 'justify-between px-3 py-1.5'
-            }`}
-          >
-            {!isCompact && <span>Site public</span>}
-            <ExternalLink className="w-3.5 h-3.5 opacity-70" />
-          </Link>
-          <Link
-            href="/tableau-de-bord"
-            onClick={onNavigate}
-            title={isCompact ? 'Vue apprenant' : undefined}
-            className={`flex items-center rounded-xl text-xs font-medium text-[#A6A199] hover:text-white hover:bg-[#1E1D1B] transition-colors ${
-              isCompact ? 'justify-center h-9 w-9 mx-auto' : 'justify-between px-3 py-1.5'
-            }`}
-          >
-            {!isCompact && <span>Vue apprenant</span>}
-            <GraduationCap className="w-3.5 h-3.5 opacity-70" />
-          </Link>
-          {isAdmin && (
-            <button
-              type="button"
-              disabled={loggingOut}
-              aria-busy={loggingOut || undefined}
-              onClick={() => {
-                onNavigate?.();
-                void handleLogout();
-              }}
-              title={isCompact ? 'Déconnexion' : undefined}
-              className={`w-full flex items-center rounded-xl text-xs font-semibold text-[#FF8C66] hover:bg-[#2A2825] cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-wait ${
-                isCompact ? 'justify-center h-9 w-9 mx-auto' : 'gap-2 px-3 py-1.5'
-              }`}
+            <AvatarFallback
+              style={{ backgroundColor: adminUser.avatarColor || '#FF5218' }}
+              className="text-white text-[10px] font-extrabold"
             >
-              {loggingOut ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <LogOut className="w-3.5 h-3.5" />
-              )}
-              {!isCompact && <span>{loggingOut ? 'Déconnexion...' : 'Déconnexion'}</span>}
-            </button>
+              {adminUser.initials}
+            </AvatarFallback>
+          </Avatar>
+          {!isCompact && (
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-white truncate leading-tight">
+                {adminUser.name}
+              </p>
+              <p className="text-[10px] font-semibold text-[#FF8C66] truncate">
+                {adminUser.role}
+              </p>
+            </div>
           )}
-        </div>
-      </div>
+        </>
+      ) : (
+        <>
+          <div className="w-7 h-7 rounded-full bg-[#2A2825] text-[#B5B0A8] flex items-center justify-center shrink-0">
+            <UserIcon className="w-3.5 h-3.5" />
+          </div>
+          {!isCompact && (
+            <span className="text-xs font-bold text-white truncate">Menu admin</span>
+          )}
+        </>
+      );
+
+    return (
+      <SidebarAccountMenu
+        surface="dark"
+        collapsed={isCompact}
+        triggerContent={triggerContent}
+        triggerAriaLabel="Ouvrir le menu du compte administrateur"
+        triggerTitle={
+          isAdmin && adminUser ? `${adminUser.name} · ${adminUser.role}` : 'Menu administrateur'
+        }
+        links={ADMIN_ACCOUNT_LINKS}
+        onNavigate={onNavigate}
+        showThemeToggle
+        onLogout={isAdmin ? () => void handleLogout() : undefined}
+        loggingOut={loggingOut}
+      />
     );
   };
 
@@ -665,11 +424,21 @@ function AdminShellInner({
               <div className="px-1 pt-1 shrink-0">
                 <BrandLogo theme="dark" badge="ADMIN" href="/admin" />
               </div>
-              <nav aria-label="Administration mobile" className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1">
-                {renderNavGroups(false, () => setMobileNavOpen(false))}
-              </nav>
+              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1">
+                <SidebarNav
+                  entries={ADMIN_NAV_ENTRIES}
+                  pathname={pathname}
+                  activeTab={activeTab}
+                  badges={adminBadges}
+                  surface="dark"
+                  onNavigate={() => setMobileNavOpen(false)}
+                  ariaLabel="Administration mobile"
+                />
+              </div>
             </div>
-            <div className="pt-2 shrink-0">{renderSidebarFooter(false, () => setMobileNavOpen(false))}</div>
+            <div className="pt-3 border-t border-[#262522] shrink-0">
+              {renderSidebarFooter(false, () => setMobileNavOpen(false))}
+            </div>
           </SheetContent>
         </Sheet>
         </div>
@@ -707,15 +476,20 @@ function AdminShellInner({
             )}
           </div>
 
-          <nav
-            aria-label="Administration"
-            className="flex-1 overflow-y-auto no-scrollbar"
-          >
-            {renderNavGroups(collapsed)}
-          </nav>
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
+            <SidebarNav
+              entries={ADMIN_NAV_ENTRIES}
+              pathname={pathname}
+              activeTab={activeTab}
+              badges={adminBadges}
+              surface="dark"
+              collapsed={collapsed}
+              ariaLabel="Administration"
+            />
+          </div>
         </div>
 
-        <div className="pt-3">{renderSidebarFooter(collapsed)}</div>
+        <div className="pt-3 border-t border-[#262522]">{renderSidebarFooter(collapsed)}</div>
       </aside>
 
       <main className="flex-1 min-w-0">
