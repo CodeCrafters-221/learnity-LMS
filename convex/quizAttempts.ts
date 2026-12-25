@@ -1,6 +1,11 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { evaluateCourseAccess, requireAuthUser, requirePermission } from './lib/rbac';
+import {
+  evaluateCourseAccess,
+  getOptionalAuthUser,
+  requireAuthUser,
+  requirePermission,
+} from './lib/rbac';
 import { throwAppError } from './lib/errors';
 
 export const checkSingleQuestion = mutation({
@@ -190,7 +195,8 @@ export const submitAttempt = mutation({
 export const myAttempts = query({
   args: { quizId: v.optional(v.id('quizzes')) },
   handler: async (ctx, args) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return [];
     const rows = args.quizId
       ? await ctx.db
           .query('quizAttempts')

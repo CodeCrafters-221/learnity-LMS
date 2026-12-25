@@ -200,7 +200,8 @@ export const getMyXpSummary = query({
 export const listMyBadges = query({
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return [];
     const achievements = await ctx.db
       .query('achievements')
       .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))

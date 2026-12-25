@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { notificationTypeValidator } from './schema';
-import { requireAuthUser, requirePermission } from './lib/rbac';
+import { getOptionalAuthUser, requireAuthUser, requirePermission } from './lib/rbac';
 import { throwAppError } from './lib/errors';
 
 export const myNotifications = query({
@@ -9,7 +9,8 @@ export const myNotifications = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return [];
     const limit = args.limit ? Math.max(1, Math.min(100, args.limit)) : 30;
 
     // Use the composite index to get pre-sorted unread notifications.
