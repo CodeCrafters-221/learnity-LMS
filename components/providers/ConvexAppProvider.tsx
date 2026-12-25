@@ -90,10 +90,9 @@ function ConvexAppSync() {
     }
   }, [canQueryAuth, me, resolvedMe, refreshState]);
 
-  // ── Courses & Plans ────────────────────────────────────────────────────────
+  // ── Courses ────────────────────────────────────────────────────────────────
   const publishedCourses = useQuery(api.courses.listPublished, {});
   const publishedRenfo = useQuery(api.courses.listPublished, { kind: 'reinforcement' });
-  const convexPlans = useQuery(api.plans.listAll, {});
 
   // Only subscribe to authenticated queries when both Better Auth & Convex auth
   // are actively authenticated and `me` has resolved — avoids UNAUTHENTICATED
@@ -323,41 +322,6 @@ function ConvexAppSync() {
     }));
   }, [leaderboard, me]);
 
-  // ── Plans bridge (live Convex pricing over canonical catalog) ──────────────
-  const livePlans = useMemo<Plan[] | null>(() => {
-    if (!convexPlans || convexPlans.length === 0) return null;
-    const byId = new Map<string, Plan>();
-    for (const base of LEARNITY_PLANS) {
-      byId.set(base.id, {
-        ...base,
-        features: [...base.features],
-        scopes: [...base.scopes],
-      });
-    }
-    for (const row of convexPlans) {
-      byId.set(row.planId, {
-        id: row.planId as PlanId,
-        name: row.name,
-        priceFcfa: row.priceFcfa,
-        ...(row.originalPriceFcfa !== undefined
-          ? { originalPriceFcfa: row.originalPriceFcfa }
-          : {}),
-        ...(row.discountBadge !== undefined ? { discountBadge: row.discountBadge } : {}),
-        durationDays: row.durationDays,
-        periodLabel: row.periodLabel,
-        ...(row.monthlyEquivalent !== undefined
-          ? { monthlyEquivalent: row.monthlyEquivalent }
-          : {}),
-        description: row.description,
-        features: [...row.features],
-        scopes: [...row.scopes],
-        displayOn: row.displayOn,
-        ...(row.highlighted !== undefined ? { highlighted: row.highlighted } : {}),
-      });
-    }
-    return Array.from(byId.values());
-  }, [convexPlans]);
-
   // ── Entitlements ───────────────────────────────────────────────────────────
   const legacyEntitlements = useMemo<AppState['entitlements'] | null>(() => {
     if (subSummary === undefined || subSummary === null || !me) return null;
@@ -573,7 +537,6 @@ function ConvexAppSync() {
       return {
         ...prev,
         user: loggedIn ? (legacyUser ?? prev.user) : null,
-        plans: livePlans ?? prev.plans,
         entitlements:
           legacyEntitlements !== null ? legacyEntitlements : prev.entitlements,
         trainingSubStatus:
@@ -832,7 +795,6 @@ function ConvexAppSync() {
     adminReviews,
     updateState,
     legacyUser,
-    livePlans,
     legacyEntitlements,
     trainingSubStatus,
     renfoSubStatus,
@@ -860,6 +822,78 @@ function ConvexAppSync() {
 }
 
 // ---------------------------------------------------------------------------
+// Isolated live plans sync — wrapped in an error boundary so a backend/deploy
+// mismatch on `plans:listAll` can never crash the entire app (falls back to
+// server-hydrated `/api/state` plans).
+// ---------------------------------------------------------------------------
+
+class PlansSyncErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(err: unknown) {
+    console.warn('[ConvexPlansSync] Repli sur /api/state pour les tarifs:', err);
+  }
+
+  render() {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
+}
+
+function ConvexPlansSync() {
+  const { baseVersion, updateState } = useAppState();
+  const convexPlans = useQuery(api.plans.listAll, {});
+
+  const livePlans = useMemo<Plan[] | null>(() => {
+    if (!convexPlans || convexPlans.length === 0) return null;
+    const byId = new Map<string, Plan>();
+    for (const base of LEARNITY_PLANS) {
+      byId.set(base.id, {
+        ...base,
+        features: [...base.features],
+        scopes: [...base.scopes],
+      });
+    }
+    for (const row of convexPlans) {
+      byId.set(row.planId, {
+        id: row.planId as PlanId,
+        name: row.name,
+        priceFcfa: row.priceFcfa,
+        ...(row.originalPriceFcfa !== undefined
+          ? { originalPriceFcfa: row.originalPriceFcfa }
+          : {}),
+        ...(row.discountBadge !== undefined ? { discountBadge: row.discountBadge } : {}),
+        durationDays: row.durationDays,
+        periodLabel: row.periodLabel,
+        ...(row.monthlyEquivalent !== undefined
+          ? { monthlyEquivalent: row.monthlyEquivalent }
+          : {}),
+        description: row.description,
+        features: [...row.features],
+        scopes: [...row.scopes],
+        displayOn: row.displayOn,
+        ...(row.highlighted !== undefined ? { highlighted: row.highlighted } : {}),
+      });
+    }
+    return Array.from(byId.values());
+  }, [convexPlans]);
+
+  useEffect(() => {
+    if (!livePlans) return;
+    updateState((prev) => (prev ? { ...prev, plans: livePlans } : prev));
+  }, [livePlans, baseVersion, updateState]);
+
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // Public provider — wraps AppProvider and injects Convex data into it
 // ---------------------------------------------------------------------------
 
@@ -867,6 +901,9 @@ export function ConvexAppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppProvider>
       <ConvexAppSync />
+      <PlansSyncErrorBoundary>
+        <ConvexPlansSync />
+      </PlansSyncErrorBoundary>
       {children}
     </AppProvider>
   );
