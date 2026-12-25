@@ -11,6 +11,7 @@ export const listAll = query({
   returns: v.array(
     v.object({
       _id: v.id('plans'),
+      _creationTime: v.number(),
       planId: v.string(),
       name: v.string(),
       priceFcfa: v.number(),
@@ -39,6 +40,7 @@ export const getByPlanId = query({
   returns: v.union(
     v.object({
       _id: v.id('plans'),
+      _creationTime: v.number(),
       planId: v.string(),
       name: v.string(),
       priceFcfa: v.number(),
