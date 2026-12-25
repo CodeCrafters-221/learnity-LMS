@@ -1,8 +1,11 @@
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { ConvexHttpClient } from 'convex/browser';
+import { LEARNITY_PLANS } from '@/lib/core/plans';
+import type { Entitlement, Plan, PlanId, User } from '@/lib/core/types';
 import { isConvexAuthConfigured, getConvexUrl } from '@/lib/convex/config';
 import { getConvexAuthNextServer } from '@/lib/convex/server';
+import { saveStoreAsync, type ServerStore } from './store';
 
 /**
  * Returns an anonymous ConvexHttpClient for internal server→Convex calls that
@@ -317,6 +320,187 @@ export async function syncProjectSubmissionToConvex(params: {
 
 // ─── Plans ────────────────────────────────────────────────────────────────────
 
+const PLANS_HYDRATE_TTL_MS = 60_000;
+
+interface PlansSyncCache {
+  lastSyncedAt: number;
+}
+
+const globalForPlansSync = globalThis as unknown as {
+  __learnityPlansSyncCache?: PlansSyncCache;
+};
+
+function getPlansSyncCache(): PlansSyncCache {
+  if (!globalForPlansSync.__learnityPlansSyncCache) {
+    globalForPlansSync.__learnityPlansSyncCache = { lastSyncedAt: 0 };
+  }
+  return globalForPlansSync.__learnityPlansSyncCache;
+}
+
+export function invalidatePlansCache(): void {
+  getPlansSyncCache().lastSyncedAt = 0;
+}
+
+export function mergeConvexPlansWithCatalog(
+  remotePlans: ReadonlyArray<{
+    planId: string;
+    name: string;
+    priceFcfa: number;
+    originalPriceFcfa?: number;
+    discountBadge?: string;
+    durationDays: number;
+    periodLabel: string;
+    monthlyEquivalent?: string;
+    description: string;
+    features: string[];
+    scopes: ('all_courses' | 'reinforcement')[];
+    displayOn: 'public' | 'reinforcement';
+    highlighted?: boolean;
+  }>
+): Plan[] {
+  const byId = new Map<string, Plan>();
+  for (const base of LEARNITY_PLANS) {
+    byId.set(base.id, {
+      ...base,
+      features: [...base.features],
+      scopes: [...base.scopes],
+    });
+  }
+  for (const row of remotePlans) {
+    byId.set(row.planId, {
+      id: row.planId as PlanId,
+      name: row.name,
+      priceFcfa: row.priceFcfa,
+      ...(row.originalPriceFcfa !== undefined
+        ? { originalPriceFcfa: row.originalPriceFcfa }
+        : {}),
+      ...(row.discountBadge !== undefined ? { discountBadge: row.discountBadge } : {}),
+      durationDays: row.durationDays,
+      periodLabel: row.periodLabel,
+      ...(row.monthlyEquivalent !== undefined
+        ? { monthlyEquivalent: row.monthlyEquivalent }
+        : {}),
+      description: row.description,
+      features: [...row.features],
+      scopes: [...row.scopes],
+      displayOn: row.displayOn,
+      ...(row.highlighted !== undefined ? { highlighted: row.highlighted } : {}),
+    });
+  }
+  return Array.from(byId.values());
+}
+
+/**
+ * Hydrates `store.plans` from the Convex `plans` table so serverless instances
+ * always serve the admin-configured pricing instead of falling back to the
+ * static LEARNITY_PLANS defaults in `/tmp`.
+ */
+export async function hydrateStorePlansFromConvex(
+  store: ServerStore,
+  options?: { force?: boolean }
+): Promise<boolean> {
+  const client = getAnonymousClient();
+  if (!client) return false;
+
+  const cache = getPlansSyncCache();
+  const now = Date.now();
+  if (!options?.force && now - cache.lastSyncedAt < PLANS_HYDRATE_TTL_MS && store.plans.length > 0) {
+    return false;
+  }
+
+  try {
+    const remotePlans = await client.query(api.plans.listAll, {});
+    cache.lastSyncedAt = now;
+    if (!Array.isArray(remotePlans) || remotePlans.length === 0) {
+      return false;
+    }
+
+    const merged = mergeConvexPlansWithCatalog(remotePlans);
+    if (JSON.stringify(store.plans) !== JSON.stringify(merged)) {
+      store.plans = merged;
+      await saveStoreAsync(store);
+      return true;
+    }
+    return false;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec hydrateStorePlansFromConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+/**
+ * Hydrates the authenticated user's active Convex subscriptions into
+ * `store.entitlements` so server-side access checks (`serializeClientState`,
+ * `/cours/[slug]`, `/renforcement/ue/[code]`) unlock paid lessons in
+ * serverless production.
+ */
+export async function hydrateUserSubscriptionsFromConvex(
+  store: ServerStore,
+  user: User | null
+): Promise<boolean> {
+  if (!user) return false;
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+
+    const summary = await convexServer.fetchAuthQuery(api.subscriptions.mySummary, {});
+    if (!summary) return false;
+
+    const allCourses = [
+      ...(store.courses ?? []),
+      ...(store.renforcementCourses ?? []),
+    ];
+    const courseIdBySlug = new Map<string, string>();
+    for (const course of allCourses) {
+      if (course.slug) courseIdBySlug.set(course.slug, course.id);
+    }
+
+    const nextUserEntitlements: Entitlement[] = (summary.activeSubscriptions ?? []).map(
+      (sub) => {
+        const resolvedCourseId =
+          sub.scope === 'course'
+            ? (sub.courseSlug ? courseIdBySlug.get(sub.courseSlug) : undefined) ??
+              sub.courseId
+            : undefined;
+        return {
+          id: sub.id,
+          userId: user.id,
+          scope: sub.scope,
+          ...(resolvedCourseId ? { courseId: resolvedCourseId } : {}),
+          ...(sub.planId ? { planId: sub.planId as PlanId } : {}),
+          startsAt: new Date(sub.startsAt).toISOString(),
+          endsAt: sub.endsAt !== null ? new Date(sub.endsAt).toISOString() : null,
+          source: sub.source,
+          active: sub.status === 'active' || sub.status === 'grace',
+        };
+      }
+    );
+
+    const otherEntitlements = (store.entitlements ?? []).filter(
+      (e) => e.userId !== user.id
+    );
+    const prevUserEntitlements = (store.entitlements ?? []).filter(
+      (e) => e.userId === user.id
+    );
+
+    if (JSON.stringify(prevUserEntitlements) !== JSON.stringify(nextUserEntitlements)) {
+      store.entitlements = [...otherEntitlements, ...nextUserEntitlements];
+      await saveStoreAsync(store);
+      return true;
+    }
+    return false;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec hydrateUserSubscriptionsFromConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
 export async function syncPlanToConvex(params: {
   planId: string;
   name: string;
@@ -337,6 +521,7 @@ export async function syncPlanToConvex(params: {
     const convexServer = await getAuthedServer();
     if (!convexServer) return false;
     await convexServer.fetchAuthMutation(api.plans.upsertPlan, params);
+    invalidatePlansCache();
     return true;
   } catch (err) {
     console.warn(

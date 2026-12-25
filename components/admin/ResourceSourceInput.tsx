@@ -110,6 +110,7 @@ export function ResourceSourceInput({
   const isUrlValid = Boolean(trimmedUrl && validateResourceUrl(trimmedUrl));
 
   const generateUploadUrl = useMutation(api.lessons.generateMediaUploadUrl);
+  const resolveUploadedMediaUrl = useMutation(api.lessons.resolveUploadedMediaUrl);
   const confirmResourceUpload = useMutation(api.lessons.confirmResourceUpload);
   const recordStoredFile = useMutation(api.pdfImport.recordStoredFile);
 
@@ -151,9 +152,17 @@ export function ResourceSourceInput({
         await confirmResourceUpload({ lessonId, resourceId, storageId });
       }
 
+      // Step 4 — resolve the Convex Storage URL so fileUrl and storageId stay in sync
+      let resolvedUrl = '';
+      try {
+        resolvedUrl = (await resolveUploadedMediaUrl({ storageId })) ?? '';
+      } catch {
+        // Non-fatal: listCoursesForState also resolves storageId dynamically
+      }
+
       const sizeLabel = formatSize(file.size);
       onChange({
-        fileUrl: '',           // URL will be resolved server-side from storageId
+        fileUrl: resolvedUrl,
         fileName: file.name,
         type: inferResourceType(file.name),
         sizeLabel,

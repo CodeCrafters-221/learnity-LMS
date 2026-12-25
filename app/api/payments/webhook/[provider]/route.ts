@@ -5,6 +5,7 @@ import {
 } from '@/lib/core/payment';
 import type { PaymentMethod } from '@/lib/core/types';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
+import { hydrateStorePlansFromConvex } from '@/lib/server/convex-sync';
 
 function normalizeProvider(raw: string): PaymentMethod | null {
   const cleaned = raw.trim().toLowerCase().replace(/-/g, '_');
@@ -166,6 +167,9 @@ export async function POST(
     );
   }
 
+  if (payment.planId) {
+    await hydrateStorePlansFromConvex(store);
+  }
   const plan = payment.planId
     ? store.plans.find((p) => p.id === payment.planId)
     : undefined;

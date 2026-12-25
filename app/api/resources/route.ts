@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAccess } from '@/lib/core/access';
+import { isStaffRole } from '@/lib/core/rbac';
 import { validateResourceUrl } from '@/lib/core/resource';
+import { hydrateUserSubscriptionsFromConvex } from '@/lib/server/convex-sync';
+import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import { loadStoreAsync } from '@/lib/server/store';
 import { getSessionUser } from '@/lib/server/session';
 import { resolveLocalResourceFile } from '@/lib/server/resource-storage';
@@ -19,6 +22,9 @@ function sanitizeDownloadName(raw: string, fallback: string): string {
 export async function GET(req: NextRequest) {
   const store = await loadStoreAsync();
   const user = await getSessionUser(store);
+
+  await hydrateStoreCoursesFromConvex(store, { isStaff: isStaffRole(user?.role) });
+  await hydrateUserSubscriptionsFromConvex(store, user);
 
   const courseId = req.nextUrl.searchParams.get('courseId')?.trim() ?? '';
   const lessonId = req.nextUrl.searchParams.get('lessonId')?.trim() ?? '';

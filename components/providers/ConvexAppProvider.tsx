@@ -23,6 +23,9 @@ import { api } from '@/convex/_generated/api';
 import { authClient } from '@/lib/auth-client';
 import { AppProvider, useAppState } from '@/components/providers/AppProvider';
 import type { AppState } from '@/components/providers/AppProvider';
+import { LEARNITY_PLANS } from '@/lib/core/plans';
+import { getSubscriptionStatus } from '@/lib/core/subscription';
+import type { Plan, PlanId } from '@/lib/core/types';
 import { registerConvexWorkspaceSaver } from '@/lib/client/convex-workspace-bridge';
 
 // ---------------------------------------------------------------------------
@@ -87,9 +90,10 @@ function ConvexAppSync() {
     }
   }, [canQueryAuth, me, resolvedMe, refreshState]);
 
-  // ── Courses ────────────────────────────────────────────────────────────────
+  // ── Courses & Plans ────────────────────────────────────────────────────────
   const publishedCourses = useQuery(api.courses.listPublished, {});
   const publishedRenfo = useQuery(api.courses.listPublished, { kind: 'reinforcement' });
+  const convexPlans = useQuery(api.plans.listAll, {});
 
   // Only subscribe to authenticated queries when both Better Auth & Convex auth
   // are actively authenticated and `me` has resolved — avoids UNAUTHENTICATED
@@ -319,23 +323,58 @@ function ConvexAppSync() {
     }));
   }, [leaderboard, me]);
 
-  // ── Subscription status bridge ─────────────────────────────────────────────
-  const trainingSubStatus = useMemo(() => ({
-    status: (subSummary?.inGraceBanner
-      ? 'grace'
-      : subSummary?.hasAllCourses
-        ? 'active'
-        : 'free') as 'active' | 'grace' | 'expired' | 'free',
-    daysRemaining: subSummary?.daysRemaining ?? 0,
-    graceDaysRemaining: subSummary?.graceDaysRemaining ?? 0,
-    needsReminderJ3: subSummary?.needsReminderJ3 ?? false,
-    inGraceBanner: subSummary?.inGraceBanner ?? false,
-  }), [subSummary]);
+  // ── Plans bridge (live Convex pricing over canonical catalog) ──────────────
+  const livePlans = useMemo<Plan[] | null>(() => {
+    if (!convexPlans || convexPlans.length === 0) return null;
+    const byId = new Map<string, Plan>();
+    for (const base of LEARNITY_PLANS) {
+      byId.set(base.id, {
+        ...base,
+        features: [...base.features],
+        scopes: [...base.scopes],
+      });
+    }
+    for (const row of convexPlans) {
+      byId.set(row.planId, {
+        id: row.planId as PlanId,
+        name: row.name,
+        priceFcfa: row.priceFcfa,
+        ...(row.originalPriceFcfa !== undefined
+          ? { originalPriceFcfa: row.originalPriceFcfa }
+          : {}),
+        ...(row.discountBadge !== undefined ? { discountBadge: row.discountBadge } : {}),
+        durationDays: row.durationDays,
+        periodLabel: row.periodLabel,
+        ...(row.monthlyEquivalent !== undefined
+          ? { monthlyEquivalent: row.monthlyEquivalent }
+          : {}),
+        description: row.description,
+        features: [...row.features],
+        scopes: [...row.scopes],
+        displayOn: row.displayOn,
+        ...(row.highlighted !== undefined ? { highlighted: row.highlighted } : {}),
+      });
+    }
+    return Array.from(byId.values());
+  }, [convexPlans]);
 
   // ── Entitlements ───────────────────────────────────────────────────────────
-  const legacyEntitlements = useMemo(() => {
-    if (!subSummary || !me) return [];
+  const legacyEntitlements = useMemo<AppState['entitlements'] | null>(() => {
+    if (subSummary === undefined || subSummary === null || !me) return null;
     const userId = String(me._id);
+    if (subSummary.activeSubscriptions && subSummary.activeSubscriptions.length > 0) {
+      return subSummary.activeSubscriptions.map((sub) => ({
+        id: sub.id,
+        userId,
+        scope: sub.scope,
+        ...(sub.courseId ? { courseId: sub.courseId } : {}),
+        ...(sub.planId ? { planId: sub.planId as PlanId } : {}),
+        startsAt: new Date(sub.startsAt).toISOString(),
+        endsAt: sub.endsAt !== null ? new Date(sub.endsAt).toISOString() : null,
+        source: sub.source,
+        active: sub.status === 'active' || sub.status === 'grace',
+      }));
+    }
     const now = new Date().toISOString();
     const result: AppState['entitlements'] = [];
     if (subSummary.hasAllCourses) {
@@ -358,6 +397,41 @@ function ConvexAppSync() {
     }
     return result;
   }, [subSummary, me]);
+
+  // ── Subscription status bridge ─────────────────────────────────────────────
+  const trainingSubStatus = useMemo(() => {
+    const trainingEnt =
+      legacyEntitlements?.find((e) => e.scope === 'all_courses' && e.active) ?? null;
+    if (trainingEnt) return getSubscriptionStatus(trainingEnt);
+    return {
+      status: (subSummary?.inGraceBanner
+        ? 'grace'
+        : subSummary?.hasAllCourses
+          ? 'active'
+          : 'free') as 'active' | 'grace' | 'expired' | 'free',
+      daysRemaining: subSummary?.daysRemaining ?? 0,
+      graceDaysRemaining: subSummary?.graceDaysRemaining ?? 0,
+      needsReminderJ3: subSummary?.needsReminderJ3 ?? false,
+      inGraceBanner: subSummary?.inGraceBanner ?? false,
+    };
+  }, [legacyEntitlements, subSummary]);
+
+  const renfoSubStatus = useMemo(() => {
+    const renfoEnt =
+      legacyEntitlements?.find((e) => e.scope === 'reinforcement' && e.active) ?? null;
+    if (renfoEnt) return getSubscriptionStatus(renfoEnt);
+    return {
+      status: (subSummary?.hasReinforcement ? 'active' : 'free') as
+        | 'active'
+        | 'grace'
+        | 'expired'
+        | 'free',
+      daysRemaining: 0,
+      graceDaysRemaining: 0,
+      needsReminderJ3: false,
+      inGraceBanner: false,
+    };
+  }, [legacyEntitlements, subSummary]);
 
   // ── AI Student Analysis bridge ─────────────────────────────────────────────
   const legacyAiStudentAnalysis = useMemo(() => {
@@ -499,23 +573,13 @@ function ConvexAppSync() {
       return {
         ...prev,
         user: loggedIn ? (legacyUser ?? prev.user) : null,
+        plans: livePlans ?? prev.plans,
         entitlements:
-          legacyEntitlements.length > 0 ? legacyEntitlements : prev.entitlements,
+          legacyEntitlements !== null ? legacyEntitlements : prev.entitlements,
         trainingSubStatus:
-          legacyEntitlements.length > 0 ? trainingSubStatus : prev.trainingSubStatus,
-        renfoSubStatus: subSummary
-          ? {
-              status: (subSummary.hasReinforcement ? 'active' : 'free') as
-                | 'active'
-                | 'grace'
-                | 'expired'
-                | 'free',
-              daysRemaining: 0,
-              graceDaysRemaining: 0,
-              needsReminderJ3: false,
-              inGraceBanner: false,
-            }
-          : prev.renfoSubStatus,
+          legacyEntitlements !== null ? trainingSubStatus : prev.trainingSubStatus,
+        renfoSubStatus:
+          legacyEntitlements !== null ? renfoSubStatus : prev.renfoSubStatus,
         totalXp:
           myXpSummary !== undefined && myXpSummary !== null
             ? myXpSummary.totalXp
@@ -768,8 +832,10 @@ function ConvexAppSync() {
     adminReviews,
     updateState,
     legacyUser,
+    livePlans,
     legacyEntitlements,
     trainingSubStatus,
+    renfoSubStatus,
     subSummary,
     legacyQuizAttempts,
     legacyLeaderboard,

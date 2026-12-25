@@ -798,6 +798,7 @@ export async function persistCourseToConvex(
               type: r.type,
               size: r.size,
               fileUrl: r.fileUrl,
+              ...(r.storageId ? { storageId: r.storageId as never } : {}),
               sourceType: r.sourceType,
             })),
             quizId: l.quizId,

@@ -42,6 +42,27 @@ export const mySummary = query({
       .filter((s) => s.scope === 'course' && s.courseId)
       .map((s) => s.courseId!);
 
+    const activeSubscriptions = await Promise.all(
+      activeSubs.map(async (sub) => {
+        let courseSlug: string | undefined;
+        if (sub.scope === 'course' && sub.courseId) {
+          const course = await ctx.db.get(sub.courseId);
+          courseSlug = course?.slug;
+        }
+        return {
+          id: String(sub._id),
+          scope: sub.scope,
+          planId: sub.planId,
+          courseId: sub.courseId ? String(sub.courseId) : undefined,
+          courseSlug,
+          startsAt: sub.startsAt,
+          endsAt: sub.endsAt,
+          source: sub.source,
+          status: sub.status,
+        };
+      })
+    );
+
     let inGraceBanner = false;
     let needsReminderJ3 = false;
     let daysRemaining: number | null = null;
@@ -70,6 +91,7 @@ export const mySummary = query({
       hasAllCourses,
       hasReinforcement,
       ownedCourseIds,
+      activeSubscriptions,
       inGraceBanner,
       needsReminderJ3,
       daysRemaining,
