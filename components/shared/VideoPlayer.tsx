@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ExternalLink, Pause, Play, Video } from 'lucide-react';
 import { parseVideoSource } from '@/lib/core/video';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,9 @@ export function VideoPlayer({
   duration = '12:00',
   isCompleted = false,
   compact = false,
+  initialTimeSec,
+  onProgressTime,
+  onEnded,
 }: {
   videoUrl?: string | null;
   title: string;
@@ -28,10 +31,15 @@ export function VideoPlayer({
   duration?: string;
   isCompleted?: boolean;
   compact?: boolean;
+  initialTimeSec?: number;
+  onProgressTime?: (seconds: number) => void;
+  onEnded?: () => void;
 }) {
   const [playing, setPlaying] = useState(false);
   const [quality, setQuality] = useState<'360p' | '720p' | '1080p'>('360p');
   const [videoLoadError, setVideoLoadError] = useState(false);
+  const lastReportedSecRef = useRef(0);
+  const restoredInitialTimeRef = useRef(false);
 
   const parsed = parseVideoSource(videoUrl);
 
@@ -96,6 +104,30 @@ export function VideoPlayer({
               controls
               playsInline
               preload="metadata"
+              onLoadedMetadata={(e) => {
+                const el = e.currentTarget;
+                if (
+                  !restoredInitialTimeRef.current &&
+                  initialTimeSec &&
+                  initialTimeSec > 2 &&
+                  Number.isFinite(el.duration) &&
+                  initialTimeSec < el.duration - 5
+                ) {
+                  restoredInitialTimeRef.current = true;
+                  el.currentTime = initialTimeSec;
+                }
+              }}
+              onTimeUpdate={(e) => {
+                if (!onProgressTime) return;
+                const sec = Math.floor(e.currentTarget.currentTime);
+                if (Math.abs(sec - lastReportedSecRef.current) >= 5) {
+                  lastReportedSecRef.current = sec;
+                  onProgressTime(sec);
+                }
+              }}
+              onEnded={() => {
+                onEnded?.();
+              }}
               onError={() => setVideoLoadError(true)}
               className="w-full h-full object-contain bg-black"
             />

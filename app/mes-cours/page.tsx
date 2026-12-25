@@ -17,6 +17,7 @@ export default function MesCoursPage() {
   const courses = (state?.courses ?? []).filter((c) => c.status === 'Publié');
   const completedIds = state?.completedLessonIds ?? [];
   const completedSet = new Set(completedIds);
+  const lastLessonsByCourse = state?.lastLessonsByCourse ?? {};
   const favIds = state?.favoriteCourseIds ?? [];
   const lifetimeIds = (state?.entitlements ?? [])
     .filter((e) => e.scope === 'course' && e.active && e.courseId)
@@ -30,7 +31,13 @@ export default function MesCoursPage() {
   const filtered = courses.filter((c) => {
     const pct = getCourseProgress(c);
     if (tab === 'en_cours') {
-      return (pct > 0 && pct < 100) || (pct === 0 && (favIds.includes(c.id) || lifetimeIds.includes(c.id)));
+      return (
+        (pct > 0 && pct < 100) ||
+        (pct === 0 &&
+          (Boolean(lastLessonsByCourse[c.slug]) ||
+            favIds.includes(c.id) ||
+            lifetimeIds.includes(c.id)))
+      );
     }
     if (tab === 'termines') return pct === 100;
     if (tab === 'a_vie') return lifetimeIds.includes(c.id);
@@ -111,7 +118,16 @@ export default function MesCoursPage() {
             {filtered.map((course) => {
               const pct = getCourseProgress(course);
               const allLessons = course.chapters.flatMap((ch) => ch.lessons);
-              const nextLesson = allLessons.find((l) => !completedSet.has(l.id)) ?? allLessons[0];
+              const savedKey = lastLessonsByCourse[course.slug]?.lessonKey;
+              const nextLesson =
+                (savedKey ? allLessons.find((l) => l.id === savedKey) : undefined) ??
+                allLessons.find((l) => !completedSet.has(l.id)) ??
+                allLessons[0];
+              const resumeHref = nextLesson
+                ? nextLesson.type === 'Quiz' && nextLesson.quizId
+                  ? `/quiz/${nextLesson.quizId}`
+                  : `/cours/${course.slug}/lecons/${nextLesson.id}`
+                : `/cours/${course.slug}`;
               return (
                 <Card
                   key={course.id}
@@ -157,11 +173,7 @@ export default function MesCoursPage() {
                         nativeButton={false}
                         render={
                           <Link
-                            href={
-                              nextLesson
-                                ? `/cours/${course.slug}/lecons/${nextLesson.id}`
-                                : `/cours/${course.slug}`
-                            }
+                            href={resumeHref}
                             className="px-5 h-10 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
                           />
                         }

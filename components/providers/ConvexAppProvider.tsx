@@ -30,7 +30,7 @@ import { registerConvexWorkspaceSaver } from '@/lib/client/convex-workspace-brid
 // ---------------------------------------------------------------------------
 
 function ConvexAppSync() {
-  const { refreshState, updateState } = useAppState();
+  const { baseVersion, refreshState, updateState } = useAppState();
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const { data: baSession, isPending: baPending } = authClient.useSession();
   const ensureProfile = useMutation(api.users.ensureProfile);
@@ -544,6 +544,10 @@ function ConvexAppSync() {
           myLearningState !== undefined && myLearningState !== null
             ? myLearningState.prepaChecklistKeys
             : prev.prepaChecklistIds,
+        lastLessonsByCourse:
+          myLearningState !== undefined && myLearningState !== null
+            ? (myLearningState.lastLessonsByCourse ?? prev.lastLessonsByCourse ?? {})
+            : prev.lastLessonsByCourse,
         quizAttempts:
           legacyQuizAttempts.length > 0
             ? (legacyQuizAttempts as AppState['quizAttempts'])
@@ -783,6 +787,7 @@ function ConvexAppSync() {
     legacyRoles,
     legacyNotifications,
     legacyCertificates,
+    baseVersion,
   ]);
 
   return null;
