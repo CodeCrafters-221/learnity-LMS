@@ -1,11 +1,12 @@
 import { v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
-import { requireAuthUser, requirePermission } from './lib/rbac';
+import { getOptionalAuthUser, requireAuthUser, requirePermission } from './lib/rbac';
 
 export const getMyAnalysis = query({
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return null;
     const existing = await ctx.db
       .query('aiStudentAnalyses')
       .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))

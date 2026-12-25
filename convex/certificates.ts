@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { internal } from './_generated/api';
 import { throwAppError } from './lib/errors';
-import { requireAuthUser } from './lib/rbac';
+import { getOptionalAuthUser, requireAuthUser } from './lib/rbac';
 import { generateCertificateNumber, verifyCertificateHash } from '../lib/core/gamification-engine';
 
 export const issueCertificate = mutation({
@@ -111,7 +111,8 @@ export const issueCertificate = mutation({
 export const listMyCertificates = query({
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return [];
     return await ctx.db
       .query('certificates')
       .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))

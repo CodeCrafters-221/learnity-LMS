@@ -2,13 +2,15 @@ import { mutation, query } from './_generated/server';
 import {
   canViewLessonWithAccess,
   evaluateCourseAccess,
+  getOptionalAuthUser,
   requireAuthUser,
 } from './lib/rbac';
 
 export const getMyRecommendations = query({
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return [];
     const saved = await ctx.db
       .query('aiRecommendations')
       .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))

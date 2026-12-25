@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import {
   evaluateCourseAccess,
+  getOptionalAuthUser,
   requireAuthUser,
   requireCourseManager,
   requirePermission,
@@ -113,7 +114,8 @@ export const enroll = mutation({
 export const myEnrollments = query({
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return [];
     const rows = await ctx.db
       .query('enrollments')
       .withIndex('by_user_last_accessed', (q) => q.eq('userId', auth.appUser._id))

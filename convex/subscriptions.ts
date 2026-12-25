@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { subscriptionScopeValidator } from './schema';
 import {
+  getOptionalAuthUser,
   isConvexSubscriptionActive,
   requireAuthUser,
   requirePermission,
@@ -26,7 +27,8 @@ export const mySubscriptions = query({
 export const mySummary = query({
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return null;
     const now = Date.now();
     const subs = await ctx.db
       .query('subscriptions')

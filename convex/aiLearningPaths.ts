@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
 import { courseLevelValidator } from './schema';
 import { throwAppError } from './lib/errors';
-import { requireAuthUser } from './lib/rbac';
+import { getOptionalAuthUser, requireAuthUser } from './lib/rbac';
 
 const stepValidator = v.object({
   id: v.string(),
@@ -31,7 +31,8 @@ const stepValidator = v.object({
 export const getMyLearningPath = query({
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return null;
     return await ctx.db
       .query('aiLearningPaths')
       .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))

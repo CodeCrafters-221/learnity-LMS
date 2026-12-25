@@ -1,6 +1,6 @@
 import { v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
-import { requireAuthUser } from './lib/rbac';
+import { getOptionalAuthUser, requireAuthUser } from './lib/rbac';
 import {
   codeLanguageValidator,
   testCaseResultValidator,
@@ -19,7 +19,8 @@ export const listMySubmissions = query({
     targetSlug: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return [];
     if (args.targetSlug) {
       return await ctx.db
         .query('exerciseSubmissions')

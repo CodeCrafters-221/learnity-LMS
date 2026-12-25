@@ -45,7 +45,8 @@ export const getBySlug = query({
 export const listMyProjectSubmissions = query({
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return [];
     return await ctx.db
       .query('projectSubmissions')
       .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))

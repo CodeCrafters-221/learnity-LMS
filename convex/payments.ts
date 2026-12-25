@@ -13,7 +13,7 @@ import {
   paymentProviderValidator,
   paymentStatusValidator,
 } from './schema';
-import { requireAuthUser, requirePermission } from './lib/rbac';
+import { getOptionalAuthUser, requireAuthUser, requirePermission } from './lib/rbac';
 import { throwAppError } from './lib/errors';
 import { findPlanById } from '../lib/core/plans';
 
@@ -226,7 +226,8 @@ function sanitizePaymentForClient<
 export const myPayments = query({
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return [];
     const rows = await ctx.db
       .query('payments')
       .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
