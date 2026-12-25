@@ -1259,9 +1259,31 @@ export async function POST(req: NextRequest) {
     if (!hasPermission(actorRole, 'payment:reconcile')) {
       return NextResponse.json({ error: 'Permission payment:reconcile requise.' }, { status: 403 });
     }
-    const paymentId = String(body.paymentId ?? '');
-    const idx = store.payments.findIndex((p) => p.id === paymentId);
+    const paymentId = String(body.paymentId ?? '').trim();
+    const reference =
+      typeof body.reference === 'string' ? body.reference.trim() : '';
+    const idx = store.payments.findIndex(
+      (p) => p.id === paymentId || (reference && p.reference === reference)
+    );
     if (idx === -1) {
+      const convexRes = await syncPaymentConfirmToConvex({
+        reference: reference || undefined,
+        paymentId: paymentId || undefined,
+      });
+      if (convexRes.synced) {
+        logAudit('Rapprochement paiement', reference || paymentId);
+        await saveStoreAsync(store);
+        return NextResponse.json({
+          state: serializeClientState(store, actor),
+          convexSynced: true,
+        });
+      }
+      if (convexRes.reason === 'refunded' || convexRes.reason === 'failed') {
+        return NextResponse.json(
+          { error: `Paiement ${convexRes.reason} : impossible de le valider.` },
+          { status: 409 }
+        );
+      }
       return NextResponse.json({ error: 'Paiement introuvable.' }, { status: 404 });
     }
     const payment = store.payments[idx];
@@ -1293,19 +1315,52 @@ export async function POST(req: NextRequest) {
     }
     logAudit('Rapprochement paiement', payment.reference);
     await saveStoreAsync(store);
-    await syncPaymentConfirmToConvex({
+    const convexRes = await syncPaymentConfirmToConvex({
       reference: payment.reference,
+      paymentId,
       receivedAmountFcfa: payment.amountFcfa,
     });
-    return NextResponse.json({ state: serializeClientState(store, actor) });
+    return NextResponse.json({
+      state: serializeClientState(store, actor),
+      convexSynced: convexRes.synced,
+    });
   }
 
   if (action === 'reject_payment') {
     if (!hasPermission(actorRole, 'payment:reconcile')) {
       return NextResponse.json({ error: 'Permission payment:reconcile requise.' }, { status: 403 });
     }
-    const payment = store.payments.find((p) => p.id === String(body.paymentId ?? ''));
+    const paymentId = String(body.paymentId ?? '').trim();
+    const reference =
+      typeof body.reference === 'string' ? body.reference.trim() : '';
+    const reason = typeof body.reason === 'string' ? body.reason : undefined;
+    const payment = store.payments.find(
+      (p) => p.id === paymentId || (reference && p.reference === reference)
+    );
     if (!payment) {
+      const convexRes = await syncPaymentRejectToConvex({
+        reference: reference || undefined,
+        paymentId: paymentId || undefined,
+        reason,
+      });
+      if (convexRes.synced) {
+        logAudit('Rejet paiement', reference || paymentId);
+        await saveStoreAsync(store);
+        return NextResponse.json({
+          state: serializeClientState(store, actor),
+          convexSynced: true,
+        });
+      }
+      if (
+        convexRes.reason &&
+        convexRes.reason !== 'not_found' &&
+        convexRes.reason !== 'unauthenticated'
+      ) {
+        return NextResponse.json(
+          { error: 'Seul un paiement en attente peut être rejeté.' },
+          { status: 409 }
+        );
+      }
       return NextResponse.json({ error: 'Paiement introuvable.' }, { status: 404 });
     }
     if (payment.status !== 'pending') {
@@ -1316,26 +1371,63 @@ export async function POST(req: NextRequest) {
     payment.validatedAt = new Date().toISOString();
     logAudit('Rejet paiement', payment.reference);
     await saveStoreAsync(store);
-    await syncPaymentRejectToConvex({
+    const convexRes = await syncPaymentRejectToConvex({
       reference: payment.reference,
-      reason: typeof body.reason === 'string' ? body.reason : undefined,
+      paymentId,
+      reason,
     });
-    return NextResponse.json({ state: serializeClientState(store, actor) });
+    return NextResponse.json({
+      state: serializeClientState(store, actor),
+      convexSynced: convexRes.synced,
+    });
   }
 
   if (action === 'refund_payment') {
     if (!hasPermission(actorRole, 'payment:refund')) {
       return NextResponse.json({ error: 'Permission payment:refund requise.' }, { status: 403 });
     }
-    const paymentId = String(body.paymentId ?? '');
-    const payment = store.payments.find((p) => p.id === paymentId);
-    if (payment) {
-      payment.status = 'refunded';
-      logAudit('Remboursement', payment.reference);
-      await saveStoreAsync(store);
-      await syncPaymentRefundToConvex(payment.reference);
+    const paymentId = String(body.paymentId ?? '').trim();
+    const reference =
+      typeof body.reference === 'string' ? body.reference.trim() : '';
+    const payment = store.payments.find(
+      (p) => p.id === paymentId || (reference && p.reference === reference)
+    );
+    if (!payment) {
+      const convexRes = await syncPaymentRefundToConvex({
+        reference: reference || undefined,
+        paymentId: paymentId || undefined,
+      });
+      if (convexRes.synced) {
+        logAudit('Remboursement', reference || paymentId);
+        await saveStoreAsync(store);
+        return NextResponse.json({
+          state: serializeClientState(store, actor),
+          convexSynced: true,
+        });
+      }
+      if (
+        convexRes.reason &&
+        convexRes.reason !== 'not_found' &&
+        convexRes.reason !== 'unauthenticated'
+      ) {
+        return NextResponse.json(
+          { error: 'Seul un paiement confirmé peut être remboursé.' },
+          { status: 409 }
+        );
+      }
+      return NextResponse.json({ error: 'Paiement introuvable.' }, { status: 404 });
     }
-    return NextResponse.json({ state: serializeClientState(store, actor) });
+    payment.status = 'refunded';
+    logAudit('Remboursement', payment.reference);
+    await saveStoreAsync(store);
+    const convexRes = await syncPaymentRefundToConvex({
+      reference: payment.reference,
+      paymentId,
+    });
+    return NextResponse.json({
+      state: serializeClientState(store, actor),
+      convexSynced: convexRes.synced,
+    });
   }
 
   if (action === 'grant_entitlement') {

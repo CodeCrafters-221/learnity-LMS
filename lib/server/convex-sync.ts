@@ -44,57 +44,134 @@ export async function syncPaymentPendingToConvex(params: {
   }
 }
 
+export interface ConvexPaymentActionResult {
+  synced: boolean;
+  reason?: string;
+  error?: string;
+}
+
+function isConvexPaymentId(id?: string): id is Id<'payments'> {
+  return Boolean(id && !id.startsWith('pay_'));
+}
+
 export async function syncPaymentConfirmToConvex(params: {
-  reference: string;
+  reference?: string;
+  paymentId?: string;
   receivedAmountFcfa?: number;
   operatorTxId?: string;
-}): Promise<boolean> {
+}): Promise<ConvexPaymentActionResult> {
   try {
     const convexServer = await getAuthedServer();
-    if (!convexServer) return false;
-    await convexServer.fetchAuthMutation(api.payments.adminConfirmByReference, params);
-    return true;
+    if (!convexServer) return { synced: false, reason: 'unauthenticated' };
+
+    const reference = params.reference?.trim();
+    if (reference) {
+      const res = (await convexServer.fetchAuthMutation(
+        api.payments.adminConfirmByReference,
+        {
+          reference,
+          receivedAmountFcfa: params.receivedAmountFcfa,
+          operatorTxId: params.operatorTxId,
+        }
+      )) as { synced?: boolean; reason?: string };
+      if (res?.synced) return { synced: true };
+      if (res?.reason && res.reason !== 'not_found') {
+        return { synced: false, reason: res.reason };
+      }
+    }
+
+    if (isConvexPaymentId(params.paymentId)) {
+      await convexServer.fetchAuthMutation(api.payments.adminConfirm, {
+        paymentId: params.paymentId,
+        receivedAmountFcfa: params.receivedAmountFcfa,
+        operatorTxId: params.operatorTxId,
+      });
+      return { synced: true };
+    }
+
+    return { synced: false, reason: 'not_found' };
   } catch (err) {
-    console.warn(
-      '[convex-sync] Échec syncPaymentConfirmToConvex:',
-      err instanceof Error ? err.message : String(err)
-    );
-    return false;
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn('[convex-sync] Échec syncPaymentConfirmToConvex:', message);
+    return { synced: false, error: message };
   }
 }
 
 export async function syncPaymentRejectToConvex(params: {
-  reference: string;
+  reference?: string;
+  paymentId?: string;
   reason?: string;
-}): Promise<boolean> {
+}): Promise<ConvexPaymentActionResult> {
   try {
     const convexServer = await getAuthedServer();
-    if (!convexServer) return false;
-    await convexServer.fetchAuthMutation(api.payments.adminRejectByReference, params);
-    return true;
+    if (!convexServer) return { synced: false, reason: 'unauthenticated' };
+
+    const reference = params.reference?.trim();
+    if (reference) {
+      const res = (await convexServer.fetchAuthMutation(
+        api.payments.adminRejectByReference,
+        {
+          reference,
+          reason: params.reason,
+        }
+      )) as { synced?: boolean; reason?: string };
+      if (res?.synced) return { synced: true };
+      if (res?.reason && res.reason !== 'not_found') {
+        return { synced: false, reason: res.reason };
+      }
+    }
+
+    if (isConvexPaymentId(params.paymentId)) {
+      await convexServer.fetchAuthMutation(api.payments.adminReject, {
+        paymentId: params.paymentId,
+        reason: params.reason,
+      });
+      return { synced: true };
+    }
+
+    return { synced: false, reason: 'not_found' };
   } catch (err) {
-    console.warn(
-      '[convex-sync] Échec syncPaymentRejectToConvex:',
-      err instanceof Error ? err.message : String(err)
-    );
-    return false;
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn('[convex-sync] Échec syncPaymentRejectToConvex:', message);
+    return { synced: false, error: message };
   }
 }
 
-export async function syncPaymentRefundToConvex(reference: string): Promise<boolean> {
+export async function syncPaymentRefundToConvex(
+  referenceOrParams: string | { reference?: string; paymentId?: string }
+): Promise<ConvexPaymentActionResult> {
+  const params =
+    typeof referenceOrParams === 'string'
+      ? { reference: referenceOrParams }
+      : referenceOrParams;
   try {
     const convexServer = await getAuthedServer();
-    if (!convexServer) return false;
-    await convexServer.fetchAuthMutation(api.payments.adminRefundByReference, {
-      reference,
-    });
-    return true;
+    if (!convexServer) return { synced: false, reason: 'unauthenticated' };
+
+    const reference = params.reference?.trim();
+    if (reference) {
+      const res = (await convexServer.fetchAuthMutation(
+        api.payments.adminRefundByReference,
+        { reference }
+      )) as { synced?: boolean; reason?: string };
+      if (res?.synced) return { synced: true };
+      if (res?.reason && res.reason !== 'not_found') {
+        return { synced: false, reason: res.reason };
+      }
+    }
+
+    if (isConvexPaymentId(params.paymentId)) {
+      await convexServer.fetchAuthMutation(api.payments.adminRefund, {
+        paymentId: params.paymentId,
+      });
+      return { synced: true };
+    }
+
+    return { synced: false, reason: 'not_found' };
   } catch (err) {
-    console.warn(
-      '[convex-sync] Échec syncPaymentRefundToConvex:',
-      err instanceof Error ? err.message : String(err)
-    );
-    return false;
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn('[convex-sync] Échec syncPaymentRefundToConvex:', message);
+    return { synced: false, error: message };
   }
 }
 
