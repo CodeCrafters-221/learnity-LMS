@@ -69,7 +69,6 @@ function RadialHealthGauge({
 
   const strokeColor =
     level === 'ready' ? '#1D9A56' : level === 'warning' ? '#F59E0B' : '#A8A29E';
-  const trackColor = '#EDEAE3';
 
   return (
     <div className="relative flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
@@ -79,7 +78,7 @@ function RadialHealthGauge({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke={trackColor}
+          className="stroke-[#EDEAE3] dark:stroke-[#3D3934]"
           strokeWidth={stroke}
         />
         <circle
@@ -95,7 +94,7 @@ function RadialHealthGauge({
           className="transition-all duration-500 ease-out"
         />
       </svg>
-      <span className="absolute text-sm font-extrabold font-mono text-[#141413] tabular-nums">
+      <span className="absolute text-sm font-extrabold font-mono text-[#141413] dark:text-[#EFEAE2] tabular-nums">
         {score}%
       </span>
     </div>
@@ -194,11 +193,11 @@ export function CourseQuickDrawer({
 
   const statusPillClass =
     course.status === 'Publié' && isAvailable
-      ? 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]'
+      ? 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0] dark:bg-[#1D9A56]/20 dark:text-[#86EFAC] dark:border-[#4ADE98]/35'
       : isPublishedClosed
-        ? 'bg-[#FFF4EE] text-[#C2410C] border-[#FDBA74]'
+        ? 'bg-[#FFF4EE] text-[#C2410C] border-[#FDBA74] dark:bg-[#FF5218]/20 dark:text-[#FDBA74] dark:border-[#FF8C66]/40'
         : course.status === 'Bientôt'
-          ? 'bg-[#FEF9C3] text-[#854D0E] border-[#FDE047]'
+          ? 'bg-[#FEF9C3] text-[#854D0E] border-[#FDE047] dark:bg-[#FCE068]/20 dark:text-[#FDE047] dark:border-[#FCE068]/35'
           : 'bg-white/15 text-white/90 border-white/20';
 
   const statusLabel = isPublishedClosed ? 'Publié · Suspendu' : course.status;
@@ -215,10 +214,10 @@ export function CourseQuickDrawer({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="w-full sm:max-w-[500px] p-0 bg-[#FAF8F5] border-l border-[#E8E5DE] flex flex-col gap-0 overflow-hidden"
+        className="w-full sm:max-w-[500px] p-0 bg-[#FAF8F5] dark:bg-[#211F1D] border-l border-[#E8E5DE] dark:border-[#3D3934] flex flex-col gap-0 overflow-hidden"
       >
         {/* Atmospheric Status-Reactive Header */}
-        <div className="relative bg-[#141413] text-white px-6 pt-6 pb-5 shrink-0 overflow-hidden">
+        <div className="relative bg-[#141413] dark:bg-[#181614] text-white px-4 pt-5 pb-4 sm:px-6 sm:pt-6 sm:pb-5 shrink-0 overflow-hidden border-b border-white/10">
           <div
             className={`absolute -top-20 -right-16 w-56 h-56 rounded-full blur-3xl pointer-events-none transition-colors duration-500 ${glowClass}`}
             aria-hidden="true"
@@ -229,7 +228,7 @@ export function CourseQuickDrawer({
               <button
                 type="button"
                 aria-label="Fermer le panneau"
-                className="absolute top-4 right-4 z-20 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white/90 flex items-center justify-center transition-colors cursor-pointer"
+                className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 z-20 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white/90 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-95 cursor-pointer"
               />
             }
           >
@@ -246,22 +245,22 @@ export function CourseQuickDrawer({
                   {metaLine}
                 </p>
               )}
-              <div className="flex flex-wrap items-center gap-2 mt-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
                 <Badge
                   variant="outline"
                   className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold h-auto border ${statusPillClass}`}
                 >
                   {statusLabel}
                 </Badge>
-                <span className="text-[11px] font-mono text-white/50 truncate">
+                <span className="text-[11px] font-mono text-white/55 truncate max-w-[190px] sm:max-w-[260px]">
                   /{course.slug}
                 </span>
               </div>
             </div>
           </div>
 
-          <SheetHeader className="relative z-10 p-0 mt-4 space-y-1.5">
-            <SheetTitle className="text-xl font-extrabold leading-snug text-white">
+          <SheetHeader className="relative z-10 p-0 mt-3.5 space-y-1">
+            <SheetTitle className="text-lg sm:text-xl font-extrabold leading-snug text-white">
               {course.title}
             </SheetTitle>
             <SheetDescription className="text-[13px] leading-relaxed text-white/70 line-clamp-2">
@@ -270,23 +269,22 @@ export function CourseQuickDrawer({
           </SheetHeader>
 
           {/* Compact Header Metrics Ribbon */}
-          <div className="relative z-10 flex flex-wrap items-center gap-3 mt-4 pt-3.5 border-t border-white/10 text-[11px] font-semibold text-white/75 tabular-nums">
-            <span className="inline-flex items-center gap-1">
-              <Layers className="w-3.5 h-3.5 text-[#FF8C66]" />
-              {course.chapters.length} chap.
-            </span>
-            <span className="text-white/25">·</span>
-            <span className="inline-flex items-center gap-1">
-              <BookOpen className="w-3.5 h-3.5 text-[#FF8C66]" />
-              {course.lessonCount} leçons
-            </span>
-            <span className="text-white/25">·</span>
-            <span className="inline-flex items-center gap-1">
-              <HelpCircle className="w-3.5 h-3.5 text-[#FF8C66]" />
-              {course.quizCount} quiz
-            </span>
-            <span className="text-white/25">·</span>
-            <span className="font-mono font-bold text-[#FCE068]">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mt-3.5 pt-3 border-t border-white/10 text-[11px] font-semibold text-white/75 tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <Layers className="w-3.5 h-3.5 text-[#FF8C66] shrink-0" />
+                {course.chapters.length} chap.
+              </span>
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <BookOpen className="w-3.5 h-3.5 text-[#FF8C66] shrink-0" />
+                {course.lessonCount} leçons
+              </span>
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <HelpCircle className="w-3.5 h-3.5 text-[#FF8C66] shrink-0" />
+                {course.quizCount} quiz
+              </span>
+            </div>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FCE068]/15 border border-[#FCE068]/30 font-mono text-[11px] font-bold text-[#FCE068] whitespace-nowrap">
               {course.lifetimePriceFcfa > 0
                 ? `${course.lifetimePriceFcfa.toLocaleString('fr-FR')} F`
                 : 'Gratuit'}
@@ -294,14 +292,14 @@ export function CourseQuickDrawer({
           </div>
 
           {/* Live View Switcher: Control / Preview */}
-          <div className="relative z-10 grid grid-cols-2 gap-1 bg-white/10 p-1 rounded-xl mt-4 border border-white/10">
+          <div className="relative z-10 grid grid-cols-2 gap-1 bg-white/10 p-1 rounded-xl mt-3.5 border border-white/10">
             <button
               type="button"
               onClick={() => setView('control')}
-              className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-[0.98] cursor-pointer ${
                 view === 'control'
-                  ? 'bg-white text-[#141413] shadow-xs'
-                  : 'text-white/75 hover:text-white'
+                  ? 'bg-white text-[#141413] dark:bg-[#EFEAE2] dark:text-[#1A1817] shadow-xs'
+                  : 'text-white/75 hover:text-white hover:bg-white/5'
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -310,10 +308,10 @@ export function CourseQuickDrawer({
             <button
               type="button"
               onClick={() => setView('preview')}
-              className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-[0.98] cursor-pointer ${
                 view === 'preview'
-                  ? 'bg-white text-[#141413] shadow-xs'
-                  : 'text-white/75 hover:text-white'
+                  ? 'bg-white text-[#141413] dark:bg-[#EFEAE2] dark:text-[#1A1817] shadow-xs'
+                  : 'text-white/75 hover:text-white hover:bg-white/5'
               }`}
             >
               <Eye className="w-3.5 h-3.5" />
@@ -323,15 +321,15 @@ export function CourseQuickDrawer({
         </div>
 
         {/* Scrollable Content (hidden scrollbar) */}
-        <div className="flex-1 overflow-y-auto no-scrollbar p-5 sm:p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-6 space-y-4 sm:space-y-5">
           {view === 'preview' ? (
             <div className="space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#6E6B65]">
-                <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
+              <div className="flex items-center gap-2 text-xs font-bold text-[#6E6B65] dark:text-[#A69F95]">
+                <Sparkles className="w-3.5 h-3.5 text-[#FF5218] shrink-0" />
                 <span>Rendu en direct côté catalogue apprenant</span>
               </div>
 
-              <div className="rounded-2xl bg-white border border-[#E8E5DE] overflow-hidden shadow-sm max-w-sm mx-auto">
+              <div className="rounded-2xl bg-white dark:bg-[#2A2724] border border-[#E8E5DE] dark:border-[#3D3934] overflow-hidden shadow-sm max-w-sm mx-auto">
                 <div className="relative">
                   <CourseArtwork
                     variant={draftCover.accentVariant}
@@ -386,7 +384,7 @@ export function CourseQuickDrawer({
                 </div>
               </div>
 
-              <section className="rounded-2xl bg-white border border-[#E8E5DE] p-4 space-y-3.5 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
+              <section className="rounded-2xl bg-white dark:bg-[#2A2724] border border-[#E8E5DE] dark:border-[#3D3934] p-3.5 sm:p-4 space-y-3.5 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
                 <CourseCoverPicker
                   key={course.id}
                   value={draftCover}
@@ -401,7 +399,7 @@ export function CourseQuickDrawer({
                     type="button"
                     disabled={savingCover}
                     onClick={() => void handleSaveCover()}
-                    className="w-full h-10 rounded-xl bg-[#141413] hover:bg-[#FF5218] text-white text-xs font-bold cursor-pointer transition-colors"
+                    className="w-full h-10 rounded-xl bg-[#141413] hover:bg-[#FF5218] text-white dark:bg-[#EFEAE2] dark:text-[#1A1817] dark:hover:bg-[#FF5218] dark:hover:text-white text-xs font-bold cursor-pointer transition-colors active:scale-[0.98]"
                   >
                     {savingCover ? 'Enregistrement…' : 'Appliquer ce fond de carte'}
                   </Button>
@@ -431,7 +429,7 @@ export function CourseQuickDrawer({
                       </p>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5 bg-[#F3F0EA] p-1 rounded-xl">
+                  <div className="grid grid-cols-3 gap-1.5 bg-[#F3F0EA] dark:bg-[#1D1B19] border border-transparent dark:border-[#3D3934] p-1 rounded-xl">
                     {(['Brouillon', 'Bientôt', 'Publié'] as const).map((statusOption) => {
                       const active = course.status === statusOption;
                       return (
@@ -439,14 +437,14 @@ export function CourseQuickDrawer({
                           key={statusOption}
                           type="button"
                           onClick={() => onSetStatus(course.id, statusOption)}
-                          className={`h-8 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          className={`h-8 rounded-lg text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-[0.98] cursor-pointer ${
                             active
                               ? statusOption === 'Publié'
                                 ? 'bg-[#1D9A56] text-white shadow-xs'
                                 : statusOption === 'Bientôt'
                                   ? 'bg-[#FF5218] text-white shadow-xs'
-                                  : 'bg-[#141413] text-white shadow-xs'
-                              : 'text-[#6E6B65] hover:text-[#141413]'
+                                  : 'bg-[#141413] text-white dark:bg-[#EFEAE2] dark:text-[#1A1817] shadow-xs'
+                              : 'text-[#6E6B65] dark:text-[#A69F95] hover:text-[#141413] dark:hover:text-[#EFEAE2]'
                           }`}
                         >
                           {statusOption}
@@ -615,14 +613,14 @@ export function CourseQuickDrawer({
         </div>
 
         {/* Frosted Sticky Footer */}
-        <SheetFooter className="p-4 bg-white/85 backdrop-blur-md border-t border-[#E8E5DE] flex-row items-center gap-2.5 shrink-0">
+        <SheetFooter className="px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-white/90 dark:bg-[#1A1817]/95 backdrop-blur-md border-t border-[#E8E5DE] dark:border-[#3D3934] flex-row items-center gap-2.5 shrink-0">
           {confirmDelete ? (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setConfirmDelete(false)}
-                className="h-11 px-3 rounded-xl border-[#D8D4CC] text-xs font-bold text-[#141413] cursor-pointer"
+                className="h-11 px-3 rounded-xl border-[#D8D4CC] dark:border-[#4C4741] dark:bg-[#2A2724] text-xs font-bold text-[#141413] dark:text-[#EFEAE2] dark:hover:bg-[#383430] active:scale-[0.98] cursor-pointer"
               >
                 Annuler
               </Button>
@@ -633,7 +631,7 @@ export function CourseQuickDrawer({
                   handleOpenChange(false);
                   onRequestDelete({ id: course.id, title: course.title });
                 }}
-                className="h-11 px-3.5 rounded-xl bg-[#D9383A] hover:bg-[#B91C1C] text-white text-xs font-bold cursor-pointer"
+                className="h-11 px-3.5 rounded-xl bg-[#D9383A] hover:bg-[#B91C1C] text-white text-xs font-bold active:scale-[0.98] cursor-pointer"
               >
                 Confirmer
               </Button>
@@ -643,9 +641,9 @@ export function CourseQuickDrawer({
               type="button"
               variant="ghost"
               onClick={() => setConfirmDelete(true)}
-              className="h-11 px-3.5 rounded-xl text-[#D9383A] hover:bg-[#FEECEE] hover:text-[#B91C1C] text-xs font-bold gap-1.5 cursor-pointer"
+              className="h-11 px-3 rounded-xl text-[#D9383A] dark:text-[#FCA5A5] hover:bg-[#FEECEE] dark:hover:bg-[#E55353]/20 hover:text-[#B91C1C] dark:hover:text-[#FECACA] text-xs font-bold gap-1.5 shrink-0 active:scale-[0.98] cursor-pointer"
             >
-              <Trash2 className="w-4 h-4" />
+              <Trash2 className="w-4 h-4 shrink-0" />
               <span>Supprimer</span>
             </Button>
           )}
@@ -655,12 +653,12 @@ export function CourseQuickDrawer({
             render={
               <Link
                 href={`/admin/cours/${course.id}`}
-                className="flex-1 h-11 rounded-xl bg-[#141413] hover:bg-[#FF5218] text-white text-sm font-bold gap-1.5 inline-flex items-center justify-center transition-colors"
+                className="flex-1 min-w-0 h-11 px-4 rounded-xl bg-[#141413] hover:bg-[#FF5218] text-white dark:bg-[#EFEAE2] dark:text-[#1A1817] dark:hover:bg-[#FF5218] dark:hover:text-white text-sm font-bold gap-1.5 inline-flex items-center justify-center whitespace-nowrap transition-colors active:scale-[0.98]"
               />
             }
           >
-            <span>Ouvrir le studio</span>
-            <ArrowUpRight className="w-4 h-4" />
+            <span className="truncate">Ouvrir le studio</span>
+            <ArrowUpRight className="w-4 h-4 shrink-0" />
           </Button>
         </SheetFooter>
       </SheetContent>

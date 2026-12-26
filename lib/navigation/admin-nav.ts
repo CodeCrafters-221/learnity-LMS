@@ -85,6 +85,7 @@ export const ADMIN_NAV_ENTRIES: SidebarNavEntry[] = [
         label: 'Blog',
         icon: Newspaper,
         matchTab: 'blog',
+        matchPrefixes: ['/admin/blog'],
       },
     ],
   },

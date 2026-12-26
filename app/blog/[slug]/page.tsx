@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import { getBlogAccentStyle } from '@/lib/core/blog-ai-stream';
 import {
   buildBlogPostingJsonLd,
   buildBreadcrumbJsonLd,
@@ -70,6 +71,7 @@ export default async function BlogArticlePage({ params }: PageProps) {
   }
 
   const { post, relatedPosts, associatedCourse } = pageData;
+  const accent = getBlogAccentStyle(post.accentVariant);
 
   return (
     <>
@@ -82,6 +84,7 @@ export default async function BlogArticlePage({ params }: PageProps) {
               description: seoPost.excerpt,
               authorName: seoPost.authorName,
               publishedAt: seoPost.publishedAt,
+              createdAt: seoPost.createdAt,
               updatedAt: seoPost.updatedAt,
               category: seoPost.category,
               tags: seoPost.tags,
@@ -130,12 +133,16 @@ export default async function BlogArticlePage({ params }: PageProps) {
               </div>
 
               {/* Cover Graphic */}
-              <div className="rounded-3xl bg-[#FF5218] relative h-52 sm:h-64 p-8 flex items-end overflow-hidden">
-                <span className="font-sans font-extrabold text-[96px] leading-none text-[#141413]">
-                  {post.featured ? '3' : post.iconText}
+              <div
+                className={`rounded-3xl ${accent.coverBg} relative h-52 sm:h-64 p-8 flex items-end overflow-hidden`}
+              >
+                <span
+                  className={`font-sans font-extrabold text-[96px] leading-none ${accent.iconColor}`}
+                >
+                  {post.iconText || '</>'}
                 </span>
                 <div
-                  className="absolute bottom-6 right-0 w-1/2 h-9 bg-[#FCE068]"
+                  className={`absolute bottom-6 right-0 w-1/2 h-9 ${accent.stripeBg}`}
                   aria-hidden="true"
                 />
               </div>
@@ -149,7 +156,7 @@ export default async function BlogArticlePage({ params }: PageProps) {
                         {sec.heading}
                       </h2>
                     )}
-                    <p className="text-sm sm:text-base text-[#3D3B37] leading-relaxed">
+                    <p className="text-sm sm:text-base text-[#3D3B37] leading-relaxed whitespace-pre-line">
                       {sec.body}
                     </p>
                     {sec.code && (
