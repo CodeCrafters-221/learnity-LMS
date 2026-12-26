@@ -606,6 +606,12 @@ export async function sendContactConfirmationEmail(params: {
   message: string;
 }): Promise<BrevoSendResult> {
   const baseUrl = getBaseSiteUrl();
+  let siteHost = 'Learnity';
+  try {
+    siteHost = new URL(baseUrl).hostname;
+  } catch {
+    siteHost = 'Learnity';
+  }
   const safeSubject = escapeHtml(params.subject);
   const excerpt =
     params.message.length > 400
@@ -642,8 +648,7 @@ export async function sendContactConfirmationEmail(params: {
     ].join(''),
     ctaLabel: 'Retourner sur Learnity',
     ctaUrl: baseUrl,
-    footerNote:
-      'Cet e-mail confirme la réception de ta demande sur learnity.sn. Tu peux répondre directement à cet e-mail si tu souhaites ajouter un complément.',
+    footerNote: `Cet e-mail confirme la réception de ta demande sur ${siteHost}. Tu peux répondre directement à cet e-mail si tu souhaites ajouter un complément.`,
   });
 
   return sendBrevoEmail({

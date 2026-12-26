@@ -16,7 +16,14 @@ export function isSidebarLinkActive(
 ): boolean {
   if (item.matchTab) {
     const basePath = item.href.split('?')[0];
-    return matchesPrefix(pathname, basePath) && activeTab === item.matchTab;
+    if (matchesPrefix(pathname, basePath) && activeTab === item.matchTab) {
+      return true;
+    }
+    // Fallback : routes dédiées rattachées à un onglet (ex. /admin/blog/studio → onglet Blog)
+    if (item.matchPrefixes && item.matchPrefixes.length > 0) {
+      return item.matchPrefixes.some((prefix) => matchesPrefix(pathname, prefix));
+    }
+    return false;
   }
 
   if (item.matchPrefixes && item.matchPrefixes.length > 0) {

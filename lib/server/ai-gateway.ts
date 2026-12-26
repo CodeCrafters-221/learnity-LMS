@@ -9,6 +9,148 @@ export interface AiGatewayParams {
   temperature?: number;
 }
 
+export interface AiStreamParams {
+  systemInstruction: string;
+  userPrompt: string;
+  temperature?: number;
+  maxOutputTokens?: number;
+  abortSignal?: AbortSignal;
+}
+
+const GROQ_STREAM_MODELS = ['llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'];
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof Error && (err.name === 'AbortError' || /abort/i.test(err.message));
+}
+
+async function* streamGroqCompletion(
+  groqKey: string,
+  model: string,
+  params: AiStreamParams
+): AsyncGenerator<string> {
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${groqKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      stream: true,
+      temperature: params.temperature ?? 0.7,
+      ...(params.maxOutputTokens ? { max_tokens: params.maxOutputTokens } : {}),
+      messages: [
+        { role: 'system', content: params.systemInstruction },
+        { role: 'user', content: params.userPrompt },
+      ],
+    }),
+    signal: params.abortSignal,
+  });
+
+  if (!res.ok || !res.body) {
+    const errText = await res.text().catch(() => res.statusText);
+    throw new Error(`Groq API error (${res.status} on ${model}): ${errText.slice(0, 300)}`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    pending += decoder.decode(value, { stream: true });
+    const lines = pending.split('\n');
+    pending = lines.pop() ?? '';
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      const payload = trimmed.slice(5).trim();
+      if (payload === '[DONE]') return;
+      try {
+        const data = JSON.parse(payload) as {
+          choices?: Array<{ delta?: { content?: string } }>;
+        };
+        const delta = data.choices?.[0]?.delta?.content;
+        if (delta) yield delta;
+      } catch {
+        // fragment JSON incomplet : ignoré
+      }
+    }
+  }
+}
+
+/**
+ * Streame la réponse texte d'un LLM chunk par chunk.
+ * Gemini (generateContentStream) en priorité, bascule sur Groq (stream: true)
+ * uniquement si l'échec survient avant le premier chunk émis.
+ */
+export async function* streamAiWithFailover(params: AiStreamParams): AsyncGenerator<string> {
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  const hasGemini = Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY');
+  const hasGroq = Boolean(groqKey && groqKey !== 'MY_GROQ_API_KEY');
+
+  if (!hasGemini && !hasGroq) {
+    throw new GeminiConfigError(
+      "Aucun service IA n'est configuré côté serveur (veuillez configurer GEMINI_API_KEY ou GROQ_API_KEY).",
+      503
+    );
+  }
+
+  const errors: string[] = [];
+
+  if (hasGemini) {
+    let emitted = false;
+    try {
+      const ai = new GoogleGenAI({
+        apiKey: geminiKey!,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+      const stream = await ai.models.generateContentStream({
+        model: FREE_GEMINI_MODEL,
+        contents: params.userPrompt,
+        config: {
+          systemInstruction: params.systemInstruction,
+          temperature: params.temperature ?? 0.7,
+          ...(params.maxOutputTokens ? { maxOutputTokens: params.maxOutputTokens } : {}),
+          ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
+        },
+      });
+      for await (const chunk of stream) {
+        const text = chunk.text;
+        if (text) {
+          emitted = true;
+          yield text;
+        }
+      }
+      if (emitted) return;
+      errors.push('Gemini: réponse vide');
+    } catch (err) {
+      if (emitted || isAbortError(err) || params.abortSignal?.aborted) throw err;
+      errors.push(`Gemini: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  if (hasGroq) {
+    for (const model of GROQ_STREAM_MODELS) {
+      let emitted = false;
+      try {
+        for await (const delta of streamGroqCompletion(groqKey!, model, params)) {
+          emitted = true;
+          yield delta;
+        }
+        if (emitted) return;
+        errors.push(`[${model}] réponse vide`);
+      } catch (err) {
+        if (emitted || isAbortError(err) || params.abortSignal?.aborted) throw err;
+        errors.push(`[${model}] ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+
+  throw new Error(`Échec des moteurs IA en streaming (${errors.slice(0, 3).join(' · ')}).`);
+}
+
 function stripJsonCodeFences(raw: string): string {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);

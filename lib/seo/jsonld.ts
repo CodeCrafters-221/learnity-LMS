@@ -127,6 +127,7 @@ export interface BlogPostingJsonLdInput {
   description: string;
   authorName: string;
   publishedAt?: string;
+  createdAt?: number;
   updatedAt?: number;
   category?: string;
   tags?: string[];
@@ -142,7 +143,9 @@ export function buildBlogPostingJsonLd(input: BlogPostingJsonLdInput) {
   const parsedPublished = input.publishedAt ? Date.parse(input.publishedAt) : NaN;
   const datePublished = Number.isFinite(parsedPublished)
     ? new Date(parsedPublished).toISOString()
-    : undefined;
+    : input.createdAt
+      ? new Date(input.createdAt).toISOString()
+      : undefined;
   const dateModified = input.updatedAt
     ? new Date(input.updatedAt).toISOString()
     : undefined;

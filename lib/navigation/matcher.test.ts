@@ -133,4 +133,16 @@ test('LEARNER_NAV_ENTRIES and ADMIN_NAV_ENTRIES cover all expected routes', asyn
   assert.equal(findActiveGroupId(ADMIN_NAV_ENTRIES, '/admin/cours/42'), null);
   assert.equal(findActiveGroupId(ADMIN_NAV_ENTRIES, '/admin/gestion', 'blog'), 'content');
   assert.equal(findActiveGroupId(ADMIN_NAV_ENTRIES, '/admin/gestion', 'moderation'), 'follow-up');
+
+  // Studio Blog IA : routes dédiées rattachées à l'onglet Blog
+  assert.equal(findActiveGroupId(ADMIN_NAV_ENTRIES, '/admin/blog/studio'), 'content');
+  assert.equal(findActiveGroupId(ADMIN_NAV_ENTRIES, '/admin/blog/studio/post_123'), 'content');
+  const contentGroup = ADMIN_NAV_ENTRIES.find((e) => e.id === 'content');
+  assert.ok(contentGroup && contentGroup.kind === 'group');
+  const blogItem = contentGroup.items.find((i) => i.id === 'blog');
+  const quizItem = contentGroup.items.find((i) => i.id === 'quiz');
+  assert.ok(blogItem && quizItem);
+  assert.equal(isSidebarLinkActive(blogItem, '/admin/blog/studio'), true);
+  assert.equal(isSidebarLinkActive(blogItem, '/admin/gestion', 'quiz'), false);
+  assert.equal(isSidebarLinkActive(quizItem, '/admin/blog/studio'), false);
 });

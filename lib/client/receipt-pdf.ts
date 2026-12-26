@@ -1,6 +1,7 @@
 'use client';
 
 import type { PaymentRecord } from '@/lib/core/types';
+import { getContactEmail } from '@/lib/seo/config';
 
 function formatPaymentMethod(method: PaymentRecord['method']): string {
   switch (method) {
@@ -256,7 +257,7 @@ export async function downloadPaymentReceiptPdf(
   doc.setFontSize(9.5);
   doc.setTextColor(...MUTED);
   doc.text('Formation Tech & Renforcement UNCHK', marginX + 16, y + 58);
-  doc.text('Dakar, Sénégal · contact@learnity.sn', marginX + 16, y + 73);
+  doc.text(`Dakar, Sénégal · ${getContactEmail()}`, marginX + 16, y + 73);
 
   // Client card
   const clientX = marginX + colW + colGap;
@@ -465,7 +466,7 @@ export async function downloadPaymentReceiptPdf(
   doc.setFontSize(8.2);
   doc.setTextColor(...SUBTLE);
   doc.text(
-    `Learnity LMS · contact@learnity.sn · Réf. ${payment.reference}`,
+    `Learnity LMS · ${getContactEmail()} · Réf. ${payment.reference}`,
     marginX,
     footerY + 4
   );

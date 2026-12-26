@@ -179,11 +179,23 @@ export function getSiteUrl(): string {
 
   const fallback =
     process.env.NODE_ENV === 'production'
-      ? 'https://learnity.tech'
+      ? 'https://learnity-lms.vercel.app'
       : 'http://localhost:3000';
 
   const raw = configured || fallback;
   return raw.replace(/\/+$/, '');
+}
+
+export function getSiteHost(): string {
+  try {
+    return new URL(getSiteUrl()).host;
+  } catch {
+    return 'learnity-lms.vercel.app';
+  }
+}
+
+export function getContactEmail(): string {
+  return process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || 'contact@learnity.sn';
 }
 
 export function absoluteUrl(path: string): string {
