@@ -357,7 +357,7 @@ function FormationsInner({
 
       {/* Filter Pills + Search Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-8 border-b border-[#E8E5DE]">
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1 sm:mx-0 sm:px-0 sm:pb-0 sm:flex-wrap">
           {domainPills.map((pill) => {
             const label = pill === 'Développement mobile' ? 'Mobile' : pill;
             const active = selectedDomain === pill;
@@ -368,7 +368,7 @@ function FormationsInner({
                 variant={active ? 'default' : 'outline'}
                 size="sm"
                 onClick={() => setSelectedDomain(pill)}
-                className={`h-9 px-4 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                className={`h-10 sm:h-9 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-[#141413] text-white hover:bg-[#2A2926]'
                     : 'bg-white border-[#D8D4CC] text-[#3D3B37] hover:border-[#141413] hover:bg-white'
@@ -435,7 +435,7 @@ function FormationsInner({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="lg:hidden h-9 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-[#141413] text-xs font-semibold gap-1.5 cursor-pointer"
+                      className="lg:hidden h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-[#141413] text-xs font-semibold gap-1.5 cursor-pointer"
                     />
                   }
                 >
@@ -511,7 +511,7 @@ function FormationsInner({
                 }
               }}
             >
-              <SelectTrigger className="w-44 !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs font-semibold">
+              <SelectTrigger className="w-44 !h-10 lg:!h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs font-semibold">
                 <SelectValue>{sortLabel}</SelectValue>
               </SelectTrigger>
               <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">

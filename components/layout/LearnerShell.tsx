@@ -237,6 +237,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Bottom Tab Bar + Full Menu Drawer */}
       <nav
+        data-learner-bottom-nav
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E8E5DE] grid grid-cols-5 min-h-16 px-1 pb-[env(safe-area-inset-bottom)]"
         aria-label="Navigation mobile"
       >
@@ -246,7 +247,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
             pathname === '/tableau-de-bord' ? 'text-[#FF5218] font-bold' : 'text-[#6E6B65]'
           }`}
         >
-          <Home className="w-4 h-4" />
+          <Home className="w-5 h-5" />
           <span>Accueil</span>
         </Link>
         <Link
@@ -255,7 +256,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
             pathname.startsWith('/formations') ? 'text-[#FF5218] font-bold' : 'text-[#6E6B65]'
           }`}
         >
-          <BookOpen className="w-4 h-4" />
+          <BookOpen className="w-5 h-5" />
           <span>Formations</span>
         </Link>
         <Link
@@ -264,7 +265,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
             pathname.startsWith('/pratique') ? 'text-[#FF5218] font-bold' : 'text-[#6E6B65]'
           }`}
         >
-          <Code2 className="w-4 h-4" />
+          <Code2 className="w-5 h-5" />
           <span>Pratique</span>
         </Link>
         <Link
@@ -273,7 +274,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
             pathname.startsWith('/projets') ? 'text-[#FF5218] font-bold' : 'text-[#6E6B65]'
           }`}
         >
-          <FolderGit2 className="w-4 h-4" />
+          <FolderGit2 className="w-5 h-5" />
           <span>Projets</span>
         </Link>
 
@@ -287,7 +288,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
               />
             }
           >
-            <Menu className="w-4 h-4" />
+            <Menu className="w-5 h-5" />
             <span>Menu</span>
           </SheetTrigger>
           <SheetContent

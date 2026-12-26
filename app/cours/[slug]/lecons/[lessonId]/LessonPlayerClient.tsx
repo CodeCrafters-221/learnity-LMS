@@ -686,7 +686,7 @@ export default function LessonPlayerPage() {
                     : `/cours/${course.slug}`
                 }
                 aria-label="Retour au cours"
-                className="md:hidden w-9 h-9 rounded-xl border-[#E8E5DE] bg-white shrink-0"
+                className="md:hidden w-10 h-10 rounded-xl border-[#E8E5DE] bg-white shrink-0"
               />
             }
           >
@@ -787,7 +787,7 @@ export default function LessonPlayerPage() {
 
       <div className="flex-1 flex relative">
         {/* Left Sidebar Curriculum */}
-        <aside className="hidden lg:flex w-[275px] shrink-0 flex-col justify-between border-r border-[#E8E5DE] bg-[#FAF8F5] p-5 sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto no-scrollbar">
+        <aside className="hidden lg:flex w-[275px] shrink-0 flex-col justify-between border-r border-[#E8E5DE] bg-[#FAF8F5] p-5 sticky top-16 h-[calc(100dvh-4rem)] overflow-y-auto no-scrollbar">
           <div className="space-y-6">
             {course.chapters.map((ch) => (
               <div key={ch.id} className="space-y-2">
@@ -892,7 +892,7 @@ export default function LessonPlayerPage() {
         </aside>
 
         {/* Main Lesson Column */}
-        <main className="flex-1 min-w-0 max-w-[820px] mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-6 pb-24 sm:pb-12">
+        <main className="flex-1 min-w-0 max-w-[820px] mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-6 pb-28 lg:pb-12">
           {!isUnlocked ? (
             <Card className="rounded-3xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none">
               <CardContent className="p-8 sm:p-12 text-center space-y-4">
@@ -1120,25 +1120,25 @@ export default function LessonPlayerPage() {
                 >
                   <TabsTrigger
                     value="resume"
-                    className="pb-3 px-0 rounded-none text-[13px] sm:text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
+                    className="min-h-[44px] py-2.5 px-0 rounded-none text-[13px] sm:text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
                   >
                     {currentLesson.type === 'Texte' ? 'Contenu du cours' : 'Résumé'}
                   </TabsTrigger>
                   <TabsTrigger
                     value="ressources"
-                    className="pb-3 px-0 rounded-none text-[13px] sm:text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
+                    className="min-h-[44px] py-2.5 px-0 rounded-none text-[13px] sm:text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
                   >
                     Ressources
                   </TabsTrigger>
                   <TabsTrigger
                     value="questions"
-                    className="pb-3 px-0 rounded-none text-[13px] sm:text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
+                    className="min-h-[44px] py-2.5 px-0 rounded-none text-[13px] sm:text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
                   >
                     Questions
                   </TabsTrigger>
                   <TabsTrigger
                     value="programme"
-                    className="lg:hidden pb-3 px-0 rounded-none text-[13px] sm:text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
+                    className="lg:hidden min-h-[44px] py-2.5 px-0 rounded-none text-[13px] sm:text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
                   >
                     Programme
                   </TabsTrigger>
@@ -1647,6 +1647,52 @@ export default function LessonPlayerPage() {
           )}
         </main>
       </div>
+
+      {/* Mobile Sticky Bottom Action Bar */}
+      {isUnlocked && (
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF8F5]/95 backdrop-blur-md border-t border-[#E8E5DE] px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleToggleComplete}
+            className={`h-10 px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              isCompleted
+                ? 'bg-[#EAF7EF] border-[#28A766] text-[#1D9A56]'
+                : 'bg-white border-[#D8D4CC] text-[#141413]'
+            }`}
+          >
+            <Check className="w-4 h-4" />
+            <span>{isCompleted ? 'Terminée' : 'Terminer'}</span>
+          </Button>
+
+          {showCodingLab && (
+            <Button
+              nativeButton={false}
+              variant="outline"
+              render={
+                <Link
+                  href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
+                  className="h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs font-bold text-[#141413] inline-flex items-center gap-1.5 shrink-0"
+                />
+              }
+            >
+              <Code2 className="w-4 h-4 text-[#FF5218]" />
+              <span>Lab</span>
+            </Button>
+          )}
+
+          {nextLesson && (
+            <Button
+              type="button"
+              onClick={handleGoNextLesson}
+              className="flex-1 h-10 px-4 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
+            >
+              <span className="truncate">Leçon suivante</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

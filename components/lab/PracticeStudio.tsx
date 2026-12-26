@@ -16,6 +16,7 @@ import {
   Lightbulb,
   Loader2,
   Monitor,
+  MoreVertical,
   Play,
   Plus,
   RotateCcw,
@@ -185,6 +186,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
 
   // Mission modal, docked AI tutor panel, and layout preset (shared with CoursePracticeStudio)
   const [guideModalOpen, setGuideModalOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showSolutionInModal, setShowSolutionInModal] = useState(false);
   const [layoutPreset, setLayoutPreset] = useState<LabLayoutPreset>('guided');
@@ -746,7 +748,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         : 'Mission';
 
   return (
-    <div className="h-screen bg-[#141413] text-[#FAF8F5] flex flex-col overflow-hidden">
+    <div className="h-[100dvh] bg-[#141413] text-[#FAF8F5] flex flex-col overflow-hidden">
       {/* Minimal Scrimba-style Top Bar */}
       <header className="shrink-0 h-[52px] bg-[#141413] border-b border-[#262522] px-3 sm:px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -892,12 +894,73 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
             type="button"
             onClick={() => void runInSandbox(true)}
             disabled={running}
-            className="h-8 px-3.5 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
+            className="h-9 sm:h-8 px-3 sm:px-3.5 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
             title="Valider avec les tests (Ctrl+Maj+Entrée)"
           >
             <Check className="w-3.5 h-3.5 mr-1" />
             Valider
           </Button>
+
+          {/* Mobile overflow menu for secondary actions hidden on small screens */}
+          <div className="relative md:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileMoreOpen((v) => !v)}
+              aria-label="Plus d'actions"
+              aria-expanded={mobileMoreOpen}
+              className="w-9 h-9 rounded-lg bg-[#1F1E1B] border border-[#2F2D28] text-[#C7C2B8] hover:text-white inline-flex items-center justify-center cursor-pointer"
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
+            {mobileMoreOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setMobileMoreOpen(false)}
+                  aria-hidden="true"
+                />
+                <div className="absolute right-0 top-11 z-50 w-52 rounded-xl bg-[#1F1E1B] border border-[#35332E] shadow-xl p-1.5 space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMoreOpen(false);
+                      void handleSaveDraft();
+                    }}
+                    disabled={saving}
+                    className="w-full px-3 py-2.5 rounded-lg text-left text-xs font-semibold text-[#FAF8F5] hover:bg-[#2B2925] flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <Save className="w-3.5 h-3.5 text-[#FF5218]" />
+                    <span>{hasUnsavedChanges ? 'Sauvegarder le brouillon' : 'Brouillon sauvé'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMoreOpen(false);
+                      handleOpenInCodeSandbox();
+                    }}
+                    className="w-full px-3 py-2.5 rounded-lg text-left text-xs font-semibold text-[#FAF8F5] hover:bg-[#2B2925] flex items-center gap-2 cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-[#C7C2B8]" />
+                    <span>Ouvrir dans CodeSandbox</span>
+                  </button>
+                  {props.mode === 'project' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMoreOpen(false);
+                        void handlePublishProject();
+                      }}
+                      disabled={publishing}
+                      className="w-full px-3 py-2.5 rounded-lg text-left text-xs font-semibold text-[#FAF8F5] hover:bg-[#2B2925] flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <UploadCloud className="w-3.5 h-3.5 text-[#FF5218]" />
+                      <span>{isPublishedToPortfolio ? 'Mettre à jour le portfolio' : 'Publier au portfolio'}</span>
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
@@ -906,7 +969,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         <button
           type="button"
           onClick={() => setMobilePane('code')}
-          className={`flex-1 h-8 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`flex-1 h-10 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
             mobilePane === 'code'
               ? 'bg-[#FF5218] text-white'
               : 'text-[#A6A199] hover:text-white'
@@ -918,7 +981,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         <button
           type="button"
           onClick={() => setMobilePane('output')}
-          className={`flex-1 h-8 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`flex-1 h-10 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
             mobilePane === 'output'
               ? 'bg-[#FF5218] text-white'
               : 'text-[#A6A199] hover:text-white'

@@ -489,7 +489,7 @@ function AdminCourseStudio({
 
       {/* Studio Navigation Tabs */}
       <div className="bg-white border-b border-[#E8E5DE]">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto no-scrollbar">
           {[
             {
               id: 'programme' as const,

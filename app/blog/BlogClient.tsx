@@ -81,7 +81,7 @@ export default function BlogPage() {
         </div>
 
         {/* Category Filters */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1 sm:mx-0 sm:px-0 sm:pb-0 sm:flex-wrap">
           {blogFilters.map((cat) => {
             const active = activeCategory === cat;
             return (
@@ -91,7 +91,7 @@ export default function BlogPage() {
                 variant={active ? 'default' : 'outline'}
                 size="sm"
                 onClick={() => setActiveCategory(cat)}
-                className={`h-9 px-4 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                className={`h-10 sm:h-9 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-[#141413] text-white hover:bg-[#2A2926]'
                     : 'bg-white border-[#D8D4CC] text-[#3D3B37] hover:border-[#141413] hover:bg-white'
@@ -109,12 +109,12 @@ export default function BlogPage() {
             href={`/blog/${featured.slug}`}
             className="group grid grid-cols-1 md:grid-cols-12 rounded-3xl overflow-hidden border border-[#E8E5DE]"
           >
-            <div className="md:col-span-5 bg-[#FF5218] relative min-h-[210px] p-8 flex items-end justify-start">
+            <div className="md:col-span-5 bg-[#FF5218] relative min-h-[128px] sm:min-h-[210px] p-6 sm:p-8 flex items-end justify-start">
               <div
-                className="absolute top-6 right-6 w-16 h-16 rounded-full bg-[#141413]"
+                className="absolute top-5 right-5 sm:top-6 sm:right-6 w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-[#141413]"
                 aria-hidden="true"
               />
-              <span className="font-sans font-extrabold text-[84px] leading-none text-[#141413]">
+              <span className="font-sans font-extrabold text-[52px] sm:text-[84px] leading-none text-[#141413]">
                 {featuredNumber}
               </span>
             </div>

@@ -85,7 +85,42 @@ export default function MesQuizPage() {
                 Tu n&apos;as pas encore passé de quiz. Lance ton premier quiz ci-dessus !
               </div>
             ) : (
-              <Table className="min-w-[560px]">
+              <>
+                <div className="md:hidden divide-y divide-[#F1EFEA]">
+                  {attempts.map((a) => (
+                    <div key={a.id} className="p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#141413] truncate">{a.quizTitle}</p>
+                          <p className="text-xs text-[#6E6B65] truncate">{a.courseTitle}</p>
+                        </div>
+                        <Badge
+                          variant="secondary"
+                          className={`shrink-0 px-2.5 py-0.5 rounded-full text-xs font-bold h-auto ${
+                            a.passed
+                              ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                              : 'bg-[#FEECEE] text-[#D9383A]'
+                          }`}
+                        >
+                          {a.passed ? 'Réussi' : 'À revoir'}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between text-xs pt-1">
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono font-bold text-[#141413] tabular-nums">
+                            {a.scorePercent} %
+                          </span>
+                          <span className="font-mono font-bold text-[#FF5218] tabular-nums">
+                            +{a.xpEarned} XP
+                          </span>
+                        </div>
+                        <span className="text-[#6E6B65]">{a.date}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block">
+                  <Table className="min-w-[560px]">
                 <TableHeader>
                   <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
                     <TableHead className="py-4 px-6 h-auto text-[#6E6B65]">QUIZ</TableHead>
@@ -126,6 +161,8 @@ export default function MesQuizPage() {
                   ))}
                 </TableBody>
               </Table>
+                </div>
+              </>
             )}
           </Card>
         </section>
