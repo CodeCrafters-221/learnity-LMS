@@ -134,15 +134,15 @@ export default async function BlogArticlePage({ params }: PageProps) {
 
               {/* Cover Graphic */}
               <div
-                className={`rounded-3xl ${accent.coverBg} relative h-52 sm:h-64 p-8 flex items-end overflow-hidden`}
+                className={`rounded-3xl ${accent.coverBg} relative h-40 sm:h-64 p-6 sm:p-8 flex items-end overflow-hidden`}
               >
                 <span
-                  className={`font-sans font-extrabold text-[96px] leading-none ${accent.iconColor}`}
+                  className={`font-sans font-extrabold text-[60px] sm:text-[96px] leading-none ${accent.iconColor}`}
                 >
                   {post.iconText || '</>'}
                 </span>
                 <div
-                  className={`absolute bottom-6 right-0 w-1/2 h-9 ${accent.stripeBg}`}
+                  className={`absolute bottom-5 sm:bottom-6 right-0 w-1/2 h-7 sm:h-9 ${accent.stripeBg}`}
                   aria-hidden="true"
                 />
               </div>

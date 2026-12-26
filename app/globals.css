@@ -176,6 +176,19 @@
       );
     background-attachment: fixed;
   }
+
+  /* Avoid fixed background repaints during mobile touch scrolling */
+  @media (max-width: 767px) {
+    body,
+    .dark body {
+      background-attachment: scroll;
+    }
+  }
+
+  /* Lift mobile PWA install banner above the LearnerShell bottom tab bar */
+  body:has([data-learner-bottom-nav]) [data-pwa-install-prompt] {
+    bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  }
 }
 
 .highlight-yellow {

@@ -288,7 +288,66 @@ export default function AbonnementPage() {
               Historique des paiements
             </CardTitle>
           </CardHeader>
-          <Table className="min-w-[600px]">
+          {/* Mobile Payment History Cards */}
+          <div className="md:hidden divide-y divide-[#F1EFEA]">
+            {payments.length === 0 ? (
+              <p className="px-5 py-6 text-xs text-[#6E6B65]">
+                Aucun paiement enregistré pour le moment.
+              </p>
+            ) : (
+              payments.map((p) => (
+                <div key={p.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#141413] truncate">{p.label}</p>
+                      <p className="text-xs text-[#6E6B65] mt-0.5">
+                        {p.date} · {formatPaymentMethod(p.method)}
+                      </p>
+                    </div>
+                    <Badge
+                      variant="secondary"
+                      className={`shrink-0 px-2 py-0.5 rounded text-[11px] font-bold h-auto ${
+                        p.status === 'paid'
+                          ? 'bg-[#EAF7EF] text-[#1D9A56]'
+                          : p.status === 'pending'
+                            ? 'bg-[#FEF3C7] text-[#B45309]'
+                            : 'bg-[#FEECEE] text-[#D9383A]'
+                      }`}
+                    >
+                      {p.status === 'paid'
+                        ? 'Payé'
+                        : p.status === 'pending'
+                          ? 'En attente'
+                          : p.status === 'failed'
+                            ? 'Refusé'
+                            : p.status === 'refunded'
+                              ? 'Remboursé'
+                              : 'Expiré'}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="font-mono text-sm font-bold text-[#141413] tabular-nums">
+                      {p.amountFcfa.toLocaleString('fr-FR')} FCFA
+                    </span>
+                    {p.status === 'paid' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => downloadReceipt(p)}
+                        className="h-9 px-3 rounded-lg border-[#D8D4CC] text-xs font-bold text-[#D94312] cursor-pointer"
+                      >
+                        Reçu PDF
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block">
+            <Table className="min-w-[600px]">
             <TableHeader>
               <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
                 <TableHead className="py-3.5 px-6 h-auto text-[#6E6B65]">DATE</TableHead>
@@ -354,6 +413,7 @@ export default function AbonnementPage() {
               ))}
             </TableBody>
           </Table>
+          </div>
         </Card>
       </div>
     </LearnerShell>

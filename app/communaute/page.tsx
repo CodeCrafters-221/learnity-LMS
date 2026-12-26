@@ -336,12 +336,12 @@ export default function CommunityPage() {
           value={selectedCategory}
           onValueChange={(val) => setSelectedCategory(val as 'Tous' | Category)}
         >
-          <TabsList className="inline-flex !h-9 items-center gap-1 p-1 rounded-xl bg-[#EFECE6] overflow-x-auto max-w-full">
+          <TabsList className="inline-flex justify-start !h-10 sm:!h-9 items-center gap-1 p-1 rounded-xl bg-[#EFECE6] overflow-x-auto no-scrollbar max-w-full">
             {(['Tous', ...CATEGORIES] as const).map((cat) => (
               <TabsTrigger
                 key={cat}
                 value={cat}
-                className="px-3 py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap"
+                className="px-3 py-1.5 sm:py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
               >
                 {cat}
               </TabsTrigger>

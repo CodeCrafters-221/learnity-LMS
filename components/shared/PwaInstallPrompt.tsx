@@ -120,7 +120,8 @@ export function PwaInstallPrompt() {
     <div
       role="dialog"
       aria-label="Installer l'application Learnity"
-      className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md rounded-2xl border border-border bg-card/95 p-3.5 text-card-foreground shadow-lg backdrop-blur-md md:hidden"
+      data-pwa-install-prompt
+      className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md rounded-2xl border border-border bg-card/95 p-3.5 text-card-foreground shadow-lg backdrop-blur-md md:hidden"
     >
       <div className="flex items-center gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -162,7 +163,7 @@ export function PwaInstallPrompt() {
           type="button"
           onClick={handleDismiss}
           aria-label="Fermer l'invite d'installation"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

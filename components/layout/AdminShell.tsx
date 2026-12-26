@@ -404,9 +404,9 @@ function AdminShellInner({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 aria-label="Ouvrir le menu d'administration"
-                className="text-white hover:bg-[#262522] rounded-xl cursor-pointer relative"
+                className="w-10 h-10 text-white hover:bg-[#262522] rounded-xl cursor-pointer relative"
               />
             }
           >
@@ -446,7 +446,7 @@ function AdminShellInner({
 
       {/* Desktop Collapsible Dark Admin Sidebar */}
       <aside
-        className={`hidden lg:flex lg:shrink-0 bg-[#141413] text-white flex-col justify-between lg:sticky lg:top-0 lg:h-screen border-r border-[#232220] transition-[width] duration-200 ease-out relative ${
+        className={`hidden lg:flex lg:shrink-0 bg-[#141413] text-white flex-col justify-between lg:sticky lg:top-0 lg:h-[100dvh] border-r border-[#232220] transition-[width] duration-200 ease-out relative ${
           collapsed ? 'lg:w-[78px] px-2.5 py-5' : 'lg:w-[264px] p-4'
         }`}
       >

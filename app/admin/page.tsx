@@ -674,7 +674,7 @@ export default function AdminDashboardPage() {
                 className="h-9 pl-8 rounded-xl border-[#E2DFD8] bg-white text-xs"
               />
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {(['all', 'Publié', 'Brouillon'] as const).map((st) => (
                 <button
                   key={st}
@@ -683,7 +683,7 @@ export default function AdminDashboardPage() {
                     setCourseStatusFilter(st);
                     setCoursePage(1);
                   }}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`h-9 sm:h-7 px-3 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     courseStatusFilter === st
                       ? 'bg-[#FFEFE8] text-[#D94312]'
                       : 'bg-[#F0EDE6] text-[#6E6B65] hover:text-[#141413]'

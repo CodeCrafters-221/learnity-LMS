@@ -322,7 +322,7 @@ export function AiTutorWorkspace({
       {/* Main Split Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Sidebar: Saved Conversations & Course Scope */}
-        <div className="lg:col-span-4 space-y-4">
+        <div className="lg:col-span-4 space-y-4 order-2 lg:order-1">
           <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
             <CardContent className="p-4 space-y-3.5">
               <div className="flex items-center justify-between">
@@ -448,18 +448,18 @@ export function AiTutorWorkspace({
         </div>
 
         {/* Right Chat Column */}
-        <Card className="lg:col-span-8 rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
-          <CardContent className="p-5 space-y-4">
+        <Card className="lg:col-span-8 rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none order-1 lg:order-2">
+          <CardContent className="p-4 sm:p-5 space-y-4">
             {/* Mode Selector */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E8E5DE]">
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#E8E5DE]">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-1 sm:mx-0 sm:px-0 sm:pb-0 sm:flex-wrap">
                 {MODE_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     title={opt.hint}
                     onClick={() => setMode(opt.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                    className={`h-9 sm:h-8 px-3 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       mode === opt.id
                         ? 'bg-[#141413] text-white'
                         : 'bg-[#FAF8F5] text-[#6E6B65] hover:text-[#141413] border border-[#E8E5DE]'

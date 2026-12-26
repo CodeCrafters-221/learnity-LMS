@@ -88,10 +88,16 @@ export default function LeaderboardPage() {
             {[leaderboard[1], leaderboard[0], leaderboard[2]].map((peer, idx) => {
               const rank = idx === 0 ? 2 : idx === 1 ? 1 : 3;
               const isFirst = rank === 1;
+              const orderClass =
+                rank === 1
+                  ? 'order-1 sm:order-2'
+                  : rank === 2
+                    ? 'order-2 sm:order-1'
+                    : 'order-3';
               return (
                 <Card
                   key={peer.userId}
-                  className={`rounded-2xl border ring-0 py-0 shadow-none relative overflow-hidden ${
+                  className={`rounded-2xl border ring-0 py-0 shadow-none relative overflow-hidden ${orderClass} ${
                     isFirst
                       ? 'border-[#F3D7B6] bg-gradient-to-b from-[#FFF9F0] to-white sm:-translate-y-2'
                       : 'border-[#E8E5DE] bg-white'

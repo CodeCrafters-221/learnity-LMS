@@ -1001,28 +1001,28 @@ export default function AdminRenforcementPage() {
           }}
           className="flex flex-col w-full gap-6"
         >
-          <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+          <TabsList className="flex sm:inline-flex justify-start w-full sm:w-fit !h-auto items-center gap-1 p-1 rounded-xl bg-[#EFECE6] overflow-x-auto no-scrollbar">
             <TabsTrigger
               value="referentiel"
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+              className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
             >
               Référentiel
             </TabsTrigger>
             <TabsTrigger
               value="contenus"
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+              className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
             >
               Contenus par UE
             </TabsTrigger>
             <TabsTrigger
               value="questions"
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+              className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
             >
               Questions d&apos;examen
             </TabsTrigger>
             <TabsTrigger
               value="lives"
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+              className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
             >
               Séances live
             </TabsTrigger>
@@ -1227,7 +1227,7 @@ export default function AdminRenforcementPage() {
                                     <strong className="font-mono">{ue.code}</strong> · {ue.title}
                                   </span>
                                 </span>
-                                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto max-w-full">
                                   <span className="text-[11px] font-mono text-[#6E6B65]">
                                     {ue.credits} cr.
                                   </span>
@@ -1544,7 +1544,7 @@ export default function AdminRenforcementPage() {
                           </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto max-w-full">
                           <Button
                             type="button"
                             variant="outline"
@@ -1630,14 +1630,14 @@ export default function AdminRenforcementPage() {
                       Sujets récurrents et corrigés modèles affichés dans la prépa examen UNCHK.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
                     <Select
                       value={pqFilterUe}
                       onValueChange={(v) => {
                         if (v !== null) setPqFilterUe(v);
                       }}
                     >
-                      <SelectTrigger className="w-52 max-w-[260px] !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectTrigger className="w-full sm:w-52 sm:max-w-[260px] !h-10 sm:!h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
                         <SelectValue className="truncate">
                           {pqFilterUe === 'Tous' ? 'Toutes UE' : formatUeLabel(pqFilterUe)}
                         </SelectValue>
@@ -1659,7 +1659,7 @@ export default function AdminRenforcementPage() {
                     <Button
                       type="button"
                       onClick={() => setAddPqOpen(true)}
-                      className="px-3.5 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold gap-1.5 cursor-pointer"
+                      className="w-full sm:w-auto px-3.5 h-10 sm:h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Question probable</span>
@@ -1722,14 +1722,14 @@ export default function AdminRenforcementPage() {
                       Cartes recto / verso pour la mémorisation rapide avant partiels.
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                     <Select
                       value={fcFilterUe}
                       onValueChange={(v) => {
                         if (v !== null) setFcFilterUe(v);
                       }}
                     >
-                      <SelectTrigger className="w-52 max-w-[260px] !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectTrigger className="w-full sm:w-52 sm:max-w-[260px] !h-10 sm:!h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
                         <SelectValue className="truncate">
                           {fcFilterUe === 'Tous' ? 'Toutes UE' : formatUeLabel(fcFilterUe)}
                         </SelectValue>
@@ -1922,7 +1922,7 @@ export default function AdminRenforcementPage() {
                           </p>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      <div className="flex items-center gap-2 w-full lg:w-auto max-w-full flex-wrap">
                         {s.syncSource === 'google_calendar' && (
                           <Badge
                             variant="secondary"
