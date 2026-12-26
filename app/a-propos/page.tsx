@@ -11,10 +11,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const TEAM = [
-  { name: 'Moussa Ndiaye', role: 'Co-fondateur · Architecture & Backend' },
-  { name: 'Aminata Sow', role: 'Co-fondatrice · Front-end & UI' },
-  { name: 'Cheikh Tidiane Ba', role: 'Formateur Mobile & Renforcement IDA' },
-  { name: 'Awa Diagne', role: 'Pédagogie & Prépa Examens UNCHK' },
+  { name: 'Bicomaru Shøgunaï', role: 'Co-fondateur · Architecture & Backend' },
+  { name: 'Abdoul Aziz Diallo', role: 'Co-fondatrice · Front-end & UI' },
+  { name: 'Cheikh M Ciss', role: 'Formateur Mobile & Renforcement IDA' },
+  { name: 'Joseph J Sagna', role: 'Pédagogie & Prépa Examens UNCHK' },
 ];
 
 export default function AProposPage() {
