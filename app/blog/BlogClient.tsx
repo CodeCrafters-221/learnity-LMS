@@ -43,6 +43,20 @@ export default function BlogPage() {
     ? ['Tous', ...Array.from(new Set(posts.map((p) => p.category).filter(Boolean))).sort()]
     : BLOG_FILTERS_FALLBACK;
   const featured = posts.find((p) => p.featured) ?? posts[0];
+  const featuredNumber = (() => {
+    if (!featured) return 1;
+    if (livePosts && livePosts.length > 0) {
+      const orderedByCreation = [...livePosts].sort(
+        (a, b) => a.createdAt - b.createdAt
+      );
+      const idx = orderedByCreation.findIndex(
+        (p) => String(p._id) === featured.id
+      );
+      return idx >= 0 ? idx + 1 : 1;
+    }
+    const idx = posts.findIndex((p) => p.id === featured.id);
+    return idx >= 0 ? posts.length - idx : 1;
+  })();
   const filtered = posts.filter(
     (p) => activeCategory === 'Tous' || p.category === activeCategory
   );
@@ -101,7 +115,7 @@ export default function BlogPage() {
                 aria-hidden="true"
               />
               <span className="font-sans font-extrabold text-[84px] leading-none text-[#141413]">
-                3
+                {featuredNumber}
               </span>
             </div>
             <div className="md:col-span-7 bg-[#141413] text-white p-7 sm:p-10 flex flex-col justify-center space-y-4">
