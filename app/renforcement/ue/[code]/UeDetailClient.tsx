@@ -121,7 +121,7 @@ function UeDetailContent({
     <div className="max-w-[1140px] mx-auto px-4 sm:px-6 py-8 space-y-6">
       {/* Top Breadcrumb + Pass Simulation Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="text-xs text-[#6E6B65] flex items-center gap-1.5">
+        <div className="text-xs text-[#6E6B65] flex flex-wrap items-center gap-1.5 min-w-0">
           <Link href="/renforcement" className="hover:text-[#141413]">
             Renforcement
           </Link>
@@ -289,11 +289,13 @@ function UeDetailContent({
               >
                 <CardContent className="p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs font-mono font-bold text-[#FF5218]">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="text-xs font-mono font-bold text-[#FF5218] shrink-0">
                         {String(ch.order).padStart(2, '0')}
                       </span>
-                      <h2 className="text-base font-extrabold text-[#141413]">{ch.title}</h2>
+                      <h2 className="text-base font-extrabold text-[#141413] break-words">
+                        {ch.title}
+                      </h2>
                     </div>
                     <span className="text-xs text-[#6E6B65]">
                       {ch.lessons.length} leçon{ch.lessons.length > 1 ? 's' : ''}
@@ -345,13 +347,15 @@ function UeDetailContent({
                     ueResources.map((res) => (
                       <div
                         key={`${res.lessonId}-${res.id}`}
-                        className="p-4 rounded-xl border border-[#E8E5DE] flex items-center justify-between gap-4"
+                        className="p-4 rounded-xl border border-[#E8E5DE] flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
                       >
-                        <div className="flex items-center gap-3">
-                          <FileText className="w-5 h-5 text-[#FF5218]" />
-                          <div>
-                            <p className="text-sm font-bold text-[#141413]">{res.title}</p>
-                            <p className="text-xs text-[#6E6B65]">
+                        <div className="flex items-start gap-3 min-w-0 flex-1">
+                          <FileText className="w-5 h-5 text-[#FF5218] shrink-0 mt-0.5" />
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="text-sm font-bold text-[#141413] break-words">
+                              {res.title}
+                            </p>
+                            <p className="text-xs text-[#6E6B65] break-words">
                               {res.fileName} · {res.size} · {res.lessonTitle}
                             </p>
                           </div>
@@ -361,7 +365,7 @@ function UeDetailContent({
                           render={
                             <a
                               href={`/api/resources?courseId=${encodeURIComponent(course.id)}&lessonId=${encodeURIComponent(res.lessonId)}&resourceId=${encodeURIComponent(res.id)}`}
-                              className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
+                              className="w-full sm:w-auto shrink-0 px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
                             />
                           }
                         >
@@ -370,14 +374,14 @@ function UeDetailContent({
                       </div>
                     ))
                   ) : null}
-                  <div className="p-4 rounded-xl border border-[#E8E5DE] flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      <FileText className="w-5 h-5 text-[#FF5218]" />
-                      <div>
-                        <p className="text-sm font-bold text-[#141413]">
+                  <div className="p-4 rounded-xl border border-[#E8E5DE] flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <FileText className="w-5 h-5 text-[#FF5218] shrink-0 mt-0.5" />
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-sm font-bold text-[#141413] break-words">
                           Guide de révision {ueItem.code} · {ueItem.title}
                         </p>
-                        <p className="text-xs text-[#6E6B65]">
+                        <p className="text-xs text-[#6E6B65] break-words">
                           Synthèse générée dynamiquement (PDF / fiche)
                         </p>
                       </div>
@@ -387,7 +391,7 @@ function UeDetailContent({
                       render={
                         <a
                           href={`/api/resources?ueCode=${encodeURIComponent(ueItem.code)}`}
-                          className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
+                          className="w-full sm:w-auto shrink-0 px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
                         />
                       }
                     >
@@ -407,8 +411,8 @@ function UeDetailContent({
         <TabsContent value="quiz" className="mt-0">
           <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
             <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base font-extrabold text-[#141413]">
+              <div className="min-w-0">
+                <h2 className="text-base font-extrabold text-[#141413] break-words">
                   {ueQuiz ? ueQuiz.title : `Quiz de révision · ${ueItem.title}`}
                 </h2>
                 <p className="text-xs text-[#6E6B65] mt-1">
@@ -423,7 +427,7 @@ function UeDetailContent({
                   render={
                     <Link
                       href={hasAccess ? `/quiz/${ueQuiz.id}` : '/renforcement#tarifs'}
-                      className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
+                      className="w-full sm:w-auto shrink-0 px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
                     />
                   }
                 >
@@ -436,7 +440,7 @@ function UeDetailContent({
                   render={
                     <Link
                       href={hasAccess ? `/renforcement/ue/${ueItem.code}/prepa` : '/renforcement#tarifs'}
-                      className="px-5 h-10 rounded-xl border-[#D8D4CC] text-xs font-bold text-[#141413]"
+                      className="w-full sm:w-auto shrink-0 px-5 h-10 rounded-xl border-[#D8D4CC] text-xs font-bold text-[#141413]"
                     />
                   }
                 >
@@ -518,13 +522,13 @@ function UeDetailContent({
                     return (
                     <div
                       key={s.id}
-                      className="p-4 rounded-xl border border-[#E8E5DE] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="p-4 rounded-xl border border-[#E8E5DE] flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
                     >
-                      <div className="flex items-start gap-3">
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
                         <Video className="w-5 h-5 text-[#FF5218] shrink-0 mt-0.5" />
-                        <div className="space-y-0.5">
+                        <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <p className="text-sm font-bold text-[#141413]">{s.title}</p>
+                            <p className="text-sm font-bold text-[#141413] break-words">{s.title}</p>
                             {phase === 'live' && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEECEE] text-[#D9383A] text-[10px] font-bold">
                                 <span className="w-1.5 h-1.5 rounded-full bg-[#D9383A] animate-pulse" />
@@ -537,7 +541,7 @@ function UeDetailContent({
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-[#6E6B65]">
+                          <p className="text-xs text-[#6E6B65] break-words">
                             {s.dateLabel} · {s.replayDuration ?? s.timeLabel} · {s.platform}
                           </p>
                         </div>
@@ -547,17 +551,17 @@ function UeDetailContent({
                           <Button
                             type="button"
                             onClick={() => setActiveReplay(s)}
-                            className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                            className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
                           >
                             <Play className="w-3 h-3 fill-current" />
                             <span>Voir le replay</span>
                           </Button>
                         ) : phase === 'awaiting_replay' ? (
-                          <span className="inline-flex items-center px-3.5 h-9 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] text-xs font-semibold text-[#6E6B65]">
+                          <span className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center px-3.5 h-9 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] text-xs font-semibold text-[#6E6B65]">
                             Replay bientôt disponible
                           </span>
                         ) : (
-                          <div className="flex items-center gap-2 flex-wrap">
+                          <div className="flex items-center gap-2 flex-wrap shrink-0">
                             {calendarAddUrl && phase === 'upcoming' && (
                               <Button
                                 nativeButton={false}
@@ -599,7 +603,7 @@ function UeDetailContent({
                           render={
                             <Link
                               href="/renforcement#tarifs"
-                              className="px-4 h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
+                              className="w-full sm:w-auto shrink-0 px-4 h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
                             />
                           }
                         >
