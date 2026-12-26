@@ -258,6 +258,7 @@
   }
   :where(.dark) .bg-white\/95,
   :where(.dark) .bg-white\/90,
+  :where(.dark) .bg-white\/85,
   :where(.dark) .bg-white\/80,
   :where(.dark) .bg-white\/70 {
     background-color: rgba(42, 39, 36, 0.92);

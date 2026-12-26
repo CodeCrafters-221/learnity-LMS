@@ -346,115 +346,128 @@ export function CourseCoverPicker({
   return (
     <div className="space-y-4">
       {/* Header + Optional badge + Reset */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-[#141413]">
-            Fond de la carte (arrière-plan)
-          </span>
-          <span className="px-2 py-0.5 rounded-full bg-[#F3F1EC] text-[#6E6B65] text-[10px] font-semibold">
-            Optionnel
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <span className="block text-xs font-bold text-[#141413] dark:text-[#EFEAE2] leading-snug">
+            Fond de la carte
+            <span className="font-medium text-[#6E6B65] dark:text-[#A69F95]"> (arrière-plan)</span>
           </span>
         </div>
 
-        {hasCustomOverride && (
-          <button
-            type="button"
-            onClick={handleResetDefault}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6E6B65] hover:text-[#141413] cursor-pointer"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>Réinitialiser le thème</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {hasCustomOverride ? (
+            <button
+              type="button"
+              onClick={handleResetDefault}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6E6B65] dark:text-[#A69F95] hover:text-[#141413] dark:hover:text-[#EFEAE2] whitespace-nowrap cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Réinitialiser</span>
+            </button>
+          ) : (
+            <span className="px-2 py-0.5 rounded-full bg-[#F3F1EC] dark:bg-[#383430] text-[#6E6B65] dark:text-[#BDB6AC] text-[10px] font-semibold whitespace-nowrap">
+              Optionnel
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Mode Switcher */}
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F3F1EC] border border-[#E8E5DE]">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F3F1EC] dark:bg-[#1D1B19] border border-[#E8E5DE] dark:border-[#3D3934]">
         <button
           type="button"
           onClick={() => handleSelectMode('preset')}
-          className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+          className={`h-8 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-[0.98] cursor-pointer ${
             mode === 'preset'
-              ? 'bg-white text-[#141413] shadow-xs'
-              : 'text-[#6E6B65] hover:text-[#141413]'
+              ? 'bg-white text-[#141413] dark:bg-[#3D3833] dark:text-[#FAF7F2] shadow-xs ring-1 ring-black/5 dark:ring-white/10'
+              : 'text-[#6E6B65] dark:text-[#A69F95] hover:text-[#141413] dark:hover:text-[#EFEAE2]'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
+          <Sparkles className="w-3.5 h-3.5 text-[#FF5218] shrink-0" />
           <span>Thèmes</span>
         </button>
         <button
           type="button"
           onClick={() => handleSelectMode('color')}
-          className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+          className={`h-8 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-[0.98] cursor-pointer ${
             mode === 'color'
-              ? 'bg-white text-[#141413] shadow-xs'
-              : 'text-[#6E6B65] hover:text-[#141413]'
+              ? 'bg-white text-[#141413] dark:bg-[#3D3833] dark:text-[#FAF7F2] shadow-xs ring-1 ring-black/5 dark:ring-white/10'
+              : 'text-[#6E6B65] dark:text-[#A69F95] hover:text-[#141413] dark:hover:text-[#EFEAE2]'
           }`}
         >
-          <Palette className="w-3.5 h-3.5 text-[#FF5218]" />
+          <Palette className="w-3.5 h-3.5 text-[#FF5218] shrink-0" />
           <span>Couleur</span>
         </button>
         <button
           type="button"
           onClick={() => handleSelectMode('image')}
-          className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+          className={`h-8 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-[0.98] cursor-pointer ${
             mode === 'image'
-              ? 'bg-white text-[#141413] shadow-xs'
-              : 'text-[#6E6B65] hover:text-[#141413]'
+              ? 'bg-white text-[#141413] dark:bg-[#3D3833] dark:text-[#FAF7F2] shadow-xs ring-1 ring-black/5 dark:ring-white/10'
+              : 'text-[#6E6B65] dark:text-[#A69F95] hover:text-[#141413] dark:hover:text-[#EFEAE2]'
           }`}
         >
-          <ImagePlus className="w-3.5 h-3.5 text-[#FF5218]" />
+          <ImagePlus className="w-3.5 h-3.5 text-[#FF5218] shrink-0" />
           <span>Image</span>
         </button>
       </div>
 
       {/* Mode 1: Learnity Brand Presets */}
       {mode === 'preset' && (
-        <div className="space-y-3">
-          <div className="grid grid-cols-5 gap-2">
-            {BRAND_PRESETS.map((preset) => {
-              const selected =
-                !value.coverColor &&
-                !value.coverImageUrl &&
-                value.accentVariant === preset.variant;
-              return (
-                <button
-                  key={preset.variant}
-                  type="button"
-                  onClick={() => handlePickPreset(preset.variant)}
-                  className={`group rounded-xl p-2 border text-center space-y-1.5 transition-all cursor-pointer ${
+        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+          {BRAND_PRESETS.map((preset) => {
+            const selected =
+              !value.coverColor &&
+              !value.coverImageUrl &&
+              value.accentVariant === preset.variant;
+            return (
+              <button
+                key={preset.variant}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => handlePickPreset(preset.variant)}
+                className={`group min-w-0 rounded-xl p-1.5 sm:p-2 border text-center space-y-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-[0.97] cursor-pointer ${
+                  selected
+                    ? 'border-[#141413] bg-white ring-2 ring-[#141413]/15 dark:border-[#EFEAE2] dark:bg-[#36322E] dark:ring-1 dark:ring-[#EFEAE2]/25'
+                    : 'border-[#E8E5DE] bg-[#FAF8F5] hover:border-[#CFCAC0] dark:border-[#3D3934] dark:bg-[#24211E] dark:hover:border-[#5E5850]'
+                }`}
+              >
+                <span
+                  className={`w-full h-10 rounded-lg flex items-center justify-center font-mono text-xs font-extrabold border relative ${
+                    preset.variant === 'dark'
+                      ? 'border-black/15 dark:border-white/20'
+                      : 'border-black/10'
+                  }`}
+                  style={{
+                    backgroundColor: preset.bgHex,
+                    color: preset.iconHex,
+                  }}
+                >
+                  <span className="truncate px-1">{value.iconText || '</>'}</span>
+                  {selected && (
+                    <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#141413] text-white dark:bg-[#EFEAE2] dark:text-[#141413] ring-2 ring-white dark:ring-[#36322E] flex items-center justify-center shadow-xs">
+                      <Check className="w-2.5 h-2.5 stroke-[3]" />
+                    </span>
+                  )}
+                </span>
+                <span
+                  className={`block text-[11px] leading-tight truncate ${
                     selected
-                      ? 'border-[#141413] bg-white ring-2 ring-[#141413]/15'
-                      : 'border-[#E8E5DE] bg-[#FAF8F5] hover:border-[#CFCAC0]'
+                      ? 'font-extrabold text-[#141413] dark:text-[#FAF7F2]'
+                      : 'font-semibold text-[#57534E] dark:text-[#C5BEB3]'
                   }`}
                 >
-                  <span
-                    className="w-full h-9 rounded-lg flex items-center justify-center font-mono text-xs font-extrabold border border-black/10 relative"
-                    style={{
-                      backgroundColor: preset.bgHex,
-                      color: preset.iconHex,
-                    }}
-                  >
-                    {value.iconText || '</>'}
-                    {selected && (
-                      <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#141413] text-white flex items-center justify-center shadow-xs">
-                        <Check className="w-2.5 h-2.5" />
-                      </span>
-                    )}
-                  </span>
-                  <span className="block text-[11px] font-bold text-[#141413]">
-                    {preset.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                  {preset.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 
       {/* Mode 2: Custom Hex Color */}
       {mode === 'color' && (
-        <div className="space-y-3 rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-3.5">
+        <div className="space-y-3 rounded-xl bg-[#FAF8F5] dark:bg-[#24211E] border border-[#E8E5DE] dark:border-[#3D3934] p-3.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <label
               className="relative w-10 h-10 rounded-xl border border-[#D8D4CC] overflow-hidden shrink-0 cursor-pointer shadow-xs"
@@ -478,7 +491,7 @@ export function CourseCoverPicker({
                 placeholder="#2563EB"
                 maxLength={7}
                 aria-label="Code couleur hexadécimal"
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] bg-white font-mono text-xs uppercase"
+                className="h-10 px-3 rounded-xl border-[#D8D4CC] dark:border-[#4C4741] bg-white dark:bg-[#2E2A26] font-mono text-xs uppercase"
               />
             </div>
 
@@ -524,7 +537,7 @@ export function CourseCoverPicker({
 
       {/* Mode 3: Cover Image (Upload or URL) */}
       {mode === 'image' && (
-        <div className="space-y-3 rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-3.5">
+        <div className="space-y-3 rounded-xl bg-[#FAF8F5] dark:bg-[#24211E] border border-[#E8E5DE] dark:border-[#3D3934] p-3.5">
           <input
             ref={fileInputRef}
             type="file"
@@ -558,8 +571,8 @@ export function CourseCoverPicker({
             }}
             className={`rounded-xl border-2 border-dashed p-4 text-center transition-colors cursor-pointer ${
               dragging
-                ? 'border-[#FF5218] bg-[#FFEFE8]'
-                : 'border-[#D8D4CC] bg-white hover:border-[#141413]'
+                ? 'border-[#FF5218] bg-[#FFEFE8] dark:bg-[#FF5218]/15'
+                : 'border-[#D8D4CC] dark:border-[#4C4741] bg-white dark:bg-[#2E2A26] hover:border-[#141413] dark:hover:border-[#EFEAE2]'
             }`}
           >
             <div className="flex flex-col items-center gap-1.5">
@@ -625,10 +638,13 @@ export function CourseCoverPicker({
 
       {/* Symbol / Icon Text control (shown when using color or preset background) */}
       {mode !== 'image' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div className="flex items-center gap-2">
-            <Label htmlFor="cover-icon-text" className="text-[11px] font-semibold text-[#6E6B65]">
-              Symbole affiché :
+        <div className="space-y-2.5 pt-1 border-t border-[#F1EFEA] dark:border-[#3D3934]">
+          <div className="flex items-center justify-between gap-3 pt-2">
+            <Label
+              htmlFor="cover-icon-text"
+              className="text-xs font-semibold text-[#57534E] dark:text-[#BDB6AC]"
+            >
+              Symbole affiché
             </Label>
             <Input
               id="cover-icon-text"
@@ -642,22 +658,23 @@ export function CourseCoverPicker({
                 })
               }
               placeholder="</>"
-              className="w-20 h-8 px-2.5 rounded-lg border-[#D8D4CC] bg-white font-mono text-xs font-bold text-center"
+              className="w-24 h-8 px-2.5 rounded-lg border-[#D8D4CC] dark:border-[#4C4741] bg-white dark:bg-[#24211E] font-mono text-xs font-bold text-center text-[#141413] dark:text-[#EFEAE2]"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
             {QUICK_ICONS.map((sym) => {
               const active = value.iconText === sym;
               return (
                 <button
                   key={sym}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => onChange({ ...value, iconText: sym })}
-                  className={`h-7 px-2 rounded-lg font-mono text-[11px] font-bold border transition-colors cursor-pointer ${
+                  className={`h-8 rounded-lg font-mono text-[11px] font-bold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-[0.96] cursor-pointer ${
                     active
-                      ? 'bg-[#141413] text-white border-[#141413]'
-                      : 'bg-white text-[#57534E] border-[#E8E5DE] hover:border-[#141413]'
+                      ? 'bg-[#141413] text-white border-[#141413] dark:bg-[#EFEAE2] dark:text-[#1A1817] dark:border-[#EFEAE2] shadow-xs'
+                      : 'bg-white text-[#57534E] border-[#E8E5DE] hover:border-[#141413] dark:bg-[#24211E] dark:text-[#C5BEB3] dark:border-[#3D3934] dark:hover:border-[#6E675E] dark:hover:text-[#FAF7F2]'
                   }`}
                 >
                   {sym}
