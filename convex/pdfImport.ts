@@ -112,6 +112,9 @@ const courseMetaValidator = v.object({
     )
   ),
   iconText: v.optional(v.string()),
+  coverColor: v.optional(v.string()),
+  coverImageUrl: v.optional(v.string()),
+  coverImageStorageId: v.optional(v.id('_storage')),
   prerequisites: v.optional(v.string()),
   objectives: v.optional(v.array(v.string())),
   tags: v.optional(v.array(v.string())),
@@ -265,6 +268,9 @@ export const importCoursePublic = mutation({
         lifetimePriceFcfa: args.meta.lifetimePriceFcfa ?? 0,
         accentVariant: args.meta.accentVariant ?? 'orange',
         iconText: args.meta.iconText ?? '</>',
+        coverColor: args.meta.coverColor,
+        coverImageUrl: args.meta.coverImageUrl,
+        coverImageStorageId: args.meta.coverImageStorageId,
         prerequisites: args.meta.prerequisites ?? 'Aucun prérequis.',
         objectives: args.meta.objectives ?? ['Maîtriser les notions clés du cours.'],
         tags: args.meta.tags ?? ['cours', 'pdf'],
@@ -505,6 +511,12 @@ export const listCoursesForState = query({
           })
         );
 
+        const resolvedCoverImageUrl = course.coverImageStorageId
+          ? ((await ctx.storage.getUrl(course.coverImageStorageId)) ??
+            course.coverImageUrl ??
+            null)
+          : (course.coverImageUrl ?? null);
+
         return {
           id: course._id.toString(),
           slug: course.slug,
@@ -526,6 +538,9 @@ export const listCoursesForState = query({
           lifetimePriceFcfa: course.lifetimePriceFcfa,
           accentVariant: course.accentVariant,
           iconText: course.iconText,
+          coverColor: course.coverColor ?? null,
+          coverImageUrl: resolvedCoverImageUrl,
+          coverImageStorageId: course.coverImageStorageId?.toString() ?? null,
           prerequisites: course.prerequisites,
           objectives: course.objectives,
           tags: course.tags,

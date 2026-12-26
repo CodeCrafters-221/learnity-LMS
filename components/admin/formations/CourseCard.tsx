@@ -19,6 +19,7 @@ import {
   getStatusBadgeClass,
   isCourseOnLanding,
 } from './course-health';
+import { isDarkHexColor, normalizeHexColor } from '@/components/shared/CourseArtwork';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -38,6 +39,9 @@ export function CourseCard({
   const health = getCourseHealth(course);
   const realStats = computeCourseRealStats(course);
   const accent = getAccentTheme(course.accentVariant);
+  const coverImage = course.coverImageUrl?.trim() || null;
+  const customHex = !coverImage ? normalizeHexColor(course.coverColor) : null;
+  const customDark = customHex ? isDarkHexColor(customHex) : false;
   const isAvailable = course.isAvailable !== false;
   const onLanding = isCourseOnLanding(course);
 
@@ -54,11 +58,42 @@ export function CourseCard({
       <button
         type="button"
         onClick={() => onInspect(course)}
-        className={`w-full text-left p-5 ${accent.banner} relative cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218]`}
+        className={`w-full text-left p-5 ${
+          coverImage
+            ? 'bg-[#141413] text-white'
+            : customHex
+              ? customDark
+                ? 'text-white'
+                : 'text-[#141413]'
+              : accent.banner
+        } relative overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218]`}
+        style={customHex ? { backgroundColor: customHex } : undefined}
       >
-        <div className="flex items-start justify-between gap-3">
+        {coverImage && (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={coverImage}
+              alt=""
+              className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+            <div
+              className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/45 to-black/25 pointer-events-none"
+              aria-hidden="true"
+            />
+          </>
+        )}
+        <div className="relative z-10 flex items-start justify-between gap-3">
           <div
-            className={`w-11 h-11 rounded-xl border flex items-center justify-center font-mono text-xs font-extrabold tracking-tight shrink-0 ${accent.iconBg}`}
+            className={`w-11 h-11 rounded-xl border flex items-center justify-center font-mono text-xs font-extrabold tracking-tight shrink-0 ${
+              coverImage
+                ? 'bg-black/45 text-white border-white/25 backdrop-blur-xs'
+                : customHex
+                  ? customDark
+                    ? 'bg-white/15 text-white border-white/25'
+                    : 'bg-[#141413]/10 text-[#141413] border-[#141413]/20'
+                  : accent.iconBg
+            }`}
           >
             {course.iconText || course.technology.slice(0, 2).toUpperCase()}
           </div>
@@ -78,8 +113,18 @@ export function CourseCard({
           </div>
         </div>
 
-        <div className="mt-4 space-y-1">
-          <p className={`text-[11px] font-semibold uppercase tracking-[0.08em] ${accent.subText}`}>
+        <div className="relative z-10 mt-4 space-y-1">
+          <p
+            className={`text-[11px] font-semibold uppercase tracking-[0.08em] ${
+              coverImage
+                ? 'text-white/85'
+                : customHex
+                  ? customDark
+                    ? 'text-white/80'
+                    : 'text-[#141413]/75'
+                  : accent.subText
+            }`}
+          >
             {course.domain} · {course.technology}
           </p>
           <h2 className="text-[17px] leading-snug font-extrabold line-clamp-2">

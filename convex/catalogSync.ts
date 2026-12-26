@@ -100,6 +100,9 @@ export const upsertCourseFull = mutation({
       v.literal('peach')
     ),
     iconText: v.string(),
+    coverColor: v.optional(v.union(v.string(), v.null())),
+    coverImageUrl: v.optional(v.union(v.string(), v.null())),
+    coverImageStorageId: v.optional(v.union(v.id('_storage'), v.null())),
     prerequisites: v.string(),
     prerequisiteCourseSlug: v.optional(v.string()),
     objectives: v.array(v.string()),
@@ -227,6 +230,15 @@ export const upsertCourseFull = mutation({
         lifetimePriceFcfa: args.lifetimePriceFcfa,
         accentVariant: args.accentVariant,
         iconText: args.iconText,
+        ...(args.coverColor !== undefined
+          ? { coverColor: args.coverColor || undefined }
+          : {}),
+        ...(args.coverImageUrl !== undefined
+          ? { coverImageUrl: args.coverImageUrl || undefined }
+          : {}),
+        ...(args.coverImageStorageId !== undefined
+          ? { coverImageStorageId: args.coverImageStorageId ?? undefined }
+          : {}),
         prerequisites: args.prerequisites,
         prerequisiteCourseSlug: args.prerequisiteCourseSlug,
         objectives: args.objectives,
@@ -262,6 +274,9 @@ export const upsertCourseFull = mutation({
         lifetimePriceFcfa: args.lifetimePriceFcfa,
         accentVariant: args.accentVariant,
         iconText: args.iconText,
+        coverColor: args.coverColor || undefined,
+        coverImageUrl: args.coverImageUrl || undefined,
+        coverImageStorageId: args.coverImageStorageId ?? undefined,
         prerequisites: args.prerequisites,
         prerequisiteCourseSlug: args.prerequisiteCourseSlug,
         objectives: args.objectives,

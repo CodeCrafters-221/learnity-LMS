@@ -659,6 +659,9 @@ export function HomeLanding() {
                   <CourseArtwork
                     variant={course.accentVariant}
                     iconText={course.iconText}
+                    coverColor={course.coverColor}
+                    coverImageUrl={course.coverImageUrl}
+                    alt={course.title}
                     bottomBadge={course.technology.toUpperCase()}
                     heightClass="h-36"
                   />

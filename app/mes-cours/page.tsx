@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { LearnerShell } from '@/components/layout/LearnerShell';
+import { CourseArtwork } from '@/components/shared/CourseArtwork';
 import { useAppState } from '@/components/providers/AppProvider';
 import { calculateCourseProgress } from '@/lib/core/xp';
 import { Button } from '@/components/ui/button';
@@ -133,19 +134,14 @@ export default function MesCoursPage() {
                   key={course.id}
                   className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 overflow-hidden flex flex-col shadow-none"
                 >
-                  <div
-                    className={`h-28 p-5 flex items-center justify-end ${
-                      course.accentVariant === 'orange'
-                        ? 'bg-[#FF5218]'
-                        : course.accentVariant === 'yellow'
-                          ? 'bg-[#FCE068]'
-                          : 'bg-[#EFECE6]'
-                    }`}
-                  >
-                    <span className="font-mono font-extrabold text-3xl text-[#141413]">
-                      {course.iconText}
-                    </span>
-                  </div>
+                  <CourseArtwork
+                    variant={course.accentVariant}
+                    iconText={course.iconText}
+                    coverColor={course.coverColor}
+                    coverImageUrl={course.coverImageUrl}
+                    alt={course.title}
+                    heightClass="h-28"
+                  />
                   <CardContent className="p-5 flex-1 flex flex-col justify-between space-y-4">
                     <div className="space-y-1.5">
                       <p className="text-xs text-[#6E6B65]">

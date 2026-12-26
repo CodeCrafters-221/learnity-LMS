@@ -18,6 +18,8 @@ export type PublicCourseCard = Pick<
   | 'isNew'
   | 'iconText'
   | 'accentVariant'
+  | 'coverColor'
+  | 'coverImageUrl'
   | 'lessonCount'
   | 'quizCount'
   | 'totalDuration'
@@ -56,6 +58,8 @@ export async function getFormationsPageData(): Promise<FormationsPageData> {
         isNew: c.isNew,
         iconText: c.iconText,
         accentVariant: c.accentVariant,
+        coverColor: c.coverColor,
+        coverImageUrl: c.coverImageUrl,
         lessonCount: stats.lessonCount,
         quizCount: stats.quizCount,
         totalDuration: stats.totalDuration,

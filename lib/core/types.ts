@@ -246,6 +246,12 @@ export interface Course {
   lifetimePriceFcfa: number;
   accentVariant: 'dark' | 'orange' | 'cream' | 'yellow' | 'peach';
   iconText: string;
+  /** Optional custom hex background color (e.g. "#2563EB") overriding accentVariant on cards. */
+  coverColor?: string;
+  /** Optional cover image URL overriding the color background on course cards. */
+  coverImageUrl?: string;
+  /** Optional Convex _storage ID when coverImageUrl was uploaded to Convex Storage. */
+  coverImageStorageId?: string;
   prerequisites: string;
   prerequisiteCourseSlug?: string;
   objectives: string[];

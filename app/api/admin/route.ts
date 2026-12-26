@@ -444,6 +444,68 @@ export async function POST(req: NextRequest) {
         .map((t) => t.trim())
         .filter(Boolean);
     }
+    if (
+      body.accentVariant === 'dark' ||
+      body.accentVariant === 'orange' ||
+      body.accentVariant === 'cream' ||
+      body.accentVariant === 'yellow' ||
+      body.accentVariant === 'peach'
+    ) {
+      course.accentVariant = body.accentVariant;
+    }
+    if (body.iconText !== undefined) {
+      const nextIcon = String(body.iconText).trim().slice(0, 10);
+      if (nextIcon) {
+        course.iconText = nextIcon;
+      }
+    }
+    if (body.coverColor !== undefined) {
+      const rawColor = body.coverColor === null ? '' : String(body.coverColor).trim();
+      if (!rawColor) {
+        course.coverColor = undefined;
+      } else if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(rawColor)) {
+        const hex =
+          rawColor.length === 4
+            ? `#${rawColor[1]}${rawColor[1]}${rawColor[2]}${rawColor[2]}${rawColor[3]}${rawColor[3]}`.toUpperCase()
+            : rawColor.toUpperCase();
+        course.coverColor = hex;
+      } else {
+        return NextResponse.json(
+          { error: 'Couleur personnalisée invalide (format hexadécimal #RRGGBB attendu).' },
+          { status: 400 }
+        );
+      }
+    }
+    if (body.coverImageStorageId !== undefined) {
+      const rawStorageId =
+        body.coverImageStorageId === null ? '' : String(body.coverImageStorageId).trim();
+      course.coverImageStorageId = rawStorageId || undefined;
+    }
+    if (body.coverImageUrl !== undefined) {
+      const rawImg = body.coverImageUrl === null ? '' : String(body.coverImageUrl).trim();
+      if (!rawImg) {
+        course.coverImageUrl = undefined;
+        course.coverImageStorageId = undefined;
+      } else {
+        const isSafeUrl =
+          /^https?:\/\//i.test(rawImg) ||
+          (rawImg.startsWith('/') && !rawImg.startsWith('//')) ||
+          /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(rawImg);
+        if (!isSafeUrl) {
+          return NextResponse.json(
+            { error: 'URL d’image invalide (HTTPS, chemin local ou image importée requis).' },
+            { status: 400 }
+          );
+        }
+        if (rawImg.length > 850_000) {
+          return NextResponse.json(
+            { error: 'Image trop volumineuse pour la couverture (800 Ko max en local).' },
+            { status: 400 }
+          );
+        }
+        course.coverImageUrl = rawImg;
+      }
+    }
     if (body.lessonId && body.lessonTitle) {
       for (const ch of course.chapters) {
         const l = ch.lessons.find((item) => item.id === body.lessonId);
