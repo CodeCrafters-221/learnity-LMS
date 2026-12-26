@@ -1483,22 +1483,24 @@ export default function LessonPlayerPage() {
                           key={res.id}
                           className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none"
                         >
-                          <CardContent className="p-4 flex items-center justify-between gap-4">
-                            <div className="flex items-center gap-3">
-                              <span className="w-10 h-10 rounded-xl bg-[#F1EFEA] flex items-center justify-center text-[#141413]">
+                          <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                            <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                              <span className="w-10 h-10 rounded-xl bg-[#F1EFEA] flex items-center justify-center text-[#141413] shrink-0">
                                 <FileText className="w-4 h-4" />
                               </span>
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <p className="text-sm font-bold text-[#141413]">{res.title}</p>
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="text-sm font-bold text-[#141413] break-words">
+                                    {res.title}
+                                  </p>
                                   <Badge
                                     variant="secondary"
-                                    className="px-1.5 py-0.5 rounded bg-[#FFEFE8] text-[#D94312] text-[10px] font-bold uppercase h-auto"
+                                    className="px-1.5 py-0.5 rounded bg-[#FFEFE8] text-[#D94312] text-[10px] font-bold uppercase h-auto shrink-0"
                                   >
                                     {res.type === 'code' ? 'CODE' : res.type}
                                   </Badge>
                                 </div>
-                                <p className="text-xs text-[#6E6B65]">
+                                <p className="text-xs text-[#6E6B65] break-words">
                                   {res.fileName} · {res.size}
                                 </p>
                               </div>
@@ -1513,7 +1515,7 @@ export default function LessonPlayerPage() {
                                   )}&lessonId=${encodeURIComponent(
                                     currentLesson.id
                                   )}&resourceId=${encodeURIComponent(res.id)}`}
-                                  className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413]"
+                                  className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-xl border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413]"
                                 />
                               }
                             >

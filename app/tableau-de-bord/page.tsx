@@ -9,6 +9,7 @@ import { useAppState } from '@/components/providers/AppProvider';
 import { calculateCourseProgress } from '@/lib/core/xp';
 import { getContrastTextColor } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { isDarkHexColor, normalizeHexColor } from '@/components/shared/CourseArtwork';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -594,6 +595,8 @@ export default function TableauDeBordPage() {
                 <div className="divide-y divide-[#F1EFEA]">
                   {filteredMyCourses.map((c) => {
                     const pct = progressByCourseId[c.id] ?? 0;
+                    const customHex = normalizeHexColor(c.coverColor);
+                    const customDark = customHex ? isDarkHexColor(customHex) : false;
                     return (
                       <Link
                         key={c.id}
@@ -601,15 +604,35 @@ export default function TableauDeBordPage() {
                         className="py-3.5 flex items-center justify-between gap-3 group"
                       >
                         <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                          <span
-                            className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-sm font-bold shrink-0 ${
-                              c.accentVariant === 'orange'
-                                ? 'bg-[#FF5218] text-[#141413]'
-                                : 'bg-[#EFECE6] text-[#141413]'
-                            }`}
-                          >
-                            {c.iconText}
-                          </span>
+                          {c.coverImageUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={c.coverImageUrl}
+                              alt={c.title}
+                              className="w-10 h-10 rounded-xl object-cover shrink-0 border border-[#E8E5DE]"
+                            />
+                          ) : (
+                            <span
+                              className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-sm font-bold shrink-0 ${
+                                customHex
+                                  ? customDark
+                                    ? 'text-white'
+                                    : 'text-[#141413]'
+                                  : c.accentVariant === 'orange'
+                                    ? 'bg-[#FF5218] text-[#141413]'
+                                    : c.accentVariant === 'dark'
+                                      ? 'bg-[#141413] text-[#FF5218]'
+                                      : c.accentVariant === 'yellow'
+                                        ? 'bg-[#FCE068] text-[#141413]'
+                                        : c.accentVariant === 'peach'
+                                          ? 'bg-[#FCE4DB] text-[#141413]'
+                                          : 'bg-[#EFECE6] text-[#141413]'
+                              }`}
+                              style={customHex ? { backgroundColor: customHex } : undefined}
+                            >
+                              {c.iconText}
+                            </span>
+                          )}
                           <div className="min-w-0 flex-1 space-y-1.5">
                             <p className="text-xs sm:text-sm font-bold text-[#141413] truncate group-hover:text-[#FF5218]">
                               {c.title}

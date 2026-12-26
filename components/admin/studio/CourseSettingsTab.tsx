@@ -4,6 +4,10 @@ import { useState } from 'react';
 import { Check, Eye, EyeOff, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppState } from '@/components/providers/AppProvider';
+import {
+  CourseCoverPicker,
+  type CourseCoverValue,
+} from '@/components/admin/formations/CourseCoverPicker';
 import type { CategoryNode, Course, CourseFormat, CourseLevel } from '@/lib/core/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -29,6 +33,11 @@ export interface CourseSettingsPayload {
   tags: string;
   prerequisites: string;
   lifetimePriceFcfa: number;
+  accentVariant: Course['accentVariant'];
+  iconText: string;
+  coverColor: string | null;
+  coverImageUrl: string | null;
+  coverImageStorageId: string | null;
 }
 
 interface CourseSettingsTabProps {
@@ -54,6 +63,13 @@ export function CourseSettingsTab({
   const [tags, setTags] = useState(course.tags.join(', '));
   const [prerequisites, setPrerequisites] = useState(course.prerequisites);
   const [lifetimePrice, setLifetimePrice] = useState(String(course.lifetimePriceFcfa || ''));
+  const [cover, setCover] = useState<CourseCoverValue>({
+    accentVariant: course.accentVariant,
+    iconText: course.iconText || '</>',
+    coverColor: course.coverColor ?? null,
+    coverImageUrl: course.coverImageUrl ?? null,
+    coverImageStorageId: course.coverImageStorageId ?? null,
+  });
   const [saving, setSaving] = useState(false);
 
   const allLessons = course.chapters.flatMap((ch) => ch.lessons);
@@ -123,6 +139,11 @@ export function CourseSettingsTab({
         tags,
         prerequisites,
         lifetimePriceFcfa: Number(lifetimePrice) || 0,
+        accentVariant: cover.accentVariant,
+        iconText: cover.iconText.trim() || course.iconText || '</>',
+        coverColor: cover.coverColor ?? null,
+        coverImageUrl: cover.coverImageUrl ?? null,
+        coverImageStorageId: cover.coverImageStorageId ?? null,
       });
     } finally {
       setSaving(false);
@@ -343,6 +364,16 @@ export function CourseSettingsTab({
                   className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
                 />
               </div>
+            </div>
+
+            <div className="pt-4 border-t border-[#EFECE6]">
+              <CourseCoverPicker
+                value={cover}
+                onChange={setCover}
+                technologyBadge={technology || course.technology}
+                courseTitle={title || course.title}
+                showPreview
+              />
             </div>
           </CardContent>
         </Card>

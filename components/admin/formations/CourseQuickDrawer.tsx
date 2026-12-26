@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import {
   ArrowUpRight,
   BookOpen,
@@ -19,7 +20,12 @@ import {
   X,
 } from 'lucide-react';
 import type { Course, CourseStatus } from '@/lib/core/types';
+import { useAppState } from '@/components/providers/AppProvider';
 import { CourseArtwork } from '@/components/shared/CourseArtwork';
+import {
+  CourseCoverPicker,
+  type CourseCoverValue,
+} from './CourseCoverPicker';
 import {
   getCourseHealth,
   isCourseOnLanding,
@@ -105,10 +111,65 @@ export function CourseQuickDrawer({
   onDuplicate,
   onRequestDelete,
 }: CourseQuickDrawerProps) {
+  const { setStateDirect } = useAppState();
   const [view, setView] = useState<'control' | 'preview'>('control');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [savingCover, setSavingCover] = useState(false);
+  const [coverEdits, setCoverEdits] = useState<Record<string, CourseCoverValue>>({});
 
   if (!course) return null;
+
+  const baseCover: CourseCoverValue = {
+    accentVariant: course.accentVariant,
+    iconText: course.iconText || course.technology.slice(0, 2).toUpperCase(),
+    coverColor: course.coverColor ?? null,
+    coverImageUrl: course.coverImageUrl ?? null,
+    coverImageStorageId: course.coverImageStorageId ?? null,
+  };
+  const draftCover: CourseCoverValue = coverEdits[course.id] ?? baseCover;
+  const setDraftCover = (next: CourseCoverValue) => {
+    setCoverEdits((prev) => ({ ...prev, [course.id]: next }));
+  };
+
+  const isCoverDirty =
+    draftCover.accentVariant !== course.accentVariant ||
+    (draftCover.iconText.trim() || course.iconText) !== course.iconText ||
+    (draftCover.coverColor ?? null) !== (course.coverColor ?? null) ||
+    (draftCover.coverImageUrl ?? null) !== (course.coverImageUrl ?? null);
+
+  const handleSaveCover = async () => {
+    setSavingCover(true);
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_course_settings',
+          courseId: course.id,
+          accentVariant: draftCover.accentVariant,
+          iconText: draftCover.iconText.trim() || course.iconText || '</>',
+          coverColor: draftCover.coverColor ?? null,
+          coverImageUrl: draftCover.coverImageUrl ?? null,
+          coverImageStorageId: draftCover.coverImageStorageId ?? null,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStateDirect(data.state);
+        setCoverEdits((prev) => {
+          const next = { ...prev };
+          delete next[course.id];
+          return next;
+        });
+        toast.success('Apparence de la carte enregistrée.');
+      } else {
+        const err = await res.json().catch(() => null);
+        toast.error(err?.error ?? 'Impossible d’enregistrer le fond de carte.');
+      }
+    } finally {
+      setSavingCover(false);
+    }
+  };
 
   const health = getCourseHealth(course);
   const isAvailable = course.isAvailable !== false;
@@ -273,11 +334,17 @@ export function CourseQuickDrawer({
               <div className="rounded-2xl bg-white border border-[#E8E5DE] overflow-hidden shadow-sm max-w-sm mx-auto">
                 <div className="relative">
                   <CourseArtwork
-                    variant={course.accentVariant}
-                    iconText={course.iconText || course.technology.slice(0, 2).toUpperCase()}
+                    variant={draftCover.accentVariant}
+                    iconText={draftCover.iconText || course.technology.slice(0, 2).toUpperCase()}
+                    coverColor={draftCover.coverColor ?? undefined}
+                    coverImageUrl={draftCover.coverImageUrl ?? undefined}
+                    alt={course.title}
+                    bottomBadge={
+                      course.status === 'Bientôt' ? 'BIENTÔT' : course.technology.toUpperCase()
+                    }
                     heightClass="h-40"
                   />
-                  <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+                  <div className="absolute top-3 left-3 z-10 flex flex-wrap gap-1.5">
                     {course.status === 'Bientôt' && (
                       <Badge className="bg-[#141413] text-[#FCE068] text-[10px] font-bold border-0">
                         Bientôt
@@ -319,11 +386,27 @@ export function CourseQuickDrawer({
                 </div>
               </div>
 
-              <p className="text-[11px] text-center text-[#6E6B65] max-w-xs mx-auto leading-relaxed">
-                Modifie le statut, la disponibilité ou la mise en avant dans l’onglet{' '}
-                <strong className="text-[#141413]">Contrôle</strong> pour voir cette carte se
-                mettre à jour instantanément.
-              </p>
+              <section className="rounded-2xl bg-white border border-[#E8E5DE] p-4 space-y-3.5 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
+                <CourseCoverPicker
+                  key={course.id}
+                  value={draftCover}
+                  onChange={setDraftCover}
+                  technologyBadge={course.technology}
+                  courseTitle={course.title}
+                  showPreview={false}
+                />
+
+                {isCoverDirty && (
+                  <Button
+                    type="button"
+                    disabled={savingCover}
+                    onClick={() => void handleSaveCover()}
+                    className="w-full h-10 rounded-xl bg-[#141413] hover:bg-[#FF5218] text-white text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    {savingCover ? 'Enregistrement…' : 'Appliquer ce fond de carte'}
+                  </Button>
+                )}
+              </section>
             </div>
           ) : (
             <>

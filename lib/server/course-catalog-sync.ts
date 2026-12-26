@@ -323,6 +323,9 @@ export async function hydrateStoreCoursesFromConvex(
       isNew?: boolean; lessonCount: number; quizCount: number;
       hasFinalTest?: boolean; totalDuration: string; lifetimePriceFcfa: number;
       accentVariant: string; iconText: string; prerequisites: string;
+      coverColor?: string | null;
+      coverImageUrl?: string | null;
+      coverImageStorageId?: string | null;
       objectives: string[]; tags: string[]; ownerId: string;
       ueCode?: string; semester?: string; credits?: number; examPrepReady?: boolean;
       chapters: {
@@ -446,11 +449,31 @@ export async function hydrateStoreCoursesFromConvex(
 
     // ── 2. Replace courses from Convex native tables (single source of truth) ──
     if (Array.isArray(convexCourses)) {
+      const existingById = new Map<string, Course>();
+      for (const existing of [...(store.courses ?? []), ...(store.renforcementCourses ?? [])]) {
+        existingById.set(existing.id, existing);
+        existingById.set(existing.slug, existing);
+      }
+
       const nextTraining: Course[] = [];
       const nextRenfo: Course[] = [];
 
       for (const row of convexCourses) {
         if (!row.id) continue;
+        const localFallback = existingById.get(row.id) ?? existingById.get(row.slug);
+        const resolvedCoverColor =
+          row.coverColor !== undefined
+            ? (row.coverColor ?? undefined)
+            : localFallback?.coverColor;
+        const resolvedCoverImageUrl =
+          row.coverImageUrl !== undefined
+            ? (row.coverImageUrl ?? undefined)
+            : localFallback?.coverImageUrl;
+        const resolvedCoverImageStorageId =
+          row.coverImageStorageId !== undefined
+            ? (row.coverImageStorageId ?? undefined)
+            : localFallback?.coverImageStorageId;
+
         const course: Course = {
           id: row.id,
           slug: row.slug,
@@ -472,6 +495,11 @@ export async function hydrateStoreCoursesFromConvex(
           lifetimePriceFcfa: row.lifetimePriceFcfa,
           accentVariant: row.accentVariant as Course['accentVariant'],
           iconText: row.iconText,
+          ...(resolvedCoverColor ? { coverColor: resolvedCoverColor } : {}),
+          ...(resolvedCoverImageUrl ? { coverImageUrl: resolvedCoverImageUrl } : {}),
+          ...(resolvedCoverImageStorageId
+            ? { coverImageStorageId: resolvedCoverImageStorageId }
+            : {}),
           prerequisites: row.prerequisites,
           objectives: row.objectives,
           tags: row.tags,
@@ -735,77 +763,97 @@ export async function persistCourseToConvex(
     return { ok: false, error: 'Serveur Convex indisponible.' };
   }
 
-  try {
-    const result = (await convexServer.fetchAuthMutation(
-      api.catalogSync.upsertCourseFull,
-      {
-        courseId: course.id,
-        slug: course.slug,
-        kind: (course.kind ?? 'training') as 'training' | 'reinforcement',
-        title: course.title,
-        subtitle: course.subtitle,
-        domain: course.domain,
-        technology: course.technology,
-        level: course.level,
-        format: course.format,
-        status: course.status,
-        isAvailable: course.isAvailable,
-        showOnLanding: course.showOnLanding,
-        isNew: course.isNew,
-        lifetimePriceFcfa: course.lifetimePriceFcfa,
-        accentVariant: course.accentVariant,
-        iconText: course.iconText,
-        prerequisites: course.prerequisites,
-        prerequisiteCourseSlug: course.prerequisiteCourseSlug,
-        objectives: course.objectives,
-        tags: course.tags,
-        ueCode: course.ueCode,
-        semester: course.semester,
-        credits: course.credits,
-        examPrepReady: course.examPrepReady,
-        totalDuration: course.totalDuration,
-        chapters: (course.chapters ?? []).map((ch, chIdx) => ({
-          id: ch.id,
-          order: ch.order ?? chIdx + 1,
-          title: ch.title,
-          description: ch.description,
-          lessons: (ch.lessons ?? []).map((l, lIdx) => ({
-            id: l.id,
-            order: lIdx + 1,
-            title: l.title,
-            type: l.type,
-            duration: l.duration,
-            previewRank: l.previewRank ?? null,
-            xpReward: l.xpReward,
-            summary: l.summary,
-            contentMarkdown: l.contentMarkdown,
-            contentBlocksJson:
-              l.contentBlocks && l.contentBlocks.length > 0
-                ? JSON.stringify(l.contentBlocks)
-                : undefined,
-            videoFileName: l.videoFileName,
-            videoUrl: l.videoUrl,
-            videoSourceType: l.videoSourceType,
-            codeLanguage: l.codeLanguage,
-            codeSnippet: l.codeSnippet,
-            sandboxUrl: l.sandboxUrl,
-            keyTakeaway: l.keyTakeaway,
-            exercise: l.exercise,
-            resources: l.resources?.map((r) => ({
-              id: r.id,
-              title: r.title,
-              fileName: r.fileName,
-              type: r.type,
-              size: r.size,
-              fileUrl: r.fileUrl,
-              ...(r.storageId ? { storageId: r.storageId as never } : {}),
-              sourceType: r.sourceType,
-            })),
-            quizId: l.quizId,
-          })),
+  const basePayload = {
+    courseId: course.id,
+    slug: course.slug,
+    kind: (course.kind ?? 'training') as 'training' | 'reinforcement',
+    title: course.title,
+    subtitle: course.subtitle,
+    domain: course.domain,
+    technology: course.technology,
+    level: course.level,
+    format: course.format,
+    status: course.status,
+    isAvailable: course.isAvailable,
+    showOnLanding: course.showOnLanding,
+    isNew: course.isNew,
+    lifetimePriceFcfa: course.lifetimePriceFcfa,
+    accentVariant: course.accentVariant,
+    iconText: course.iconText,
+    prerequisites: course.prerequisites,
+    prerequisiteCourseSlug: course.prerequisiteCourseSlug,
+    objectives: course.objectives,
+    tags: course.tags,
+    ueCode: course.ueCode,
+    semester: course.semester,
+    credits: course.credits,
+    examPrepReady: course.examPrepReady,
+    totalDuration: course.totalDuration,
+    chapters: (course.chapters ?? []).map((ch, chIdx) => ({
+      id: ch.id,
+      order: ch.order ?? chIdx + 1,
+      title: ch.title,
+      description: ch.description,
+      lessons: (ch.lessons ?? []).map((l, lIdx) => ({
+        id: l.id,
+        order: lIdx + 1,
+        title: l.title,
+        type: l.type,
+        duration: l.duration,
+        previewRank: l.previewRank ?? null,
+        xpReward: l.xpReward,
+        summary: l.summary,
+        contentMarkdown: l.contentMarkdown,
+        contentBlocksJson:
+          l.contentBlocks && l.contentBlocks.length > 0
+            ? JSON.stringify(l.contentBlocks)
+            : undefined,
+        videoFileName: l.videoFileName,
+        videoUrl: l.videoUrl,
+        videoSourceType: l.videoSourceType,
+        codeLanguage: l.codeLanguage,
+        codeSnippet: l.codeSnippet,
+        sandboxUrl: l.sandboxUrl,
+        keyTakeaway: l.keyTakeaway,
+        exercise: l.exercise,
+        resources: l.resources?.map((r) => ({
+          id: r.id,
+          title: r.title,
+          fileName: r.fileName,
+          type: r.type,
+          size: r.size,
+          fileUrl: r.fileUrl,
+          ...(r.storageId ? { storageId: r.storageId as never } : {}),
+          sourceType: r.sourceType,
         })),
+        quizId: l.quizId,
+      })),
+    })),
+  };
+
+  try {
+    let result: { courseId: string; slug: string };
+    try {
+      result = (await convexServer.fetchAuthMutation(
+        api.catalogSync.upsertCourseFull,
+        {
+          ...basePayload,
+          coverColor: course.coverColor ?? null,
+          coverImageUrl: course.coverImageUrl ?? null,
+          coverImageStorageId: (course.coverImageStorageId as never) ?? null,
+        }
+      )) as { courseId: string; slug: string };
+    } catch (innerErr) {
+      const innerMsg = innerErr instanceof Error ? innerErr.message : String(innerErr);
+      if (/extra field/i.test(innerMsg)) {
+        result = (await convexServer.fetchAuthMutation(
+          api.catalogSync.upsertCourseFull,
+          basePayload
+        )) as { courseId: string; slug: string };
+      } else {
+        throw innerErr;
       }
-    )) as { courseId: string; slug: string };
+    }
 
     invalidateCourseCatalogCache();
     return { ok: true, courseId: result.courseId, slug: result.slug };

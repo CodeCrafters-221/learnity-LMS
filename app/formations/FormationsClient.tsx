@@ -573,6 +573,9 @@ function FormationsInner({
                     <CourseArtwork
                       variant={course.accentVariant}
                       iconText={course.iconText}
+                      coverColor={course.coverColor}
+                      coverImageUrl={course.coverImageUrl}
+                      alt={course.title}
                       bottomBadge={
                         course.status === 'Bientôt' ? 'BIENTÔT' : course.technology.toUpperCase()
                       }

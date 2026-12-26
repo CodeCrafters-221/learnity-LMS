@@ -274,6 +274,9 @@ export default defineSchema({
       v.literal('peach')
     ),
     iconText: v.string(),
+    coverColor: v.optional(v.string()),
+    coverImageUrl: v.optional(v.string()),
+    coverImageStorageId: v.optional(v.id('_storage')),
     prerequisites: v.string(),
     prerequisiteCourseSlug: v.optional(v.string()),
     objectives: v.array(v.string()),
