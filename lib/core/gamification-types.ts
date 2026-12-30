@@ -6,7 +6,66 @@ export type XpReason =
   | 'project_done'
   | 'challenge_done'
   | 'community_contribution'
+  | 'daily_quest'
+  | 'boss_defeated'
   | 'admin_bonus';
+
+export interface LevelInfo {
+  level: number;
+  title: string;
+  iconName: string;
+  totalXp: number;
+  currentLevelMinXp: number;
+  nextLevelMinXp: number | null;
+  xpIntoLevel: number;
+  xpNeededForNext: number;
+  progressPercent: number;
+  isMaxLevel: boolean;
+}
+
+export type StreakDayState = 'active' | 'shielded' | 'today_pending' | 'missed';
+
+export interface StreakCalendarDay {
+  dateKey: string;
+  dayLabel: string;
+  isToday: boolean;
+  state: StreakDayState;
+}
+
+export type DailyQuestId = 'daily_lesson' | 'daily_practice' | 'daily_xp';
+
+export interface DailyQuestItem {
+  id: DailyQuestId;
+  questKey: string;
+  title: string;
+  description: string;
+  iconName: 'BookOpen' | 'Target' | 'Sparkles';
+  current: number;
+  target: number;
+  progressPercent: number;
+  xpReward: number;
+  completed: boolean;
+  claimed: boolean;
+  href: string;
+}
+
+export interface GamificationHubSummary {
+  totalXp: number;
+  level: LevelInfo;
+  streak: {
+    current: number;
+    longest: number;
+    shields: number;
+    maxShields: number;
+    isActiveToday: boolean;
+    lastShieldedDate: string | null;
+    daysUntilNextShield: number;
+    calendar: StreakCalendarDay[];
+  };
+  dailyQuests: DailyQuestItem[];
+  defeatedBossQuizIds: string[];
+  todayKey: string;
+}
 
 export interface XpTransactionRecord {
   id: string;

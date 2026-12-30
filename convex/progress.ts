@@ -7,6 +7,7 @@ import {
   requirePermission,
 } from './lib/rbac';
 import { throwAppError } from './lib/errors';
+import { recordUserGamificationActivity } from './gamification';
 
 /**
  * Marks a lesson as completed with strict anti-fraud server validation:
@@ -143,6 +144,12 @@ export const completeLesson = mutation({
         completedAt: isCourseCompleted ? now : undefined,
       });
     }
+
+    // Update benevolent streak & daily gamification state
+    await recordUserGamificationActivity(ctx, {
+      userId: auth.appUser._id,
+      now,
+    });
 
     return {
       completed: true,

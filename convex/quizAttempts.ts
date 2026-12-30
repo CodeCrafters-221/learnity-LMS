@@ -7,6 +7,7 @@ import {
   requirePermission,
 } from './lib/rbac';
 import { throwAppError } from './lib/errors';
+import { recordUserGamificationActivity } from './gamification';
 
 export const checkSingleQuestion = mutation({
   args: {
@@ -132,6 +133,10 @@ export const submitAttempt = mutation({
         : 0;
 
     const now = Date.now();
+    const isBossQuiz = quiz.isFinalTest;
+    const bossBonusXp =
+      isBossQuiz && access.canEarnXp && passed && !alreadyPassedBefore ? 50 : 0;
+
     if (xpEarned > 0) {
       await ctx.db.insert('xpTransactions', {
         userId: auth.appUser._id,
@@ -142,6 +147,21 @@ export const submitAttempt = mutation({
         createdAt: now,
       });
     }
+    if (bossBonusXp > 0) {
+      await ctx.db.insert('xpTransactions', {
+        userId: auth.appUser._id,
+        reason: 'boss_defeated',
+        targetId: `boss:${String(quiz._id)}`,
+        courseId: course._id,
+        amount: bossBonusXp,
+        createdAt: now,
+      });
+    }
+    await recordUserGamificationActivity(ctx, {
+      userId: auth.appUser._id,
+      now,
+      defeatedBossQuizId: isBossQuiz && passed ? String(quiz._id) : undefined,
+    });
     const attemptId = await ctx.db.insert('quizAttempts', {
       userId: auth.appUser._id,
       quizId: quiz._id,

@@ -7,6 +7,7 @@ import { isNextImageOptimizable } from '@/lib/core/image-url';
 import { useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { LearnerShell } from '@/components/layout/LearnerShell';
+import { GamificationDashboardHub } from '@/components/gamification/GamificationDashboardHub';
 import { useAppState } from '@/components/providers/AppProvider';
 import { calculateCourseProgress } from '@/lib/core/xp';
 import { getContrastTextColor } from '@/lib/utils';
@@ -256,6 +257,12 @@ export default function TableauDeBordPage() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Smart Gamification Hub: Levels, Benevolent Streaks + Shields & Daily Quests */}
+        <GamificationDashboardHub
+          fallbackTotalXp={totalXp}
+          fallbackStreakDays={user?.streakDays ?? 0}
+        />
 
         {/* Dark REPRENDRE / Onboarding Hero Card */}
         {resumeCourse ? (
