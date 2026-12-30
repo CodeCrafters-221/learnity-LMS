@@ -8,12 +8,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const data = await getDynamicSitemapData();
   const now = new Date();
 
-  const staticEntries: MetadataRoute.Sitemap = STATIC_SEO_ROUTES.map((route) => ({
-    url: absoluteUrl(route.routeKey),
-    lastModified: now,
-    changeFrequency: route.changeFrequency,
-    priority: route.priority,
-  }));
+  const staticEntries: MetadataRoute.Sitemap = STATIC_SEO_ROUTES
+    .filter((route) => route.routeKey !== '/pratique')
+    .map((route) => ({
+      url: absoluteUrl(route.routeKey),
+      lastModified: now,
+      changeFrequency: route.changeFrequency,
+      priority: route.priority,
+    }));
 
   const courseEntries: MetadataRoute.Sitemap = data.courses.map((course) => ({
     url: absoluteUrl(`/cours/${course.slug}`),
@@ -36,13 +38,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.75,
   }));
 
-  const exerciseEntries: MetadataRoute.Sitemap = data.exercises.map((ex) => ({
-    url: absoluteUrl(`/pratique/${ex.slug}`),
-    lastModified: ex.updatedAt ? new Date(ex.updatedAt) : now,
-    changeFrequency: 'monthly',
-    priority: 0.7,
-  }));
-
   const projectEntries: MetadataRoute.Sitemap = data.projects.map((proj) => ({
     url: absoluteUrl(`/projets/${proj.slug}`),
     lastModified: proj.updatedAt ? new Date(proj.updatedAt) : now,
@@ -55,7 +50,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...courseEntries,
     ...ueEntries,
     ...blogEntries,
-    ...exerciseEntries,
     ...projectEntries,
   ];
 }

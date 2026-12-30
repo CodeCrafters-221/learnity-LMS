@@ -18,7 +18,6 @@ const PUBLIC_PATHS = [
   '/renforcement',
   '/abonnement',
   '/premium',
-  '/pratique',
   '/projets',
   '/verifier',
   '/blog',

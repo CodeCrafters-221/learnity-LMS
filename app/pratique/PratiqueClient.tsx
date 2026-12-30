@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   BookOpen,
@@ -28,8 +29,15 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export default function PratiquePage() {
-  const { state } = useAppState();
+  const router = useRouter();
+  const { state, loading } = useAppState();
   const [sectionTab, setSectionTab] = useState<'exercices' | 'defis'>('exercices');
+
+  useEffect(() => {
+    if (!loading && !state?.user) {
+      router.replace('/connexion?redirect=%2Fpratique');
+    }
+  }, [loading, state?.user, router]);
   const [langFilter, setLangFilter] = useState<
     'tous' | CodeLanguage | 'react' | 'nextjs'
   >('tous');
@@ -99,6 +107,10 @@ export default function PratiquePage() {
       return true;
     });
   }, [challenges, langFilter, diffFilter]);
+
+  if (!loading && !state?.user) {
+    return null;
+  }
 
   return (
     <LearnerShell>
