@@ -19,7 +19,12 @@ import {
   normalizeWorkspaceFilePath,
 } from '@/lib/core/lesson-workspace';
 import { verifySameOriginRequest } from '@/lib/server/security';
-import { syncProjectSubmissionToConvex, syncPortfolioToConvex } from '@/lib/server/convex-sync';
+import {
+  syncLabDraftDeleteToConvex,
+  syncLabDraftSaveToConvex,
+  syncPortfolioToConvex,
+  syncProjectSubmissionToConvex,
+} from '@/lib/server/convex-sync';
 import {
   getSessionUser,
   serializeClientState,
@@ -170,7 +175,10 @@ export async function POST(req: NextRequest) {
     else userDrafts.push(entry);
     store.labDrafts[user.id] = userDrafts;
 
-    await saveStoreAsync(store);
+    await Promise.all([
+      syncLabDraftSaveToConvex({ targetId, language, files }),
+      saveStoreAsync(store),
+    ]);
     return NextResponse.json({
       message: 'Brouillon enregistré.',
       state: serializeClientState(store, user),
@@ -185,7 +193,10 @@ export async function POST(req: NextRequest) {
     store.labDrafts[user.id] = (store.labDrafts[user.id] ?? []).filter(
       (d) => d.targetId !== targetId
     );
-    await saveStoreAsync(store);
+    await Promise.all([
+      syncLabDraftDeleteToConvex({ targetId }),
+      saveStoreAsync(store),
+    ]);
     return NextResponse.json({
       message: 'Environnement réinitialisé.',
       state: serializeClientState(store, user),
@@ -313,18 +324,19 @@ export async function POST(req: NextRequest) {
     };
 
     store.portfolioProfiles[user.id] = updated;
-    await saveStoreAsync(store);
-
-    void syncPortfolioToConvex({
-      headline: updated.headline,
-      bio: updated.bio,
-      location: updated.location,
-      githubUrl: updated.githubUrl || undefined,
-      linkedinUrl: updated.linkedinUrl || undefined,
-      websiteUrl: updated.websiteUrl || undefined,
-      availableForWork: updated.availableForWork,
-      customSkills: updated.customSkills,
-    });
+    await Promise.all([
+      syncPortfolioToConvex({
+        headline: updated.headline,
+        bio: updated.bio,
+        location: updated.location,
+        githubUrl: updated.githubUrl || undefined,
+        linkedinUrl: updated.linkedinUrl || undefined,
+        websiteUrl: updated.websiteUrl || undefined,
+        availableForWork: updated.availableForWork,
+        customSkills: updated.customSkills,
+      }),
+      saveStoreAsync(store),
+    ]);
 
     return NextResponse.json({
       message: 'Portfolio mis à jour.',

@@ -92,12 +92,14 @@ export async function PATCH(req: NextRequest) {
     target: summary,
     date: "Aujourd'hui",
   });
-  await saveStoreAsync(store);
-  void syncAuditLogToConvex({
-    actor: actor.name,
-    action: 'Configuration Coach Live IA',
-    target: summary,
-  });
+  await Promise.all([
+    syncAuditLogToConvex({
+      actor: actor.name,
+      action: 'Configuration Coach Live IA',
+      target: summary,
+    }),
+    saveStoreAsync(store),
+  ]);
 
   const stats = await getLiveAdminRuntimeStats();
   return NextResponse.json(

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   buildAiQuotaSummary,
   checkAiQuotaAllowance,
-  consumeAiQuotaUsage,
   estimateTokens,
 } from '@/lib/core/ai-quota';
 import type { AiCodeAction } from '@/lib/core/ai-types';
@@ -13,7 +12,11 @@ import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
-import { syncAiTurnToConvex } from '@/lib/server/convex-sync';
+import {
+  hydrateUserAiQuotaFromConvex,
+  syncAiQuotaUsageToConvex,
+  syncAiTurnToConvex,
+} from '@/lib/server/convex-sync';
 
 export async function POST(req: NextRequest) {
   if (!verifySameOriginRequest(req)) {
@@ -78,6 +81,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  await hydrateUserAiQuotaFromConvex(store, actor);
   const quota = buildAiQuotaSummary({
     user: actor,
     entitlements: store.entitlements,
@@ -106,20 +110,19 @@ export async function POST(req: NextRequest) {
     });
 
     const tokensUsed = estimateTokens(code.slice(0, 4500)) + estimateTokens(feedback);
-    consumeAiQuotaUsage(store.aiUsageQuotas, {
-      userId: actor.id,
-      tokensUsed,
-    });
+    await Promise.all([
+      syncAiQuotaUsageToConvex(store, actor, tokensUsed),
+      syncAiTurnToConvex({
+        legacyConvId: `code_${actor.id}_${language}_${Date.now()}`,
+        module: 'aiCodeAssistant',
+        title: targetTitle || `Assistant code (${language})`,
+        mode: action === 'explain_code' || action === 'explain_error' ? 'explain' : 'exercise',
+        userContent: (errorMessage ? `Erreur: ${errorMessage}\n\n` : '') + code.slice(0, 4500),
+        assistantContent: feedback,
+        tokensEstimated: tokensUsed,
+      }),
+    ]);
     await saveStoreAsync(store);
-    void syncAiTurnToConvex({
-      legacyConvId: `code_${actor.id}_${language}_${Date.now()}`,
-      module: 'aiCodeAssistant',
-      title: targetTitle || `Assistant code (${language})`,
-      mode: action === 'explain_code' || action === 'explain_error' ? 'explain' : 'exercise',
-      userContent: (errorMessage ? `Erreur: ${errorMessage}\n\n` : '') + code.slice(0, 4500),
-      assistantContent: feedback,
-      tokensEstimated: tokensUsed,
-    });
 
     return NextResponse.json({
       feedback,

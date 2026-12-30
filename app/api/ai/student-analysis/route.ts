@@ -3,7 +3,6 @@ import { computeStudentAnalysis } from '@/lib/core/ai-analysis';
 import {
   buildAiQuotaSummary,
   checkAiQuotaAllowance,
-  consumeAiQuotaUsage,
   estimateTokens,
 } from '@/lib/core/ai-quota';
 import { isStaffRole } from '@/lib/core/rbac';
@@ -12,7 +11,11 @@ import { GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
-import { syncStudentAnalysisSummaryToConvex } from '@/lib/server/convex-sync';
+import {
+  hydrateUserAiQuotaFromConvex,
+  syncAiQuotaUsageToConvex,
+  syncStudentAnalysisSummaryToConvex,
+} from '@/lib/server/convex-sync';
 
 function computeAnalysisForUser(
   store: Awaited<ReturnType<typeof loadStoreAsync>>,
@@ -91,13 +94,14 @@ export async function POST(req: NextRequest) {
     const saved = { ...analysis, pedagogicalSummary: existingSummary };
     store.aiStudentAnalyses[actor.id] = saved;
     await saveStoreAsync(store);
-    void syncStudentAnalysisSummaryToConvex({ pedagogicalSummary: existingSummary });
+    await syncStudentAnalysisSummaryToConvex({ pedagogicalSummary: existingSummary });
     return NextResponse.json({
       analysis: saved,
       state: serializeClientState(store, actor),
     });
   }
 
+  await hydrateUserAiQuotaFromConvex(store, actor);
   const quota = buildAiQuotaSummary({
     user: actor,
     entitlements: store.entitlements,
@@ -118,13 +122,11 @@ export async function POST(req: NextRequest) {
     const summary = await enrichStudentAnalysisWithGemini(analysis);
     const saved = { ...analysis, pedagogicalSummary: summary };
     store.aiStudentAnalyses[actor.id] = saved;
-    consumeAiQuotaUsage(store.aiUsageQuotas, {
-      userId: actor.id,
-      tokensUsed: estimateTokens(summary) + 180,
-    });
+    await Promise.all([
+      syncAiQuotaUsageToConvex(store, actor, estimateTokens(summary) + 180),
+      syncStudentAnalysisSummaryToConvex({ pedagogicalSummary: summary }),
+    ]);
     await saveStoreAsync(store);
-
-    void syncStudentAnalysisSummaryToConvex({ pedagogicalSummary: summary });
 
     return NextResponse.json({
       analysis: saved,

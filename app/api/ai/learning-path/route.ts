@@ -6,7 +6,6 @@ import {
 import {
   buildAiQuotaSummary,
   checkAiQuotaAllowance,
-  consumeAiQuotaUsage,
   estimateTokens,
 } from '@/lib/core/ai-quota';
 import { generateAiLearningPathWithGemini } from '@/lib/server/gemini-ai';
@@ -14,7 +13,11 @@ import { GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
-import { syncLearningPathToConvex } from '@/lib/server/convex-sync';
+import {
+  hydrateUserAiQuotaFromConvex,
+  syncAiQuotaUsageToConvex,
+  syncLearningPathToConvex,
+} from '@/lib/server/convex-sync';
 
 function buildAnalyticsInputForUser(
   store: Awaited<ReturnType<typeof loadStoreAsync>>,
@@ -48,7 +51,7 @@ export async function GET() {
     learningPath = buildAdaptiveLearningPath(buildAnalyticsInputForUser(store, actor));
     store.aiLearningPaths[actor.id] = learningPath;
     await saveStoreAsync(store);
-    void syncLearningPathToConvex({
+    await syncLearningPathToConvex({
       goal: learningPath.goal ?? actor.goal,
       currentLevel: learningPath.currentLevel ?? actor.level,
       summary: learningPath.summary ?? '',
@@ -91,7 +94,7 @@ export async function POST(req: NextRequest) {
   if (!useAi) {
     store.aiLearningPaths[actor.id] = fallbackPath;
     await saveStoreAsync(store);
-    void syncLearningPathToConvex({
+    await syncLearningPathToConvex({
       goal: fallbackPath.goal ?? customGoal,
       currentLevel: fallbackPath.currentLevel ?? actor.level,
       summary: fallbackPath.summary ?? '',
@@ -105,6 +108,7 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  await hydrateUserAiQuotaFromConvex(store, actor);
   const quota = buildAiQuotaSummary({
     user: actor,
     entitlements: store.entitlements,
@@ -129,20 +133,22 @@ export async function POST(req: NextRequest) {
       fallbackPath,
     });
     store.aiLearningPaths[actor.id] = enrichedPath;
-    consumeAiQuotaUsage(store.aiUsageQuotas, {
-      userId: actor.id,
-      tokensUsed: estimateTokens(enrichedPath.summary) + 250,
-    });
+    await Promise.all([
+      syncAiQuotaUsageToConvex(
+        store,
+        actor,
+        estimateTokens(enrichedPath.summary) + 250
+      ),
+      syncLearningPathToConvex({
+        goal: enrichedPath.goal ?? customGoal,
+        currentLevel: enrichedPath.currentLevel ?? actor.level,
+        summary: enrichedPath.summary ?? '',
+        focusSkills: enrichedPath.focusSkills ?? [],
+        steps: enrichedPath.steps ?? [],
+        generatedBy: 'ai_gemini',
+      }),
+    ]);
     await saveStoreAsync(store);
-
-    void syncLearningPathToConvex({
-      goal: enrichedPath.goal ?? customGoal,
-      currentLevel: enrichedPath.currentLevel ?? actor.level,
-      summary: enrichedPath.summary ?? '',
-      focusSkills: enrichedPath.focusSkills ?? [],
-      steps: enrichedPath.steps ?? [],
-      generatedBy: 'ai_gemini',
-    });
 
     return NextResponse.json({
       learningPath: enrichedPath,
@@ -162,7 +168,7 @@ export async function POST(req: NextRequest) {
       }
       store.aiLearningPaths[actor.id] = fallbackPath;
       await saveStoreAsync(store);
-      void syncLearningPathToConvex({
+      await syncLearningPathToConvex({
         goal: fallbackPath.goal ?? customGoal,
         currentLevel: fallbackPath.currentLevel ?? actor.level,
         summary: fallbackPath.summary ?? '',
@@ -227,7 +233,7 @@ export async function PATCH(req: NextRequest) {
   store.aiLearningPaths[actor.id] = learningPath;
   await saveStoreAsync(store);
 
-  void syncLearningPathToConvex({
+  await syncLearningPathToConvex({
     goal: learningPath.goal ?? actor.goal,
     currentLevel: learningPath.currentLevel ?? actor.level,
     summary: learningPath.summary ?? '',

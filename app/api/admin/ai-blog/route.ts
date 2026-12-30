@@ -2,13 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   buildAiQuotaSummary,
   checkAiQuotaAllowance,
-  consumeAiQuotaUsage,
   estimateTokens,
 } from '@/lib/core/ai-quota';
 import { BLOG_CATEGORIES } from '@/lib/core/blog-ai-stream';
 import { isStaffRole } from '@/lib/core/rbac';
 import type { Course } from '@/lib/core/types';
 import { callAiWithFailover, streamAiWithFailover } from '@/lib/server/ai-gateway';
+import {
+  hydrateUserAiQuotaFromConvex,
+  syncAiQuotaUsageToConvex,
+} from '@/lib/server/convex-sync';
 import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import { buildCourseQuizContext, GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { verifySameOriginRequest } from '@/lib/server/security';
@@ -242,12 +245,15 @@ export async function POST(req: NextRequest) {
     return sseResponse(generator, signal);
   }
 
+  await hydrateUserAiQuotaFromConvex(store, actor);
+
   const recordUsage = async (promptText: string, outputText: string) => {
     const fresh = await loadStoreAsync();
-    consumeAiQuotaUsage(fresh.aiUsageQuotas, {
-      userId: actor.id,
-      tokensUsed: estimateTokens(promptText) + estimateTokens(outputText),
-    });
+    await syncAiQuotaUsageToConvex(
+      fresh,
+      actor,
+      estimateTokens(promptText) + estimateTokens(outputText)
+    );
     await saveStoreAsync(fresh);
   };
 

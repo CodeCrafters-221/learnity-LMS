@@ -3,7 +3,6 @@ import { getAccess } from '@/lib/core/access';
 import {
   buildAiQuotaSummary,
   checkAiQuotaAllowance,
-  consumeAiQuotaUsage,
   estimateTokens,
 } from '@/lib/core/ai-quota';
 import type { AiConversation, AiPreferences, AiTutorMode } from '@/lib/core/ai-types';
@@ -13,7 +12,14 @@ import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
-import { syncAiConversationArchiveToConvex, syncAiTurnToConvex } from '@/lib/server/convex-sync';
+import {
+  hydrateUserAiAndLabStateFromConvex,
+  hydrateUserAiQuotaFromConvex,
+  syncAiConversationArchiveToConvex,
+  syncAiPreferencesToConvex,
+  syncAiQuotaUsageToConvex,
+  syncAiTurnToConvex,
+} from '@/lib/server/convex-sync';
 
 function getOrDefaultPreferences(userId: string, map: Record<string, AiPreferences>): AiPreferences {
   return (
@@ -35,11 +41,14 @@ export async function GET() {
     return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
   }
 
+  await hydrateUserAiAndLabStateFromConvex(store, actor);
+
   const conversations = store.aiConversations
     .filter((c) => c.userId === actor.id && !c.archived)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
   const preferences = getOrDefaultPreferences(actor.id, store.aiPreferences);
+  await hydrateUserAiQuotaFromConvex(store, actor);
   const quota = buildAiQuotaSummary({
     user: actor,
     entitlements: store.entitlements,
@@ -90,7 +99,14 @@ export async function PATCH(req: NextRequest) {
     updatedAt: new Date().toISOString(),
   };
   store.aiPreferences[actor.id] = updated;
-  await saveStoreAsync(store);
+  await Promise.all([
+    syncAiPreferencesToConvex({
+      tutorTone,
+      defaultHintLevel,
+      neverRevealFullSolutionFirst,
+    }),
+    saveStoreAsync(store),
+  ]);
 
   return NextResponse.json({
     preferences: updated,
@@ -132,8 +148,10 @@ export async function POST(req: NextRequest) {
     }
     conv.archived = true;
     conv.updatedAt = new Date().toISOString();
-    await saveStoreAsync(store);
-    void syncAiConversationArchiveToConvex(conversationId);
+    await Promise.all([
+      syncAiConversationArchiveToConvex(conversationId),
+      saveStoreAsync(store),
+    ]);
     return NextResponse.json({ state: serializeClientState(store, actor) });
   }
 
@@ -224,6 +242,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Veuillez saisir une question pour le Tuteur IA.' }, { status: 400 });
   }
 
+  await hydrateUserAiQuotaFromConvex(store, actor);
   const quota = buildAiQuotaSummary({
     user: actor,
     entitlements: store.entitlements,
@@ -348,21 +367,19 @@ export async function POST(req: NextRequest) {
       }
     );
 
-    consumeAiQuotaUsage(store.aiUsageQuotas, {
-      userId: actor.id,
-      tokensUsed: userTokens + assistantTokens,
-    });
+    await Promise.all([
+      syncAiQuotaUsageToConvex(store, actor, userTokens + assistantTokens),
+      syncAiTurnToConvex({
+        legacyConvId: targetConv.id,
+        module: 'aiTutor',
+        title: targetConv.title,
+        mode,
+        userContent: message,
+        assistantContent: reply,
+        tokensEstimated: userTokens + assistantTokens,
+      }),
+    ]);
     await saveStoreAsync(store);
-
-    void syncAiTurnToConvex({
-      legacyConvId: targetConv.id,
-      module: 'aiTutor',
-      title: targetConv.title,
-      mode,
-      userContent: message,
-      assistantContent: reply,
-      tokensEstimated: userTokens + assistantTokens,
-    });
 
     return {
       conversation: targetConv,

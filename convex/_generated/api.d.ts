@@ -39,6 +39,7 @@ import type * as enrollments from "../enrollments.js";
 import type * as exerciseSubmissions from "../exerciseSubmissions.js";
 import type * as gamification from "../gamification.js";
 import type * as http from "../http.js";
+import type * as labDrafts from "../labDrafts.js";
 import type * as learning from "../learning.js";
 import type * as lessons from "../lessons.js";
 import type * as lib_accountDeletion from "../lib/accountDeletion.js";
@@ -104,6 +105,7 @@ declare const fullApi: ApiFromModules<{
   exerciseSubmissions: typeof exerciseSubmissions;
   gamification: typeof gamification;
   http: typeof http;
+  labDrafts: typeof labDrafts;
   learning: typeof learning;
   lessons: typeof lessons;
   "lib/accountDeletion": typeof lib_accountDeletion;
