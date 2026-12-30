@@ -1472,4 +1472,17 @@ export default defineSchema({
   })
     .index('by_session_id', ['sessionId'])
     .index('by_user_id', ['userId']),
+
+  // 61. liveConfig (Admin-configurable Live AI quotas, duration & model IDs)
+  liveConfig: defineTable({
+    key: v.literal('default'),
+    duplexEnabled: v.boolean(),
+    maxConcurrentSessions: v.number(),
+    dailyQuotaSec: v.number(),
+    maxDurationSec: v.number(),
+    duplexUpstreamModel: v.string(),
+    standardUpstreamModel: v.string(),
+    updatedAt: v.number(),
+    updatedBy: v.string(),
+  }).index('by_key', ['key']),
 });

@@ -698,13 +698,33 @@ export class InMemoryLiveScheduler {
 
 const globalForLiveScheduler = globalThis as unknown as {
   __learnityLiveScheduler?: InMemoryLiveScheduler;
+  __learnityLiveConfigOverride?: Partial<SchedulerConfig> | null;
 };
+
+export function setInMemoryLiveConfigOverride(
+  override: Partial<SchedulerConfig> | null
+): void {
+  globalForLiveScheduler.__learnityLiveConfigOverride = override;
+}
 
 export function getInMemoryLiveScheduler(): InMemoryLiveScheduler {
   if (!globalForLiveScheduler.__learnityLiveScheduler) {
-    globalForLiveScheduler.__learnityLiveScheduler = new InMemoryLiveScheduler(
-      readSchedulerConfigFromEnv
-    );
+    globalForLiveScheduler.__learnityLiveScheduler = new InMemoryLiveScheduler(() => {
+      const base = readSchedulerConfigFromEnv();
+      const override = globalForLiveScheduler.__learnityLiveConfigOverride;
+      if (!override) return base;
+      const dailyQuotaSec = override.dailyQuotaSec ?? base.dailyQuotaSec;
+      const maxDurationSec = Math.min(
+        override.maxDurationSec ?? base.maxDurationSec,
+        dailyQuotaSec
+      );
+      return {
+        ...base,
+        ...override,
+        dailyQuotaSec,
+        maxDurationSec,
+      };
+    });
   }
   return globalForLiveScheduler.__learnityLiveScheduler;
 }

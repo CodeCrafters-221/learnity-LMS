@@ -1,12 +1,15 @@
 import { GoogleGenAI, Modality } from '@google/genai';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { getConvexAuthNextServer } from '@/lib/convex/server';
+import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import { api } from '@/convex/_generated/api';
 import {
   LIVE_HEARTBEAT_INTERVAL_SEC,
   LIVE_MODELS,
   LIVE_QUEUE_POLL_INTERVAL_SEC,
   type FallbackReason,
+  type LiveAdminConfig,
+  type LiveAdminStats,
   type LiveDailyQuotaSummary,
   type LiveModelId,
   type LiveSessionContext,
@@ -18,6 +21,7 @@ import {
 import {
   getInMemoryLiveScheduler,
   readSchedulerConfigFromEnv,
+  setInMemoryLiveConfigOverride,
   type DuplexLeaseRecord,
 } from './scheduler';
 
@@ -36,11 +40,192 @@ function getConfiguredGeminiApiKey(): string | null {
   return key;
 }
 
-function resolveUpstreamLiveModel(model: LiveModelId): string {
-  if (model === LIVE_MODELS.DUPLEX) {
-    return process.env.GEMINI_LIVE_DUPLEX_MODEL?.trim() || LIVE_MODELS.DUPLEX;
+export function getDefaultLiveAdminConfig(): LiveAdminConfig {
+  const envCfg = readSchedulerConfigFromEnv();
+  return {
+    duplexEnabled: true,
+    maxConcurrentSessions: envCfg.maxConcurrentSessions,
+    dailyQuotaSec: envCfg.dailyQuotaSec,
+    maxDurationSec: envCfg.maxDurationSec,
+    duplexUpstreamModel:
+      process.env.GEMINI_LIVE_DUPLEX_MODEL?.trim() || LIVE_MODELS.DUPLEX,
+    standardUpstreamModel:
+      process.env.GEMINI_LIVE_STANDARD_MODEL?.trim() || LIVE_MODELS.STANDARD,
+  };
+}
+
+export function sanitizeLiveAdminConfig(
+  input: Partial<LiveAdminConfig>
+): LiveAdminConfig {
+  const defaults = getDefaultLiveAdminConfig();
+  const maxConcurrentSessions =
+    typeof input.maxConcurrentSessions === 'number' &&
+    Number.isFinite(input.maxConcurrentSessions)
+      ? Math.max(1, Math.min(100, Math.floor(input.maxConcurrentSessions)))
+      : defaults.maxConcurrentSessions;
+
+  const dailyQuotaSec =
+    typeof input.dailyQuotaSec === 'number' && Number.isFinite(input.dailyQuotaSec)
+      ? Math.max(60, Math.min(86400, Math.floor(input.dailyQuotaSec)))
+      : defaults.dailyQuotaSec;
+
+  const rawDuration =
+    typeof input.maxDurationSec === 'number' && Number.isFinite(input.maxDurationSec)
+      ? Math.max(60, Math.min(3600, Math.floor(input.maxDurationSec)))
+      : defaults.maxDurationSec;
+  const maxDurationSec = Math.min(rawDuration, dailyQuotaSec);
+
+  const duplexUpstreamModel =
+    typeof input.duplexUpstreamModel === 'string' && input.duplexUpstreamModel.trim()
+      ? input.duplexUpstreamModel.trim().slice(0, 100)
+      : defaults.duplexUpstreamModel;
+
+  const standardUpstreamModel =
+    typeof input.standardUpstreamModel === 'string' && input.standardUpstreamModel.trim()
+      ? input.standardUpstreamModel.trim().slice(0, 100)
+      : defaults.standardUpstreamModel;
+
+  return {
+    duplexEnabled:
+      typeof input.duplexEnabled === 'boolean'
+        ? input.duplexEnabled
+        : defaults.duplexEnabled,
+    maxConcurrentSessions,
+    dailyQuotaSec,
+    maxDurationSec,
+    duplexUpstreamModel,
+    standardUpstreamModel,
+    ...(typeof input.updatedAt === 'number' ? { updatedAt: input.updatedAt } : {}),
+    ...(typeof input.updatedBy === 'string' ? { updatedBy: input.updatedBy } : {}),
+  };
+}
+
+export async function getEffectiveLiveConfig(): Promise<LiveAdminConfig> {
+  if (isConvexAuthConfigured()) {
+    const convexServer = getConvexAuthNextServer();
+    if (convexServer) {
+      try {
+        const remote = await convexServer.fetchAuthQuery(
+          api.liveScheduler.getLiveConfig,
+          {}
+        );
+        if (remote) {
+          const sanitized = sanitizeLiveAdminConfig(remote);
+          setInMemoryLiveConfigOverride({
+            maxConcurrentSessions: sanitized.maxConcurrentSessions,
+            dailyQuotaSec: sanitized.dailyQuotaSec,
+            maxDurationSec: sanitized.maxDurationSec,
+          });
+          return sanitized;
+        }
+      } catch {
+        // fall through to local store / env defaults
+      }
+    }
   }
-  return process.env.GEMINI_LIVE_STANDARD_MODEL?.trim() || LIVE_MODELS.STANDARD;
+
+  const store = await loadStoreAsync();
+  const effective = sanitizeLiveAdminConfig(store.liveConfig ?? {});
+  setInMemoryLiveConfigOverride({
+    maxConcurrentSessions: effective.maxConcurrentSessions,
+    dailyQuotaSec: effective.dailyQuotaSec,
+    maxDurationSec: effective.maxDurationSec,
+  });
+  return effective;
+}
+
+export async function saveLiveAdminConfig(
+  patch: Partial<LiveAdminConfig>,
+  actorName: string
+): Promise<LiveAdminConfig> {
+  const current = await getEffectiveLiveConfig();
+  const next = sanitizeLiveAdminConfig({
+    ...current,
+    ...patch,
+    updatedAt: Date.now(),
+    updatedBy: actorName,
+  });
+
+  if (isConvexAuthConfigured()) {
+    const convexServer = getConvexAuthNextServer();
+    if (convexServer) {
+      try {
+        await convexServer.fetchAuthMutation(api.liveScheduler.updateLiveConfig, {
+          duplexEnabled: next.duplexEnabled,
+          maxConcurrentSessions: next.maxConcurrentSessions,
+          dailyQuotaSec: next.dailyQuotaSec,
+          maxDurationSec: next.maxDurationSec,
+          duplexUpstreamModel: next.duplexUpstreamModel,
+          standardUpstreamModel: next.standardUpstreamModel,
+        });
+      } catch (err) {
+        console.warn(
+          '[live] Convex updateLiveConfig unavailable, persisting in local store:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    }
+  }
+
+  const store = await loadStoreAsync();
+  store.liveConfig = next;
+  await saveStoreAsync(store);
+
+  setInMemoryLiveConfigOverride({
+    maxConcurrentSessions: next.maxConcurrentSessions,
+    dailyQuotaSec: next.dailyQuotaSec,
+    maxDurationSec: next.maxDurationSec,
+  });
+
+  return next;
+}
+
+export async function getLiveAdminRuntimeStats(): Promise<LiveAdminStats> {
+  const cfg = await getEffectiveLiveConfig();
+  if (isConvexAuthConfigured()) {
+    const convexServer = getConvexAuthNextServer();
+    if (convexServer) {
+      try {
+        const remote = await convexServer.fetchAuthQuery(
+          api.liveScheduler.getLiveRuntimeStats,
+          {}
+        );
+        if (remote) {
+          return {
+            activeDuplexLeases: remote.activeDuplexLeases,
+            queueLength: remote.queueLength,
+            maxConcurrentSessions: cfg.maxConcurrentSessions,
+          };
+        }
+      } catch {
+        // fall through
+      }
+    }
+  }
+  const localStats = getInMemoryLiveScheduler().getStats();
+  return {
+    activeDuplexLeases: localStats.activeLeases,
+    queueLength: localStats.queueLength,
+    maxConcurrentSessions: cfg.maxConcurrentSessions,
+  };
+}
+
+function resolveUpstreamLiveModel(
+  model: LiveModelId,
+  cfg?: LiveAdminConfig
+): string {
+  if (model === LIVE_MODELS.DUPLEX) {
+    return (
+      cfg?.duplexUpstreamModel ||
+      process.env.GEMINI_LIVE_DUPLEX_MODEL?.trim() ||
+      LIVE_MODELS.DUPLEX
+    );
+  }
+  return (
+    cfg?.standardUpstreamModel ||
+    process.env.GEMINI_LIVE_STANDARD_MODEL?.trim() ||
+    LIVE_MODELS.STANDARD
+  );
 }
 
 function buildLiveSystemInstruction(
@@ -76,8 +261,9 @@ export async function mintLiveEphemeralToken(params: {
   maxDurationSec: number;
   language: string;
   context?: LiveSessionContext;
+  config?: LiveAdminConfig;
 }): Promise<{ token: string | null; upstreamModel: string; unavailableReason?: string }> {
-  const upstreamModel = resolveUpstreamLiveModel(params.model);
+  const upstreamModel = resolveUpstreamLiveModel(params.model, params.config);
   const apiKey = getConfiguredGeminiApiKey();
   if (!apiKey) {
     return {
@@ -143,7 +329,7 @@ export async function mintLiveEphemeralToken(params: {
 }
 
 export async function getLiveDailyQuota(userId: string): Promise<LiveDailyQuotaSummary> {
-  const cfg = readSchedulerConfigFromEnv();
+  const cfg = await getEffectiveLiveConfig();
   if (isConvexAuthConfigured()) {
     const convexServer = getConvexAuthNextServer();
     if (convexServer) {
@@ -166,7 +352,7 @@ export async function buildLive1GrantedResponse(params: {
   fallbackReason: FallbackReason;
   context?: LiveSessionContext;
 }): Promise<LiveSessionGranted | QuotaExceededError> {
-  const cfg = readSchedulerConfigFromEnv();
+  const cfg = await getEffectiveLiveConfig();
   let sessionId: string | null = null;
   let maxDurationSec = cfg.maxDurationSec;
   let sessionExpiresAt = Date.now() + cfg.maxDurationSec * 1000;
@@ -229,6 +415,7 @@ export async function buildLive1GrantedResponse(params: {
     maxDurationSec,
     language: params.language,
     context: params.context,
+    config: cfg,
   });
 
   return {
@@ -254,7 +441,8 @@ export async function buildLive1GrantedResponse(params: {
 async function buildDuplexGrantedResponse(
   lease: DuplexLeaseRecord,
   dailyQuota: LiveDailyQuotaSummary,
-  context?: LiveSessionContext
+  context?: LiveSessionContext,
+  config?: LiveAdminConfig
 ): Promise<LiveSessionGranted> {
   const remainingSec = Math.max(
     1,
@@ -269,6 +457,7 @@ async function buildDuplexGrantedResponse(
     maxDurationSec: remainingSec,
     language: lease.language,
     context,
+    config,
   });
 
   return {
@@ -316,7 +505,7 @@ export async function acquireDuplexSlotOrQueue(params: {
   language: string;
   context?: LiveSessionContext;
 }): Promise<LiveSessionGranted | LiveSessionQueued | QuotaExceededError> {
-  const cfg = readSchedulerConfigFromEnv();
+  const cfg = await getEffectiveLiveConfig();
 
   if (isConvexAuthConfigured()) {
     const convexServer = getConvexAuthNextServer();
@@ -345,7 +534,8 @@ export async function acquireDuplexSlotOrQueue(params: {
           return buildDuplexGrantedResponse(
             result.lease,
             result.dailyQuota,
-            params.context
+            params.context,
+            cfg
           );
         }
 
@@ -376,7 +566,7 @@ export async function acquireDuplexSlotOrQueue(params: {
     };
   }
   if (res.status === 'granted') {
-    return buildDuplexGrantedResponse(res.lease, res.dailyQuota, params.context);
+    return buildDuplexGrantedResponse(res.lease, res.dailyQuota, params.context, cfg);
   }
 
   return buildQueuedResponse({
@@ -393,7 +583,7 @@ export async function pollDuplexQueueStatus(params: {
   queueId?: string;
   context?: LiveSessionContext;
 }): Promise<LiveQueueStatusResponse> {
-  const cfg = readSchedulerConfigFromEnv();
+  const cfg = await getEffectiveLiveConfig();
 
   if (isConvexAuthConfigured()) {
     const convexServer = getConvexAuthNextServer();
@@ -413,7 +603,8 @@ export async function pollDuplexQueueStatus(params: {
           return buildDuplexGrantedResponse(
             result.lease,
             result.dailyQuota,
-            params.context
+            params.context,
+            cfg
           );
         }
         if (result.status === 'queued') {
@@ -438,7 +629,7 @@ export async function pollDuplexQueueStatus(params: {
   const scheduler = getInMemoryLiveScheduler();
   const res = scheduler.pollQueue(params.userId, params.queueId);
   if (res.status === 'granted') {
-    return buildDuplexGrantedResponse(res.lease, res.dailyQuota, params.context);
+    return buildDuplexGrantedResponse(res.lease, res.dailyQuota, params.context, cfg);
   }
   if (res.status === 'queued') {
     return buildQueuedResponse({
@@ -459,7 +650,7 @@ export async function sendDuplexHeartbeat(params: {
   | { ok: true; payload: LiveHeartbeatResponse }
   | { ok: false; status: number; error: string }
 > {
-  const cfg = readSchedulerConfigFromEnv();
+  const cfg = await getEffectiveLiveConfig();
   const isLive1 = params.sessionId.startsWith('live1_');
 
   if (isLive1) {
@@ -599,7 +790,7 @@ export async function releaseLiveSlot(params: {
   sessionId?: string;
   queueId?: string;
 }): Promise<{ released: boolean; dailyQuota?: LiveDailyQuotaSummary }> {
-  const cfg = readSchedulerConfigFromEnv();
+  const cfg = await getEffectiveLiveConfig();
 
   if (isConvexAuthConfigured()) {
     const convexServer = getConvexAuthNextServer();

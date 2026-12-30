@@ -47,6 +47,23 @@ export interface LiveDailyQuotaSummary {
   remainingSec: number;
 }
 
+export interface LiveAdminConfig {
+  duplexEnabled: boolean;
+  maxConcurrentSessions: number;
+  dailyQuotaSec: number;
+  maxDurationSec: number;
+  duplexUpstreamModel: string;
+  standardUpstreamModel: string;
+  updatedAt?: number;
+  updatedBy?: string;
+}
+
+export interface LiveAdminStats {
+  activeDuplexLeases: number;
+  queueLength: number;
+  maxConcurrentSessions: number;
+}
+
 export interface LiveSessionGranted {
   status: 'granted';
   model: LiveModelId;

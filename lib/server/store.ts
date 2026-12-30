@@ -29,6 +29,7 @@ import type {
   AiStudentAnalysis,
 } from '@/lib/core/ai-types';
 import type { StoredAiUsageEntry } from '@/lib/core/ai-quota';
+import type { LiveAdminConfig } from '@/lib/live/types';
 import { LEARNITY_PLANS } from '@/lib/core/plans';
 import type {
   CodingChallenge,
@@ -131,6 +132,7 @@ export interface ServerStore {
   aiQuizDrafts: AiQuizDraft[];
   aiStudentAnalyses: Record<string, AiStudentAnalysis>;
   aiUsageQuotas: StoredAiUsageEntry[];
+  liveConfig?: LiveAdminConfig;
   // Explicit tombstones so migrations never resurrect admin-deleted seeded entities
   deletedCourseIds?: string[];
   deletedQuizIds?: string[];

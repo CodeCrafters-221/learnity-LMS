@@ -8,6 +8,7 @@ import {
 import {
   acquireDuplexSlotOrQueue,
   buildLive1GrantedResponse,
+  getEffectiveLiveConfig,
   releaseLiveSlot,
 } from '@/lib/live/server-session';
 import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
@@ -115,12 +116,13 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  // 2. Duplex not opted in -> standard gemini-live-1
-  if (!optInDuplex) {
+  // 2. Duplex not opted in OR disabled globally by admin -> standard gemini-live-1
+  const liveConfig = await getEffectiveLiveConfig();
+  if (!optInDuplex || !liveConfig.duplexEnabled) {
     const granted = await buildLive1GrantedResponse({
       userId: actor.id,
       language,
-      fallbackReason: 'opt_in_disabled',
+      fallbackReason: !liveConfig.duplexEnabled ? 'slot_unavailable' : 'opt_in_disabled',
       context,
     });
     if (granted.status === 'quota_exceeded') {

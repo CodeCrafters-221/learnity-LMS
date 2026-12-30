@@ -6,7 +6,8 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from './_generated/server';
-import { getOptionalAuthUser, requireAuthUser } from './lib/rbac';
+import { getOptionalAuthUser, isAdminRole, requireAuthUser } from './lib/rbac';
+import { throwAppError } from './lib/errors';
 
 const HEARTBEAT_GRACE_MS = 75_000;
 const QUEUE_ENTRY_TTL_MS = 45_000;
@@ -798,6 +799,105 @@ export const getMyLiveQueueSnapshot = query({
       myQueueId: myQueueIdx >= 0 ? activeQueue[myQueueIdx].queueId : null,
       dailyQuota,
     };
+  },
+});
+
+export const getLiveConfig = query({
+  args: {},
+  handler: async (ctx) => {
+    const row = await ctx.db
+      .query('liveConfig')
+      .withIndex('by_key', (q) => q.eq('key', 'default'))
+      .unique();
+    if (!row) return null;
+    return {
+      duplexEnabled: row.duplexEnabled,
+      maxConcurrentSessions: row.maxConcurrentSessions,
+      dailyQuotaSec: row.dailyQuotaSec,
+      maxDurationSec: row.maxDurationSec,
+      duplexUpstreamModel: row.duplexUpstreamModel,
+      standardUpstreamModel: row.standardUpstreamModel,
+      updatedAt: row.updatedAt,
+      updatedBy: row.updatedBy,
+    };
+  },
+});
+
+export const updateLiveConfig = mutation({
+  args: {
+    duplexEnabled: v.boolean(),
+    maxConcurrentSessions: v.number(),
+    dailyQuotaSec: v.number(),
+    maxDurationSec: v.number(),
+    duplexUpstreamModel: v.string(),
+    standardUpstreamModel: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    if (!isAdminRole(auth.role)) {
+      throwAppError('FORBIDDEN', 'Réservé aux administrateurs.');
+    }
+
+    const maxConcurrentSessions = clampConcurrent(args.maxConcurrentSessions);
+    const dailyQuotaSec = clampDailyQuotaSec(args.dailyQuotaSec);
+    const maxDurationSec = clampDurationSec(args.maxDurationSec, dailyQuotaSec);
+    const duplexUpstreamModel =
+      args.duplexUpstreamModel.trim().slice(0, 100) || 'gemini-live-duplex-1';
+    const standardUpstreamModel =
+      args.standardUpstreamModel.trim().slice(0, 100) || 'gemini-live-1';
+    const now = Date.now();
+
+    const existing = await ctx.db
+      .query('liveConfig')
+      .withIndex('by_key', (q) => q.eq('key', 'default'))
+      .unique();
+
+    const doc = {
+      key: 'default' as const,
+      duplexEnabled: args.duplexEnabled,
+      maxConcurrentSessions,
+      dailyQuotaSec,
+      maxDurationSec,
+      duplexUpstreamModel,
+      standardUpstreamModel,
+      updatedAt: now,
+      updatedBy: auth.name,
+    };
+
+    if (existing) {
+      await ctx.db.patch(existing._id, doc);
+    } else {
+      await ctx.db.insert('liveConfig', doc);
+    }
+
+    return {
+      duplexEnabled: doc.duplexEnabled,
+      maxConcurrentSessions: doc.maxConcurrentSessions,
+      dailyQuotaSec: doc.dailyQuotaSec,
+      maxDurationSec: doc.maxDurationSec,
+      duplexUpstreamModel: doc.duplexUpstreamModel,
+      standardUpstreamModel: doc.standardUpstreamModel,
+      updatedAt: doc.updatedAt,
+      updatedBy: doc.updatedBy,
+    };
+  },
+});
+
+export const getLiveRuntimeStats = query({
+  args: {},
+  handler: async (ctx) => {
+    const auth = await requireAuthUser(ctx);
+    if (!isAdminRole(auth.role)) {
+      throwAppError('FORBIDDEN', 'Réservé aux administrateurs.');
+    }
+    const now = Date.now();
+    const leases = await ctx.db.query('liveDuplexLeases').collect();
+    const activeDuplexLeases = leases.filter(
+      (l) => now < l.sessionExpiresAt && now < l.leaseExpiresAt
+    ).length;
+    const queue = await ctx.db.query('liveDuplexQueue').collect();
+    const queueLength = queue.filter((q) => now < q.expiresAt).length;
+    return { activeDuplexLeases, queueLength };
   },
 });
 

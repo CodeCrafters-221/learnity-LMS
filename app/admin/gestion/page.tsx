@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import {
   CreditCard,
   FolderTree,
+  Headphones,
   HelpCircle,
   MessageSquare,
   Newspaper,
@@ -28,6 +29,10 @@ const panelFallback = () => (
 
 const BlogPanel = dynamic(
   () => import('@/components/admin/BlogPanel').then((m) => m.BlogPanel),
+  { ssr: false, loading: panelFallback }
+);
+const LiveAiConfigPanel = dynamic(
+  () => import('@/components/admin/LiveAiConfigPanel').then((m) => m.LiveAiConfigPanel),
   { ssr: false, loading: panelFallback }
 );
 const CategoriesPanel = dynamic(
@@ -862,6 +867,7 @@ function AdminGestionInner({
               { id: 'moderation', label: 'Modération', icon: ShieldAlert, badge: pendingModerationCount },
               { id: 'communaute', label: 'Communauté', icon: MessageSquare },
               { id: 'blog', label: 'Blog', icon: Newspaper },
+              { id: 'live-ia', label: 'Coach Live IA', icon: Headphones },
             ].map((t) => {
               const Icon = t.icon;
               return (
@@ -1011,6 +1017,11 @@ function AdminGestionInner({
           {/* TAB: Blog */}
           <TabsContent value="blog" className="mt-0">
             <BlogPanel />
+          </TabsContent>
+
+          {/* TAB: Coach Live IA */}
+          <TabsContent value="live-ia" className="mt-0">
+            <LiveAiConfigPanel />
           </TabsContent>
         </Tabs>
       </div>
