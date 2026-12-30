@@ -199,8 +199,11 @@ export function PaymentsTab({
                         variant="outline"
                         size="xs"
                         onClick={() => {
-                          const userEmail = allUsers.find((u) => u.id === p.userId)?.email;
-                          void downloadPaymentReceiptPdf(p, { userEmail }).then(
+                          const user = allUsers.find((u) => u.id === p.userId);
+                          void downloadPaymentReceiptPdf(p, {
+                            userEmail: user?.email,
+                            userName: user?.name,
+                          }).then(
                             () => toast.success(`Reçu PDF « ${p.reference} » téléchargé.`),
                             () => toast.error('Impossible de générer le reçu PDF.')
                           );

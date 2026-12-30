@@ -103,6 +103,7 @@ async function renderWhatsAppLogoPng(size = 128): Promise<string | null> {
 
 export interface DownloadReceiptOptions {
   userEmail?: string;
+  userName?: string;
 }
 
 /**
@@ -270,20 +271,24 @@ export async function downloadPaymentReceiptPdf(
   doc.setTextColor(...SUBTLE);
   doc.text('FACTURÉ À', clientX + 16, y + 22);
 
+  const rawName = (options.userName || payment.userName || '').trim();
+  const displayName = rawName || 'Apprenant Learnity';
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11.5);
   doc.setTextColor(...INK);
-  doc.text(payment.userName, clientX + 16, y + 42);
+  const nameLines = doc.splitTextToSize(displayName, colW - 32) as string[];
+  doc.text(nameLines[0] ?? displayName, clientX + 16, y + 42);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(...MUTED);
   if (options.userEmail) {
-    doc.text(options.userEmail, clientX + 16, y + 58);
-    doc.text(`ID client : ${payment.userId}`, clientX + 16, y + 73);
-  } else {
-    doc.text(`ID client : ${payment.userId}`, clientX + 16, y + 58);
+    const emailLines = doc.splitTextToSize(options.userEmail, colW - 32) as string[];
+    doc.text(emailLines[0] ?? options.userEmail, clientX + 16, y + 58);
     doc.text('Compte apprenant vérifié', clientX + 16, y + 73);
+  } else {
+    doc.text('Compte apprenant vérifié', clientX + 16, y + 58);
   }
 
   // Transaction details table
