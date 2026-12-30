@@ -530,30 +530,22 @@ export default function AdminFormationsPage() {
             onClick={() => setQuickFilter('all')}
             className={`text-left rounded-2xl p-5 border transition-all cursor-pointer ${
               quickFilter === 'all'
-                ? 'bg-[#141413] text-white border-[#141413] shadow-sm'
-                : 'bg-white text-foreground border-border hover:border-[#D3CEC3]'
+                ? 'bg-secondary text-foreground border-foreground/35 shadow-xs'
+                : 'bg-card text-foreground border-border hover:border-input'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span
-                className={`text-xs font-semibold ${
-                  quickFilter === 'all' ? 'text-[#C9C4BB]' : 'text-muted-foreground'
-                }`}
-              >
+              <span className="text-xs font-semibold text-muted-foreground">
                 Catalogue total
               </span>
               <BookOpen
                 className={`w-4 h-4 ${
-                  quickFilter === 'all' ? 'text-[#FF7A4D]' : 'text-[#8C877E]'
+                  quickFilter === 'all' ? 'text-[#FF5218]' : 'text-muted-foreground'
                 }`}
               />
             </div>
             <p className="mt-3 text-3xl font-extrabold tabular-nums">{stats.total}</p>
-            <p
-              className={`mt-1 text-xs ${
-                quickFilter === 'all' ? 'text-[#A6A199]' : 'text-muted-foreground'
-              }`}
-            >
+            <p className="mt-1 text-xs text-muted-foreground">
               Score qualité moyen : {stats.avgHealth}%
             </p>
           </button>
@@ -563,13 +555,13 @@ export default function AdminFormationsPage() {
             onClick={() => setQuickFilter('Publié')}
             className={`text-left rounded-2xl p-5 border transition-all cursor-pointer ${
               quickFilter === 'Publié'
-                ? 'bg-[#EAF7EF] text-foreground border-[#1D9A56]'
-                : 'bg-white text-foreground border-border hover:border-[#C9EBD5]'
+                ? 'bg-success-subtle text-foreground border-success-border'
+                : 'bg-card text-foreground border-border hover:border-success-border'
             }`}
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-muted-foreground">Publiées & ouvertes</span>
-              <CheckCircle2 className="w-4 h-4 text-[#1D9A56]" />
+              <CheckCircle2 className="w-4 h-4 text-success-foreground" />
             </div>
             <p className="mt-3 text-3xl font-extrabold tabular-nums">{stats.publishedAvailable}</p>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -582,8 +574,8 @@ export default function AdminFormationsPage() {
             onClick={() => setQuickFilter('landing')}
             className={`text-left rounded-2xl p-5 border transition-all cursor-pointer ${
               quickFilter === 'landing'
-                ? 'bg-[#FFEFE8] text-foreground border-[#FF5218]'
-                : 'bg-white text-foreground border-border hover:border-[#FFD8C7]'
+                ? 'bg-accent text-foreground border-[#FF5218]/60'
+                : 'bg-card text-foreground border-border hover:border-[#FF5218]/40'
             }`}
           >
             <div className="flex items-center justify-between">
@@ -601,8 +593,8 @@ export default function AdminFormationsPage() {
             onClick={() => setQuickFilter('incomplete')}
             className={`text-left rounded-2xl p-5 border transition-all cursor-pointer ${
               quickFilter === 'incomplete'
-                ? 'bg-[#FEF3C7] text-foreground border-[#D97706]'
-                : 'bg-white text-foreground border-border hover:border-[#FDE293]'
+                ? 'bg-warning-subtle text-foreground border-warning-border'
+                : 'bg-card text-foreground border-border hover:border-warning-border'
             }`}
           >
             <div className="flex items-center justify-between">
@@ -729,7 +721,7 @@ export default function AdminFormationsPage() {
                     className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
                       active
                         ? 'bg-[#141413] text-white border-[#141413]'
-                        : 'bg-background text-[#57534E] border-border hover:border-[#CFCAC0] hover:text-foreground'
+                        : 'bg-background text-muted-foreground border-border hover:border-input hover:text-foreground'
                     }`}
                   >
                     <span>{pill.label}</span>
@@ -899,7 +891,7 @@ export default function AdminFormationsPage() {
                                 checked={isAvailable}
                                 disabled={busyCourseAction === `toggle:${c.id}:isAvailable`}
                                 onCheckedChange={() => void handleToggleVisibility(c.id, 'isAvailable')}
-                                className="data-checked:bg-[#1D9A56] data-unchecked:bg-[#D8D4CC]"
+                                className="data-checked:bg-[#1D9A56] data-unchecked:bg-input"
                               />
                               <span>Disponible</span>
                             </label>
@@ -911,7 +903,7 @@ export default function AdminFormationsPage() {
                                 onCheckedChange={() =>
                                   void handleToggleVisibility(c.id, 'showOnLanding')
                                 }
-                                className="data-checked:bg-[#FF5218] data-unchecked:bg-[#D8D4CC]"
+                                className="data-checked:bg-[#FF5218] data-unchecked:bg-input"
                               />
                               <span>Accueil</span>
                             </label>

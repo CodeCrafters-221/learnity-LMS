@@ -31,7 +31,7 @@ export function BrandLogo({
           />
         </span>
       ) : (
-        <span className="relative w-8 h-8 rounded-lg flex items-center justify-center shrink-0 overflow-hidden">
+        <span className="relative w-8 h-8 rounded-lg flex items-center justify-center shrink-0 overflow-hidden dark:bg-primary dark:p-[3px]">
           <Image
             src="/assets/aistudio/learnity-symbole-encre_d6a72ff1.png"
             alt=""
@@ -42,21 +42,21 @@ export function BrandLogo({
             priority
           />
           <Image
-            src="/assets/aistudio/learnity-symbole-orange_bec329c0.png"
+            src="/assets/aistudio/learnity-symbole-blanc_c5deaeab.png"
             alt=""
-            width={32}
-            height={32}
+            width={26}
+            height={26}
             referrerPolicy="no-referrer"
-            className="hidden dark:block w-8 h-8 object-contain"
+            className="hidden dark:block w-full h-full object-contain"
           />
         </span>
       )}
       <span
         className={`font-brand text-[22px] font-extrabold tracking-[-0.035em] leading-none ${
-          isDark ? 'text-white' : 'text-foreground dark:text-[#EAE4DA]'
+          isDark ? 'text-white' : 'text-foreground'
         }`}
       >
-        learnity
+        learn<span className={isDark ? 'text-[#FF5218]' : 'dark:text-[#FF5218]'}>ity</span>
       </span>
       {badge && (
         <span className="ml-1 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-[#FF5218] text-white">

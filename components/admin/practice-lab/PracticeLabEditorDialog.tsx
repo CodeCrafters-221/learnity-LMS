@@ -510,7 +510,7 @@ export function PracticeLabEditorDialog({
                   <div
                     className={`rounded-xl border p-3 space-y-1.5 text-xs ${
                       verifyResult.allPassed
-                        ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                        ? 'bg-success-subtle border-success-border text-success-foreground'
                         : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
                     }`}
                   >

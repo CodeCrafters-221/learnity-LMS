@@ -622,7 +622,7 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
               return (
                 <Card
                   key={`${item.kind}:${item.data.slug}`}
-                  className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none hover:border-[#D0CBC2] transition-colors"
+                  className="rounded-2xl border border-border bg-card ring-0 py-0 shadow-none hover:border-input transition-colors"
                 >
                   <CardContent className="p-4 flex flex-col justify-between h-full gap-3.5">
                     <div className="space-y-2.5">

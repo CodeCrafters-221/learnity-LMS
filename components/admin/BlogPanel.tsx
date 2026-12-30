@@ -271,7 +271,7 @@ export function BlogPanel() {
                   </TableCell>
                   <TableCell>
                     {post.status === 'published' ? (
-                      <Badge className="bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-[10px] font-bold">
+                      <Badge className="bg-success-subtle text-success-foreground border border-success-border text-[10px] font-bold">
                         Publié
                       </Badge>
                     ) : (

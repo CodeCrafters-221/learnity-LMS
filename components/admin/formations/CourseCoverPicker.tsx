@@ -625,7 +625,7 @@ export function CourseCoverPicker({
                       coverImageStorageId: null,
                     });
                   }}
-                  className="h-9 px-3 rounded-xl border-[#F5C6C6] bg-white text-[#D9383A] hover:bg-[#FEECEE] text-xs font-bold shrink-0 cursor-pointer gap-1"
+                  className="h-9 px-3 rounded-xl border-danger-border bg-card text-danger-foreground hover:bg-danger-subtle text-xs font-bold shrink-0 cursor-pointer gap-1"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Retirer</span>

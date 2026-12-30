@@ -380,7 +380,7 @@ export default function CommunityPage() {
                   className={`rounded-2xl border bg-white ring-0 py-0 shadow-none transition-colors ${
                     post.status === 'pinned'
                       ? 'border-[#F3D7B6] bg-[#FFFDF9]'
-                      : 'border-border hover:border-[#D8D4CC]'
+                      : 'border-border hover:border-input'
                   }`}
                 >
                   <CardContent className="p-5 flex items-start justify-between gap-4">

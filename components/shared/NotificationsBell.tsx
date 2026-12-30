@@ -97,7 +97,7 @@ function NotificationsBellInner({
             : 'Notifications'
         }
         aria-expanded={open}
-        className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-white text-[#4A4741] hover:text-foreground hover:border-[#D5D0C5] transition-colors cursor-pointer"
+        className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground hover:text-foreground hover:border-input transition-colors cursor-pointer"
       >
         <Bell className="w-4 h-4" />
         {unreadCount > 0 && (
@@ -138,7 +138,7 @@ function NotificationsBellInner({
             )}
           </div>
 
-          <div className="max-h-[340px] overflow-y-auto divide-y divide-[#F4F1EB]">
+          <div className="max-h-[340px] overflow-y-auto divide-y divide-border">
             {notifications.length === 0 ? (
               <div className="px-4 py-8 text-center">
                 <Bell className="w-6 h-6 text-[#B5B0A6] mx-auto mb-2" />

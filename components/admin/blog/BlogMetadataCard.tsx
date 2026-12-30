@@ -170,7 +170,7 @@ export function BlogMetadataCard({
                       className={`inline-flex items-center gap-2 h-8 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
                         active
                           ? 'border-[#141413] bg-background text-foreground'
-                          : 'border-border bg-white text-[#5C5953] hover:border-[#BDB8AD]'
+                          : 'border-border bg-card text-muted-foreground hover:border-input'
                       }`}
                     >
                       <span

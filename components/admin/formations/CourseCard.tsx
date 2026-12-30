@@ -53,7 +53,7 @@ export function CourseCard({
         : 'bg-[#A8A29E]';
 
   return (
-    <article className="group flex flex-col rounded-2xl bg-white border border-border hover:border-[#D3CEC3] hover:shadow-[0_12px_32px_-16px_rgba(20,20,19,0.14)] transition-all duration-200 overflow-hidden">
+    <article className="group flex flex-col rounded-2xl bg-white border border-border hover:border-input hover:shadow-[0_12px_32px_-16px_rgba(20,20,19,0.14)] transition-all duration-200 overflow-hidden">
       {/* Editorial Cover Banner */}
       <button
         type="button"
@@ -228,7 +228,7 @@ export function CourseCard({
               checked={isAvailable}
               onCheckedChange={() => onToggleVisibility(course.id, 'isAvailable')}
               aria-label={`Disponibilité de ${course.title}`}
-              className="data-checked:bg-[#1D9A56] data-unchecked:bg-[#D8D4CC]"
+              className="data-checked:bg-[#1D9A56] data-unchecked:bg-input"
             />
           </label>
 
@@ -239,7 +239,7 @@ export function CourseCard({
               checked={onLanding}
               onCheckedChange={() => onToggleVisibility(course.id, 'showOnLanding')}
               aria-label={`Mise en avant sur l'accueil de ${course.title}`}
-              className="data-checked:bg-[#FF5218] data-unchecked:bg-[#D8D4CC]"
+              className="data-checked:bg-[#FF5218] data-unchecked:bg-input"
             />
           </label>
         </div>

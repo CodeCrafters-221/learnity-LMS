@@ -257,7 +257,7 @@ export function GhostTextarea({
                   e.preventDefault();
                   acceptSuggestion();
                 }}
-                className="inline-flex items-center gap-1 rounded-md bg-muted hover:bg-[#E7E2D8] px-2 py-0.5 font-semibold text-foreground cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1 rounded-md bg-muted hover:bg-secondary px-2 py-0.5 font-semibold text-foreground cursor-pointer transition-colors"
               >
                 <CornerDownRight className="w-3 h-3 text-[#FF5218]" />
                 Accepter <kbd className="font-mono text-[10px] text-muted-foreground">Tab</kbd>

@@ -111,7 +111,7 @@ export default function LeaderboardPage() {
                             ? 'text-amber-500'
                             : rank === 2
                               ? 'text-slate-400'
-                              : 'text-amber-700'
+                              : 'text-warning-foreground'
                         }`}
                       />
                     </div>
@@ -180,7 +180,7 @@ export default function LeaderboardPage() {
                           : peer.rank === 2
                             ? 'text-slate-500'
                             : peer.rank === 3
-                              ? 'text-amber-800'
+                              ? 'text-warning-foreground'
                               : 'text-muted-foreground'
                       }`}
                     >

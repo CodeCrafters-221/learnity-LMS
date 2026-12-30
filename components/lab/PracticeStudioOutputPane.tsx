@@ -207,7 +207,7 @@ export function PracticeStudioOutputPane({
             <span
               className={`text-[10px] font-mono px-1 rounded ${
                 execution?.allPassed
-                  ? 'bg-emerald-500/20 text-emerald-700'
+                  ? 'bg-success-subtle text-success-foreground'
                   : 'bg-muted text-muted-foreground'
               }`}
             >
@@ -354,8 +354,8 @@ export function PracticeStudioOutputPane({
                 <div
                   className={`rounded-xl p-3 border text-xs font-semibold flex items-center justify-between ${
                     execution.allPassed
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                      ? 'bg-success-subtle border-success-border text-success-foreground'
+                      : 'bg-warning-subtle border-warning-border text-warning-foreground'
                   }`}
                 >
                   <span>

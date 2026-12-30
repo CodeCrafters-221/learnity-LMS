@@ -64,7 +64,7 @@ export function LessonSidebar({
                               : isQuiz
                                 ? 'border border-input text-muted-foreground'
                                 : unlocked
-                                  ? 'border border-[#BDB8AF] text-muted-foreground'
+                                  ? 'border border-input text-muted-foreground'
                                   : 'bg-muted text-[#8D8982]'
                         }`}
                       >
@@ -174,7 +174,7 @@ export function LessonMobileProgrammeList({
                         ? 'border border-input text-muted-foreground'
                         : !unlocked
                           ? 'bg-muted text-[#8D8982]'
-                          : 'border border-[#BDB8AF] text-muted-foreground'
+                          : 'border border-input text-muted-foreground'
                 }`}
               >
                 {done ? (

@@ -887,7 +887,7 @@ export default function AdminRenforcementPage() {
                 className={`text-left px-3.5 py-2.5 rounded-xl border transition-colors cursor-pointer flex items-center gap-3 ${
                   active
                     ? 'bg-white border-[#141413] shadow-xs'
-                    : 'bg-background border-border hover:border-[#BDB8AF]'
+                    : 'bg-background border-border hover:border-input'
                 }`}
               >
                 <span

@@ -66,7 +66,7 @@ export function SidebarAccountMenu({
               'w-56 rounded-2xl p-2 shadow-xl outline-none border space-y-1',
               isDark
                 ? 'bg-[#1B1A18] border-[#2F2D29] text-white'
-                : 'bg-white border-[#E5E0D7] text-foreground'
+                : 'bg-card border-border text-foreground'
             )}
           >
             {links.length > 0 && (

@@ -243,7 +243,7 @@ export function CategoriesPanel() {
               key={cat._id}
               className={`rounded-2xl border bg-white ring-0 py-0 shadow-none transition-colors ${
                 cat.isActive
-                  ? 'border-border hover:border-[#D0CBC0]'
+                  ? 'border-border hover:border-input'
                   : 'border-dashed border-input opacity-75'
               }`}
             >
@@ -258,7 +258,7 @@ export function CategoriesPanel() {
                         variant="outline"
                         className={`text-[10px] font-bold px-2 py-0.5 h-auto ${
                           cat.isActive
-                            ? 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]'
+                            ? 'bg-success-subtle text-success-foreground border-success-border'
                             : 'bg-muted text-[#5C5953] border-input'
                         }`}
                       >
@@ -277,7 +277,7 @@ export function CategoriesPanel() {
                       disabled={togglingId === cat._id}
                       onCheckedChange={() => void handleToggleActive(cat)}
                       aria-label={`Activer ou désactiver ${cat.domain}`}
-                      className="mr-1 data-checked:bg-[#1D9A56] data-unchecked:bg-[#D8D4CC]"
+                      className="mr-1 data-checked:bg-[#1D9A56] data-unchecked:bg-input"
                     />
                     <Button
                       type="button"
@@ -445,7 +445,7 @@ export function CategoriesPanel() {
                 <Switch
                   checked={isActive}
                   onCheckedChange={setIsActive}
-                  className="data-checked:bg-[#1D9A56] data-unchecked:bg-[#D8D4CC]"
+                  className="data-checked:bg-[#1D9A56] data-unchecked:bg-input"
                 />
               </label>
             )}

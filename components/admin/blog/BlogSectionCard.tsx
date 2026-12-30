@@ -250,7 +250,7 @@ export function BlogSectionCard({
               type="button"
               disabled={actionsDisabled}
               onClick={() => setCustomOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-muted hover:bg-[#E7E2D8] text-[11px] font-semibold text-[#5C5953] transition-colors disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-muted hover:bg-secondary text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 cursor-pointer"
             >
               Demander…
             </button>

@@ -107,7 +107,7 @@ export function AuthRegisterProfileStep({
                 className={`flex items-start gap-2.5 p-3 rounded-xl border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] ${
                   selected
                     ? 'bg-[#FFEFE8] border-[#FF5218] text-foreground'
-                    : 'bg-white border-border text-foreground hover:border-[#D8D4CC]'
+                    : 'bg-card border-border text-foreground hover:border-input'
                 }`}
               >
                 <span

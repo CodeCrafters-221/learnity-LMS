@@ -138,7 +138,7 @@ function CollapsedGroupFlyout({
               'w-56 rounded-2xl p-2 shadow-xl outline-none border',
               isDark
                 ? 'bg-[#1B1A18] border-[#2F2D29] text-white'
-                : 'bg-white border-[#E5E0D7] text-foreground'
+                : 'bg-card border-border text-foreground'
             )}
           >
             <div className="flex items-center justify-between px-2.5 py-1.5 mb-1">

@@ -259,12 +259,12 @@ export function ProfileSecurityTab({
         </CardContent>
       </Card>
 
-      <Card className="rounded-2xl border border-rose-200 bg-rose-50/40 ring-0 py-0 shadow-none">
+      <Card className="rounded-2xl border border-danger-border bg-danger-subtle ring-0 py-0 shadow-none">
         <CardHeader className="px-6 pt-6 pb-2">
-          <CardTitle className="text-base font-extrabold text-rose-900">
+          <CardTitle className="text-base font-extrabold text-danger-foreground">
             Zone dangereuse — Suppression de compte
           </CardTitle>
-          <CardDescription className="text-xs text-rose-800/80">
+          <CardDescription className="text-xs text-danger-foreground/85">
             Supprime définitivement ton compte, ta progression, tes quiz, tes projets IDE,
             ton historique IA et tes brouillons locaux. Les paiements et discussions publiques
             sont anonymisés.
@@ -276,15 +276,15 @@ export function ProfileSecurityTab({
               type="button"
               variant="outline"
               onClick={() => setDeleteDialogOpen(true)}
-              className="px-4 h-10 rounded-xl border-rose-300 text-rose-700 hover:bg-rose-100 hover:text-rose-800 text-xs font-bold cursor-pointer"
+              className="px-4 h-10 rounded-xl border-danger-border bg-card text-danger-foreground hover:bg-danger-subtle text-xs font-bold cursor-pointer"
             >
               Supprimer définitivement mon compte
             </Button>
           ) : (
-            <div className="space-y-3 rounded-xl border border-rose-200 bg-white p-4">
+            <div className="space-y-3 rounded-xl border border-danger-border bg-card p-4">
               <Label
                 htmlFor="delete-account-confirm"
-                className="text-xs font-bold text-rose-900"
+                className="text-xs font-bold text-danger-foreground"
               >
                 Tape <span className="font-mono">SUPPRIMER</span> pour confirmer la
                 suppression irréversible :
@@ -295,7 +295,7 @@ export function ProfileSecurityTab({
                 onChange={(e) => setDeleteConfirmText(e.target.value)}
                 placeholder="SUPPRIMER"
                 disabled={deletingAccount}
-                className="h-10 rounded-xl border-rose-200 text-sm"
+                className="h-10 rounded-xl border-danger-border text-sm"
               />
               <div className="flex flex-wrap gap-2">
                 <Button
