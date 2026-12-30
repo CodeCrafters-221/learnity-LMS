@@ -1,7 +1,12 @@
 'use client';
 
 import type { PaymentRecord } from '@/lib/core/types';
-import { getContactEmail } from '@/lib/seo/config';
+import { getContactEmail, getSiteHost, getSiteUrl } from '@/lib/seo/config';
+import {
+  fitTextFontSize,
+  loadImageAsDataUrl,
+  sanitizePdfText,
+} from '@/lib/client/pdf-utils';
 
 function formatPaymentMethod(method: PaymentRecord['method']): string {
   switch (method) {
@@ -19,7 +24,7 @@ function formatPaymentMethod(method: PaymentRecord['method']): string {
 }
 
 function formatFcfa(amount: number): string {
-  // Use regular spaces so jsPDF Helvetica never renders odd narrow-nbsp glyphs
+  // Regular spaces so jsPDF Helvetica never renders odd narrow-nbsp glyphs
   return `${Math.round(amount)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} FCFA`;
@@ -43,36 +48,22 @@ function formatReceiptDate(rawDate: string, paymentId?: string): string {
         hour: '2-digit',
         minute: '2-digit',
       });
-      return `${datePart} à ${timePart}`;
+      return sanitizePdfText(`${datePart} à ${timePart}`);
     }
   }
 
   const parsed = Date.parse(rawDate);
   if (!Number.isNaN(parsed)) {
-    return new Date(parsed).toLocaleDateString('fr-FR', {
-      day: '2-digit',
-      month: 'long',
-      year: 'numeric',
-    });
+    return sanitizePdfText(
+      new Date(parsed).toLocaleDateString('fr-FR', {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+      })
+    );
   }
 
-  return rawDate;
-}
-
-async function loadImageAsDataUrl(url: string): Promise<string | null> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const blob = await res.blob();
-    return await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error('read failed'));
-      reader.readAsDataURL(blob);
-    });
-  } catch {
-    return null;
-  }
+  return sanitizePdfText(rawDate);
 }
 
 async function renderWhatsAppLogoPng(size = 128): Promise<string | null> {
@@ -106,10 +97,81 @@ export interface DownloadReceiptOptions {
   userName?: string;
 }
 
+type RgbTuple = [number, number, number];
+
+interface StatusVisualTheme {
+  bannerBg: RgbTuple;
+  bannerBorder: RgbTuple;
+  accent: RgbTuple;
+  subtitleColor: RgbTuple;
+  bannerTitle: string;
+  bannerSubtitle: string;
+  tableStatusText: string;
+  totalLabel: string;
+  stampLabel: string;
+  signatureCaption: string;
+}
+
+function resolveStatusTheme(
+  status: PaymentRecord['status'],
+  isWhatsApp: boolean
+): StatusVisualTheme {
+  if (status === 'refunded') {
+    return {
+      bannerBg: [254, 236, 238],
+      bannerBorder: [245, 194, 199],
+      accent: [200, 30, 30],
+      subtitleColor: [148, 36, 36],
+      bannerTitle: 'Paiement remboursé',
+      bannerSubtitle:
+        'Cette transaction a été remboursée et enregistrée par l\'équipe Learnity.',
+      tableStatusText: 'Remboursé',
+      totalLabel: 'TOTAL REMBOURSÉ',
+      stampLabel: 'REMBOURSÉ',
+      signatureCaption: 'Remboursement enregistré',
+    };
+  }
+
+  if (status === 'pending') {
+    return {
+      bannerBg: [254, 243, 199],
+      bannerBorder: [247, 211, 118],
+      accent: [180, 83, 9],
+      subtitleColor: [133, 68, 14],
+      bannerTitle: 'Paiement en attente de validation',
+      bannerSubtitle:
+        'Votre règlement est en cours de vérification par l\'équipe Learnity.',
+      tableStatusText: 'En attente de validation',
+      totalLabel: 'MONTANT EN ATTENTE',
+      stampLabel: 'EN ATTENTE',
+      signatureCaption: 'En cours de vérification',
+    };
+  }
+
+  return {
+    bannerBg: [234, 247, 239],
+    bannerBorder: [184, 228, 201],
+    accent: [21, 128, 61],
+    subtitleColor: [34, 96, 61],
+    bannerTitle: isWhatsApp
+      ? 'Paiement validé avec succès via WhatsApp'
+      : 'Paiement validé avec succès',
+    bannerSubtitle: isWhatsApp
+      ? 'Règlement vérifié et confirmé par l\'équipe Learnity (Wave / Orange Money).'
+      : 'Accès activé immédiatement sur votre compte apprenant Learnity.',
+    tableStatusText: isWhatsApp
+      ? 'Validé avec succès (WhatsApp)'
+      : 'Validé avec succès (Payé)',
+    totalLabel: 'TOTAL RÉGLÉ',
+    stampLabel: 'PAYÉ',
+    signatureCaption: 'Reçu certifié & validé',
+  };
+}
+
 /**
- * Generates and downloads a harmonized A4 PDF receipt for a payment,
- * including the Learnity logo (header & official signature seal) and
- * the WhatsApp badge when paid via WhatsApp.
+ * Generates and downloads a branded A4 PDF receipt for a payment,
+ * aligned with Learnity's dark-header identity, dynamic status styling,
+ * vector validation stamp, and zero exposure of internal user IDs.
  */
 export async function downloadPaymentReceiptPdf(
   payment: PaymentRecord,
@@ -128,121 +190,144 @@ export async function downloadPaymentReceiptPdf(
   const contentW = pageW - marginX * 2;
 
   const isWhatsApp = payment.method === 'whatsapp';
+  const statusTheme = resolveStatusTheme(payment.status, isWhatsApp);
   const receiptDateLabel = formatReceiptDate(payment.date, payment.id);
-  const [logoInk, logoOrange, whatsAppIcon] = await Promise.all([
-    loadImageAsDataUrl('/assets/aistudio/learnity-symbole-encre_d6a72ff1.png'),
+  const safeReference = sanitizePdfText(payment.reference);
+  const safeLabel = sanitizePdfText(payment.label);
+  const displayName = sanitizePdfText(
+    (options.userName || payment.userName || '').trim() || 'Apprenant Learnity'
+  );
+  const safeEmail = options.userEmail ? sanitizePdfText(options.userEmail.trim()) : '';
+  const contactEmail = sanitizePdfText(getContactEmail());
+  const siteUrl = getSiteUrl();
+  const siteHost = sanitizePdfText(getSiteHost());
+
+  doc.setProperties({
+    title: `Reçu Learnity ${safeReference} - ${displayName}`,
+    subject: `Reçu de paiement pour ${safeLabel}`,
+    author: 'Learnity LMS',
+    creator: 'Learnity LMS',
+  });
+
+  const [logoWhite, logoOrange, whatsAppIcon] = await Promise.all([
+    loadImageAsDataUrl('/assets/aistudio/learnity-symbole-blanc_c5deaeab.png'),
     loadImageAsDataUrl('/assets/aistudio/learnity-symbole-orange_bec329c0.png'),
     isWhatsApp ? renderWhatsAppLogoPng(128) : Promise.resolve(null),
   ]);
 
-  // Colors
-  const INK: [number, number, number] = [20, 20, 19];
-  const MUTED: [number, number, number] = [110, 107, 101];
-  const SUBTLE: [number, number, number] = [150, 146, 138];
-  const CREAM: [number, number, number] = [250, 248, 245];
-  const BORDER: [number, number, number] = [232, 229, 222];
-  const ORANGE: [number, number, number] = [255, 82, 24];
-  const GREEN_BG: [number, number, number] = [234, 247, 239];
-  const GREEN_BORDER: [number, number, number] = [184, 228, 201];
-  const GREEN_TEXT: [number, number, number] = [21, 128, 61];
-  const WHATSAPP_GREEN: [number, number, number] = [37, 211, 102];
+  // Brand palette
+  const INK: RgbTuple = [20, 20, 19];
+  const DARK_MUTED: RgbTuple = [189, 184, 175];
+  const MUTED: RgbTuple = [110, 107, 101];
+  const SUBTLE: RgbTuple = [150, 146, 138];
+  const CREAM: RgbTuple = [250, 248, 245];
+  const BORDER: RgbTuple = [232, 229, 222];
+  const ORANGE: RgbTuple = [255, 82, 24];
+  const WHATSAPP_GREEN: RgbTuple = [37, 211, 102];
 
-  // Outer warm canvas background
+  // Clean white page canvas
   doc.setFillColor(255, 255, 255);
   doc.rect(0, 0, pageW, pageH, 'F');
 
-  // Top brand accent strip
+  // ── 1. Dark Brand Header (matching site & Brevo emails) ──
+  const headerH = 122;
+  doc.setFillColor(...INK);
+  doc.rect(0, 0, pageW, headerH, 'F');
+
+  // Top orange accent strip & crisp bottom orange hairline
   doc.setFillColor(...ORANGE);
-  doc.rect(0, 0, pageW, 8, 'F');
+  doc.rect(0, 0, pageW, 6, 'F');
+  doc.rect(0, headerH - 2, pageW, 2, 'F');
 
-  // Soft outer frame card (harmonized A4 composition)
-  doc.setFillColor(...CREAM);
-  doc.roundedRect(marginX - 10, 32, contentW + 20, 108, 14, 14, 'F');
-  doc.setDrawColor(...BORDER);
-  doc.setLineWidth(1);
-  doc.roundedRect(marginX - 10, 32, contentW + 20, 108, 14, 14, 'S');
-
-  // Header left: Learnity Logo + wordmark
-  if (logoInk) {
-    doc.addImage(logoInk, 'PNG', marginX + 12, 58, 38, 38);
+  // Header left: Learnity white logo + wordmark
+  const headerLogo = logoWhite || logoOrange;
+  if (headerLogo) {
+    doc.addImage(headerLogo, 'PNG', marginX, 42, 38, 38);
   }
+  const brandTextX = marginX + (headerLogo ? 50 : 0);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(22);
-  doc.setTextColor(...INK);
-  doc.text('learnity', marginX + (logoInk ? 58 : 12), 81);
+  doc.setTextColor(255, 255, 255);
+  doc.text('learnity', brandTextX, 62);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
-  doc.setTextColor(...MUTED);
-  doc.text('Plateforme LMS & Renforcement UNCHK', marginX + (logoInk ? 58 : 12), 96);
+  doc.setTextColor(...DARK_MUTED);
+  doc.text('Plateforme LMS & Renforcement UNCHK', brandTextX, 78);
 
-  // Header right: Receipt title & reference badge
-  const rightX = pageW - marginX - 12;
+  // Header right: Receipt title, reference & emission date
+  const rightX = pageW - marginX;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
+  doc.setFontSize(9.5);
   doc.setTextColor(...ORANGE);
-  doc.text('REÇU DE PAIEMENT OFFICIEL', rightX, 62, { align: 'right' });
+  doc.text('REÇU DE PAIEMENT OFFICIEL', rightX, 46, { align: 'right' });
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.setTextColor(...INK);
-  doc.text(payment.reference, rightX, 82, { align: 'right' });
+  doc.setFontSize(14);
+  doc.setTextColor(255, 255, 255);
+  doc.text(safeReference, rightX, 66, { align: 'right' });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.2);
-  doc.setTextColor(...MUTED);
-  doc.text(`Émis le ${receiptDateLabel}`, rightX, 98, { align: 'right' });
+  doc.setFontSize(9);
+  doc.setTextColor(...DARK_MUTED);
+  doc.text(`Émis le ${receiptDateLabel}`, rightX, 82, { align: 'right' });
 
-  // Status Confirmation Banner
-  let y = 166;
-  doc.setFillColor(...GREEN_BG);
-  doc.setDrawColor(...GREEN_BORDER);
+  // ── 2. Dynamic Status Confirmation Banner ──
+  let y = 144;
+  const bannerH = 56;
+  doc.setFillColor(...statusTheme.bannerBg);
+  doc.setDrawColor(...statusTheme.bannerBorder);
   doc.setLineWidth(1);
-  doc.roundedRect(marginX, y, contentW, isWhatsApp ? 58 : 48, 12, 12, 'FD');
+  doc.roundedRect(marginX, y, contentW, bannerH, 12, 12, 'FD');
 
-  // Checkmark circle on left (or WhatsApp logo if WhatsApp!)
-  if (isWhatsApp && whatsAppIcon) {
-    doc.addImage(whatsAppIcon, 'PNG', marginX + 16, y + 13, 32, 32);
+  if (isWhatsApp && payment.status === 'paid' && whatsAppIcon) {
+    doc.addImage(whatsAppIcon, 'PNG', marginX + 16, y + 12, 32, 32);
   } else {
-    doc.setFillColor(...GREEN_TEXT);
-    doc.circle(marginX + 30, y + 24, 11, 'F');
+    const cx = marginX + 31;
+    const cy = y + 28;
+    doc.setFillColor(...statusTheme.accent);
+    doc.circle(cx, cy, 12, 'F');
     doc.setDrawColor(255, 255, 255);
     doc.setLineWidth(2);
-    doc.line(marginX + 25, y + 24, marginX + 28.5, y + 28);
-    doc.line(marginX + 28.5, y + 28, marginX + 35, y + 20);
+    if (payment.status === 'paid') {
+      doc.line(cx - 5, cy, cx - 1.5, cy + 4);
+      doc.line(cx - 1.5, cy + 4, cx + 5.5, cy - 4);
+    } else if (payment.status === 'pending') {
+      doc.line(cx, cy - 5, cx, cy + 1);
+      doc.line(cx, cy + 1, cx + 4, cy + 3.5);
+    } else {
+      doc.line(cx - 4, cy - 4, cx + 4, cy + 4);
+      doc.line(cx + 4, cy - 4, cx - 4, cy + 4);
+    }
   }
 
-  const bannerTextX = marginX + (isWhatsApp && whatsAppIcon ? 60 : 52);
+  const bannerTextX =
+    marginX + (isWhatsApp && payment.status === 'paid' && whatsAppIcon ? 60 : 54);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.setTextColor(...GREEN_TEXT);
-  doc.text(
-    isWhatsApp
-      ? 'Paiement validé avec succès via WhatsApp'
-      : 'Paiement validé avec succès',
-    bannerTextX,
-    y + (isWhatsApp ? 25 : 28)
-  );
-  if (isWhatsApp) {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.2);
-    doc.setTextColor(34, 96, 61);
-    doc.text(
-      'Règlement vérifié et confirmé par l’équipe Learnity (Wave / Orange Money).',
-      bannerTextX,
-      y + 41
-    );
-  }
+  doc.setFontSize(11.5);
+  doc.setTextColor(...statusTheme.accent);
+  doc.text(statusTheme.bannerTitle, bannerTextX, y + 24);
 
-  // Two-column details section (harmonized spacing)
-  y += isWhatsApp ? 82 : 72;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(...statusTheme.subtitleColor);
+  const bannerSubLines = doc.splitTextToSize(
+    statusTheme.bannerSubtitle,
+    contentW - (bannerTextX - marginX) - 16
+  ) as string[];
+  doc.text(bannerSubLines[0] ?? statusTheme.bannerSubtitle, bannerTextX, y + 40);
+
+  // ── 3. Two-Column Emitter & Client Cards (No internal user ID) ──
+  y += bannerH + 22;
+  const cardH = 96;
   const colGap = 16;
   const colW = (contentW - colGap) / 2;
 
   // Emitter card
   doc.setFillColor(...CREAM);
   doc.setDrawColor(...BORDER);
-  doc.roundedRect(marginX, y, colW, 92, 12, 12, 'FD');
+  doc.setLineWidth(1);
+  doc.roundedRect(marginX, y, colW, cardH, 12, 12, 'FD');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
@@ -250,87 +335,90 @@ export async function downloadPaymentReceiptPdf(
   doc.text('ÉMETTEUR', marginX + 16, y + 22);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11.5);
+  doc.setFontSize(12);
   doc.setTextColor(...INK);
   doc.text('Learnity LMS', marginX + 16, y + 42);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
+  doc.setFontSize(9.2);
   doc.setTextColor(...MUTED);
-  doc.text('Formation Tech & Renforcement UNCHK', marginX + 16, y + 58);
-  doc.text(`Dakar, Sénégal · ${getContactEmail()}`, marginX + 16, y + 73);
+  doc.text('Formation Tech & Renforcement UNCHK', marginX + 16, y + 59);
+  doc.text(`Dakar, Sénégal · ${contactEmail}`, marginX + 16, y + 75);
 
-  // Client card
+  // Client card (displays full name only — internal userId is strictly hidden)
   const clientX = marginX + colW + colGap;
   doc.setFillColor(...CREAM);
   doc.setDrawColor(...BORDER);
-  doc.roundedRect(clientX, y, colW, 92, 12, 12, 'FD');
+  doc.roundedRect(clientX, y, colW, cardH, 12, 12, 'FD');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(...SUBTLE);
   doc.text('FACTURÉ À', clientX + 16, y + 22);
 
-  const rawName = (options.userName || payment.userName || '').trim();
-  const displayName = rawName || 'Apprenant Learnity';
-
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11.5);
+  fitTextFontSize(doc, displayName, colW - 32, 12, 9.5);
   doc.setTextColor(...INK);
   const nameLines = doc.splitTextToSize(displayName, colW - 32) as string[];
   doc.text(nameLines[0] ?? displayName, clientX + 16, y + 42);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
+  doc.setFontSize(9.2);
   doc.setTextColor(...MUTED);
-  if (options.userEmail) {
-    const emailLines = doc.splitTextToSize(options.userEmail, colW - 32) as string[];
-    doc.text(emailLines[0] ?? options.userEmail, clientX + 16, y + 58);
-    doc.text('Compte apprenant vérifié', clientX + 16, y + 73);
+  if (safeEmail) {
+    fitTextFontSize(doc, safeEmail, colW - 32, 9.2, 8);
+    const emailLines = doc.splitTextToSize(safeEmail, colW - 32) as string[];
+    doc.text(emailLines[0] ?? safeEmail, clientX + 16, y + 59);
   } else {
-    doc.text('Compte apprenant vérifié', clientX + 16, y + 58);
+    doc.text('Titulaire du compte Learnity', clientX + 16, y + 59);
   }
 
-  // Transaction details table
-  y += 118;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
+  doc.setFontSize(8.5);
+  doc.setTextColor(21, 128, 61);
+  doc.text('Compte apprenant vérifié', clientX + 16, y + 76);
+
+  // ── 4. Transaction Details Table ──
+  y += cardH + 26;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.8);
   doc.setTextColor(...SUBTLE);
   doc.text('DÉTAIL DE LA TRANSACTION', marginX, y);
 
   y += 10;
+  const tableH = 192;
   doc.setDrawColor(...BORDER);
-  doc.roundedRect(marginX, y, contentW, 186, 12, 12, 'S');
+  doc.setLineWidth(1);
+  doc.roundedRect(marginX, y, contentW, tableH, 12, 12, 'S');
 
-  // Table Header
+  // Table header bar
   doc.setFillColor(...INK);
   doc.roundedRect(marginX, y, contentW, 34, 12, 12, 'F');
-  // Square off bottom corners of header bar
   doc.rect(marginX, y + 22, contentW, 12, 'F');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(255, 255, 255);
   doc.text('DÉSIGNATION', marginX + 16, y + 21);
-  doc.text('MÉTHODE', marginX + 260, y + 21);
+  doc.text('MÉTHODE', marginX + 264, y + 21);
   doc.text('MONTANT', pageW - marginX - 16, y + 21, { align: 'right' });
 
   // Row 1: Main offer / course
-  const row1Y = y + 60;
+  const row1Y = y + 58;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
+  doc.setFontSize(10.8);
   doc.setTextColor(...INK);
-  const labelLines = doc.splitTextToSize(payment.label, 225) as string[];
+  const labelLines = doc.splitTextToSize(safeLabel, 234) as string[];
   doc.text(labelLines.slice(0, 2), marginX + 16, row1Y);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(...MUTED);
   if (isWhatsApp && whatsAppIcon) {
-    doc.addImage(whatsAppIcon, 'PNG', marginX + 260, row1Y - 10, 14, 14);
-    doc.text('WhatsApp', marginX + 279, row1Y + 1);
+    doc.addImage(whatsAppIcon, 'PNG', marginX + 264, row1Y - 10, 14, 14);
+    doc.text('WhatsApp', marginX + 283, row1Y + 1);
   } else {
-    doc.text(formatPaymentMethod(payment.method), marginX + 260, row1Y);
+    doc.text(sanitizePdfText(formatPaymentMethod(payment.method)), marginX + 264, row1Y);
   }
 
   doc.setFont('helvetica', 'bold');
@@ -340,19 +428,19 @@ export async function downloadPaymentReceiptPdf(
     align: 'right',
   });
 
-  // Divider
+  // Subtle divider
   doc.setDrawColor(240, 237, 230);
-  doc.line(marginX + 16, y + 92, pageW - marginX - 16, y + 92);
+  doc.line(marginX + 16, y + 94, pageW - marginX - 16, y + 94);
 
   // Meta rows
   const metaY1 = y + 114;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
+  doc.setFontSize(9.3);
   doc.setTextColor(...MUTED);
   doc.text('Référence · Date', marginX + 16, metaY1);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(...INK);
-  doc.text(`${payment.reference}  ·  ${receiptDateLabel}`, pageW - marginX - 16, metaY1, {
+  doc.text(`${safeReference}  ·  ${receiptDateLabel}`, pageW - marginX - 16, metaY1, {
     align: 'right',
   });
 
@@ -361,37 +449,37 @@ export async function downloadPaymentReceiptPdf(
   doc.setTextColor(...MUTED);
   doc.text('Statut du paiement', marginX + 16, metaY2);
   doc.setFont('helvetica', 'bold');
-  doc.setTextColor(...GREEN_TEXT);
-  doc.text(
-    isWhatsApp ? 'Validé avec succès (WhatsApp)' : 'Validé avec succès (Payé)',
-    pageW - marginX - 16,
-    metaY2,
-    { align: 'right' }
-  );
+  doc.setTextColor(...statusTheme.accent);
+  doc.text(statusTheme.tableStatusText, pageW - marginX - 16, metaY2, {
+    align: 'right',
+  });
 
   // Total highlighted footer strip inside table card
+  const totalStripY = y + 150;
   doc.setFillColor(...CREAM);
-  doc.roundedRect(marginX + 1, y + 148, contentW - 2, 37, 11, 11, 'F');
-  doc.rect(marginX + 1, y + 148, contentW - 2, 12, 'F');
+  doc.roundedRect(marginX + 1, totalStripY, contentW - 2, 41, 11, 11, 'F');
+  doc.rect(marginX + 1, totalStripY, contentW - 2, 12, 'F');
   doc.setDrawColor(...BORDER);
-  doc.line(marginX, y + 148, pageW - marginX, y + 148);
+  doc.line(marginX, totalStripY, pageW - marginX, totalStripY);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(...INK);
-  doc.text('TOTAL RÉGLÉ', marginX + 16, y + 171);
+  doc.text(statusTheme.totalLabel, marginX + 16, totalStripY + 25);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
-  doc.setTextColor(...ORANGE);
-  doc.text(formatFcfa(payment.amountFcfa), pageW - marginX - 16, y + 172, {
+  doc.setFontSize(15.5);
+  doc.setTextColor(...(payment.status === 'paid' ? ORANGE : statusTheme.accent));
+  doc.text(formatFcfa(payment.amountFcfa), pageW - marginX - 16, totalStripY + 26, {
     align: 'right',
   });
 
-  // Signature & Official Validation Block
-  y += 224;
+  // ── 5. Mentions, Official Signature & Vector Status Stamp ──
+  y += tableH + 26;
   const sigBoxW = 228;
+  const sigBoxH = 124;
   const sigBoxX = pageW - marginX - sigBoxW;
+  const leftNoteW = contentW - sigBoxW - 24;
 
   // Left note
   doc.setFont('helvetica', 'bold');
@@ -402,33 +490,35 @@ export async function downloadPaymentReceiptPdf(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.8);
   doc.setTextColor(...MUTED);
-  const notes = doc.splitTextToSize(
-    `Ce document atteste du règlement intégral de « ${payment.label} ». Conservez la référence ${payment.reference} pour toute demande de support.`,
-    contentW - sigBoxW - 28
-  ) as string[];
-  doc.text(notes, marginX, y + 34);
+  const notesText = sanitizePdfText(
+    `Ce document atteste du règlement de « ${safeLabel} » au nom de ${displayName}. Conservez la référence ${safeReference} pour toute demande de support.`
+  );
+  const notes = doc.splitTextToSize(notesText, leftNoteW) as string[];
+  doc.text(notes, marginX, y + 33);
 
-  if (isWhatsApp) {
+  if (isWhatsApp && payment.status === 'paid') {
     doc.setFillColor(242, 252, 246);
     doc.setDrawColor(187, 238, 208);
-    doc.roundedRect(marginX, y + 74, contentW - sigBoxW - 28, 34, 8, 8, 'FD');
+    doc.setLineWidth(1);
+    doc.roundedRect(marginX, y + 84, leftNoteW, 34, 8, 8, 'FD');
     if (whatsAppIcon) {
-      doc.addImage(whatsAppIcon, 'PNG', marginX + 10, y + 81, 20, 20);
+      doc.addImage(whatsAppIcon, 'PNG', marginX + 10, y + 91, 20, 20);
     }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.6);
     doc.setTextColor(...WHATSAPP_GREEN);
-    doc.text('Validé via WhatsApp Officiel', marginX + 36, y + 90);
+    doc.text('Validé via WhatsApp Officiel', marginX + 36, y + 99);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.8);
     doc.setTextColor(...MUTED);
-    doc.text('Preuve vérifiée par l’administration Learnity', marginX + 36, y + 100);
+    doc.text("Preuve vérifiée par l'administration Learnity", marginX + 36, y + 110);
   }
 
-  // Right official signature box with Learnity Logo
+  // Right official signature box
   doc.setFillColor(...CREAM);
   doc.setDrawColor(...BORDER);
-  doc.roundedRect(sigBoxX, y, sigBoxW, 118, 12, 12, 'FD');
+  doc.setLineWidth(1);
+  doc.roundedRect(sigBoxX, y, sigBoxW, sigBoxH, 12, 12, 'FD');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
@@ -439,30 +529,75 @@ export async function downloadPaymentReceiptPdf(
 
   // Learnity symbol stamp in signature area
   if (logoOrange) {
-    doc.addImage(logoOrange, 'PNG', sigBoxX + sigBoxW / 2 - 18, y + 29, 36, 36);
-  } else if (logoInk) {
-    doc.addImage(logoInk, 'PNG', sigBoxX + sigBoxW / 2 - 18, y + 29, 36, 36);
+    doc.addImage(logoOrange, 'PNG', sigBoxX + sigBoxW / 2 - 17, y + 30, 34, 34);
   }
 
-  // Small official seal pill
+  // Vector official status seal (double-bordered badge at top-right of signature card)
+  const stampW = payment.status === 'paid' ? 50 : 68;
+  const stampH = 20;
+  const stampX = sigBoxX + sigBoxW - stampW - 10;
+  const stampY = y + 34;
+  doc.setFillColor(...statusTheme.bannerBg);
+  doc.setDrawColor(...statusTheme.accent);
+  doc.setLineWidth(1.2);
+  doc.roundedRect(stampX, stampY, stampW, stampH, 4, 4, 'FD');
+  doc.setLineWidth(0.5);
+  doc.roundedRect(stampX + 2, stampY + 2, stampW - 4, stampH - 4, 2.5, 2.5, 'S');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(...statusTheme.accent);
+  doc.text(statusTheme.stampLabel, stampX + stampW / 2, stampY + 12.8, {
+    align: 'center',
+  });
+
+  // Orange accent signature line
   doc.setDrawColor(...ORANGE);
   doc.setLineWidth(0.8);
-  doc.line(sigBoxX + 34, y + 74, sigBoxX + sigBoxW - 34, y + 74);
+  doc.line(sigBoxX + 34, y + 76, sigBoxX + sigBoxW - 34, y + 76);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(...INK);
-  doc.text('Équipe Learnity', sigBoxX + sigBoxW / 2, y + 89, { align: 'center' });
+  doc.text('Équipe Learnity', sigBoxX + sigBoxW / 2, y + 92, { align: 'center' });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(...GREEN_TEXT);
-  doc.text('Reçu certifié & validé', sigBoxX + sigBoxW / 2, y + 103, {
+  doc.setFontSize(8.2);
+  doc.setTextColor(...statusTheme.accent);
+  doc.text(statusTheme.signatureCaption, sigBoxX + sigBoxW / 2, y + 106, {
     align: 'center',
   });
 
-  // Harmonized Footer at bottom of A4 page
-  const footerY = pageH - 54;
+  // ── 6. Support & Contact Bar (balances A4 vertical rhythm) ──
+  const supportY = 724;
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(...BORDER);
+  doc.setLineWidth(1);
+  doc.roundedRect(marginX, supportY, contentW, 46, 10, 10, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.8);
+  doc.setTextColor(...INK);
+  doc.text("Besoin d'aide sur votre accès ou ce reçu ?", marginX + 16, supportY + 19);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.4);
+  doc.setTextColor(...MUTED);
+  doc.text(`Support apprenant : ${contactEmail}`, marginX + 16, supportY + 34);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.8);
+  doc.setTextColor(...ORANGE);
+  doc.text(siteHost, pageW - marginX - 16, supportY + 19, { align: 'right' });
+  const hostW = doc.getTextWidth(siteHost);
+  doc.link(pageW - marginX - 16 - hostW, supportY + 10, hostW, 13, { url: siteUrl });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.2);
+  doc.setTextColor(...SUBTLE);
+  doc.text('Dakar, Sénégal', pageW - marginX - 16, supportY + 34, { align: 'right' });
+
+  // ── 7. Harmonized Page Footer ──
+  const footerY = pageH - 42;
   doc.setDrawColor(...BORDER);
   doc.setLineWidth(0.8);
   doc.line(marginX, footerY - 12, pageW - marginX, footerY - 12);
@@ -471,7 +606,7 @@ export async function downloadPaymentReceiptPdf(
   doc.setFontSize(8.2);
   doc.setTextColor(...SUBTLE);
   doc.text(
-    `Learnity LMS · ${getContactEmail()} · Réf. ${payment.reference}`,
+    `Learnity LMS · ${contactEmail} · Réf. ${safeReference}`,
     marginX,
     footerY + 4
   );
@@ -482,5 +617,5 @@ export async function downloadPaymentReceiptPdf(
     { align: 'right' }
   );
 
-  doc.save(`recu-learnity-${payment.reference}.pdf`);
+  doc.save(`recu-learnity-${safeReference}.pdf`);
 }
