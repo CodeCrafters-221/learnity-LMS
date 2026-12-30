@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata, Viewport } from 'next';
-import { Plus_Jakarta_Sans, JetBrains_Mono, Bricolage_Grotesque } from 'next/font/google';
+import { Plus_Jakarta_Sans, JetBrains_Mono, Outfit } from 'next/font/google';
 import './globals.css';
 import { AppProvider } from '@/components/providers/AppProvider';
 import { ConvexAppProvider } from '@/components/providers/ConvexAppProvider';
@@ -42,10 +42,10 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 });
 
-const bricolageGrotesque = Bricolage_Grotesque({
+const outfit = Outfit({
   subsets: ['latin'],
   weight: ['700', '800'],
-  variable: '--font-bricolage',
+  variable: '--font-outfit',
   display: 'swap',
 });
 
@@ -140,7 +140,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       lang="fr"
       suppressHydrationWarning
       data-scroll-behavior="smooth"
-      className={`${plusJakarta.variable} ${jetbrainsMono.variable} ${bricolageGrotesque.variable}`}
+      className={`${plusJakarta.variable} ${jetbrainsMono.variable} ${outfit.variable}`}
     >
       <body suppressHydrationWarning className="min-h-screen bg-background text-foreground font-sans antialiased">
         <ThemeProvider
