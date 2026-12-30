@@ -472,8 +472,12 @@ export function serializeClientState(store: ServerStore, user: User | null) {
     adminSetupRequired,
     adminPasscodeConfigured,
     // Phase 2 Interactive Lab & Portfolio
-    codingExercises: (store.codingExercises ?? []).filter((e) => e.isPublished || isAdmin),
-    codingChallenges: (store.codingChallenges ?? []).filter((c) => c.isPublished || isAdmin),
+    codingExercises: user
+      ? (store.codingExercises ?? []).filter((e) => e.isPublished || isAdmin)
+      : [],
+    codingChallenges: user
+      ? (store.codingChallenges ?? []).filter((c) => c.isPublished || isAdmin)
+      : [],
     guidedProjects: (store.guidedProjects ?? []).filter((p) => p.isPublished || isAdmin),
     exerciseSubmissions: scopedExerciseSubmissions,
     labDrafts: scopedLabDrafts,

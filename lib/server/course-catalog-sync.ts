@@ -1,5 +1,6 @@
 import { ConvexHttpClient } from 'convex/browser';
 import { api } from '@/convex/_generated/api';
+import type { AiQuizDraft } from '@/lib/core/ai-types';
 import type {
   Course,
   FiliereItem,
@@ -19,7 +20,8 @@ export type CatalogEntityType =
   | 'ue'
   | 'probable_question'
   | 'flashcard'
-  | 'live_session';
+  | 'live_session'
+  | 'ai_quiz_draft';
 
 interface RemoteCatalogEntityEntry {
   entityType: CatalogEntityType;
@@ -189,6 +191,7 @@ function mergeCatalogEntities(
   if (!Array.isArray(store.probableQuestions)) store.probableQuestions = [];
   if (!Array.isArray(store.flashcards)) store.flashcards = [];
   if (!Array.isArray(store.liveSessions)) store.liveSessions = [];
+  if (!Array.isArray(store.aiQuizDrafts)) store.aiQuizDrafts = [];
 
   for (const entry of entries) {
     if (entry.isDeleted) {
@@ -214,6 +217,9 @@ function mergeCatalogEntities(
           break;
         case 'live_session':
           if (removeArrayItem(store.liveSessions, (s) => s.id, entry.entityId)) changed = true;
+          break;
+        case 'ai_quiz_draft':
+          if (removeArrayItem(store.aiQuizDrafts, (d) => d.id, entry.entityId)) changed = true;
           break;
       }
       continue;
@@ -278,6 +284,14 @@ function mergeCatalogEntities(
         const session = parsed as LiveSession;
         if (!session.id) continue;
         if (upsertArrayItem(store.liveSessions, (s) => s.id, session.id, session, entry.payloadJson)) {
+          changed = true;
+        }
+        break;
+      }
+      case 'ai_quiz_draft': {
+        const draft = parsed as AiQuizDraft;
+        if (!draft.id) continue;
+        if (upsertArrayItem(store.aiQuizDrafts, (d) => d.id, draft.id, draft, entry.payloadJson)) {
           changed = true;
         }
         break;

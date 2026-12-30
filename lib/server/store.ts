@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isConvexConfigured } from '@/lib/convex/config';
 import type {
   BlogPost,
   CategoryNode,
@@ -389,6 +390,21 @@ function getCache(): GlobalStoreCache {
 
 export function getStore(): ServerStore {
   const cache = getCache();
+
+  // In Convex production mode, Convex is the single durable source of truth:
+  // never read or write `/tmp/learnity-v2-store.json` (ephemeral & unshared on serverless).
+  // Keep `store` strictly as an in-memory cache/adapter hydrated from Convex.
+  if (isConvexConfigured()) {
+    if (!cache.store) {
+      cache.store = hydrateStoreMigrations(buildInitialStore());
+      cache.mtimeMs = Date.now();
+    } else {
+      ensurePlansHydrated(cache.store);
+      pruneOrphanedCourseArtifacts(cache.store);
+    }
+    return cache.store;
+  }
+
   try {
     if (fs.existsSync(STORE_PATH)) {
       const stat = fs.statSync(STORE_PATH);
@@ -439,6 +455,10 @@ export function getStore(): ServerStore {
 export function saveStore(store: ServerStore): void {
   const cache = getCache();
   cache.store = store;
+  if (isConvexConfigured()) {
+    cache.mtimeMs = Date.now();
+    return;
+  }
   try {
     fs.writeFileSync(STORE_PATH, JSON.stringify(store), 'utf-8');
     cache.mtimeMs = fs.statSync(STORE_PATH).mtimeMs;

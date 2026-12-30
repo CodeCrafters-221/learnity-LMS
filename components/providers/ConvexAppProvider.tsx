@@ -173,14 +173,20 @@ function ConvexAppSync() {
   );
 
   // ── Lab / coding ───────────────────────────────────────────────────────────
-  const publishedExercises = useQuery(api.codingExercises.listPublishedExercises, {});
+  const publishedExercises = useQuery(
+    api.codingExercises.listPublishedExercises,
+    canQueryUser ? {} : 'skip'
+  );
   const adminExercises = useQuery(
     api.codingExercises.listAllForAdmin,
     isConvexAdmin ? {} : 'skip'
   );
   const codingExercises = isConvexAdmin && adminExercises ? adminExercises : publishedExercises;
 
-  const publishedChallenges = useQuery(api.codingChallenges.listPublishedChallenges, {});
+  const publishedChallenges = useQuery(
+    api.codingChallenges.listPublishedChallenges,
+    canQueryUser ? {} : 'skip'
+  );
   const adminChallenges = useQuery(
     api.codingChallenges.listAllForAdmin,
     isConvexAdmin ? {} : 'skip'

@@ -3,12 +3,15 @@ import { getAccess } from '@/lib/core/access';
 import {
   buildAiQuotaSummary,
   checkAiQuotaAllowance,
-  consumeAiQuotaUsage,
   estimateTokens,
 } from '@/lib/core/ai-quota';
 import { isStaffRole } from '@/lib/core/rbac';
 import { canAccessQuizForCourse, evaluateQuestion } from '@/lib/core/quiz';
 import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
+import {
+  hydrateUserAiQuotaFromConvex,
+  syncAiQuotaUsageToConvex,
+} from '@/lib/server/convex-sync';
 import {
   GeminiConfigError,
   generateExerciseHintWithAi,
@@ -52,9 +55,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  await hydrateStoreCoursesFromConvex(store, {
-    isStaff: isStaffRole(user.role),
-  });
+  await Promise.all([
+    hydrateStoreCoursesFromConvex(store, {
+      isStaff: isStaffRole(user.role),
+    }),
+    hydrateUserAiQuotaFromConvex(store, user),
+  ]);
   const allCourses = [...store.courses, ...store.renforcementCourses];
 
   const scope = body.scope === 'exercise' ? 'exercise' : 'quiz';
@@ -114,10 +120,11 @@ export async function POST(req: NextRequest) {
         learnerAttempt,
       });
       if (user) {
-        consumeAiQuotaUsage(store.aiUsageQuotas, {
-          userId: user.id,
-          tokensUsed: estimateTokens(message) + estimateTokens(learnerAttempt ?? '') + 120,
-        });
+        await syncAiQuotaUsageToConvex(
+          store,
+          user,
+          estimateTokens(message) + estimateTokens(learnerAttempt ?? '') + 120
+        );
         await saveStoreAsync(store);
       }
       return NextResponse.json({ message });
@@ -165,10 +172,7 @@ export async function POST(req: NextRequest) {
         question,
       });
       if (user) {
-        consumeAiQuotaUsage(store.aiUsageQuotas, {
-          userId: user.id,
-          tokensUsed: estimateTokens(message) + 120,
-        });
+        await syncAiQuotaUsageToConvex(store, user, estimateTokens(message) + 120);
         await saveStoreAsync(store);
       }
       return NextResponse.json({ message });
@@ -186,10 +190,11 @@ export async function POST(req: NextRequest) {
       isCorrect: evalResult.isCorrect,
     });
     if (user) {
-      consumeAiQuotaUsage(store.aiUsageQuotas, {
-        userId: user.id,
-        tokensUsed: estimateTokens(result.explanation) + 140,
-      });
+      await syncAiQuotaUsageToConvex(
+        store,
+        user,
+        estimateTokens(result.explanation) + 140
+      );
       await saveStoreAsync(store);
     }
     return NextResponse.json({

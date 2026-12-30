@@ -195,7 +195,7 @@ export function getSiteHost(): string {
 }
 
 export function getContactEmail(): string {
-  return process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || 'contact@learnity.sn';
+  return process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || 'code.crafters221@gmail.com';
 }
 
 export function absoluteUrl(path: string): string {

@@ -1194,7 +1194,7 @@ export default defineSchema({
     createdAt: v.number(),
   }).index('by_lesson_key', ['lessonKey']),
 
-  // 43. catalogEntities (Persistent JSON mirror for quizzes, UNCHK filieres/UEs, exam prep & live sessions)
+  // 43. catalogEntities (Persistent JSON mirror for quizzes, UNCHK filieres/UEs, exam prep, AI quiz drafts & live sessions)
   catalogEntities: defineTable({
     entityType: v.union(
       v.literal('quiz'),
@@ -1202,7 +1202,8 @@ export default defineSchema({
       v.literal('ue'),
       v.literal('probable_question'),
       v.literal('flashcard'),
-      v.literal('live_session')
+      v.literal('live_session'),
+      v.literal('ai_quiz_draft')
     ),
     entityId: v.string(),
     isDeleted: v.boolean(),
@@ -1501,4 +1502,15 @@ export default defineSchema({
     defeatedBossQuizIds: v.array(v.string()),
     updatedAt: v.number(),
   }).index('by_user', ['userId']),
+
+  // 63. labDrafts (Per-user auto-saved coding exercise/challenge/project drafts)
+  labDrafts: defineTable({
+    userId: v.id('users'),
+    targetId: v.string(),
+    language: codeLanguageValidator,
+    files: workspaceFilesValidator,
+    updatedAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_user_target', ['userId', 'targetId']),
 });

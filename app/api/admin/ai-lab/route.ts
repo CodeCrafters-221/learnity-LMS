@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   buildAiQuotaSummary,
   checkAiQuotaAllowance,
-  consumeAiQuotaUsage,
   estimateTokens,
 } from '@/lib/core/ai-quota';
 import type { LabItemKind } from '@/lib/core/lab-health';
@@ -16,6 +15,11 @@ import type { CodeLanguage, LabDifficulty } from '@/lib/core/lab-types';
 import { isStaffRole } from '@/lib/core/rbac';
 import { callAiWithFailover } from '@/lib/server/ai-gateway';
 import { executeInIsolatedSandbox } from '@/lib/server/code-sandbox';
+import {
+  hydrateUserAiQuotaFromConvex,
+  syncAiQuotaUsageToConvex,
+  syncAuditLogToConvex,
+} from '@/lib/server/convex-sync';
 import { buildCourseQuizContext, GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser } from '@/lib/server/session';
@@ -178,6 +182,8 @@ export async function POST(req: NextRequest) {
     ...store.guidedProjects.map((p) => p.slug),
   ]);
 
+  await hydrateUserAiQuotaFromConvex(store, actor);
+
   const quota = buildAiQuotaSummary({
     user: actor,
     entitlements: store.entitlements,
@@ -246,10 +252,7 @@ export async function POST(req: NextRequest) {
       }
 
       const certification = await certifyDraftInSandbox(normalized.draft);
-      consumeAiQuotaUsage(store.aiUsageQuotas, {
-        userId: actor.id,
-        tokensUsed: estimateTokens(rawText) + 400,
-      });
+      await syncAiQuotaUsageToConvex(store, actor, estimateTokens(rawText) + 400);
       await saveStoreAsync(store);
 
       const candidate: GeneratedLabCandidate = {
@@ -310,10 +313,7 @@ export async function POST(req: NextRequest) {
       }
 
       const certification = await certifyDraftInSandbox(normalized.draft);
-      consumeAiQuotaUsage(store.aiUsageQuotas, {
-        userId: actor.id,
-        tokensUsed: estimateTokens(rawText) + 400,
-      });
+      await syncAiQuotaUsageToConvex(store, actor, estimateTokens(rawText) + 400);
       await saveStoreAsync(store);
 
       const candidate: GeneratedLabCandidate = {
@@ -440,10 +440,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    consumeAiQuotaUsage(store.aiUsageQuotas, {
-      userId: actor.id,
-      tokensUsed: estimateTokens(rawText) + 450,
-    });
     store.auditLogs.unshift({
       id: `audit_${stamp}`,
       actor: actor.name,
@@ -451,6 +447,14 @@ export async function POST(req: NextRequest) {
       target: `${kind} · ${candidates.length} brouillon(s)`,
       date: "Aujourd'hui",
     });
+    await Promise.all([
+      syncAiQuotaUsageToConvex(store, actor, estimateTokens(rawText) + 450),
+      syncAuditLogToConvex({
+        actor: actor.name,
+        action: 'Génération pratique IA',
+        target: `${kind} · ${candidates.length} brouillon(s)`,
+      }),
+    ]);
     await saveStoreAsync(store);
 
     return NextResponse.json({

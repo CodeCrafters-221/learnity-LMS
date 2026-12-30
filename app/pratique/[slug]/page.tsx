@@ -1,60 +1,44 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { PracticeStudio } from '@/components/lab/PracticeStudio';
-import { JsonLd } from '@/components/seo/JsonLd';
-import { buildBreadcrumbJsonLd } from '@/lib/seo/jsonld';
-import { buildMetadata } from '@/lib/seo/metadata';
-import { getExerciseSeoData } from '@/lib/seo/server';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
+import { getConvexAuthNextServer } from '@/lib/convex/server';
+import { createNoIndexMetadata } from '@/lib/seo/metadata';
 import { getPracticeExercisePageData } from '@/lib/server/lab-pages';
+import { getSessionUser } from '@/lib/server/session';
+import { loadStoreAsync } from '@/lib/server/store';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { slug } = await params;
-  const ex = await getExerciseSeoData(slug);
-
-  if (!ex) {
-    return buildMetadata({
-      title: 'Exercice introuvable',
-      description: 'Cet exercice de code n’est pas disponible sur Learnity.',
-      path: `/pratique/${slug}`,
-      noIndex: true,
-    });
-  }
-
-  return buildMetadata({
-    title: `${ex.title} — Exercice ${ex.category} (${ex.difficulty})`,
-    description: ex.description,
-    path: `/pratique/${ex.slug}`,
-    keywords: [
-      ex.title,
-      ex.category,
-      `exercice ${ex.category}`,
-      ex.difficulty,
-    ],
-    noIndex: !ex.isPublished,
-    seoOverride: ex.seo,
-  });
+export async function generateMetadata(): Promise<Metadata> {
+  return createNoIndexMetadata(
+    'Atelier pratique',
+    'Connecte-toi pour accéder aux exercices interactifs et défis de code Learnity.'
+  );
 }
 
 export default async function PracticeExercisePage({ params }: PageProps) {
   const { slug } = await params;
-  const [ex, pageData] = await Promise.all([
-    getExerciseSeoData(slug),
-    getPracticeExercisePageData(slug),
-  ]);
 
-  const jsonLd = ex ? (
-    <JsonLd
-      data={buildBreadcrumbJsonLd([
-        { name: 'Accueil', path: '/' },
-        { name: 'Lab de pratique', path: '/pratique' },
-        { name: ex.title, path: `/pratique/${ex.slug}` },
-      ])}
-    />
-  ) : null;
+  if (isConvexAuthConfigured()) {
+    const convexServer = getConvexAuthNextServer();
+    const isAuth = convexServer
+      ? await convexServer.isAuthenticated().catch(() => false)
+      : false;
+    if (!isAuth) {
+      redirect(`/connexion?redirect=${encodeURIComponent(`/pratique/${slug}`)}`);
+    }
+  } else {
+    const store = await loadStoreAsync();
+    const user = await getSessionUser(store);
+    if (!user) {
+      redirect(`/connexion?redirect=${encodeURIComponent(`/pratique/${slug}`)}`);
+    }
+  }
+
+  const pageData = await getPracticeExercisePageData(slug);
 
   if (!pageData) {
     notFound();
@@ -63,64 +47,58 @@ export default async function PracticeExercisePage({ params }: PageProps) {
   if (pageData.kind === 'exercise') {
     const { exercise, courseHref, courseTitle } = pageData;
     return (
-      <>
-        {jsonLd}
-        <PracticeStudio
-          mode="exercise"
-          targetId={exercise.id}
-          targetSlug={exercise.slug}
-          title={exercise.title}
-          description={exercise.description}
-          category={exercise.category}
-          difficulty={exercise.difficulty}
-          durationLabel={`${exercise.durationMinutes} min`}
-          xpReward={exercise.xpReward}
-          primaryLanguage={exercise.primaryLanguage}
-          objectives={exercise.objectives}
-          instructions={exercise.instructions}
-          validationCriteria={exercise.validationCriteria}
-          starterFiles={exercise.starterFiles}
-          tests={exercise.tests}
-          solutionFiles={exercise.solutionFiles}
-          solutionExplanation={exercise.solutionExplanation}
-          sandboxUrl={exercise.sandboxUrl}
-          scrimSteps={exercise.scrimSteps}
-          backHref="/pratique"
-          backLabel="Exercices & Défis"
-          courseHref={courseHref}
-          courseTitle={courseTitle}
-        />
-      </>
+      <PracticeStudio
+        mode="exercise"
+        targetId={exercise.id}
+        targetSlug={exercise.slug}
+        title={exercise.title}
+        description={exercise.description}
+        category={exercise.category}
+        difficulty={exercise.difficulty}
+        durationLabel={`${exercise.durationMinutes} min`}
+        xpReward={exercise.xpReward}
+        primaryLanguage={exercise.primaryLanguage}
+        objectives={exercise.objectives}
+        instructions={exercise.instructions}
+        validationCriteria={exercise.validationCriteria}
+        starterFiles={exercise.starterFiles}
+        tests={exercise.tests}
+        solutionFiles={exercise.solutionFiles}
+        solutionExplanation={exercise.solutionExplanation}
+        sandboxUrl={exercise.sandboxUrl}
+        scrimSteps={exercise.scrimSteps}
+        backHref="/pratique"
+        backLabel="Exercices & Défis"
+        courseHref={courseHref}
+        courseTitle={courseTitle}
+      />
     );
   }
 
   const { challenge } = pageData;
   return (
-    <>
-      {jsonLd}
-      <PracticeStudio
-        mode="challenge"
-        targetId={challenge.id}
-        targetSlug={challenge.slug}
-        title={challenge.title}
-        description={challenge.description}
-        tags={challenge.tags}
-        difficulty={challenge.difficulty}
-        durationLabel={`${challenge.estimatedMinutes} min`}
-        xpReward={challenge.xpReward}
-        primaryLanguage={challenge.primaryLanguage}
-        objectives={challenge.objectives}
-        instructions={challenge.instructions}
-        validationCriteria={challenge.validationCriteria}
-        starterFiles={challenge.starterFiles}
-        tests={challenge.tests}
-        solutionFiles={challenge.solutionFiles}
-        solutionExplanation={challenge.solutionExplanation}
-        sandboxUrl={challenge.sandboxUrl}
-        scrimSteps={challenge.scrimSteps}
-        backHref="/pratique"
-        backLabel="Exercices & Défis"
-      />
-    </>
+    <PracticeStudio
+      mode="challenge"
+      targetId={challenge.id}
+      targetSlug={challenge.slug}
+      title={challenge.title}
+      description={challenge.description}
+      tags={challenge.tags}
+      difficulty={challenge.difficulty}
+      durationLabel={`${challenge.estimatedMinutes} min`}
+      xpReward={challenge.xpReward}
+      primaryLanguage={challenge.primaryLanguage}
+      objectives={challenge.objectives}
+      instructions={challenge.instructions}
+      validationCriteria={challenge.validationCriteria}
+      starterFiles={challenge.starterFiles}
+      tests={challenge.tests}
+      solutionFiles={challenge.solutionFiles}
+      solutionExplanation={challenge.solutionExplanation}
+      sandboxUrl={challenge.sandboxUrl}
+      scrimSteps={challenge.scrimSteps}
+      backHref="/pratique"
+      backLabel="Exercices & Défis"
+    />
   );
 }

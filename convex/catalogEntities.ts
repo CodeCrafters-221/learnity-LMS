@@ -11,7 +11,8 @@ export const catalogEntityTypeValidator = v.union(
   v.literal('ue'),
   v.literal('probable_question'),
   v.literal('flashcard'),
-  v.literal('live_session')
+  v.literal('live_session'),
+  v.literal('ai_quiz_draft')
 );
 
 /**

@@ -113,6 +113,7 @@ export default function AbonnementPage() {
     try {
       await downloadPaymentReceiptPdf(p, {
         userEmail: state?.user?.email,
+        userName: state?.user?.name,
       });
       toast.success(`Reçu PDF « ${p.reference} » téléchargé.`);
     } catch {

@@ -4,8 +4,13 @@ import {
   verifyProviderWebhookSignature,
 } from '@/lib/core/payment';
 import type { PaymentMethod } from '@/lib/core/types';
+import { getConvexSiteUrl, isConvexConfigured } from '@/lib/convex/config';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import { hydrateStorePlansFromConvex } from '@/lib/server/convex-sync';
+
+function toConvexWebhookSlug(provider: Exclude<PaymentMethod, 'whatsapp'>): string {
+  return provider === 'orange_money' ? 'orange-money' : provider;
+}
 
 function normalizeProvider(raw: string): PaymentMethod | null {
   const cleaned = raw.trim().toLowerCase().replace(/-/g, '_');
@@ -49,6 +54,60 @@ export async function POST(
   }
 
   const rawBody = await req.text();
+
+  // When Convex is configured, forward the raw body + provider signature headers
+  // directly to Convex's atomic HTTP webhook handler (convex/http.ts -> internal.payments.*).
+  // This keeps payment confirmation 100% durable, idempotent, and serverless-safe
+  // without exposing any public payment-confirmation mutation.
+  if (isConvexConfigured() && provider !== 'whatsapp') {
+    const convexSiteUrl = getConvexSiteUrl();
+    if (!convexSiteUrl) {
+      return NextResponse.json(
+        { error: 'URL Convex Site non configurée pour le traitement des webhooks.' },
+        { status: 503 }
+      );
+    }
+
+    const forwardHeaders = new Headers({ 'Content-Type': 'application/json' });
+    for (const headerName of [
+      'x-paydunya-hash',
+      'wave-signature',
+      'x-orange-signature',
+      'x-visa-signature',
+    ]) {
+      const value = req.headers.get(headerName);
+      if (value) forwardHeaders.set(headerName, value);
+    }
+
+    try {
+      const upstream = await fetch(
+        `${convexSiteUrl}/webhooks/${toConvexWebhookSlug(provider)}`,
+        {
+          method: 'POST',
+          headers: forwardHeaders,
+          body: rawBody,
+          cache: 'no-store',
+        }
+      );
+      const upstreamText = await upstream.text();
+      return new NextResponse(upstreamText, {
+        status: upstream.status,
+        headers: {
+          'Content-Type': upstream.headers.get('content-type') ?? 'application/json',
+        },
+      });
+    } catch (err) {
+      console.error(
+        `[payments/webhook/${provider}] Échec transfert vers Convex:`,
+        err instanceof Error ? err.message : String(err)
+      );
+      return NextResponse.json(
+        { error: 'Erreur de communication avec le serveur de paiement Convex.' },
+        { status: 502 }
+      );
+    }
+  }
+
   let parsed: Record<string, unknown>;
   try {
     parsed = JSON.parse(rawBody) as Record<string, unknown>;

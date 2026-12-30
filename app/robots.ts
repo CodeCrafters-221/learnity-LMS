@@ -25,6 +25,7 @@ export default function robots(): MetadataRoute.Robots {
           '/quiz/',
           '/certificats',
           '/portfolio',
+          '/pratique',
           '/classement',
           '/communaute',
           '/renforcement/mon-semestre',

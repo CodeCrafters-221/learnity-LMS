@@ -350,17 +350,89 @@ export const syncTurnFromServer = mutation({
 });
 
 /**
+ * Consume 1 AI request and record estimated tokens for the authenticated user
+ * in the durable `aiUsageQuotas` table. Returns the updated daily quota summary.
+ */
+export const consumeQuotaFromServer = mutation({
+  args: {
+    tokensEstimated: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const now = Date.now();
+    const dateKey = getTodayDateKey(new Date(now));
+
+    const subs = await ctx.db
+      .query('subscriptions')
+      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+      .collect();
+    const hasActiveSub = subs.some(
+      (s) => s.status === 'active' || s.status === 'grace'
+    );
+    const tier: 'free' | 'premium' | 'staff' =
+      auth.role !== 'Student' ? 'staff' : hasActiveSub ? 'premium' : 'free';
+    const limits = AI_TIER_LIMITS[tier];
+
+    const entry = await ctx.db
+      .query('aiUsageQuotas')
+      .withIndex('by_user_date', (q) =>
+        q.eq('userId', auth.appUser._id).eq('dateKey', dateKey)
+      )
+      .unique();
+
+    const addedTokens = Math.max(1, Math.round(args.tokensEstimated));
+    let requestsUsed: number;
+    let tokensUsed: number;
+
+    if (entry) {
+      requestsUsed = entry.requestsUsed + 1;
+      tokensUsed = entry.tokensUsed + addedTokens;
+      await ctx.db.patch(entry._id, {
+        requestsUsed,
+        tokensUsed,
+        tier,
+        updatedAt: now,
+      });
+    } else {
+      requestsUsed = 1;
+      tokensUsed = addedTokens;
+      await ctx.db.insert('aiUsageQuotas', {
+        userId: auth.appUser._id,
+        dateKey,
+        tier,
+        requestsUsed,
+        tokensUsed,
+        updatedAt: now,
+      });
+    }
+
+    return {
+      tier,
+      dateKey,
+      requestsUsed,
+      requestsLimit: limits.requestsPerDay,
+      remainingRequests: Math.max(0, limits.requestsPerDay - requestsUsed),
+      tokensUsed,
+      tokensLimit: limits.tokensPerDay,
+      remainingTokens: Math.max(0, limits.tokensPerDay - tokensUsed),
+      updatedAt: now,
+    };
+  },
+});
+
+/**
  * Sync archive status of a conversation from the Next.js API route.
  */
 export const syncArchiveFromServer = mutation({
   args: { legacyConvId: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
     const existing = await ctx.db
       .query('aiConversations')
       .withIndex('by_legacy_id', (q) => q.eq('legacyId', args.legacyConvId))
       .unique();
-    if (existing) {
+    if (existing && existing.userId === auth.appUser._id) {
       await ctx.db.patch(existing._id, { archived: true, updatedAt: Date.now() });
     }
     return null;

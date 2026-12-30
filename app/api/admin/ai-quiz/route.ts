@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   buildAiQuotaSummary,
   checkAiQuotaAllowance,
-  consumeAiQuotaUsage,
   estimateTokens,
 } from '@/lib/core/ai-quota';
 import type { AiDraftQuizQuestion, AiQuizDraft } from '@/lib/core/ai-types';
@@ -15,10 +14,15 @@ import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import {
+  deleteCatalogEntityFromConvex,
   hydrateStoreCoursesFromConvex,
   persistCatalogEntityToConvex,
 } from '@/lib/server/course-catalog-sync';
-import { syncAuditLogToConvex } from '@/lib/server/convex-sync';
+import {
+  hydrateUserAiQuotaFromConvex,
+  syncAiQuotaUsageToConvex,
+  syncAuditLogToConvex,
+} from '@/lib/server/convex-sync';
 
 export async function GET() {
   const store = await loadStoreAsync();
@@ -59,7 +63,10 @@ export async function POST(req: NextRequest) {
       { status: actor ? 403 : 401 }
     );
   }
-  await hydrateStoreCoursesFromConvex(store, { isStaff: true });
+  await Promise.all([
+    hydrateStoreCoursesFromConvex(store, { isStaff: true }),
+    hydrateUserAiQuotaFromConvex(store, actor),
+  ]);
 
   const courseId = String(body.courseId ?? '').trim();
   const rawChapterId = String(body.chapterId ?? '').trim();
@@ -129,11 +136,6 @@ export async function POST(req: NextRequest) {
     };
 
     store.aiQuizDrafts.unshift(draft);
-    consumeAiQuotaUsage(store.aiUsageQuotas, {
-      userId: actor.id,
-      tokensUsed:
-        estimateTokens(JSON.stringify(generated.questions)) + 300,
-    });
     store.auditLogs.unshift({
       id: `audit_${Date.now()}`,
       actor: actor.name,
@@ -141,12 +143,20 @@ export async function POST(req: NextRequest) {
       target: `${course.title} · ${draft.title} (${draft.questions.length} q.)`,
       date: "Aujourd'hui",
     });
+    await Promise.all([
+      persistCatalogEntityToConvex('ai_quiz_draft', draft.id, draft),
+      syncAiQuotaUsageToConvex(
+        store,
+        actor,
+        estimateTokens(JSON.stringify(generated.questions)) + 300
+      ),
+      syncAuditLogToConvex({
+        actor: actor.name,
+        action: 'Brouillon quiz IA (à vérifier)',
+        target: `${course.title} · ${draft.title} (${draft.questions.length} q.)`,
+      }),
+    ]);
     await saveStoreAsync(store);
-    void syncAuditLogToConvex({
-      actor: actor.name,
-      action: 'Brouillon quiz IA (à vérifier)',
-      target: `${course.title} · ${draft.title} (${draft.questions.length} q.)`,
-    });
 
     return NextResponse.json({
       draft,
@@ -210,12 +220,15 @@ export async function PATCH(req: NextRequest) {
       target: `${draft.courseTitle} · ${draft.title}`,
       date: "Aujourd'hui",
     });
+    await Promise.all([
+      deleteCatalogEntityFromConvex('ai_quiz_draft', draftId),
+      syncAuditLogToConvex({
+        actor: actor.name,
+        action: 'Suppression brouillon quiz IA',
+        target: `${draft.courseTitle} · ${draft.title}`,
+      }),
+    ]);
     await saveStoreAsync(store);
-    void syncAuditLogToConvex({
-      actor: actor.name,
-      action: 'Suppression brouillon quiz IA',
-      target: `${draft.courseTitle} · ${draft.title}`,
-    });
     return NextResponse.json({
       deletedDraftId: draftId,
       state: serializeClientState(store, actor),
@@ -229,6 +242,7 @@ export async function PATCH(req: NextRequest) {
     store.aiQuizDrafts = store.aiQuizDrafts.filter(
       (d) => d.courseId !== draft.courseId && d.id !== draftId
     );
+    await deleteCatalogEntityFromConvex('ai_quiz_draft', draftId);
     await saveStoreAsync(store);
     return NextResponse.json(
       {
@@ -268,6 +282,7 @@ export async function PATCH(req: NextRequest) {
     draft.status = allVerified ? 'verified' : 'pending_review';
     draft.updatedAt = nowIso;
 
+    await persistCatalogEntityToConvex('ai_quiz_draft', draft.id, draft);
     await saveStoreAsync(store);
     return NextResponse.json({
       draft,
@@ -373,12 +388,15 @@ export async function PATCH(req: NextRequest) {
       }
       await hydrateStoreCoursesFromConvex(store, { isStaff: true, force: true });
     }
+    await Promise.all([
+      persistCatalogEntityToConvex('ai_quiz_draft', draft.id, draft),
+      syncAuditLogToConvex({
+        actor: actor.name,
+        action: 'Publication quiz IA vérifié',
+        target: `${course.title} · ${draft.title} (${cleanQuestions.length} q. vérifiées)`,
+      }),
+    ]);
     await saveStoreAsync(store);
-    void syncAuditLogToConvex({
-      actor: actor.name,
-      action: 'Publication quiz IA vérifié',
-      target: `${course.title} · ${draft.title} (${cleanQuestions.length} q. vérifiées)`,
-    });
 
     return NextResponse.json({
       draft,

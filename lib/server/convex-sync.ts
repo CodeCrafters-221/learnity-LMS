@@ -1,6 +1,9 @@
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { ConvexHttpClient } from 'convex/browser';
+import { consumeAiQuotaUsage, getTodayDateKey } from '@/lib/core/ai-quota';
+import type { AiPreferences } from '@/lib/core/ai-types';
+import type { CodeLanguage, WorkspaceFiles } from '@/lib/core/lab-types';
 import { LEARNITY_PLANS } from '@/lib/core/plans';
 import type { Entitlement, Plan, PlanId, User } from '@/lib/core/types';
 import { isConvexAuthConfigured, getConvexUrl } from '@/lib/convex/config';
@@ -704,6 +707,261 @@ export async function syncAiConversationArchiveToConvex(legacyConvId: string): P
   } catch {
     // best-effort
   }
+}
+
+// ─── AI Quotas & Preferences ──────────────────────────────────────────────────
+
+function upsertStoreAiQuotaEntry(
+  store: ServerStore,
+  userId: string,
+  dateKey: string,
+  requestsUsed: number,
+  tokensUsed: number,
+  updatedAtIso: string
+): void {
+  if (!Array.isArray(store.aiUsageQuotas)) {
+    store.aiUsageQuotas = [];
+  }
+  const existing = store.aiUsageQuotas.find(
+    (item) => item.userId === userId && item.dateKey === dateKey
+  );
+  if (existing) {
+    existing.requestsUsed = requestsUsed;
+    existing.tokensUsed = tokensUsed;
+    existing.updatedAt = updatedAtIso;
+  } else {
+    store.aiUsageQuotas.push({
+      userId,
+      dateKey,
+      requestsUsed,
+      tokensUsed,
+      updatedAt: updatedAtIso,
+    });
+  }
+}
+
+/**
+ * Hydrates the authenticated user's daily AI quota counter from Convex into `store.aiUsageQuotas`.
+ * Ensures `buildAiQuotaSummary` reflects durable Convex state across serverless instances.
+ */
+export async function hydrateUserAiQuotaFromConvex(
+  store: ServerStore,
+  user: User | null
+): Promise<boolean> {
+  if (!user) return false;
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    const remote = await convexServer.fetchAuthQuery(
+      api.aiConversations.getQuotaStatus,
+      {}
+    );
+    if (!remote) return false;
+    upsertStoreAiQuotaEntry(
+      store,
+      user.id,
+      remote.dateKey || getTodayDateKey(),
+      remote.requestsUsed,
+      remote.tokensUsed,
+      new Date().toISOString()
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Durably consumes 1 AI request + estimated tokens in Convex `aiUsageQuotas`
+ * and updates `store.aiUsageQuotas` with the authoritative Convex counters.
+ * Falls back to local `consumeAiQuotaUsage` only when Convex is not configured.
+ */
+export async function syncAiQuotaUsageToConvex(
+  store: ServerStore,
+  user: User,
+  tokensEstimated: number
+): Promise<boolean> {
+  const safeTokens = Math.max(1, Math.round(tokensEstimated));
+  try {
+    const convexServer = await getAuthedServer();
+    if (convexServer) {
+      const updated = await convexServer.fetchAuthMutation(
+        api.aiConversations.consumeQuotaFromServer,
+        { tokensEstimated: safeTokens }
+      );
+      if (updated) {
+        upsertStoreAiQuotaEntry(
+          store,
+          user.id,
+          updated.dateKey,
+          updated.requestsUsed,
+          updated.tokensUsed,
+          new Date(updated.updatedAt).toISOString()
+        );
+        return true;
+      }
+    }
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncAiQuotaUsageToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+  consumeAiQuotaUsage(store.aiUsageQuotas, {
+    userId: user.id,
+    tokensUsed: safeTokens,
+  });
+  return false;
+}
+
+export async function syncAiPreferencesToConvex(params: {
+  tutorTone: AiPreferences['tutorTone'];
+  defaultHintLevel: AiPreferences['defaultHintLevel'];
+  neverRevealFullSolutionFirst: boolean;
+}): Promise<boolean> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(api.aiConversations.updatePreferences, {
+      tutorTone: params.tutorTone,
+      defaultHintLevel: params.defaultHintLevel,
+      neverRevealFullSolutionFirst: params.neverRevealFullSolutionFirst,
+    });
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncAiPreferencesToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+// ─── Lab Drafts ───────────────────────────────────────────────────────────────
+
+export async function syncLabDraftSaveToConvex(params: {
+  targetId: string;
+  language: CodeLanguage;
+  files: WorkspaceFiles;
+}): Promise<boolean> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(api.labDrafts.saveMyDraft, params);
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncLabDraftSaveToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+export async function syncLabDraftDeleteToConvex(params: {
+  targetId: string;
+}): Promise<boolean> {
+  try {
+    const convexServer = await getAuthedServer();
+    if (!convexServer) return false;
+    await convexServer.fetchAuthMutation(api.labDrafts.deleteMyDraft, params);
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncLabDraftDeleteToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
+}
+
+/**
+ * Hydrates user-scoped AI & Lab state (quota, preferences, learning path, lab drafts,
+ * course workspaces) from Convex into `store` so `/api/state` never depends on `/tmp`.
+ */
+export async function hydrateUserAiAndLabStateFromConvex(
+  store: ServerStore,
+  user: User | null
+): Promise<boolean> {
+  if (!user) return false;
+  const convexServer = await getAuthedServer();
+  if (!convexServer) return false;
+
+  const [quotaRes, prefsRes, pathRes, draftsRes, workspacesRes] = await Promise.all([
+    convexServer.fetchAuthQuery(api.aiConversations.getQuotaStatus, {}).catch(() => null),
+    convexServer.fetchAuthQuery(api.aiConversations.getPreferences, {}).catch(() => null),
+    convexServer.fetchAuthQuery(api.aiLearningPaths.getMyLearningPath, {}).catch(() => null),
+    convexServer.fetchAuthQuery(api.labDrafts.listMyDrafts, {}).catch(() => null),
+    convexServer.fetchAuthQuery(api.courseWorkspaces.listMyWorkspaces, {}).catch(() => null),
+  ]);
+
+  if (quotaRes) {
+    upsertStoreAiQuotaEntry(
+      store,
+      user.id,
+      quotaRes.dateKey || getTodayDateKey(),
+      quotaRes.requestsUsed,
+      quotaRes.tokensUsed,
+      new Date().toISOString()
+    );
+  }
+
+  if (prefsRes) {
+    if (!store.aiPreferences) store.aiPreferences = {};
+    store.aiPreferences[user.id] = {
+      userId: user.id,
+      tutorTone: prefsRes.tutorTone,
+      defaultHintLevel: prefsRes.defaultHintLevel,
+      preferredLanguage: 'fr',
+      neverRevealFullSolutionFirst: prefsRes.neverRevealFullSolutionFirst,
+      updatedAt: new Date(prefsRes.updatedAt).toISOString(),
+    };
+  }
+
+  if (pathRes) {
+    if (!store.aiLearningPaths) store.aiLearningPaths = {};
+    store.aiLearningPaths[user.id] = {
+      id: String(pathRes._id),
+      userId: user.id,
+      goal: pathRes.goal,
+      currentLevel: pathRes.currentLevel,
+      summary: pathRes.summary,
+      focusSkills: pathRes.focusSkills,
+      steps: pathRes.steps,
+      generatedBy: pathRes.generatedBy,
+      createdAt: new Date(pathRes.createdAt).toISOString(),
+      updatedAt: new Date(pathRes.updatedAt).toISOString(),
+    };
+  }
+
+  if (Array.isArray(draftsRes)) {
+    if (!store.labDrafts) store.labDrafts = {};
+    store.labDrafts[user.id] = draftsRes.map((d) => ({
+      targetId: d.targetId,
+      language: d.language,
+      files: d.files,
+      updatedAt: new Date(d.updatedAt).toISOString(),
+    }));
+  }
+
+  if (Array.isArray(workspacesRes)) {
+    if (!store.courseWorkspaces) store.courseWorkspaces = {};
+    store.courseWorkspaces[user.id] = workspacesRes.map((w) => ({
+      courseId: w.courseId,
+      courseSlug: w.courseSlug,
+      projectFolder: w.projectFolder,
+      files: w.files,
+      activeFilePath: w.activeFilePath,
+      previewEntryPath: w.previewEntryPath,
+      useTailwind: w.useTailwind,
+      lastLessonId: w.lastLessonId,
+      previousSnapshot: w.previousSnapshot ?? null,
+      version: w.version,
+      updatedAt: new Date(w.updatedAt).toISOString(),
+    }));
+  }
+
+  return true;
 }
 
 // ─── AI Learning Paths ────────────────────────────────────────────────────────

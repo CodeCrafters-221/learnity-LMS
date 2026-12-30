@@ -2,11 +2,19 @@ import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveLabAudioFile } from '@/lib/server/lab-audio-storage';
+import { getSessionUser } from '@/lib/server/session';
+import { loadStoreAsync } from '@/lib/server/store';
 
 export async function GET(
   req: NextRequest,
   context: { params: Promise<{ filename: string }> }
 ) {
+  const store = await loadStoreAsync();
+  const sessionUser = await getSessionUser(store);
+  if (!sessionUser) {
+    return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
   const { filename } = await context.params;
   const resolved = await resolveLabAudioFile(filename);
   if (!resolved) {
@@ -48,7 +56,7 @@ export async function GET(
         'Content-Range': `bytes ${start}-${end}/${resolved.size}`,
         'Accept-Ranges': 'bytes',
         'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'public, max-age=3600',
+        'Cache-Control': 'private, max-age=3600',
       },
     });
   }
