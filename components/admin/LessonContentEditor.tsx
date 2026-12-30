@@ -30,7 +30,12 @@ const ManualImageCropModal = dynamic(
     import('@/components/admin/ManualImageCropModal').then((mod) => mod.ManualImageCropModal),
   { ssr: false }
 );
-import type { ImageContentBlock, LessonContentBlock } from '@/lib/core/lesson-blocks';
+import {
+  createDefaultInteractiveBlock,
+  type ImageContentBlock,
+  type InteractiveBlockType,
+  type LessonContentBlock,
+} from '@/lib/core/lesson-blocks';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
@@ -92,6 +97,10 @@ const BLOCK_TYPE_LABELS: Record<LessonContentBlock['type'], string> = {
   live_coding_atelier: 'Atelier Live Coding',
   checklist: 'Checklist',
   spaced_repetition: 'Répétition espacée',
+  story_scenario: 'Mise en situation',
+  flashcards_deck: 'Flashcards interactives',
+  spot_the_bug: 'Trouve le bug',
+  micro_check: 'Check-in express',
 };
 
 function getRichBlockSummary(block: LessonContentBlock): string {
@@ -114,6 +123,14 @@ function getRichBlockSummary(block: LessonContentBlock): string {
       return `${block.title || 'Répétition espacée'} (${block.rows.length} lignes)`;
     case 'image':
       return block.caption || block.alt || 'Illustration';
+    case 'story_scenario':
+      return `${block.title} (${block.choices.length} choix)`;
+    case 'flashcards_deck':
+      return `${block.title} (${block.cards.length} carte${block.cards.length > 1 ? 's' : ''})`;
+    case 'spot_the_bug':
+      return `${block.title} · ligne ${block.bugLine}`;
+    case 'micro_check':
+      return block.question.slice(0, 70);
     case 'markdown':
       return block.content.slice(0, 80);
   }
@@ -421,6 +438,21 @@ export function LessonContentEditor({
     updateBlocks(next);
   };
 
+  const addInteractiveBlock = (type: InteractiveBlockType) => {
+    const newBlock = createDefaultInteractiveBlock(type);
+    const base: LessonContentBlock[] = isBlocksMode
+      ? [...blocks]
+      : value.trim()
+        ? [{ type: 'markdown', content: value.trim() }]
+        : [];
+    updateBlocks([...base, newBlock]);
+  };
+
+  const updateInteractiveBlock = (idx: number, nextBlock: LessonContentBlock) => {
+    const next = blocks.map((b, i) => (i === idx ? nextBlock : b));
+    updateBlocks(next);
+  };
+
   const handleDragStart = (idx: number) => (e: React.DragEvent) => {
     setDragIndex(idx);
     e.dataTransfer.effectAllowed = 'move';
@@ -685,6 +717,37 @@ export function LessonContentEditor({
               <ImagePlus className="w-3.5 h-3.5 text-[#FF5218]" />
               <span>Illustration</span>
             </Button>
+            <Select
+              value=""
+              onValueChange={(val) => {
+                if (
+                  val === 'story_scenario' ||
+                  val === 'flashcards_deck' ||
+                  val === 'spot_the_bug' ||
+                  val === 'micro_check'
+                ) {
+                  addInteractiveBlock(val);
+                }
+              }}
+            >
+              <SelectTrigger className="h-7 w-[142px] px-2.5 rounded-lg border-input bg-card text-[11px] font-bold text-foreground">
+                <SelectValue placeholder="+ Format interactif" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="story_scenario" className="text-xs">
+                  Mise en situation
+                </SelectItem>
+                <SelectItem value="flashcards_deck" className="text-xs">
+                  Flashcards interactives
+                </SelectItem>
+                <SelectItem value="spot_the_bug" className="text-xs">
+                  Trouve le bug
+                </SelectItem>
+                <SelectItem value="micro_check" className="text-xs">
+                  Check-in express
+                </SelectItem>
+              </SelectContent>
+            </Select>
             <Button
               type="button"
               variant="outline"
@@ -822,6 +885,8 @@ export function LessonContentEditor({
             updateImageBlockMeta={updateImageBlockMeta}
             openEditImageBlock={openEditImageBlock}
             addMarkdownBlockAfter={addMarkdownBlockAfter}
+            addInteractiveBlock={addInteractiveBlock}
+            updateInteractiveBlock={updateInteractiveBlock}
             applySnippetToElement={applySnippetToElement}
             insertLinePrefixToElement={insertLinePrefixToElement}
           />
