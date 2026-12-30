@@ -1,0 +1,634 @@
+import { GoogleGenAI, Modality } from '@google/genai';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
+import { getConvexAuthNextServer } from '@/lib/convex/server';
+import { api } from '@/convex/_generated/api';
+import {
+  LIVE_HEARTBEAT_INTERVAL_SEC,
+  LIVE_MODELS,
+  LIVE_QUEUE_POLL_INTERVAL_SEC,
+  type FallbackReason,
+  type LiveDailyQuotaSummary,
+  type LiveModelId,
+  type LiveSessionContext,
+  type LiveSessionGranted,
+  type LiveSessionQueued,
+  type LiveQueueStatusResponse,
+  type LiveHeartbeatResponse,
+} from './types';
+import {
+  getInMemoryLiveScheduler,
+  readSchedulerConfigFromEnv,
+  type DuplexLeaseRecord,
+} from './scheduler';
+
+export type QuotaExceededError = {
+  status: 'quota_exceeded';
+  code: 'LIVE_DAILY_QUOTA_EXCEEDED';
+  reason: string;
+  dailyQuota: LiveDailyQuotaSummary;
+};
+
+function getConfiguredGeminiApiKey(): string | null {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key || key === 'MY_GEMINI_API_KEY' || key.length < 10) {
+    return null;
+  }
+  return key;
+}
+
+function resolveUpstreamLiveModel(model: LiveModelId): string {
+  if (model === LIVE_MODELS.DUPLEX) {
+    return process.env.GEMINI_LIVE_DUPLEX_MODEL?.trim() || LIVE_MODELS.DUPLEX;
+  }
+  return process.env.GEMINI_LIVE_STANDARD_MODEL?.trim() || LIVE_MODELS.STANDARD;
+}
+
+function buildLiveSystemInstruction(
+  model: LiveModelId,
+  language: string,
+  context?: LiveSessionContext
+): string {
+  const langLabel = language.startsWith('en') ? 'English' : 'French';
+  const surfaceHint =
+    context?.surface === 'lab'
+      ? `The learner is coding in the Learnity interactive practice lab${context.title ? ` (${context.title})` : ''}. Guide them step by step without spoiling the full solution.`
+      : context?.surface === 'prepa'
+        ? `The learner is preparing for an exam${context.title ? ` (${context.title})` : ''}. Conduct an active oral coaching session.`
+        : `The learner is using the Learnity AI Tutor${context?.title ? ` on "${context.title}"` : ''}. Keep answers concise, encouraging, and pedagogical.`;
+
+  const visionNote =
+    'You receive the visible text of the current Learnity LMS page and may receive live screen-share or camera frames. Actively refer to what you see on the site (lesson content, code editor, errors, UI) when coaching the learner.';
+
+  const duplexNote =
+    model === LIVE_MODELS.DUPLEX
+      ? 'You are running in full-duplex voice mode: stay concise, natural, and responsive to interruptions.'
+      : 'Speak clearly and concisely in turn-based live voice mode.';
+
+  return `You are Learnity Live Coach. Respond in ${langLabel}. ${surfaceHint} ${visionNote} ${duplexNote}`;
+}
+
+/**
+ * Mints a short-lived, single-use, model-locked Gemini ephemeral auth token on the server.
+ * GEMINI_API_KEY is NEVER sent to the client.
+ */
+export async function mintLiveEphemeralToken(params: {
+  model: LiveModelId;
+  maxDurationSec: number;
+  language: string;
+  context?: LiveSessionContext;
+}): Promise<{ token: string | null; upstreamModel: string; unavailableReason?: string }> {
+  const upstreamModel = resolveUpstreamLiveModel(params.model);
+  const apiKey = getConfiguredGeminiApiKey();
+  if (!apiKey) {
+    return {
+      token: null,
+      upstreamModel,
+      unavailableReason:
+        'GEMINI_API_KEY non configurée sur le serveur (aucun son IA ne peut être généré tant que la clé n’est pas définie).',
+    };
+  }
+
+  try {
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { apiVersion: 'v1alpha' },
+    });
+
+    const nowMs = Date.now();
+    const expireTime = new Date(nowMs + params.maxDurationSec * 1000).toISOString();
+    const newSessionExpireTime = new Date(nowMs + 60_000).toISOString();
+
+    const authToken = await ai.authTokens.create({
+      config: {
+        uses: 1,
+        expireTime,
+        newSessionExpireTime,
+        liveConnectConstraints: {
+          model: upstreamModel,
+          config: {
+            responseModalities: [Modality.AUDIO],
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
+            systemInstruction: buildLiveSystemInstruction(
+              params.model,
+              params.language,
+              params.context
+            ),
+          },
+        },
+        lockAdditionalFields: [],
+      },
+    });
+
+    if (!authToken?.name) {
+      return {
+        token: null,
+        upstreamModel,
+        unavailableReason: 'Jeton éphémère Gemini Live vide.',
+      };
+    }
+
+    return { token: authToken.name, upstreamModel };
+  } catch (err) {
+    console.warn(
+      '[live] Failed to mint Gemini ephemeral auth token:',
+      err instanceof Error ? err.message : err
+    );
+    return {
+      token: null,
+      upstreamModel,
+      unavailableReason: `Impossible de créer un jeton éphémère pour "${upstreamModel}" (vérifiez GEMINI_API_KEY ou définissez GEMINI_LIVE_STANDARD_MODEL / GEMINI_LIVE_DUPLEX_MODEL).`,
+    };
+  }
+}
+
+export async function getLiveDailyQuota(userId: string): Promise<LiveDailyQuotaSummary> {
+  const cfg = readSchedulerConfigFromEnv();
+  if (isConvexAuthConfigured()) {
+    const convexServer = getConvexAuthNextServer();
+    if (convexServer) {
+      try {
+        const res = await convexServer.fetchAuthQuery(api.liveScheduler.getMyDailyQuota, {
+          dailyQuotaSec: cfg.dailyQuotaSec,
+        });
+        if (res) return res;
+      } catch {
+        // fall through to in-memory
+      }
+    }
+  }
+  return getInMemoryLiveScheduler().getDailyQuota(userId);
+}
+
+export async function buildLive1GrantedResponse(params: {
+  userId: string;
+  language: string;
+  fallbackReason: FallbackReason;
+  context?: LiveSessionContext;
+}): Promise<LiveSessionGranted | QuotaExceededError> {
+  const cfg = readSchedulerConfigFromEnv();
+  let sessionId: string | null = null;
+  let maxDurationSec = cfg.maxDurationSec;
+  let sessionExpiresAt = Date.now() + cfg.maxDurationSec * 1000;
+  let dailyQuota: LiveDailyQuotaSummary | null = null;
+
+  if (isConvexAuthConfigured()) {
+    const convexServer = getConvexAuthNextServer();
+    if (convexServer) {
+      try {
+        const res = await convexServer.fetchAuthMutation(
+          api.liveScheduler.startLive1Session,
+          {
+            language: params.language,
+            maxDurationSec: cfg.maxDurationSec,
+            dailyQuotaSec: cfg.dailyQuotaSec,
+          }
+        );
+        if (!res.ok) {
+          return {
+            status: 'quota_exceeded',
+            code: 'LIVE_DAILY_QUOTA_EXCEEDED',
+            reason: res.reason,
+            dailyQuota: res.dailyQuota,
+          };
+        }
+        sessionId = res.session.sessionId;
+        maxDurationSec = res.session.maxDurationSec;
+        sessionExpiresAt = res.session.sessionExpiresAt;
+        dailyQuota = res.dailyQuota;
+      } catch (err) {
+        console.warn(
+          '[live] Convex startLive1Session unavailable, falling back to in-memory:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    }
+  }
+
+  if (!sessionId || !dailyQuota) {
+    const started = getInMemoryLiveScheduler().startLive1Session(
+      params.userId,
+      params.language
+    );
+    if (!started.ok) {
+      return {
+        status: 'quota_exceeded',
+        code: 'LIVE_DAILY_QUOTA_EXCEEDED',
+        reason: started.reason,
+        dailyQuota: started.dailyQuota,
+      };
+    }
+    sessionId = started.session.sessionId;
+    maxDurationSec = started.session.maxDurationSec;
+    sessionExpiresAt = started.session.sessionExpiresAt;
+    dailyQuota = started.dailyQuota;
+  }
+
+  const minted = await mintLiveEphemeralToken({
+    model: LIVE_MODELS.STANDARD,
+    maxDurationSec,
+    language: params.language,
+    context: params.context,
+  });
+
+  return {
+    status: 'granted',
+    model: LIVE_MODELS.STANDARD,
+    upstreamModel: minted.upstreamModel,
+    sessionId,
+    maxDurationSec,
+    heartbeatIntervalSec: LIVE_HEARTBEAT_INTERVAL_SEC,
+    leaseExpiresAt: sessionExpiresAt,
+    sessionExpiresAt,
+    fallbackReason: params.fallbackReason,
+    language: params.language,
+    ephemeralToken: minted.token,
+    apiVersion: 'v1alpha',
+    dailyQuota,
+    ...(minted.unavailableReason
+      ? { ephemeralTokenUnavailableReason: minted.unavailableReason }
+      : {}),
+  };
+}
+
+async function buildDuplexGrantedResponse(
+  lease: DuplexLeaseRecord,
+  dailyQuota: LiveDailyQuotaSummary,
+  context?: LiveSessionContext
+): Promise<LiveSessionGranted> {
+  const remainingSec = Math.max(
+    1,
+    Math.min(
+      lease.maxDurationSec,
+      dailyQuota.remainingSec,
+      Math.ceil((lease.sessionExpiresAt - Date.now()) / 1000)
+    )
+  );
+  const minted = await mintLiveEphemeralToken({
+    model: LIVE_MODELS.DUPLEX,
+    maxDurationSec: remainingSec,
+    language: lease.language,
+    context,
+  });
+
+  return {
+    status: 'granted',
+    model: LIVE_MODELS.DUPLEX,
+    upstreamModel: minted.upstreamModel,
+    sessionId: lease.sessionId,
+    maxDurationSec: remainingSec,
+    heartbeatIntervalSec: LIVE_HEARTBEAT_INTERVAL_SEC,
+    leaseExpiresAt: lease.leaseExpiresAt,
+    sessionExpiresAt: lease.sessionExpiresAt,
+    fallbackReason: null,
+    language: lease.language,
+    ephemeralToken: minted.token,
+    apiVersion: 'v1alpha',
+    dailyQuota,
+    ...(minted.unavailableReason
+      ? { ephemeralTokenUnavailableReason: minted.unavailableReason }
+      : {}),
+  };
+}
+
+function buildQueuedResponse(params: {
+  queueId: string;
+  position: number;
+  queueLength: number;
+  estimatedWaitSec: number;
+  expiresAt: number;
+}): LiveSessionQueued {
+  return {
+    status: 'queued',
+    requestedModel: LIVE_MODELS.DUPLEX,
+    queueId: params.queueId,
+    position: params.position,
+    queueLength: params.queueLength,
+    estimatedWaitSec: params.estimatedWaitSec,
+    canFallbackNow: true,
+    pollIntervalSec: LIVE_QUEUE_POLL_INTERVAL_SEC,
+    expiresAt: params.expiresAt,
+  };
+}
+
+export async function acquireDuplexSlotOrQueue(params: {
+  userId: string;
+  language: string;
+  context?: LiveSessionContext;
+}): Promise<LiveSessionGranted | LiveSessionQueued | QuotaExceededError> {
+  const cfg = readSchedulerConfigFromEnv();
+
+  if (isConvexAuthConfigured()) {
+    const convexServer = getConvexAuthNextServer();
+    if (convexServer) {
+      try {
+        const result = await convexServer.fetchAuthMutation(
+          api.liveScheduler.requestDuplexSlot,
+          {
+            language: params.language,
+            maxConcurrentSessions: cfg.maxConcurrentSessions,
+            maxDurationSec: cfg.maxDurationSec,
+            dailyQuotaSec: cfg.dailyQuotaSec,
+          }
+        );
+
+        if (result.status === 'quota_exceeded') {
+          return {
+            status: 'quota_exceeded',
+            code: 'LIVE_DAILY_QUOTA_EXCEEDED',
+            reason: result.reason,
+            dailyQuota: result.dailyQuota,
+          };
+        }
+
+        if (result.status === 'granted') {
+          return buildDuplexGrantedResponse(
+            result.lease,
+            result.dailyQuota,
+            params.context
+          );
+        }
+
+        return buildQueuedResponse({
+          queueId: result.queueId,
+          position: result.position,
+          queueLength: result.queueLength,
+          estimatedWaitSec: result.estimatedWaitSec,
+          expiresAt: result.expiresAt,
+        });
+      } catch (err) {
+        console.warn(
+          '[live] Convex requestDuplexSlot unavailable, falling back to in-memory scheduler:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    }
+  }
+
+  const scheduler = getInMemoryLiveScheduler();
+  const res = scheduler.requestSlot(params.userId, params.language);
+  if (res.status === 'quota_exceeded') {
+    return {
+      status: 'quota_exceeded',
+      code: 'LIVE_DAILY_QUOTA_EXCEEDED',
+      reason: res.reason,
+      dailyQuota: res.dailyQuota,
+    };
+  }
+  if (res.status === 'granted') {
+    return buildDuplexGrantedResponse(res.lease, res.dailyQuota, params.context);
+  }
+
+  return buildQueuedResponse({
+    queueId: res.entry.queueId,
+    position: res.position,
+    queueLength: res.queueLength,
+    estimatedWaitSec: res.estimatedWaitSec,
+    expiresAt: res.entry.expiresAt,
+  });
+}
+
+export async function pollDuplexQueueStatus(params: {
+  userId: string;
+  queueId?: string;
+  context?: LiveSessionContext;
+}): Promise<LiveQueueStatusResponse> {
+  const cfg = readSchedulerConfigFromEnv();
+
+  if (isConvexAuthConfigured()) {
+    const convexServer = getConvexAuthNextServer();
+    if (convexServer) {
+      try {
+        const result = await convexServer.fetchAuthMutation(
+          api.liveScheduler.pollQueueStatus,
+          {
+            queueId: params.queueId,
+            maxConcurrentSessions: cfg.maxConcurrentSessions,
+            maxDurationSec: cfg.maxDurationSec,
+            dailyQuotaSec: cfg.dailyQuotaSec,
+          }
+        );
+
+        if (result.status === 'granted') {
+          return buildDuplexGrantedResponse(
+            result.lease,
+            result.dailyQuota,
+            params.context
+          );
+        }
+        if (result.status === 'queued') {
+          return buildQueuedResponse({
+            queueId: result.queueId,
+            position: result.position,
+            queueLength: result.queueLength,
+            estimatedWaitSec: result.estimatedWaitSec,
+            expiresAt: result.expiresAt,
+          });
+        }
+        return { status: result.status, reason: result.reason };
+      } catch (err) {
+        console.warn(
+          '[live] Convex pollQueueStatus unavailable, falling back to in-memory scheduler:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    }
+  }
+
+  const scheduler = getInMemoryLiveScheduler();
+  const res = scheduler.pollQueue(params.userId, params.queueId);
+  if (res.status === 'granted') {
+    return buildDuplexGrantedResponse(res.lease, res.dailyQuota, params.context);
+  }
+  if (res.status === 'queued') {
+    return buildQueuedResponse({
+      queueId: res.entry.queueId,
+      position: res.position,
+      queueLength: res.queueLength,
+      estimatedWaitSec: res.estimatedWaitSec,
+      expiresAt: res.entry.expiresAt,
+    });
+  }
+  return { status: res.status, reason: res.reason };
+}
+
+export async function sendDuplexHeartbeat(params: {
+  userId: string;
+  sessionId: string;
+}): Promise<
+  | { ok: true; payload: LiveHeartbeatResponse }
+  | { ok: false; status: number; error: string }
+> {
+  const cfg = readSchedulerConfigFromEnv();
+  const isLive1 = params.sessionId.startsWith('live1_');
+
+  if (isLive1) {
+    if (isConvexAuthConfigured()) {
+      const convexServer = getConvexAuthNextServer();
+      if (convexServer) {
+        try {
+          const result = await convexServer.fetchAuthMutation(
+            api.liveScheduler.heartbeatLive1Session,
+            {
+              sessionId: params.sessionId,
+              dailyQuotaSec: cfg.dailyQuotaSec,
+            }
+          );
+          if (result.ok) {
+            return {
+              ok: true,
+              payload: {
+                ok: true,
+                sessionId: params.sessionId,
+                model: LIVE_MODELS.STANDARD,
+                remainingSec: result.remainingSec,
+                leaseExpiresAt: result.sessionExpiresAt,
+                sessionExpiresAt: result.sessionExpiresAt,
+                dailyQuota: result.dailyQuota,
+              },
+            };
+          }
+          return {
+            ok: false,
+            status: result.code === 'FORBIDDEN' ? 403 : 410,
+            error: result.reason,
+          };
+        } catch (err) {
+          console.warn(
+            '[live] Convex heartbeatLive1Session unavailable, falling back to in-memory:',
+            err instanceof Error ? err.message : err
+          );
+        }
+      }
+    }
+
+    const res = getInMemoryLiveScheduler().heartbeatLive1(
+      params.userId,
+      params.sessionId
+    );
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.code === 'FORBIDDEN' ? 403 : 410,
+        error: res.reason,
+      };
+    }
+    return {
+      ok: true,
+      payload: {
+        ok: true,
+        sessionId: params.sessionId,
+        model: LIVE_MODELS.STANDARD,
+        remainingSec: res.remainingSec,
+        leaseExpiresAt: res.sessionExpiresAt,
+        sessionExpiresAt: res.sessionExpiresAt,
+        dailyQuota: res.dailyQuota,
+      },
+    };
+  }
+
+  if (isConvexAuthConfigured()) {
+    const convexServer = getConvexAuthNextServer();
+    if (convexServer) {
+      try {
+        const result = await convexServer.fetchAuthMutation(
+          api.liveScheduler.heartbeatLease,
+          {
+            sessionId: params.sessionId,
+            maxConcurrentSessions: cfg.maxConcurrentSessions,
+            maxDurationSec: cfg.maxDurationSec,
+            dailyQuotaSec: cfg.dailyQuotaSec,
+          }
+        );
+
+        if (result.ok) {
+          return {
+            ok: true,
+            payload: {
+              ok: true,
+              sessionId: result.lease.sessionId,
+              model: LIVE_MODELS.DUPLEX,
+              remainingSec: result.remainingSec,
+              leaseExpiresAt: result.lease.leaseExpiresAt,
+              sessionExpiresAt: result.lease.sessionExpiresAt,
+              dailyQuota: result.dailyQuota,
+            },
+          };
+        }
+
+        return {
+          ok: false,
+          status: result.code === 'FORBIDDEN' ? 403 : 410,
+          error: result.reason,
+        };
+      } catch (err) {
+        console.warn(
+          '[live] Convex heartbeatLease unavailable, falling back to in-memory scheduler:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    }
+  }
+
+  const scheduler = getInMemoryLiveScheduler();
+  const res = scheduler.heartbeat(params.userId, params.sessionId);
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.code === 'FORBIDDEN' ? 403 : 410,
+      error: res.reason,
+    };
+  }
+
+  return {
+    ok: true,
+    payload: {
+      ok: true,
+      sessionId: res.lease.sessionId,
+      model: LIVE_MODELS.DUPLEX,
+      remainingSec: res.remainingSec,
+      leaseExpiresAt: res.lease.leaseExpiresAt,
+      sessionExpiresAt: res.lease.sessionExpiresAt,
+      dailyQuota: res.dailyQuota,
+    },
+  };
+}
+
+export async function releaseLiveSlot(params: {
+  userId: string;
+  sessionId?: string;
+  queueId?: string;
+}): Promise<{ released: boolean; dailyQuota?: LiveDailyQuotaSummary }> {
+  const cfg = readSchedulerConfigFromEnv();
+
+  if (isConvexAuthConfigured()) {
+    const convexServer = getConvexAuthNextServer();
+    if (convexServer) {
+      try {
+        const result = await convexServer.fetchAuthMutation(
+          api.liveScheduler.releaseSlot,
+          {
+            sessionId: params.sessionId,
+            queueId: params.queueId,
+            maxConcurrentSessions: cfg.maxConcurrentSessions,
+            maxDurationSec: cfg.maxDurationSec,
+            dailyQuotaSec: cfg.dailyQuotaSec,
+          }
+        );
+        return { released: result.released, dailyQuota: result.dailyQuota };
+      } catch (err) {
+        console.warn(
+          '[live] Convex releaseSlot unavailable, falling back to in-memory scheduler:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    }
+  }
+
+  const scheduler = getInMemoryLiveScheduler();
+  const res = scheduler.release(params.userId, {
+    sessionId: params.sessionId,
+    queueId: params.queueId,
+  });
+  return { released: res.released, dailyQuota: res.dailyQuota };
+}

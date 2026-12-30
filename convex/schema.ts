@@ -1421,4 +1421,55 @@ export default defineSchema({
   })
     .index('by_ue_code', ['ueCode'])
     .index('by_seed_key', ['seedKey']),
+
+  // 57. liveDuplexLeases (Atomic slot leases for gemini-live-duplex-1)
+  liveDuplexLeases: defineTable({
+    sessionId: v.string(),
+    userId: v.string(),
+    language: v.string(),
+    startedAt: v.number(),
+    lastHeartbeatAt: v.number(),
+    lastAccountedAt: v.optional(v.number()),
+    leaseExpiresAt: v.number(),
+    sessionExpiresAt: v.number(),
+    maxDurationSec: v.number(),
+    promotedFromQueue: v.boolean(),
+  })
+    .index('by_session_id', ['sessionId'])
+    .index('by_user_id', ['userId'])
+    .index('by_lease_expires', ['leaseExpiresAt']),
+
+  // 58. liveDuplexQueue (FIFO wait queue for gemini-live-duplex-1)
+  liveDuplexQueue: defineTable({
+    queueId: v.string(),
+    userId: v.string(),
+    language: v.string(),
+    enqueuedAt: v.number(),
+    lastPolledAt: v.number(),
+    expiresAt: v.number(),
+  })
+    .index('by_queue_id', ['queueId'])
+    .index('by_user_id', ['userId'])
+    .index('by_enqueued_at', ['enqueuedAt']),
+
+  // 59. liveDailyUsage (Per-user daily Live audio/video quota, default 9 min = 540s/day)
+  liveDailyUsage: defineTable({
+    userId: v.string(),
+    dateKey: v.string(),
+    usedSec: v.number(),
+    updatedAt: v.number(),
+  }).index('by_user_date', ['userId', 'dateKey']),
+
+  // 60. liveStandardSessions (Tracked gemini-live-1 sessions for 9-min/day quota enforcement)
+  liveStandardSessions: defineTable({
+    sessionId: v.string(),
+    userId: v.string(),
+    language: v.string(),
+    startedAt: v.number(),
+    lastAccountedAt: v.number(),
+    sessionExpiresAt: v.number(),
+    maxDurationSec: v.number(),
+  })
+    .index('by_session_id', ['sessionId'])
+    .index('by_user_id', ['userId']),
 });

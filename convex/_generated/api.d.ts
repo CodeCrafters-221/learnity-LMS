@@ -46,6 +46,7 @@ import type * as lib_auth_server from "../lib/auth/server.js";
 import type * as lib_brevo from "../lib/brevo.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_rbac from "../lib/rbac.js";
+import type * as liveScheduler from "../liveScheduler.js";
 import type * as newsletter from "../newsletter.js";
 import type * as notifications from "../notifications.js";
 import type * as payments from "../payments.js";
@@ -110,6 +111,7 @@ declare const fullApi: ApiFromModules<{
   "lib/brevo": typeof lib_brevo;
   "lib/errors": typeof lib_errors;
   "lib/rbac": typeof lib_rbac;
+  liveScheduler: typeof liveScheduler;
   newsletter: typeof newsletter;
   notifications: typeof notifications;
   payments: typeof payments;
