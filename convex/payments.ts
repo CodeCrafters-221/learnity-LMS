@@ -13,6 +13,7 @@ import {
   paymentProviderValidator,
   paymentStatusValidator,
 } from './schema';
+import { generatePaymentReference } from '../lib/core/payment';
 import { getOptionalAuthUser, requireAuthUser, requirePermission } from './lib/rbac';
 import { throwAppError } from './lib/errors';
 import { findPlanById } from '../lib/core/plans';
@@ -57,12 +58,6 @@ async function resolvePayablePlan(
     durationDays: plan.durationDays,
     scopes: plan.scopes,
   };
-}
-
-function generatePaymentReference(): string {
-  const ts = Date.now().toString(36).toUpperCase();
-  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
-  return `LRN-${ts}-${rand}`;
 }
 
 async function applyVerifiedPayment(
@@ -751,9 +746,9 @@ export const syncPendingByReference = mutation({
     }
 
     let courseId: Id<'courses'> | undefined;
-    let amountFcfa = Math.max(0, Math.round(args.amountFcfa));
-    let label = args.label.trim() || 'Paiement Learnity';
-    let planId = args.planId;
+    let amountFcfa: number | null = null;
+    let label: string | null = null;
+    const planId = args.planId;
 
     if (planId) {
       const plan = await resolvePayablePlan(ctx, planId);
@@ -766,13 +761,18 @@ export const syncPendingByReference = mutation({
         .query('courses')
         .withIndex('by_slug', (q) => q.eq('slug', args.courseSlug!))
         .unique();
-      if (course) {
+      if (course && course.lifetimePriceFcfa > 0) {
         courseId = course._id;
-        if (course.lifetimePriceFcfa > 0) {
-          amountFcfa = Math.round(course.lifetimePriceFcfa);
-        }
+        amountFcfa = Math.round(course.lifetimePriceFcfa);
         label = `${course.title} (à vie)`;
       }
+    }
+
+    if (amountFcfa === null || amountFcfa <= 0 || !label) {
+      throwAppError(
+        'VALIDATION_ERROR',
+        'Offre ou formation payante introuvable dans le catalogue.'
+      );
     }
 
     const now = Date.now();

@@ -60,8 +60,8 @@ function UeDetailContent({
   if (!course || !ueItem) {
     return (
       <div className="max-w-[1140px] mx-auto px-6 py-16 space-y-4">
-        <h1 className="text-2xl font-extrabold text-[#141413]">UE introuvable</h1>
-        <p className="text-sm text-[#6E6B65]">
+        <h1 className="text-2xl font-extrabold text-foreground">UE introuvable</h1>
+        <p className="text-sm text-muted-foreground">
           Cette unité d&apos;enseignement n&apos;existe pas ou n&apos;a pas encore de cours
           associé.
         </p>
@@ -121,19 +121,19 @@ function UeDetailContent({
     <div className="max-w-[1140px] mx-auto px-4 sm:px-6 py-8 space-y-6">
       {/* Top Breadcrumb + Pass Simulation Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="text-xs text-[#6E6B65] flex flex-wrap items-center gap-1.5 min-w-0">
-          <Link href="/renforcement" className="hover:text-[#141413]">
+        <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-1.5 min-w-0">
+          <Link href="/renforcement" className="hover:text-foreground">
             Renforcement
           </Link>
           <span>›</span>
           <Link
             href={`/renforcement/mon-semestre?level=${ueItem.level}&semester=${ueItem.semester}`}
-            className="hover:text-[#141413]"
+            className="hover:text-foreground"
           >
             {ueItem.level} · {ueItem.semester}
           </Link>
           <span>›</span>
-          <span className="text-[#141413] font-medium">{ueItem.title}</span>
+          <span className="text-foreground font-medium">{ueItem.title}</span>
         </div>
 
         {canSimulatePass && (
@@ -145,16 +145,16 @@ function UeDetailContent({
               }
             }}
           >
-            <TabsList className="inline-flex !h-9 items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+            <TabsList className="inline-flex !h-9 items-center gap-1 p-1 rounded-xl bg-muted">
               <TabsTrigger
                 value="with_pass"
-                className="px-3 py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-3 py-1 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 Avec un Pass
               </TabsTrigger>
               <TabsTrigger
                 value="no_pass"
-                className="px-3 py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-3 py-1 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 Sans droit
               </TabsTrigger>
@@ -244,34 +244,34 @@ function UeDetailContent({
         }}
         className="flex flex-col w-full gap-6"
       >
-        <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+        <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1 rounded-xl bg-muted">
           <TabsTrigger
             value="cours"
-            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
+            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
           >
             Cours
           </TabsTrigger>
           <TabsTrigger
             value="ressources"
-            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
+            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
           >
             Ressources
           </TabsTrigger>
           <TabsTrigger
             value="quiz"
-            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
+            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
           >
             Quiz
           </TabsTrigger>
           <TabsTrigger
             value="prepa"
-            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
+            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
           >
             Prépa examen
           </TabsTrigger>
           <TabsTrigger
             value="live"
-            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
+            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
           >
             Séances live
           </TabsTrigger>
@@ -285,7 +285,7 @@ function UeDetailContent({
             return (
               <Card
                 key={ch.id}
-                className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none"
+                className="rounded-2xl border border-border ring-0 py-0 shadow-none"
               >
                 <CardContent className="p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -293,11 +293,11 @@ function UeDetailContent({
                       <span className="text-xs font-mono font-bold text-[#FF5218] shrink-0">
                         {String(ch.order).padStart(2, '0')}
                       </span>
-                      <h2 className="text-base font-extrabold text-[#141413] break-words">
+                      <h2 className="text-base font-extrabold text-foreground break-words">
                         {ch.title}
                       </h2>
                     </div>
-                    <span className="text-xs text-[#6E6B65]">
+                    <span className="text-xs text-muted-foreground">
                       {ch.lessons.length} leçon{ch.lessons.length > 1 ? 's' : ''}
                       {chapterQuizCount > 0 ? ` · ${chapterQuizCount} quiz` : ''}
                     </span>
@@ -336,9 +336,9 @@ function UeDetailContent({
         </TabsContent>
 
         <TabsContent value="ressources" className="mt-0">
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-6 space-y-4">
-              <h2 className="text-base font-extrabold text-[#141413]">
+              <h2 className="text-base font-extrabold text-foreground">
                 Guides PDF et fiches de synthèse Learnity
               </h2>
               {hasAccess ? (
@@ -347,15 +347,15 @@ function UeDetailContent({
                     ueResources.map((res) => (
                       <div
                         key={`${res.lessonId}-${res.id}`}
-                        className="p-4 rounded-xl border border-[#E8E5DE] flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
+                        className="p-4 rounded-xl border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
                       >
                         <div className="flex items-start gap-3 min-w-0 flex-1">
                           <FileText className="w-5 h-5 text-[#FF5218] shrink-0 mt-0.5" />
                           <div className="min-w-0 space-y-0.5">
-                            <p className="text-sm font-bold text-[#141413] break-words">
+                            <p className="text-sm font-bold text-foreground break-words">
                               {res.title}
                             </p>
-                            <p className="text-xs text-[#6E6B65] break-words">
+                            <p className="text-xs text-muted-foreground break-words">
                               {res.fileName} · {res.size} · {res.lessonTitle}
                             </p>
                           </div>
@@ -374,14 +374,14 @@ function UeDetailContent({
                       </div>
                     ))
                   ) : null}
-                  <div className="p-4 rounded-xl border border-[#E8E5DE] flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                  <div className="p-4 rounded-xl border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <FileText className="w-5 h-5 text-[#FF5218] shrink-0 mt-0.5" />
                       <div className="min-w-0 space-y-0.5">
-                        <p className="text-sm font-bold text-[#141413] break-words">
+                        <p className="text-sm font-bold text-foreground break-words">
                           Guide de révision {ueItem.code} · {ueItem.title}
                         </p>
-                        <p className="text-xs text-[#6E6B65] break-words">
+                        <p className="text-xs text-muted-foreground break-words">
                           Synthèse générée dynamiquement (PDF / fiche)
                         </p>
                       </div>
@@ -400,7 +400,7 @@ function UeDetailContent({
                   </div>
                 </div>
               ) : (
-                <p className="text-sm text-[#6E6B65]">
+                <p className="text-sm text-muted-foreground">
                   Réservé aux détenteurs d&apos;un Pass Renforcement.
                 </p>
               )}
@@ -409,13 +409,13 @@ function UeDetailContent({
         </TabsContent>
 
         <TabsContent value="quiz" className="mt-0">
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="min-w-0">
-                <h2 className="text-base font-extrabold text-[#141413] break-words">
+                <h2 className="text-base font-extrabold text-foreground break-words">
                   {ueQuiz ? ueQuiz.title : `Quiz de révision · ${ueItem.title}`}
                 </h2>
-                <p className="text-xs text-[#6E6B65] mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   {ueQuiz
                     ? 'Questions corrigées avec explications chapitre par chapitre.'
                     : 'Aucun quiz n’est encore associé à cette UE.'}
@@ -440,7 +440,7 @@ function UeDetailContent({
                   render={
                     <Link
                       href={hasAccess ? `/renforcement/ue/${ueItem.code}/prepa` : '/renforcement#tarifs'}
-                      className="w-full sm:w-auto shrink-0 px-5 h-10 rounded-xl border-[#D8D4CC] text-xs font-bold text-[#141413]"
+                      className="w-full sm:w-auto shrink-0 px-5 h-10 rounded-xl border-input text-xs font-bold text-foreground"
                     />
                   }
                 >
@@ -507,13 +507,13 @@ function UeDetailContent({
         </TabsContent>
 
         <TabsContent value="live" className="mt-0">
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-6 space-y-4">
-              <h2 className="text-base font-extrabold text-[#141413]">
+              <h2 className="text-base font-extrabold text-foreground">
                 Séances Google Meet et replays · {ueItem.code}
               </h2>
               {liveForUe.length === 0 ? (
-                <p className="text-sm text-[#6E6B65]">Aucune séance planifiée pour cette UE.</p>
+                <p className="text-sm text-muted-foreground">Aucune séance planifiée pour cette UE.</p>
               ) : (
                 <div className="space-y-3">
                   {liveForUe.map((s) => {
@@ -522,13 +522,13 @@ function UeDetailContent({
                     return (
                     <div
                       key={s.id}
-                      className="p-4 rounded-xl border border-[#E8E5DE] flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
+                      className="p-4 rounded-xl border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
                     >
                       <div className="flex items-start gap-3 min-w-0 flex-1">
                         <Video className="w-5 h-5 text-[#FF5218] shrink-0 mt-0.5" />
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <p className="text-sm font-bold text-[#141413] break-words">{s.title}</p>
+                            <p className="text-sm font-bold text-foreground break-words">{s.title}</p>
                             {phase === 'live' && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEECEE] text-[#D9383A] text-[10px] font-bold">
                                 <span className="w-1.5 h-1.5 rounded-full bg-[#D9383A] animate-pulse" />
@@ -536,12 +536,12 @@ function UeDetailContent({
                               </span>
                             )}
                             {phase === 'awaiting_replay' && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#F3F1EC] text-[#6E6B65] text-[10px] font-bold">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-bold">
                                 Replay en attente
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-[#6E6B65] break-words">
+                          <p className="text-xs text-muted-foreground break-words">
                             {s.dateLabel} · {s.replayDuration ?? s.timeLabel} · {s.platform}
                           </p>
                         </div>
@@ -557,7 +557,7 @@ function UeDetailContent({
                             <span>Voir le replay</span>
                           </Button>
                         ) : phase === 'awaiting_replay' ? (
-                          <span className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center px-3.5 h-9 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] text-xs font-semibold text-[#6E6B65]">
+                          <span className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center px-3.5 h-9 rounded-xl border border-border bg-background text-xs font-semibold text-muted-foreground">
                             Replay bientôt disponible
                           </span>
                         ) : (
@@ -571,7 +571,7 @@ function UeDetailContent({
                                     href={calendarAddUrl}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border-[#D8D4CC] text-xs font-bold text-[#141413]"
+                                    className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border-input text-xs font-bold text-foreground"
                                   />
                                 }
                               >
@@ -620,18 +620,18 @@ function UeDetailContent({
         </TabsContent>
       </Tabs>
 
-      <p className="text-xs text-[#6E6B65]">
+      <p className="text-xs text-muted-foreground">
         Learnity est indépendant de l&apos;UNCHK. Cours conçus par l&apos;équipe Learnity en
         suivant le programme.
       </p>
 
       <Dialog open={Boolean(activeReplay)} onOpenChange={(o) => !o && setActiveReplay(null)}>
-        <DialogContent className="sm:max-w-2xl rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-2xl rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               {activeReplay?.title}
             </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
+            <DialogDescription className="text-xs text-muted-foreground">
               {activeReplay?.ueCode} · {activeReplay?.dateLabel} ({activeReplay?.timeLabel})
             </DialogDescription>
           </DialogHeader>
@@ -654,7 +654,7 @@ export default function UeDetailPage({
   initialData: UeDetailPageData | null;
 }) {
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+    <div className="min-h-screen flex flex-col bg-background">
       <Navbar />
       <main className="flex-1">
         <Suspense fallback={<div className="p-8 text-sm">Chargement…</div>}>

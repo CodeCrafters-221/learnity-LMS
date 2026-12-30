@@ -97,7 +97,7 @@ function NotificationsBellInner({
             : 'Notifications'
         }
         aria-expanded={open}
-        className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E8E5DE] bg-white text-[#4A4741] hover:text-[#141413] hover:border-[#D5D0C5] transition-colors cursor-pointer"
+        className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-white text-[#4A4741] hover:text-foreground hover:border-[#D5D0C5] transition-colors cursor-pointer"
       >
         <Bell className="w-4 h-4" />
         {unreadCount > 0 && (
@@ -111,13 +111,13 @@ function NotificationsBellInner({
         <div
           role="dialog"
           aria-label="Centre de notifications"
-          className={`absolute top-11 z-50 w-[320px] sm:w-[340px] rounded-2xl border border-[#E8E5DE] bg-white shadow-xl overflow-hidden ${
+          className={`absolute top-11 z-50 w-[320px] sm:w-[340px] rounded-2xl border border-border bg-white shadow-xl overflow-hidden ${
             align === 'left' ? 'left-0' : 'right-0'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[#EFECE6]">
+          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-border">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-extrabold text-[#141413]">
+              <span className="text-xs font-extrabold text-foreground">
                 Notifications
               </span>
               {unreadCount > 0 && (
@@ -142,7 +142,7 @@ function NotificationsBellInner({
             {notifications.length === 0 ? (
               <div className="px-4 py-8 text-center">
                 <Bell className="w-6 h-6 text-[#B5B0A6] mx-auto mb-2" />
-                <p className="text-xs font-semibold text-[#6E6B65]">
+                <p className="text-xs font-semibold text-muted-foreground">
                   Aucune notification pour le moment.
                 </p>
               </div>
@@ -161,15 +161,15 @@ function NotificationsBellInner({
                         className={`text-xs leading-snug ${
                           notif.read
                             ? 'font-semibold text-[#4A4741]'
-                            : 'font-extrabold text-[#141413]'
+                            : 'font-extrabold text-foreground'
                         }`}
                       >
                         {notif.title}
                       </p>
-                      <p className="text-[11px] text-[#6E6B65] leading-relaxed">
+                      <p className="text-[11px] text-muted-foreground leading-relaxed">
                         {notif.message}
                       </p>
-                      <p className="text-[11px] font-medium text-[#6E6B65] pt-0.5">
+                      <p className="text-[11px] font-medium text-muted-foreground pt-0.5">
                         {formatRelativeDate(notif.createdAt)}
                       </p>
                     </div>
@@ -185,7 +185,7 @@ function NotificationsBellInner({
                         void handleMarkOne(notif);
                         setOpen(false);
                       }}
-                      className={`block px-4 py-3 transition-colors hover:bg-[#FAF8F5] ${
+                      className={`block px-4 py-3 transition-colors hover:bg-background ${
                         notif.read ? 'bg-white' : 'bg-[#FFF8F5]'
                       }`}
                     >
@@ -199,7 +199,7 @@ function NotificationsBellInner({
                     key={notif.id}
                     type="button"
                     onClick={() => void handleMarkOne(notif)}
-                    className={`w-full text-left block px-4 py-3 transition-colors hover:bg-[#FAF8F5] cursor-pointer ${
+                    className={`w-full text-left block px-4 py-3 transition-colors hover:bg-background cursor-pointer ${
                       notif.read ? 'bg-white' : 'bg-[#FFF8F5]'
                     }`}
                   >

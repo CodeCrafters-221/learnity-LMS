@@ -121,19 +121,19 @@ export function BlogPanel() {
     <div className="space-y-5">
       {/* KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3.5">
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-4 space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               Total articles
             </p>
-            <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+            <p className="text-2xl font-extrabold text-foreground tabular-nums">
               {list.length}
             </p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-4 space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               Publiés
             </p>
             <p className="text-2xl font-extrabold text-[#1D9A56] tabular-nums">
@@ -141,12 +141,12 @@ export function BlogPanel() {
             </p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-4 space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               Brouillons
             </p>
-            <p className="text-2xl font-extrabold text-[#6E6B65] tabular-nums">
+            <p className="text-2xl font-extrabold text-muted-foreground tabular-nums">
               {draftCount}
             </p>
           </CardContent>
@@ -157,12 +157,12 @@ export function BlogPanel() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 flex-1">
           <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="w-4 h-4 text-[#6E6B65] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Rechercher un article..."
-              className="h-9 pl-9 bg-white border-[#D8D4CC] rounded-xl text-xs"
+              className="h-9 pl-9 bg-white border-input rounded-xl text-xs"
             />
           </div>
 
@@ -170,10 +170,10 @@ export function BlogPanel() {
             value={categoryFilter}
             onValueChange={(v) => setCategoryFilter(v ?? 'Tous')}
           >
-            <SelectTrigger className="w-40 !h-9 bg-white border-[#D8D4CC] rounded-xl text-xs">
+            <SelectTrigger className="w-40 !h-9 bg-white border-input rounded-xl text-xs">
               <SelectValue>{categoryFilter}</SelectValue>
             </SelectTrigger>
-            <SelectContent className="bg-white border-[#E8E5DE] rounded-xl">
+            <SelectContent className="bg-white border-border rounded-xl">
               <SelectItem value="Tous" className="text-xs">
                 Toutes catégories
               </SelectItem>
@@ -212,17 +212,17 @@ export function BlogPanel() {
       </div>
 
       {/* Articles Table */}
-      <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none overflow-hidden">
+      <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none overflow-hidden">
         {posts === undefined ? (
-          <div className="p-8 text-center text-xs text-[#6E6B65]">
+          <div className="p-8 text-center text-xs text-muted-foreground">
             Chargement des articles…
           </div>
         ) : filtered.length === 0 ? (
           <div className="p-8 text-center space-y-2">
-            <p className="text-sm font-bold text-[#141413]">
+            <p className="text-sm font-bold text-foreground">
               Aucun article dans Convex
             </p>
-            <p className="text-xs text-[#6E6B65]">
+            <p className="text-xs text-muted-foreground">
               Lance le Studio Blog IA pour rédiger un article en temps réel : il apparaîtra immédiatement sur{' '}
               <code>/blog</code>.
             </p>
@@ -230,7 +230,7 @@ export function BlogPanel() {
         ) : (
           <Table>
             <TableHeader>
-              <TableRow className="bg-[#FAF8F5]">
+              <TableRow className="bg-background">
                 <TableHead className="text-[11px] font-bold">Article</TableHead>
                 <TableHead className="text-[11px] font-bold">Catégorie</TableHead>
                 <TableHead className="text-[11px] font-bold">Lecture</TableHead>
@@ -242,7 +242,7 @@ export function BlogPanel() {
             </TableHeader>
             <TableBody>
               {filtered.map((post) => (
-                <TableRow key={post._id} className="hover:bg-[#FAF8F5]">
+                <TableRow key={post._id} className="hover:bg-background">
                   <TableCell className="max-w-sm">
                     <Link
                       href={`/admin/blog/studio/${post._id}`}
@@ -252,21 +252,21 @@ export function BlogPanel() {
                         <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" />
                       )}
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#141413] group-hover:text-[#FF5218] transition-colors truncate">
+                        <p className="text-xs font-bold text-foreground group-hover:text-[#FF5218] transition-colors truncate">
                           {post.title}
                         </p>
-                        <p className="text-[11px] text-[#6E6B65] truncate">
+                        <p className="text-[11px] text-muted-foreground truncate">
                           /blog/{post.slug}
                         </p>
                       </div>
                     </Link>
                   </TableCell>
                   <TableCell>
-                    <Badge className="bg-[#FAF8F5] text-[#3D3B37] border border-[#E8E5DE] text-[10px] font-bold">
+                    <Badge className="bg-background text-[#3D3B37] border border-border text-[10px] font-bold">
                       {post.category}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-xs text-[#6E6B65]">
+                  <TableCell className="text-xs text-muted-foreground">
                     {post.readTime}
                   </TableCell>
                   <TableCell>
@@ -275,7 +275,7 @@ export function BlogPanel() {
                         Publié
                       </Badge>
                     ) : (
-                      <Badge className="bg-[#F1EFEA] text-[#5C5953] border border-[#D8D4CC] text-[10px] font-bold">
+                      <Badge className="bg-muted text-[#5C5953] border border-input text-[10px] font-bold">
                         Brouillon
                       </Badge>
                     )}
@@ -290,7 +290,7 @@ export function BlogPanel() {
                           post.featured ? 'Retirer de la une' : 'Mettre à la une'
                         }
                         onClick={() => void handleToggleFeatured(post)}
-                        className="h-7 w-7 text-[#6E6B65] hover:text-amber-500 cursor-pointer"
+                        className="h-7 w-7 text-muted-foreground hover:text-amber-500 cursor-pointer"
                       >
                         <Star
                           className={`w-3.5 h-3.5 ${
@@ -308,7 +308,7 @@ export function BlogPanel() {
                             : 'Publier'
                         }
                         onClick={() => void handleToggleStatus(post)}
-                        className="h-7 w-7 text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+                        className="h-7 w-7 text-muted-foreground hover:text-foreground cursor-pointer"
                       >
                         {post.status === 'published' ? (
                           <EyeOff className="w-3.5 h-3.5" />
@@ -322,7 +322,7 @@ export function BlogPanel() {
                         size="icon"
                         title="Ouvrir dans le Studio IA"
                         render={<Link href={`/admin/blog/studio/${post._id}`} />}
-                        className="h-7 w-7 text-[#6E6B65] hover:text-[#FF5218]"
+                        className="h-7 w-7 text-muted-foreground hover:text-[#FF5218]"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
@@ -332,7 +332,7 @@ export function BlogPanel() {
                         size="icon"
                         title="Supprimer"
                         onClick={() => void handleDelete(post._id)}
-                        className="h-7 w-7 text-[#6E6B65] hover:text-[#C93B10] cursor-pointer"
+                        className="h-7 w-7 text-muted-foreground hover:text-[#C93B10] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>

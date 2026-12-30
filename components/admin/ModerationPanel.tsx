@@ -199,7 +199,7 @@ export function ModerationPanel({
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-semibold transition-all duration-150 cursor-pointer border ${
                 active
                   ? 'bg-[#141413] text-white border-[#141413] shadow-xs'
-                  : 'bg-white text-[#5C5953] border-[#E8E5DE] hover:border-[#D3CFC6] hover:text-[#141413]'
+                  : 'bg-white text-[#5C5953] border-border hover:border-[#D3CFC6] hover:text-foreground'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -228,14 +228,14 @@ export function ModerationPanel({
 
       {/* AVIS */}
       {subTab === 'reviews' && (
-        <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
           <CardContent className="p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold text-[#141413]">
+                <h2 className="text-base font-bold text-foreground">
                   Avis des apprenants
                 </h2>
-                <p className="text-xs text-[#6E6B65] mt-0.5">
+                <p className="text-xs text-muted-foreground mt-0.5">
                   Publie ou masque les avis visibles sur les fiches de cours.
                 </p>
               </div>
@@ -249,7 +249,7 @@ export function ModerationPanel({
                     setReviewPage(1);
                   }}
                   placeholder="Filtrer par auteur, cours…"
-                  className="h-9 pl-8 rounded-xl border-[#E2DFD8] bg-[#FAF8F5] text-xs"
+                  className="h-9 pl-8 rounded-xl border-border bg-background text-xs"
                 />
               </div>
             </div>
@@ -266,7 +266,7 @@ export function ModerationPanel({
                   className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
                     reviewFilter === st
                       ? 'bg-[#FFEFE8] text-[#D94312]'
-                      : 'bg-[#F4F2EC] text-[#6E6B65] hover:text-[#141413]'
+                      : 'bg-muted text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {st === 'all' ? 'Tous' : st}
@@ -275,9 +275,9 @@ export function ModerationPanel({
             </div>
 
             {paginatedReviews.length === 0 ? (
-              <div className="py-10 text-center space-y-2 rounded-2xl bg-[#FAF8F5] border border-dashed border-[#E2DFD8]">
+              <div className="py-10 text-center space-y-2 rounded-2xl bg-background border border-dashed border-border">
                 <Inbox className="w-7 h-7 text-[#B5B0A8] mx-auto" />
-                <p className="text-xs font-medium text-[#6E6B65]">
+                <p className="text-xs font-medium text-muted-foreground">
                   Aucun avis ne correspond à ce filtre.
                 </p>
               </div>
@@ -288,11 +288,11 @@ export function ModerationPanel({
                   return (
                     <div
                       key={rev.id}
-                      className="p-4 rounded-2xl border border-[#ECE9E2] bg-[#FCFBFA] hover:bg-white transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      className="p-4 rounded-2xl border border-border bg-[#FCFBFA] hover:bg-white transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                     >
                       <div className="space-y-1.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-bold text-[#141413]">{rev.author}</span>
+                          <span className="font-bold text-foreground">{rev.author}</span>
                           <span className="text-[#8E8A82]">· {courseTitle}</span>
                           <span className="text-[#8E8A82]">· {rev.date}</span>
                           <Badge
@@ -302,7 +302,7 @@ export function ModerationPanel({
                                 ? 'bg-[#EAF7EF] text-[#1D9A56]'
                                 : rev.status === 'En attente'
                                   ? 'bg-[#FEF3C7] text-[#B45309]'
-                                  : 'bg-[#F1EFEA] text-[#6E6B65]'
+                                  : 'bg-muted text-muted-foreground'
                             }`}
                           >
                             {rev.status}
@@ -334,7 +334,7 @@ export function ModerationPanel({
                             variant="outline"
                             size="sm"
                             onClick={() => onModerateReview(rev.id, 'Masqué')}
-                            className="px-3 h-8 rounded-xl border-[#E2DFD8] bg-white hover:bg-[#F7F5F0] text-xs font-semibold text-[#4A4741] gap-1.5 cursor-pointer"
+                            className="px-3 h-8 rounded-xl border-border bg-white hover:bg-muted text-xs font-semibold text-[#4A4741] gap-1.5 cursor-pointer"
                           >
                             <EyeOff className="w-3.5 h-3.5" />
                             <span>Masquer</span>
@@ -361,14 +361,14 @@ export function ModerationPanel({
 
       {/* QUESTIONS */}
       {subTab === 'questions' && (
-        <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
           <CardContent className="p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold text-[#141413]">
+                <h2 className="text-base font-bold text-foreground">
                   Questions des apprenants
                 </h2>
-                <p className="text-xs text-[#6E6B65] mt-0.5">
+                <p className="text-xs text-muted-foreground mt-0.5">
                   Réponds directement aux questions posées dans les leçons.
                 </p>
               </div>
@@ -382,7 +382,7 @@ export function ModerationPanel({
                     setQuestionPage(1);
                   }}
                   placeholder="Rechercher une question…"
-                  className="h-9 pl-8 rounded-xl border-[#E2DFD8] bg-[#FAF8F5] text-xs"
+                  className="h-9 pl-8 rounded-xl border-border bg-background text-xs"
                 />
               </div>
             </div>
@@ -399,7 +399,7 @@ export function ModerationPanel({
                   className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
                     questionFilter === st
                       ? 'bg-[#FFEFE8] text-[#D94312]'
-                      : 'bg-[#F4F2EC] text-[#6E6B65] hover:text-[#141413]'
+                      : 'bg-muted text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {st === 'all' ? 'Toutes' : st}
@@ -408,9 +408,9 @@ export function ModerationPanel({
             </div>
 
             {paginatedQuestions.length === 0 ? (
-              <div className="py-10 text-center space-y-2 rounded-2xl bg-[#FAF8F5] border border-dashed border-[#E2DFD8]">
+              <div className="py-10 text-center space-y-2 rounded-2xl bg-background border border-dashed border-border">
                 <MessageSquare className="w-7 h-7 text-[#B5B0A8] mx-auto" />
-                <p className="text-xs font-medium text-[#6E6B65]">
+                <p className="text-xs font-medium text-muted-foreground">
                   Aucune question trouvée pour ce filtre.
                 </p>
               </div>
@@ -419,11 +419,11 @@ export function ModerationPanel({
                 {paginatedQuestions.map((q) => (
                   <div
                     key={q.id}
-                    className="p-4 rounded-2xl border border-[#ECE9E2] bg-[#FCFBFA] space-y-3"
+                    className="p-4 rounded-2xl border border-border bg-[#FCFBFA] space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-[#141413]">{q.author}</span>
+                        <span className="font-bold text-foreground">{q.author}</span>
                         <span className="text-[#8E8A82]">· {q.date}</span>
                       </div>
                       <Badge
@@ -437,7 +437,7 @@ export function ModerationPanel({
                         {q.status}
                       </Badge>
                     </div>
-                    <p className="text-sm text-[#141413] leading-relaxed">{q.content}</p>
+                    <p className="text-sm text-foreground leading-relaxed">{q.content}</p>
                     {q.replies && q.replies.length > 0 && (
                       <div className="space-y-1.5">
                         {q.replies.map((rep) => (
@@ -465,7 +465,7 @@ export function ModerationPanel({
                           }
                         }}
                         placeholder="Écrire une réponse claire et bienveillante…"
-                        className="flex-1 h-9 px-3 rounded-xl border-[#E2DFD8] bg-white text-xs"
+                        className="flex-1 h-9 px-3 rounded-xl border-border bg-white text-xs"
                       />
                       <Button
                         type="button"
@@ -496,14 +496,14 @@ export function ModerationPanel({
 
       {/* CONTACT */}
       {subTab === 'contact' && (
-        <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
           <CardContent className="p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold text-[#141413]">
+                <h2 className="text-base font-bold text-foreground">
                   Messages de contact
                 </h2>
-                <p className="text-xs text-[#6E6B65] mt-0.5">
+                <p className="text-xs text-muted-foreground mt-0.5">
                   Demandes envoyées depuis le formulaire public.
                 </p>
               </div>
@@ -517,7 +517,7 @@ export function ModerationPanel({
                     setContactPage(1);
                   }}
                   placeholder="Rechercher nom, e-mail, objet…"
-                  className="h-9 pl-8 rounded-xl border-[#E2DFD8] bg-[#FAF8F5] text-xs"
+                  className="h-9 pl-8 rounded-xl border-border bg-background text-xs"
                 />
               </div>
             </div>
@@ -534,7 +534,7 @@ export function ModerationPanel({
                   className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
                     contactFilter === st
                       ? 'bg-[#FFEFE8] text-[#D94312]'
-                      : 'bg-[#F4F2EC] text-[#6E6B65] hover:text-[#141413]'
+                      : 'bg-muted text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {st === 'all' ? 'Tous' : st}
@@ -543,9 +543,9 @@ export function ModerationPanel({
             </div>
 
             {paginatedContacts.length === 0 ? (
-              <div className="py-10 text-center space-y-2 rounded-2xl bg-[#FAF8F5] border border-dashed border-[#E2DFD8]">
+              <div className="py-10 text-center space-y-2 rounded-2xl bg-background border border-dashed border-border">
                 <Mail className="w-7 h-7 text-[#B5B0A8] mx-auto" />
-                <p className="text-xs font-medium text-[#6E6B65]">
+                <p className="text-xs font-medium text-muted-foreground">
                   Aucun message pour le moment.
                 </p>
               </div>
@@ -554,11 +554,11 @@ export function ModerationPanel({
                 {paginatedContacts.map((msg) => (
                   <div
                     key={msg.id}
-                    className="p-4 rounded-2xl border border-[#ECE9E2] bg-[#FCFBFA] flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+                    className="p-4 rounded-2xl border border-border bg-[#FCFBFA] flex flex-col sm:flex-row sm:items-start justify-between gap-4"
                   >
                     <div className="space-y-1.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-bold text-[#141413]">{msg.name}</span>
+                        <span className="font-bold text-foreground">{msg.name}</span>
                         <span className="text-[#8E8A82]">· {msg.email}</span>
                         <span className="text-[#8E8A82]">· {msg.date}</span>
                         <Badge
@@ -590,7 +590,7 @@ export function ModerationPanel({
                       }
                       className={`px-3 h-8 rounded-xl text-xs font-semibold gap-1.5 shrink-0 cursor-pointer ${
                         msg.status === 'Traité'
-                          ? 'border-[#E2DFD8] bg-white text-[#4A4741] hover:bg-[#F7F5F0]'
+                          ? 'border-border bg-white text-[#4A4741] hover:bg-muted'
                           : 'bg-[#141413] hover:bg-[#2A2926] text-white'
                       }`}
                     >
@@ -625,14 +625,14 @@ export function ModerationPanel({
 
       {/* JOURNAL D'AUDIT (ACTIONS ADMIN) */}
       {subTab === 'audit' && (
-        <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
           <CardContent className="p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold text-[#141413]">
+                <h2 className="text-base font-bold text-foreground">
                   Journal des actions administrateur
                 </h2>
-                <p className="text-xs text-[#6E6B65] mt-0.5">
+                <p className="text-xs text-muted-foreground mt-0.5">
                   Historique paginé de toutes les opérations de modération et de gestion.
                 </p>
               </div>
@@ -646,7 +646,7 @@ export function ModerationPanel({
                     setAuditPage(1);
                   }}
                   placeholder="Rechercher action, cible…"
-                  className="h-9 pl-8 rounded-xl border-[#E2DFD8] bg-[#FAF8F5] text-xs"
+                  className="h-9 pl-8 rounded-xl border-border bg-background text-xs"
                 />
               </div>
             </div>
@@ -662,7 +662,7 @@ export function ModerationPanel({
                   className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
                     auditActorFilter === 'all'
                       ? 'bg-[#FFEFE8] text-[#D94312]'
-                      : 'bg-[#F4F2EC] text-[#6E6B65] hover:text-[#141413]'
+                      : 'bg-muted text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   Tous les acteurs
@@ -678,7 +678,7 @@ export function ModerationPanel({
                     className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
                       auditActorFilter === actor
                         ? 'bg-[#FFEFE8] text-[#D94312]'
-                        : 'bg-[#F4F2EC] text-[#6E6B65] hover:text-[#141413]'
+                        : 'bg-muted text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     {actor}
@@ -688,21 +688,21 @@ export function ModerationPanel({
             )}
 
             {paginatedAuditLogs.length === 0 ? (
-              <div className="py-10 text-center space-y-2 rounded-2xl bg-[#FAF8F5] border border-dashed border-[#E2DFD8]">
+              <div className="py-10 text-center space-y-2 rounded-2xl bg-background border border-dashed border-border">
                 <History className="w-7 h-7 text-[#B5B0A8] mx-auto" />
-                <p className="text-xs font-medium text-[#6E6B65]">
+                <p className="text-xs font-medium text-muted-foreground">
                   Aucune action enregistrée pour cette recherche.
                 </p>
               </div>
             ) : (
-              <div className="rounded-2xl border border-[#ECE9E2] overflow-hidden divide-y divide-[#F2EFE9]">
+              <div className="rounded-2xl border border-border overflow-hidden divide-y divide-[#F2EFE9]">
                 {paginatedAuditLogs.map((log) => (
                   <div
                     key={log.id}
-                    className="px-4 py-3.5 bg-white hover:bg-[#FAF8F5]/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                    className="px-4 py-3.5 bg-white hover:bg-background/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                   >
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[#F4F2EC] text-[#141413] font-semibold">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-muted text-foreground font-semibold">
                         {log.action}
                       </span>
                       <span className="text-[#4A4741] truncate">{log.target}</span>

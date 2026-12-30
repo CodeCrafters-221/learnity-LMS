@@ -15,6 +15,7 @@ import {
   generateQuizCorrectionWithAi,
   generateQuizHintWithAi,
 } from '@/lib/server/gemini-quiz';
+import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
@@ -33,8 +34,26 @@ export async function POST(req: NextRequest) {
 
   const store = await loadStoreAsync();
   const user = await getSessionUser(store);
+  if (!user) {
+    return NextResponse.json(
+      { error: 'Connecte-toi pour utiliser l’assistant IA sur les quiz et exercices.' },
+      { status: 401 }
+    );
+  }
+
+  const rl = checkRateLimit(`ai-quiz:${user.id}:${getClientIp(req)}`, {
+    max: 15,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de requêtes IA. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
+  }
+
   await hydrateStoreCoursesFromConvex(store, {
-    isStaff: isStaffRole(user?.role),
+    isStaff: isStaffRole(user.role),
   });
   const allCourses = [...store.courses, ...store.renforcementCourses];
 

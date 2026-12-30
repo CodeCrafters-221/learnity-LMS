@@ -273,13 +273,14 @@ export const syncLegacyAttemptBySlug = mutation({
       }
     }
 
-    // Always record XP transaction on quiz pass (idempotent per user + reason + legacyQuizId)
+    // Only award XP when a real course exists in Convex, capped to canonical server-side quiz reward
     let awardedXp = 0;
-    if (args.passed) {
+    if (args.passed && course) {
+      const canonicalCap = Math.min(200, matchedQuizXpReward + (args.isPerfect ? 20 : 0));
       const targetXp =
         args.xpEarned > 0
-          ? Math.round(args.xpEarned)
-          : matchedQuizXpReward + (args.isPerfect ? 20 : 0);
+          ? Math.min(canonicalCap, Math.round(args.xpEarned))
+          : canonicalCap;
 
       const passTxs = await ctx.db
         .query('xpTransactions')

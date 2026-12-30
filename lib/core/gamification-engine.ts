@@ -87,11 +87,53 @@ export const BADGE_CATALOG: BadgeDefinition[] = [
 
 export function generateCertificateNumber(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(8);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 8; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
   let randPart = '';
   for (let i = 0; i < 8; i++) {
-    randPart += chars.charAt(Math.floor(Math.random() * chars.length));
+    randPart += chars.charAt(bytes[i] % chars.length);
   }
   return `LRN-CERT-${new Date().getFullYear()}-${randPart}`;
+}
+
+export async function computeCertificateHash(
+  certNum: string,
+  userId: string,
+  courseId: string,
+  secret?: string
+): Promise<string> {
+  const keyMaterial =
+    secret?.trim() ||
+    (typeof process !== 'undefined'
+      ? process.env.CERTIFICATE_HMAC_SECRET?.trim() ||
+        process.env.AUTH_SESSION_SECRET?.trim()
+      : undefined) ||
+    'learnity-dev-cert-hmac-key';
+
+  const encoder = new TextEncoder();
+  const payload = `${certNum}:${userId}:${courseId}`;
+
+  if (typeof globalThis.crypto?.subtle !== 'undefined') {
+    const cryptoKey = await globalThis.crypto.subtle.importKey(
+      'raw',
+      encoder.encode(keyMaterial),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+    const sig = await globalThis.crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(payload));
+    return Array.from(new Uint8Array(sig))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  return Buffer.from(`${payload}:${keyMaterial}`).toString('base64url');
 }
 
 export function verifyCertificateHash(certNum: string, userId: string, courseId: string): string {

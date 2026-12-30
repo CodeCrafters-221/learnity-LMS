@@ -153,14 +153,14 @@ export function CourseSettingsTab({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <form onSubmit={handleSubmit} className="lg:col-span-8">
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-6 space-y-5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-lg font-extrabold text-[#141413]">
+                <h2 className="text-lg font-extrabold text-foreground">
                   Paramètres généraux du cours
                 </h2>
-                <p className="text-xs text-[#6E6B65]">
+                <p className="text-xs text-muted-foreground">
                   Informations affichées sur le catalogue et la fiche publique.
                 </p>
               </div>
@@ -174,7 +174,7 @@ export function CourseSettingsTab({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="set-title" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="set-title" className="text-xs font-semibold text-foreground">
                 Titre du cours
               </Label>
               <Input
@@ -183,12 +183,12 @@ export function CourseSettingsTab({
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm font-semibold"
+                className="h-10 px-3 rounded-xl border-input text-sm font-semibold"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="set-sub" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="set-sub" className="text-xs font-semibold text-foreground">
                 Sous-titre / Accroche
               </Label>
               <Textarea
@@ -196,13 +196,13 @@ export function CourseSettingsTab({
                 rows={2}
                 value={subtitle}
                 onChange={(e) => setSubtitle(e.target.value)}
-                className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                className="p-3 rounded-xl border-input text-xs"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="set-dom" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="set-dom" className="text-xs font-semibold text-foreground">
                   Domaine
                 </Label>
                 <Select
@@ -220,11 +220,11 @@ export function CourseSettingsTab({
                 >
                   <SelectTrigger
                     id="set-dom"
-                    className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                    className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs"
                   >
                     <SelectValue>{domain}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     {domainOptions.map((dom) => (
                       <SelectItem key={dom} value={dom} className="text-xs">
                         {dom}
@@ -235,7 +235,7 @@ export function CourseSettingsTab({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="set-tech" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="set-tech" className="text-xs font-semibold text-foreground">
                   Technologie
                 </Label>
                 <Select
@@ -246,11 +246,11 @@ export function CourseSettingsTab({
                 >
                   <SelectTrigger
                     id="set-tech"
-                    className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                    className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs"
                   >
                     <SelectValue>{technology}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     {techOptions.map((t) => (
                       <SelectItem key={t} value={t} className="text-xs">
                         {t}
@@ -263,7 +263,7 @@ export function CourseSettingsTab({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="set-lvl" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="set-lvl" className="text-xs font-semibold text-foreground">
                   Niveau
                 </Label>
                 <Select
@@ -276,11 +276,11 @@ export function CourseSettingsTab({
                 >
                   <SelectTrigger
                     id="set-lvl"
-                    className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                    className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs"
                   >
                     <SelectValue>{level}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     <SelectItem value="Débutant" className="text-xs">
                       Débutant
                     </SelectItem>
@@ -295,7 +295,7 @@ export function CourseSettingsTab({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="set-fmt" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="set-fmt" className="text-xs font-semibold text-foreground">
                   Format principal
                 </Label>
                 <Select
@@ -306,11 +306,11 @@ export function CourseSettingsTab({
                 >
                   <SelectTrigger
                     id="set-fmt"
-                    className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                    className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs"
                   >
                     <SelectValue>{format}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     <SelectItem value="Vidéo" className="text-xs">
                       Vidéo
                     </SelectItem>
@@ -322,7 +322,7 @@ export function CourseSettingsTab({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="set-price" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="set-price" className="text-xs font-semibold text-foreground">
                   Prix à vie (FCFA)
                 </Label>
                 <Input
@@ -331,14 +331,14 @@ export function CourseSettingsTab({
                   min={0}
                   value={lifetimePrice}
                   onChange={(e) => setLifetimePrice(e.target.value)}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                  className="h-10 px-3 rounded-xl border-input text-xs font-mono"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="set-tags" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="set-tags" className="text-xs font-semibold text-foreground">
                   Tags (séparés par virgule)
                 </Label>
                 <Input
@@ -347,12 +347,12 @@ export function CourseSettingsTab({
                   value={tags}
                   onChange={(e) => setTags(e.target.value)}
                   placeholder="react, hooks, frontend"
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="h-10 px-3 rounded-xl border-input text-xs"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="set-pre" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="set-pre" className="text-xs font-semibold text-foreground">
                   Prérequis
                 </Label>
                 <Input
@@ -361,12 +361,12 @@ export function CourseSettingsTab({
                   value={prerequisites}
                   onChange={(e) => setPrerequisites(e.target.value)}
                   placeholder="Aucun prérequis."
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="h-10 px-3 rounded-xl border-input text-xs"
                 />
               </div>
             </div>
 
-            <div className="pt-4 border-t border-[#EFECE6]">
+            <div className="pt-4 border-t border-border">
               <CourseCoverPicker
                 value={cover}
                 onChange={setCover}
@@ -381,17 +381,17 @@ export function CourseSettingsTab({
 
       {/* Right Column: Visibility & Publication Checklist */}
       <aside className="lg:col-span-4 space-y-4">
-        <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
           <CardContent className="p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 DISPONIBILITÉ &amp; VISIBILITÉ
               </p>
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                   isShownOnLanding && course.status !== 'Brouillon'
                     ? 'bg-[#FFEFE8] text-[#D94312]'
-                    : 'bg-[#F4F2EC] text-[#6E6B65]'
+                    : 'bg-muted text-muted-foreground'
                 }`}
               >
                 {isShownOnLanding && course.status !== 'Brouillon' ? (
@@ -409,10 +409,10 @@ export function CourseSettingsTab({
             </div>
 
             <div className="space-y-3">
-              <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-[#FAF8F5] border border-[#ECE9E2]">
+              <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-background border border-border">
                 <div className="space-y-0.5">
-                  <p className="text-xs font-bold text-[#141413]">Cours disponible</p>
-                  <p className="text-[11px] text-[#6E6B65]">
+                  <p className="text-xs font-bold text-foreground">Cours disponible</p>
+                  <p className="text-[11px] text-muted-foreground">
                     {isAvailable
                       ? 'Ouvert aux inscriptions et accessible aux apprenants.'
                       : 'Affiché avec un badge « Indisponible ».'}
@@ -425,10 +425,10 @@ export function CourseSettingsTab({
                 />
               </div>
 
-              <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-[#FAF8F5] border border-[#ECE9E2]">
+              <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-background border border-border">
                 <div className="space-y-0.5">
-                  <p className="text-xs font-bold text-[#141413]">Afficher sur l&apos;accueil</p>
-                  <p className="text-[11px] text-[#6E6B65]">
+                  <p className="text-xs font-bold text-foreground">Afficher sur l&apos;accueil</p>
+                  <p className="text-[11px] text-muted-foreground">
                     {isShownOnLanding
                       ? 'Mis en avant sur la landing page publique (si publié).'
                       : 'Masqué de la page d’accueil, visible dans le catalogue.'}
@@ -444,9 +444,9 @@ export function CourseSettingsTab({
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-5 space-y-4">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               CHECKLIST AVANT PUBLICATION
             </p>
             <ul className="space-y-2.5 text-xs">
@@ -470,8 +470,8 @@ export function CourseSettingsTab({
               </li>
             </ul>
 
-            <p className="text-[11px] text-[#6E6B65] leading-relaxed pt-1 border-t border-[#F1EFEA]">
-              Durée estimée : <strong className="text-[#141413]">{course.totalDuration}</strong> · Inclus dans l&apos;abonnement Premium.
+            <p className="text-[11px] text-muted-foreground leading-relaxed pt-1 border-t border-border">
+              Durée estimée : <strong className="text-foreground">{course.totalDuration}</strong> · Inclus dans l&apos;abonnement Premium.
             </p>
 
             {course.kind === 'training' && (

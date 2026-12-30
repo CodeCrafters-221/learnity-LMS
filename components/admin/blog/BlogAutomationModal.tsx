@@ -51,7 +51,7 @@ const TOPIC_PRESETS = [
 ];
 
 const SELECT_CLASS =
-  'w-full h-10 appearance-none rounded-[10px] border border-[#E2DFD7] bg-white pl-3 pr-9 text-xs font-semibold text-[#141413] hover:border-[#C9C4B8] focus:border-[#141413] focus:outline-none focus:ring-2 focus:ring-[#141413]/10 cursor-pointer';
+  'w-full h-10 appearance-none rounded-[10px] border border-border bg-white pl-3 pr-9 text-xs font-semibold text-foreground hover:border-[#C9C4B8] focus:border-[#141413] focus:outline-none focus:ring-2 focus:ring-[#141413]/10 cursor-pointer';
 
 export function BlogAutomationModal({
   open,
@@ -103,18 +103,18 @@ export function BlogAutomationModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[640px] max-h-[90vh] flex flex-col gap-0 p-0 overflow-hidden rounded-2xl bg-white border border-[#E5E1D8] shadow-2xl">
+      <DialogContent className="sm:max-w-[640px] max-h-[90vh] flex flex-col gap-0 p-0 overflow-hidden rounded-2xl bg-white border border-border shadow-2xl">
         {/* Header */}
-        <div className="shrink-0 px-6 pt-5 pb-4 pr-12 border-b border-[#EFECE5] bg-gradient-to-b from-[#FCFBF8] to-white">
+        <div className="shrink-0 px-6 pt-5 pb-4 pr-12 border-b border-border bg-gradient-to-b from-[#FCFBF8] to-white">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-[12px] bg-[#FFF1EB] border border-[#FFD8C7] flex items-center justify-center shrink-0">
               <Sparkles className="w-5 h-5 text-[#FF5218]" />
             </div>
             <div className="space-y-0.5 min-w-0">
-              <DialogTitle className="text-[17px] font-extrabold tracking-tight text-[#141413]">
+              <DialogTitle className="text-[17px] font-extrabold tracking-tight text-foreground">
                 Rédiger un article en direct avec l’IA
               </DialogTitle>
-              <DialogDescription className="text-xs text-[#6E6B65] leading-relaxed">
+              <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
                 L’IA rédige un brouillon complet mot à mot (titre, sections, code, encadré Méthode et SEO) que tu pourras ensuite co-éditer en temps réel.
               </DialogDescription>
             </div>
@@ -139,12 +139,12 @@ export function BlogAutomationModal({
                     className={`flex items-center gap-2.5 p-3 rounded-[12px] border text-left transition-all cursor-pointer ${
                       active
                         ? 'bg-[#141413] text-white border-[#141413]'
-                        : 'bg-white text-[#141413] border-[#E5E1D8] hover:border-[#BDB8AD]'
+                        : 'bg-white text-foreground border-border hover:border-[#BDB8AD]'
                     }`}
                   >
                     <div
                       className={`w-8 h-8 rounded-[9px] flex items-center justify-center shrink-0 ${
-                        active ? 'bg-white/10 text-[#FF5218]' : 'bg-[#F5F2EC] text-[#6E6B65]'
+                        active ? 'bg-white/10 text-[#FF5218]' : 'bg-muted text-muted-foreground'
                       }`}
                     >
                       <Icon className="w-4 h-4" />
@@ -233,7 +233,7 @@ export function BlogAutomationModal({
                     ? 'Ex. Angle « 5 notions clés pour débuter sereinement »'
                     : 'Ex. Comprendre les Promises et async/await en JavaScript'
               }
-              className="rounded-[10px] border-[#E2DFD7] bg-white text-xs leading-relaxed resize-none"
+              className="rounded-[10px] border-border bg-white text-xs leading-relaxed resize-none"
             />
             {sourceType === 'topic' && (
               <div className="flex flex-wrap gap-1.5">
@@ -242,7 +242,7 @@ export function BlogAutomationModal({
                     key={preset}
                     type="button"
                     onClick={() => setPrompt(preset)}
-                    className="text-[10px] font-semibold text-[#5C5953] bg-[#F5F2EC] hover:bg-[#EBE6DC] hover:text-[#141413] px-2.5 py-1 rounded-[8px] transition-colors cursor-pointer text-left"
+                    className="text-[10px] font-semibold text-[#5C5953] bg-muted hover:bg-[#EBE6DC] hover:text-foreground px-2.5 py-1 rounded-[8px] transition-colors cursor-pointer text-left"
                   >
                     {preset}
                   </button>
@@ -288,10 +288,10 @@ export function BlogAutomationModal({
             </div>
           </div>
 
-          <label className="flex items-center justify-between rounded-xl bg-[#FAF8F5] border border-[#EFECE5] px-4 py-3 cursor-pointer">
+          <label className="flex items-center justify-between rounded-xl bg-background border border-border px-4 py-3 cursor-pointer">
             <div className="space-y-0.5">
-              <p className="text-xs font-bold text-[#141413]">Inclure des extraits de code</p>
-              <p className="text-[11px] text-[#6E6B65]">
+              <p className="text-xs font-bold text-foreground">Inclure des extraits de code</p>
+              <p className="text-[11px] text-muted-foreground">
                 Désactive-le pour les articles Carrière ou Méthodologie.
               </p>
             </div>
@@ -299,12 +299,12 @@ export function BlogAutomationModal({
           </label>
 
           {/* Footer */}
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#EFECE5]">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
             <Button
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
-              className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+              className="rounded-xl border-input text-xs font-bold cursor-pointer"
             >
               Annuler
             </Button>

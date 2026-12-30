@@ -313,10 +313,10 @@ export function CourseQuizzesTab({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left: List of course quizzes */}
       <aside className="lg:col-span-4 space-y-3">
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 QUIZ DU COURS ({courseQuizzes.length})
               </p>
               <Button
@@ -331,8 +331,8 @@ export function CourseQuizzesTab({
             </div>
 
             {courseQuizzes.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#D8D4CC] p-4 text-center space-y-2">
-                <p className="text-xs text-[#6E6B65]">
+              <div className="rounded-xl border border-dashed border-input p-4 text-center space-y-2">
+                <p className="text-xs text-muted-foreground">
                   Aucun quiz créé pour cette formation.
                 </p>
                 <Button
@@ -357,21 +357,21 @@ export function CourseQuizzesTab({
                       className={`w-full p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                         isSelected
                           ? 'bg-[#FFEFE8] border-[#FF5218]'
-                          : 'bg-white border-[#F1EFEA] hover:bg-[#FAF8F5]'
+                          : 'bg-white border-border hover:bg-background'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#141413] truncate">
+                        <span className="text-xs font-bold text-foreground truncate">
                           {q.title}
                         </span>
                         <Badge
                           variant="secondary"
-                          className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-white text-[#6E6B65] shrink-0"
+                          className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-white text-muted-foreground shrink-0"
                         >
                           {q.questions.length} q.
                         </Badge>
                       </div>
-                      <p className="text-[11px] text-[#6E6B65] mt-0.5 truncate">
+                      <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
                         {q.isFinalTest ? 'Test final' : q.chapterTitle ?? 'Chapitre'} · Seuil {q.passScorePercent}%
                       </p>
                     </button>
@@ -386,26 +386,26 @@ export function CourseQuizzesTab({
       {/* Right: Active Quiz Questions & Inline Add */}
       <section className="lg:col-span-8 space-y-5">
         {!activeQuiz ? (
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-8 text-center space-y-3">
-              <p className="text-sm font-bold text-[#141413]">
+              <p className="text-sm font-bold text-foreground">
                 Sélectionne ou crée un quiz pour gérer ses questions
               </p>
-              <p className="text-xs text-[#6E6B65]">
+              <p className="text-xs text-muted-foreground">
                 Tu peux créer un quiz manuellement ou le générer automatiquement avec l&apos;IA à partir des leçons du cours.
               </p>
             </CardContent>
           </Card>
         ) : (
           <>
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
               <CardContent className="p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#F1EFEA]">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
                   <div className="min-w-0">
-                    <h2 className="text-lg font-extrabold text-[#141413] truncate">
+                    <h2 className="text-lg font-extrabold text-foreground truncate">
                       {activeQuiz.title}
                     </h2>
-                    <p className="text-xs text-[#6E6B65]">
+                    <p className="text-xs text-muted-foreground">
                       {activeQuiz.questions.length} question(s) · Seuil {activeQuiz.passScorePercent}% · {activeQuiz.xpReward} XP
                     </p>
                   </div>
@@ -414,7 +414,7 @@ export function CourseQuizzesTab({
                     variant="outline"
                     size="sm"
                     onClick={() => void handleDeleteQuiz(activeQuiz.id)}
-                    className="px-3 h-8 rounded-xl border-[#E8E5DE] text-[#D9383A] hover:bg-[#FEECEE] text-xs font-bold gap-1 cursor-pointer"
+                    className="px-3 h-8 rounded-xl border-border text-[#D9383A] hover:bg-[#FEECEE] text-xs font-bold gap-1 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Supprimer le quiz</span>
@@ -423,7 +423,7 @@ export function CourseQuizzesTab({
 
                 {/* Existing questions */}
                 {activeQuiz.questions.length === 0 ? (
-                  <p className="text-xs text-[#6E6B65] py-2">
+                  <p className="text-xs text-muted-foreground py-2">
                     Aucune question dans ce quiz. Ajoute-en une ci-dessous.
                   </p>
                 ) : (
@@ -431,10 +431,10 @@ export function CourseQuizzesTab({
                     {activeQuiz.questions.map((q, idx) => (
                       <div
                         key={q.id}
-                        className="p-4 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5]/60 space-y-2"
+                        className="p-4 rounded-xl border border-border bg-background/60 space-y-2"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-xs font-bold text-[#141413]">
+                          <p className="text-xs font-bold text-foreground">
                             {idx + 1}. {q.prompt}
                           </p>
                           <div className="flex items-center gap-1 shrink-0">
@@ -455,7 +455,7 @@ export function CourseQuizzesTab({
                                 });
                               }}
                               aria-label="Modifier la question"
-                              className="h-7 w-7 rounded-lg text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+                              className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </Button>
@@ -475,7 +475,7 @@ export function CourseQuizzesTab({
                           {q.choices.map((ch) => (
                             <div
                               key={ch.id}
-                              className="px-2.5 py-1.5 rounded-lg text-[11px] border bg-white border-[#E8E5DE] text-[#5C5953]"
+                              className="px-2.5 py-1.5 rounded-lg text-[11px] border bg-white border-border text-[#5C5953]"
                             >
                               <span className="truncate block">
                                 {ch.label}. {ch.text}
@@ -491,14 +491,14 @@ export function CourseQuizzesTab({
             </Card>
 
             {/* Quick Add Question Form */}
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
               <CardContent className="p-6">
                 <form onSubmit={handleAddQuestion} className="space-y-4">
-                  <h3 className="text-sm font-extrabold text-[#141413]">
+                  <h3 className="text-sm font-extrabold text-foreground">
                     Ajouter une question à « {activeQuiz.title} »
                   </h3>
                   <div className="space-y-1">
-                    <Label htmlFor="sq-prompt" className="text-xs font-semibold text-[#6E6B65]">
+                    <Label htmlFor="sq-prompt" className="text-xs font-semibold text-muted-foreground">
                       Énoncé
                     </Label>
                     <Input
@@ -508,7 +508,7 @@ export function CourseQuizzesTab({
                       value={prompt}
                       onChange={(e) => setPrompt(e.target.value)}
                       placeholder="Ex. Quel hook permet de mémoriser une valeur calculée ?"
-                      className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                      className="h-9 px-3 rounded-xl border-input text-xs"
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -519,7 +519,7 @@ export function CourseQuizzesTab({
                     ].map((o) => (
                       <div key={o.id} className="space-y-1">
                         <div className="flex items-center justify-between">
-                          <Label htmlFor={o.id} className="text-xs font-semibold text-[#6E6B65]">
+                          <Label htmlFor={o.id} className="text-xs font-semibold text-muted-foreground">
                             {o.label}
                           </Label>
                           <label className="flex items-center gap-1 text-[10px] font-bold text-[#1D9A56] cursor-pointer">
@@ -539,14 +539,14 @@ export function CourseQuizzesTab({
                           required={o.req}
                           value={o.val}
                           onChange={(e) => o.set(e.target.value)}
-                          className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                          className="h-9 px-3 rounded-xl border-input text-xs"
                         />
                       </div>
                     ))}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <Label htmlFor="sq-hint" className="text-xs font-semibold text-[#6E6B65]">
+                      <Label htmlFor="sq-hint" className="text-xs font-semibold text-muted-foreground">
                         Indice (optionnel)
                       </Label>
                       <Input
@@ -554,11 +554,11 @@ export function CourseQuizzesTab({
                         type="text"
                         value={hint}
                         onChange={(e) => setHint(e.target.value)}
-                        className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                        className="h-9 px-3 rounded-xl border-input text-xs"
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor="sq-exp" className="text-xs font-semibold text-[#6E6B65]">
+                      <Label htmlFor="sq-exp" className="text-xs font-semibold text-muted-foreground">
                         Explication après réponse
                       </Label>
                       <Input
@@ -567,7 +567,7 @@ export function CourseQuizzesTab({
                         value={explanation}
                         onChange={(e) => setExplanation(e.target.value)}
                         placeholder="Pourquoi c'est la bonne réponse…"
-                        className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                        className="h-9 px-3 rounded-xl border-input text-xs"
                       />
                     </div>
                   </div>
@@ -590,16 +590,16 @@ export function CourseQuizzesTab({
 
       {/* Edit Question Dialog */}
       <Dialog open={Boolean(editQuestion)} onOpenChange={(o) => !o && setEditQuestion(null)}>
-        <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-lg rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Modifier la question
             </DialogTitle>
           </DialogHeader>
           {editQuestion && (
             <form onSubmit={handleUpdateQuestion} className="space-y-3">
               <div className="space-y-1">
-                <Label className="text-xs font-semibold text-[#141413]">Énoncé</Label>
+                <Label className="text-xs font-semibold text-foreground">Énoncé</Label>
                 <Input
                   type="text"
                   required
@@ -607,7 +607,7 @@ export function CourseQuizzesTab({
                   onChange={(e) =>
                     setEditQuestion((p) => (p ? { ...p, prompt: e.target.value } : null))
                   }
-                  className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="h-9 px-3 rounded-xl border-input text-xs"
                 />
               </div>
               {(['opt1', 'opt2', 'opt3'] as const).map((field, idx) => (
@@ -629,19 +629,19 @@ export function CourseQuizzesTab({
                       setEditQuestion((p) => (p ? { ...p, [field]: e.target.value } : null))
                     }
                     placeholder={`Choix ${String.fromCharCode(65 + idx)}`}
-                    className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs flex-1"
+                    className="h-9 px-3 rounded-xl border-input text-xs flex-1"
                   />
                 </div>
               ))}
               <div className="space-y-1">
-                <Label className="text-xs font-semibold text-[#141413]">Explication</Label>
+                <Label className="text-xs font-semibold text-foreground">Explication</Label>
                 <Textarea
                   rows={2}
                   value={editQuestion.explanation}
                   onChange={(e) =>
                     setEditQuestion((p) => (p ? { ...p, explanation: e.target.value } : null))
                   }
-                  className="p-2.5 rounded-xl border-[#D8D4CC] text-xs"
+                  className="p-2.5 rounded-xl border-input text-xs"
                 />
               </div>
               <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
@@ -649,7 +649,7 @@ export function CourseQuizzesTab({
                   type="button"
                   variant="outline"
                   onClick={() => setEditQuestion(null)}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                  className="rounded-xl border-input text-xs font-bold cursor-pointer"
                 >
                   Annuler
                 </Button>
@@ -667,13 +667,13 @@ export function CourseQuizzesTab({
 
       {/* Create / AI Quiz Dialog */}
       <Dialog open={aiModalOpen} onOpenChange={setAiModalOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413] flex items-center gap-2">
+            <DialogTitle className="text-lg font-extrabold text-foreground flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#FF5218]" />
               <span>Créer ou générer un quiz pour ce cours</span>
             </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
+            <DialogDescription className="text-xs text-muted-foreground">
               Crée un quiz vide ou laisse l&apos;IA rédiger des QCM à partir des leçons de « {course.title} ».
             </DialogDescription>
           </DialogHeader>
@@ -681,7 +681,7 @@ export function CourseQuizzesTab({
           <form onSubmit={handleSaveAiOrEmptyQuiz} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="aiq-title" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="aiq-title" className="text-xs font-semibold text-foreground">
                   Titre du quiz
                 </Label>
                 <Input
@@ -690,12 +690,12 @@ export function CourseQuizzesTab({
                   required
                   value={aiTitle}
                   onChange={(e) => setAiTitle(e.target.value)}
-                  className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="h-9 px-3 rounded-xl border-input text-xs"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="aiq-ch" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="aiq-ch" className="text-xs font-semibold text-foreground">
                   Chapitre ciblé
                 </Label>
                 <Select
@@ -708,14 +708,14 @@ export function CourseQuizzesTab({
                     }
                   }}
                 >
-                  <SelectTrigger id="aiq-ch" className="w-full !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectTrigger id="aiq-ch" className="w-full !h-9 px-3 rounded-xl border-input bg-white text-xs">
                     <SelectValue>
                       {aiChapterId === '__all__'
                         ? 'Tous les chapitres (Test final)'
                         : course.chapters.find((c) => c.id === aiChapterId)?.title ?? 'Chapitre'}
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     {course.chapters.map((ch) => (
                       <SelectItem key={ch.id} value={ch.id} className="text-xs">
                         {String(ch.order).padStart(2, '0')} · {ch.title}
@@ -731,7 +731,7 @@ export function CourseQuizzesTab({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
               <div className="space-y-1.5">
-                <Label htmlFor="aiq-count" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="aiq-count" className="text-xs font-semibold text-foreground">
                   Questions IA
                 </Label>
                 <Select
@@ -740,10 +740,10 @@ export function CourseQuizzesTab({
                     if (v !== null) setAiCount(v);
                   }}
                 >
-                  <SelectTrigger id="aiq-count" className="w-full !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectTrigger id="aiq-count" className="w-full !h-9 px-3 rounded-xl border-input bg-white text-xs">
                     <SelectValue>{aiCount} questions</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     {['2', '3', '4', '5', '6'].map((n) => (
                       <SelectItem key={n} value={n} className="text-xs">
                         {n} questions
@@ -754,7 +754,7 @@ export function CourseQuizzesTab({
               </div>
 
               <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="aiq-focus" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="aiq-focus" className="text-xs font-semibold text-foreground">
                   Focus pédagogique (optionnel)
                 </Label>
                 <div className="flex gap-2">
@@ -764,7 +764,7 @@ export function CourseQuizzesTab({
                     value={aiFocus}
                     onChange={(e) => setAiFocus(e.target.value)}
                     placeholder="Ex. Pièges fréquents sur les props ou les hooks..."
-                    className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs flex-1"
+                    className="h-9 px-3 rounded-xl border-input text-xs flex-1"
                   />
                   <Button
                     type="button"
@@ -785,15 +785,15 @@ export function CourseQuizzesTab({
 
             {aiDraft.length > 0 && (
               <div className="space-y-2.5 max-h-[280px] overflow-y-auto pr-1">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                   APERÇU AVANT PUBLICATION ({aiDraft.length})
                 </p>
                 {aiDraft.map((q, idx) => (
                   <div
                     key={q.id}
-                    className="p-3.5 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] space-y-2"
+                    className="p-3.5 rounded-xl border border-border bg-background space-y-2"
                   >
-                    <p className="text-xs font-bold text-[#141413]">
+                    <p className="text-xs font-bold text-foreground">
                       {idx + 1}. {q.prompt}
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -805,7 +805,7 @@ export function CourseQuizzesTab({
                             className={`px-2.5 py-1.5 rounded-lg text-[11px] border ${
                               isRight
                                 ? 'bg-[#EAF7EF] border-[#28A766] text-[#14532D] font-bold'
-                                : 'bg-white border-[#E8E5DE] text-[#5C5953]'
+                                : 'bg-white border-border text-[#5C5953]'
                             }`}
                           >
                             {ch.label}. {ch.text}
@@ -813,7 +813,7 @@ export function CourseQuizzesTab({
                         );
                       })}
                     </div>
-                    <label className="flex items-center gap-2 pt-1 text-xs font-bold text-[#141413] cursor-pointer">
+                    <label className="flex items-center gap-2 pt-1 text-xs font-bold text-foreground cursor-pointer">
                       <input
                         type="checkbox"
                         checked={Boolean(q.verified)}
@@ -838,7 +838,7 @@ export function CourseQuizzesTab({
                 type="button"
                 variant="outline"
                 onClick={() => setAiModalOpen(false)}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>

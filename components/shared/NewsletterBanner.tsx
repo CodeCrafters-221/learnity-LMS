@@ -89,7 +89,7 @@ export function NewsletterBanner({
             <Mail className="w-3.5 h-3.5" aria-hidden="true" />
             <span>NEWSLETTER LEARNITY</span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-[#141413] tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight">
             Un tutoriel tech chaque semaine
           </h2>
           <p className="text-sm text-[#5E4E10]">
@@ -99,7 +99,7 @@ export function NewsletterBanner({
             <div className="pt-1">
               <Link
                 href="/blog"
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#141413] underline underline-offset-4 hover:text-[#D94312] transition-colors"
+                className="inline-flex items-center gap-1 text-xs font-bold text-foreground underline underline-offset-4 hover:text-[#D94312] transition-colors"
               >
                 <span>Découvrir les articles du blog</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -121,7 +121,7 @@ export function NewsletterBanner({
             autoComplete="email"
             required
             disabled={submitting}
-            className="h-11 px-4 rounded-xl bg-white border-[#D8C25B] text-sm text-[#141413] sm:w-64"
+            className="h-11 px-4 rounded-xl bg-white border-[#D8C25B] text-sm text-foreground sm:w-64"
           />
           <Button
             type="submit"

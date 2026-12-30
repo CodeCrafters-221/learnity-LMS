@@ -70,14 +70,14 @@ export function CourseResumeButton({
         render={<Link href={href} />}
         className={
           variant === 'outline'
-            ? 'w-full h-11 rounded-xl border-[#D8D4CC] hover:bg-[#FAF8F5] text-[#141413] text-sm font-bold'
+            ? 'w-full h-11 rounded-xl border-input hover:bg-background text-foreground text-sm font-bold'
             : 'w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-sm font-bold'
         }
       >
         {label}
       </Button>
       {hasStarted && targetLesson && (
-        <p className="text-[11px] text-center text-[#6E6B65] truncate px-1">
+        <p className="text-[11px] text-center text-muted-foreground truncate px-1">
           Dernière leçon : {targetLesson.title}
         </p>
       )}

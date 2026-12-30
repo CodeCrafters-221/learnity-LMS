@@ -62,89 +62,15 @@ import {
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-
-const DEFAULT_SEMESTERS: Array<{ semCode: 'S1' | 'S2' | 'S3' | 'S4' | 'S5'; level: 'L1' | 'L2' | 'L3' }> = [
-  { semCode: 'S1', level: 'L1' },
-  { semCode: 'S2', level: 'L1' },
-  { semCode: 'S3', level: 'L2' },
-  { semCode: 'S4', level: 'L2' },
-  { semCode: 'S5', level: 'L3' },
-];
-
-const SEMESTER_OPTIONS = DEFAULT_SEMESTERS.map((s) => `IDA · ${s.semCode} · ${s.level}`).reverse();
-
-const DEFAULT_ACADEMIC_YEARS = (() => {
-  const startYear = new Date().getFullYear();
-  return Array.from({ length: 7 }, (_, i) => {
-    const y = startYear - 1 + i;
-    return `${y}-${y + 1}`;
-  });
-})();
-
-function normalizeAcademicYear(raw: string): string | null {
-  const trimmed = raw.trim().replace(/\s+/g, '');
-  const rangeMatch = trimmed.match(/^(\d{4})[-/](\d{4})$/);
-  if (rangeMatch) {
-    return `${rangeMatch[1]}-${rangeMatch[2]}`;
-  }
-  const singleMatch = trimmed.match(/^(\d{4})$/);
-  if (singleMatch) {
-    const y = Number(singleMatch[1]);
-    return `${y}-${y + 1}`;
-  }
-  return null;
-}
-
-function suggestUeCode(semLabel: string, ues: UeDirectoryItem[]): string {
-  const filCode = (semLabel.split('·')[0] ?? 'IDA').trim().toUpperCase();
-  const semMatch = semLabel.match(/S([1-6])/);
-  const semDigit = semMatch?.[1] ?? '1';
-  const prefix = filCode === 'IDA' ? 'INF' : filCode;
-  const existing = new Set(ues.map((u) => u.code.toUpperCase()));
-  for (let i = 1; i <= 99; i++) {
-    const candidate = `${prefix}${semDigit}${String(i).padStart(2, '0')}`;
-    if (!existing.has(candidate)) return candidate;
-  }
-  return `${prefix}${semDigit}99`;
-}
-
-function ueBelongsToFiliere(ue: UeDirectoryItem, fil: FiliereItem): boolean {
-  const ueFil = (ue.filiere ?? '').trim().toLowerCase();
-  const filCode = fil.code.trim().toLowerCase();
-  const filName = fil.name.trim().toLowerCase();
-  if (!ueFil) return filCode === 'ida';
-  if (ueFil === filCode || ueFil === filName) return true;
-  if (ueFil.includes(`(${filCode})`)) return true;
-  if (filName && ueFil.includes(filName)) return true;
-  return false;
-}
-
-function getFiliereSemesters(fil: FiliereItem) {
-  const parsed: Array<{ semCode: 'S1' | 'S2' | 'S3' | 'S4' | 'S5'; level: 'L1' | 'L2' | 'L3' }> = [];
-  for (const raw of fil.semesters ?? []) {
-    const semMatch = raw.match(/S([1-5])/);
-    if (!semMatch) continue;
-    const semCode = `S${semMatch[1]}` as 'S1' | 'S2' | 'S3' | 'S4' | 'S5';
-    const lvlMatch = raw.match(/L([1-3])/);
-    const level = (
-      lvlMatch
-        ? `L${lvlMatch[1]}`
-        : semCode === 'S1' || semCode === 'S2'
-          ? 'L1'
-          : semCode === 'S3' || semCode === 'S4'
-            ? 'L2'
-            : 'L3'
-    ) as 'L1' | 'L2' | 'L3';
-    if (!parsed.some((p) => p.semCode === semCode)) {
-      parsed.push({ semCode, level });
-    }
-  }
-  const byCode = new Map(DEFAULT_SEMESTERS.map((s) => [s.semCode, s]));
-  for (const p of parsed) {
-    byCode.set(p.semCode, p);
-  }
-  return Array.from(byCode.values()).sort((a, b) => a.semCode.localeCompare(b.semCode));
-}
+import {
+  DEFAULT_ACADEMIC_YEARS,
+  DEFAULT_SEMESTERS,
+  SEMESTER_OPTIONS,
+  getFiliereSemesters,
+  normalizeAcademicYear,
+  suggestUeCode,
+  ueBelongsToFiliere,
+} from '@/components/admin/renforcement/helpers';
 
 export default function AdminRenforcementPage() {
   const { state, setStateDirect } = useAppState();
@@ -322,10 +248,10 @@ export default function AdminRenforcementPage() {
     if (!ue) return ueCode;
     return (
       <span className="flex items-center gap-2 min-w-0">
-        <span className="font-mono font-bold text-[#141413] shrink-0">{ue.code}</span>
+        <span className="font-mono font-bold text-foreground shrink-0">{ue.code}</span>
         <span className="text-[#4A4843] truncate">{ue.title}</span>
         {ue.semester ? (
-          <span className="text-[10px] text-[#6E6B65] shrink-0">({ue.semester})</span>
+          <span className="text-[10px] text-muted-foreground shrink-0">({ue.semester})</span>
         ) : null}
       </span>
     );
@@ -898,10 +824,10 @@ export default function AdminRenforcementPage() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">
+            <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
               Renforcement UNCHK
             </h1>
-            <p className="text-xs text-[#6E6B65] mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               Suis les étapes dans l&apos;ordre : crée tes UE, puis ajoute leurs cours en un clic.
             </p>
           </div>
@@ -910,7 +836,7 @@ export default function AdminRenforcementPage() {
               type="button"
               variant="outline"
               onClick={() => setAddFiliereOpen(true)}
-              className="px-4 h-10 rounded-xl border-[#D8D4CC] bg-white hover:border-[#141413] text-xs font-bold text-[#141413] cursor-pointer"
+              className="px-4 h-10 rounded-xl border-input bg-white hover:border-[#141413] text-xs font-bold text-foreground cursor-pointer"
             >
               + Filière
             </Button>
@@ -964,21 +890,21 @@ export default function AdminRenforcementPage() {
                 className={`text-left px-3.5 py-2.5 rounded-xl border transition-colors cursor-pointer flex items-center gap-3 ${
                   active
                     ? 'bg-white border-[#141413] shadow-xs'
-                    : 'bg-[#FAF8F5] border-[#E8E5DE] hover:border-[#BDB8AF]'
+                    : 'bg-background border-border hover:border-[#BDB8AF]'
                 }`}
               >
                 <span
                   className={`w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center shrink-0 ${
-                    active ? 'bg-[#FF5218] text-white' : 'bg-[#EFECE6] text-[#141413]'
+                    active ? 'bg-[#FF5218] text-white' : 'bg-muted text-[#141413]'
                   }`}
                 >
                   {item.step}
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-xs font-bold text-[#141413] truncate">
+                  <span className="block text-xs font-bold text-foreground truncate">
                     {item.title}
                   </span>
-                  <span className="block text-[11px] text-[#6E6B65] truncate">
+                  <span className="block text-[11px] text-muted-foreground truncate">
                     {item.desc}
                   </span>
                 </span>
@@ -1001,28 +927,28 @@ export default function AdminRenforcementPage() {
           }}
           className="flex flex-col w-full gap-6"
         >
-          <TabsList className="flex sm:inline-flex justify-start w-full sm:w-fit !h-auto items-center gap-1 p-1 rounded-xl bg-[#EFECE6] overflow-x-auto no-scrollbar">
+          <TabsList className="flex sm:inline-flex justify-start w-full sm:w-fit !h-auto items-center gap-1 p-1 rounded-xl bg-muted overflow-x-auto no-scrollbar">
             <TabsTrigger
               value="referentiel"
-              className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
+              className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
             >
               Référentiel
             </TabsTrigger>
             <TabsTrigger
               value="contenus"
-              className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
+              className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
             >
               Contenus par UE
             </TabsTrigger>
             <TabsTrigger
               value="questions"
-              className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
+              className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
             >
               Questions d&apos;examen
             </TabsTrigger>
             <TabsTrigger
               value="lives"
-              className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
+              className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
             >
               Séances live
             </TabsTrigger>
@@ -1048,9 +974,9 @@ export default function AdminRenforcementPage() {
           <TabsContent value="referentiel" className="mt-0">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Hierarchical Tree */}
-              <Card className="lg:col-span-8 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none divide-y divide-[#F1EFEA] overflow-hidden">
-                <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-2 bg-[#FAF8F5]">
-                  <div className="flex items-center gap-2 text-sm font-extrabold text-[#141413]">
+              <Card className="lg:col-span-8 rounded-2xl border border-border ring-0 py-0 shadow-none divide-y divide-border overflow-hidden">
+                <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-2 bg-background">
+                  <div className="flex items-center gap-2 text-sm font-extrabold text-foreground">
                     <GripVertical className="w-4 h-4 text-[#BDB8AF]" />
                     <span>UNCHK — Université numérique Cheikh Hamidou Kane</span>
                   </div>
@@ -1069,7 +995,7 @@ export default function AdminRenforcementPage() {
                         setExpandedFilieres(nextF);
                         setExpandedSemesters(nextS);
                       }}
-                      className="text-[11px] font-bold text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+                      className="text-[11px] font-bold text-muted-foreground hover:text-foreground cursor-pointer"
                     >
                       Tout déplier
                     </button>
@@ -1082,7 +1008,7 @@ export default function AdminRenforcementPage() {
                         setExpandedFilieres(nextF);
                         setExpandedSemesters({});
                       }}
-                      className="text-[11px] font-bold text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+                      className="text-[11px] font-bold text-muted-foreground hover:text-foreground cursor-pointer"
                     >
                       Tout replier
                     </button>
@@ -1100,18 +1026,18 @@ export default function AdminRenforcementPage() {
                     setExpandedFilieres((prev) => ({ ...prev, [fil.id]: !prev[fil.id] }));
 
                   return (
-                  <div key={fil.id} className="divide-y divide-[#F1EFEA]">
-                    <div className="px-5 sm:px-7 py-3.5 flex items-center justify-between gap-2 hover:bg-[#FAF8F5]/80 transition-colors">
+                  <div key={fil.id} className="divide-y divide-border">
+                    <div className="px-5 sm:px-7 py-3.5 flex items-center justify-between gap-2 hover:bg-background/80 transition-colors">
                       <button
                         type="button"
                         onClick={toggleFil}
                         aria-expanded={isFilOpen}
-                        className="flex items-center gap-2 text-sm font-bold text-[#141413] min-w-0 text-left flex-1 cursor-pointer"
+                        className="flex items-center gap-2 text-sm font-bold text-foreground min-w-0 text-left flex-1 cursor-pointer"
                       >
                         {isFilOpen ? (
-                          <ChevronDown className="w-4 h-4 text-[#6E6B65] shrink-0" />
+                          <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
                         ) : (
-                          <ChevronRight className="w-4 h-4 text-[#6E6B65] shrink-0" />
+                          <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
                         )}
                         <span className="truncate">
                           {fil.name.includes(`(${fil.code})`)
@@ -1120,7 +1046,7 @@ export default function AdminRenforcementPage() {
                         </span>
                         <Badge
                           variant="secondary"
-                          className="px-2 py-0.5 rounded bg-[#F1EFEA] text-[#6E6B65] text-[10px] font-bold h-auto shrink-0"
+                          className="px-2 py-0.5 rounded bg-muted text-muted-foreground text-[10px] font-bold h-auto shrink-0"
                         >
                           {filUeCount} UE
                         </Badge>
@@ -1131,7 +1057,7 @@ export default function AdminRenforcementPage() {
                           className={`px-2 py-0.5 rounded text-[10px] font-bold h-auto ${
                             fil.status === 'Ouverte'
                               ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                              : 'bg-[#F1EFEA] text-[#6E6B65]'
+                              : 'bg-muted text-muted-foreground'
                           }`}
                         >
                           {fil.status}
@@ -1168,8 +1094,8 @@ export default function AdminRenforcementPage() {
                           : semUes.length > 0;
                       const semLabel = `${fil.code} · ${semCode} · ${lvl}`;
                       return (
-                        <div key={semKey} className="divide-y divide-[#F1EFEA]">
-                          <div className="px-7 sm:px-11 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-[#FAF8F5]/70 hover:bg-[#F5F2EC] transition-colors">
+                        <div key={semKey} className="divide-y divide-border">
+                          <div className="px-7 sm:px-11 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-background/70 hover:bg-muted transition-colors">
                             <button
                               type="button"
                               onClick={() =>
@@ -1179,12 +1105,12 @@ export default function AdminRenforcementPage() {
                                 }))
                               }
                               aria-expanded={isSemOpen}
-                              className="flex items-center gap-2 font-bold text-[#141413] cursor-pointer"
+                              className="flex items-center gap-2 font-bold text-foreground cursor-pointer"
                             >
                               {isSemOpen ? (
-                                <ChevronDown className="w-3.5 h-3.5 text-[#6E6B65]" />
+                                <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
                               ) : (
-                                <ChevronRight className="w-3.5 h-3.5 text-[#6E6B65]" />
+                                <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" />
                               )}
                               {semCode} · {lvl}
                             </button>
@@ -1194,7 +1120,7 @@ export default function AdminRenforcementPage() {
                                 className={`px-2 py-0.5 rounded font-bold text-[10px] h-auto ${
                                   semUes.length > 0
                                     ? 'bg-[#FFEFE8] text-[#D94312]'
-                                    : 'bg-[#F1EFEA] text-[#6E6B65]'
+                                    : 'bg-muted text-muted-foreground'
                                 }`}
                               >
                                 {semUes.length > 0 ? `${semUes.length} UE` : '0 UE'}
@@ -1221,14 +1147,14 @@ export default function AdminRenforcementPage() {
                                 key={`${fil.id}-${ue.code}`}
                                 className="px-10 sm:px-14 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
                               >
-                                <span className="flex items-center gap-2 text-[#141413] font-medium min-w-0">
+                                <span className="flex items-center gap-2 text-foreground font-medium min-w-0">
                                   <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF] shrink-0" />
                                   <span className="truncate">
                                     <strong className="font-mono">{ue.code}</strong> · {ue.title}
                                   </span>
                                 </span>
                                 <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto max-w-full">
-                                  <span className="text-[11px] font-mono text-[#6E6B65]">
+                                  <span className="text-[11px] font-mono text-muted-foreground">
                                     {ue.credits} cr.
                                   </span>
                                   <Badge
@@ -1236,7 +1162,7 @@ export default function AdminRenforcementPage() {
                                     className={`px-2 py-0.5 rounded text-[10px] font-bold h-auto ${
                                       ue.status === 'Publiée'
                                         ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                                        : 'bg-[#F1EFEA] text-[#6E6B65]'
+                                        : 'bg-muted text-muted-foreground'
                                     }`}
                                   >
                                     {ue.status}
@@ -1278,7 +1204,7 @@ export default function AdminRenforcementPage() {
                                   </Button>
                                   <Link
                                     href={`/renforcement/ue/${ue.code}`}
-                                    className="text-xs font-semibold text-[#141413] hover:text-[#FF5218]"
+                                    className="text-xs font-semibold text-foreground hover:text-[#FF5218]"
                                   >
                                     Voir ↗
                                   </Link>
@@ -1290,14 +1216,14 @@ export default function AdminRenforcementPage() {
                       );
                     })}
                     {isFilOpen && fil.code.toUpperCase() === 'IDA' && (
-                      <div className="px-11 py-3 flex items-center justify-between text-xs text-[#6E6B65]">
+                      <div className="px-11 py-3 flex items-center justify-between text-xs text-muted-foreground">
                         <span className="flex items-center gap-2">
                           <GripVertical className="w-3.5 h-3.5 text-[#BDB8AF]" />
                           S6 · L3 — projet tuteuré, sans examen écrit
                         </span>
                         <Badge
                           variant="secondary"
-                          className="px-2 py-0.5 rounded bg-[#F1EFEA] text-[#6E6B65] text-[10px] font-bold h-auto"
+                          className="px-2 py-0.5 rounded bg-muted text-muted-foreground text-[10px] font-bold h-auto"
                         >
                           Non couvert
                         </Badge>
@@ -1309,18 +1235,18 @@ export default function AdminRenforcementPage() {
               </Card>
 
               {/* Right Nouvelle UE Form */}
-              <Card className="lg:col-span-4 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+              <Card className="lg:col-span-4 rounded-2xl border border-border ring-0 py-0 shadow-none">
                 <CardContent className="p-6">
                   <form onSubmit={handleCreateUe} className="space-y-4">
                     <div>
-                      <h2 className="text-base font-extrabold text-[#141413]">Nouvelle UE</h2>
-                      <p className="text-[11px] text-[#6E6B65] mt-0.5">
-                        Crée la matière ici, puis clique sur <strong className="text-[#141413]">+ Créer le cours</strong> à côté d&apos;elle pour ajouter vidéos et PDF.
+                      <h2 className="text-base font-extrabold text-foreground">Nouvelle UE</h2>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Crée la matière ici, puis clique sur <strong className="text-foreground">+ Créer le cours</strong> à côté d&apos;elle pour ajouter vidéos et PDF.
                       </p>
                     </div>
 
                     <div className="space-y-1">
-                      <Label htmlFor="ue-sem" className="text-xs font-semibold text-[#141413]">
+                      <Label htmlFor="ue-sem" className="text-xs font-semibold text-foreground">
                         Semestre
                       </Label>
                       <Select
@@ -1334,11 +1260,11 @@ export default function AdminRenforcementPage() {
                       >
                         <SelectTrigger
                           id="ue-sem"
-                          className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                          className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs"
                         >
                           <SelectValue>{activeSemester}</SelectValue>
                         </SelectTrigger>
-                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                        <SelectContent className="rounded-xl border-border bg-white">
                           {semesterOptions.map((sem) => (
                             <SelectItem key={sem} value={sem} className="text-xs">
                               {sem}
@@ -1349,7 +1275,7 @@ export default function AdminRenforcementPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <Label htmlFor="ue-code" className="text-xs font-semibold text-[#141413]">
+                      <Label htmlFor="ue-code" className="text-xs font-semibold text-foreground">
                         Code
                       </Label>
                       <Input
@@ -1358,14 +1284,14 @@ export default function AdminRenforcementPage() {
                         required
                         value={code}
                         onChange={(e) => setCode(e.target.value)}
-                        className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                        className="h-10 px-3 rounded-xl border-input text-xs font-mono"
                       />
                     </div>
 
                     <div className="space-y-1">
                       <Label
                         htmlFor="ue-title-input"
-                        className="text-xs font-semibold text-[#141413]"
+                        className="text-xs font-semibold text-foreground"
                       >
                         Intitulé
                       </Label>
@@ -1376,13 +1302,13 @@ export default function AdminRenforcementPage() {
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
                         placeholder="Intitulé de l'UE"
-                        className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                        className="h-10 px-3 rounded-xl border-input text-xs"
                       />
                     </div>
 
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <Label htmlFor="ue-year" className="text-xs font-semibold text-[#141413]">
+                        <Label htmlFor="ue-year" className="text-xs font-semibold text-foreground">
                           Année académique
                         </Label>
                         <button
@@ -1401,11 +1327,11 @@ export default function AdminRenforcementPage() {
                       >
                         <SelectTrigger
                           id="ue-year"
-                          className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                          className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs"
                         >
                           <SelectValue>{academicYear}</SelectValue>
                         </SelectTrigger>
-                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                        <SelectContent className="rounded-xl border-border bg-white">
                           {yearOptions.map((yr) => (
                             <SelectItem key={yr} value={yr} className="text-xs">
                               {yr}
@@ -1426,7 +1352,7 @@ export default function AdminRenforcementPage() {
                               }
                             }}
                             placeholder="Ex. 2032 ou 2032-2033"
-                            className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                            className="h-9 px-3 rounded-xl border-input text-xs font-mono"
                           />
                           <Button
                             type="button"
@@ -1454,14 +1380,14 @@ export default function AdminRenforcementPage() {
 
           {/* TAB 2: Contenus par UE */}
           <TabsContent value="contenus" className="mt-0 space-y-4">
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
               <CardContent className="p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-base font-extrabold text-[#141413]">
+                    <h2 className="text-base font-extrabold text-foreground">
                       Contenus de renforcement par UE ({renforcementCourses.length})
                     </h2>
-                    <p className="text-xs text-[#6E6B65]">
+                    <p className="text-xs text-muted-foreground">
                       Cours complets UNCHK avec vidéos, chapitres, exercices corrigés et quiz d&apos;évaluation.
                     </p>
                   </div>
@@ -1470,7 +1396,7 @@ export default function AdminRenforcementPage() {
                       kind="reinforcement"
                       ueOptions={ues}
                       triggerLabel="Importer un PDF"
-                      triggerClassName="px-3.5 h-9 rounded-xl border-[#141413] bg-white hover:bg-[#FAF8F5] text-[#141413] text-xs font-bold gap-1.5 cursor-pointer"
+                      triggerClassName="px-3.5 h-9 rounded-xl border-[#141413] bg-white hover:bg-background text-foreground text-xs font-bold gap-1.5 cursor-pointer"
                     />
                     <Button
                       type="button"
@@ -1490,14 +1416,14 @@ export default function AdminRenforcementPage() {
                 </div>
 
                 {renforcementCourses.length === 0 ? (
-                  <div className="p-8 text-center rounded-xl border border-dashed border-[#D8D4CC] bg-[#FAF8F5] space-y-2">
-                    <p className="text-sm font-bold text-[#141413]">Aucun cours de renforcement configuré</p>
-                    <p className="text-xs text-[#6E6B65]">
+                  <div className="p-8 text-center rounded-xl border border-dashed border-input bg-background space-y-2">
+                    <p className="text-sm font-bold text-foreground">Aucun cours de renforcement configuré</p>
+                    <p className="text-xs text-muted-foreground">
                       Crée un premier cours pour une UE du référentiel pour y ajouter des chapitres et des vidéos.
                     </p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-[#F1EFEA]">
+                  <div className="divide-y divide-border">
                     {renforcementCourses.map((rc) => {
                       const ueFcCount = (state?.flashcards ?? []).filter(
                         (fc) => fc.ueCode === rc.ueCode
@@ -1509,10 +1435,10 @@ export default function AdminRenforcementPage() {
                             <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#FFF4EE] text-[#FF5218] border border-[#F3D7B6]">
                               {rc.ueCode}
                             </span>
-                            <Badge variant="outline" className="text-[10px] font-bold text-[#6E6B65]">
+                            <Badge variant="outline" className="text-[10px] font-bold text-muted-foreground">
                               {rc.semester} · {rc.level}
                             </Badge>
-                            <Badge variant="outline" className="text-[10px] font-bold text-[#6E6B65]">
+                            <Badge variant="outline" className="text-[10px] font-bold text-muted-foreground">
                               {rc.technology}
                             </Badge>
                             <button
@@ -1526,17 +1452,17 @@ export default function AdminRenforcementPage() {
                                 className={`px-2 py-0.5 rounded text-[10px] font-bold h-auto transition-colors ${
                                   rc.status === 'Publié'
                                     ? 'bg-[#EAF7EF] text-[#1D9A56] hover:bg-[#D4EFE0]'
-                                    : 'bg-[#F1EFEA] text-[#6E6B65] hover:bg-[#E8E5DE]'
+                                    : 'bg-muted text-muted-foreground hover:bg-secondary'
                                 }`}
                               >
                                 {rc.status}
                               </Badge>
                             </button>
                           </div>
-                          <h3 className="text-sm font-extrabold text-[#141413]">
+                          <h3 className="text-sm font-extrabold text-foreground">
                             {rc.title}
                           </h3>
-                          <p className="text-xs text-[#6E6B65] line-clamp-1">
+                          <p className="text-xs text-muted-foreground line-clamp-1">
                             {rc.subtitle}
                           </p>
                           <p className="text-[11px] text-[#8C887E]">
@@ -1563,7 +1489,7 @@ export default function AdminRenforcementPage() {
                               if (rc.ueCode) setFcUe(rc.ueCode);
                               setAddFcOpen(true);
                             }}
-                            className="px-2.5 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold text-[#141413] hover:border-[#FF5218] hover:text-[#FF5218] cursor-pointer"
+                            className="px-2.5 h-8 rounded-lg border-input text-xs font-bold text-foreground hover:border-[#FF5218] hover:text-[#FF5218] cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5 mr-1" />
                             Flashcard ({ueFcCount})
@@ -1573,7 +1499,7 @@ export default function AdminRenforcementPage() {
                             variant="outline"
                             size="xs"
                             onClick={() => setEditCourse({ ...rc })}
-                            className="px-2.5 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold text-[#141413] hover:border-[#141413] cursor-pointer"
+                            className="px-2.5 h-8 rounded-lg border-input text-xs font-bold text-foreground hover:border-[#141413] cursor-pointer"
                           >
                             <Edit className="w-3.5 h-3.5 mr-1" />
                             Paramètres
@@ -1619,14 +1545,14 @@ export default function AdminRenforcementPage() {
 
           {/* TAB 3: Questions d'examen & Flashcards */}
           <TabsContent value="questions" className="mt-0 space-y-6">
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
               <CardContent className="p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-base font-extrabold text-[#141413]">
+                    <h2 className="text-base font-extrabold text-foreground">
                       Questions probables d&apos;examen ({filteredPqs.length})
                     </h2>
-                    <p className="text-xs text-[#6E6B65]">
+                    <p className="text-xs text-muted-foreground">
                       Sujets récurrents et corrigés modèles affichés dans la prépa examen UNCHK.
                     </p>
                   </div>
@@ -1637,7 +1563,7 @@ export default function AdminRenforcementPage() {
                         if (v !== null) setPqFilterUe(v);
                       }}
                     >
-                      <SelectTrigger className="w-full sm:w-52 sm:max-w-[260px] !h-10 sm:!h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectTrigger className="w-full sm:w-52 sm:max-w-[260px] !h-10 sm:!h-9 px-3 rounded-xl border-input bg-white text-xs">
                         <SelectValue className="truncate">
                           {pqFilterUe === 'Tous' ? 'Toutes UE' : formatUeLabel(pqFilterUe)}
                         </SelectValue>
@@ -1645,7 +1571,7 @@ export default function AdminRenforcementPage() {
                       <SelectContent
                         align="start"
                         alignItemWithTrigger={false}
-                        className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                        className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-border bg-white"
                       >
                         <SelectItem value="Tous" className="text-xs">Toutes UE</SelectItem>
                         {ueCodes.map((c) => (
@@ -1671,17 +1597,17 @@ export default function AdminRenforcementPage() {
                   {filteredPqs.map((pq) => (
                     <div
                       key={pq.id}
-                      className="p-4 rounded-xl border border-[#E8E5DE] flex items-start justify-between gap-4"
+                      className="p-4 rounded-xl border border-border flex items-start justify-between gap-4"
                     >
                       <div className="space-y-1">
-                        <p className="text-[11px] font-medium text-[#6E6B65]">
+                        <p className="text-[11px] font-medium text-muted-foreground">
                           <span className="font-mono font-bold text-[#FF5218]">{pq.ueCode}</span>
                           {ueByCode.get(pq.ueCode)?.title ? (
                             <span> · {ueByCode.get(pq.ueCode)?.title}</span>
                           ) : null}
                         </p>
-                        <p className="text-sm font-bold text-[#141413]">{pq.question}</p>
-                        <p className="text-xs text-[#6E6B65] leading-relaxed">{pq.modelAnswer}</p>
+                        <p className="text-sm font-bold text-foreground">{pq.question}</p>
+                        <p className="text-xs text-muted-foreground leading-relaxed">{pq.modelAnswer}</p>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <Button
@@ -1690,7 +1616,7 @@ export default function AdminRenforcementPage() {
                           size="icon-xs"
                           onClick={() => setEditPq({ ...pq })}
                           aria-label="Modifier cette question"
-                          className="h-8 w-8 rounded-lg text-[#141413] hover:bg-[#F1EFEA] cursor-pointer"
+                          className="h-8 w-8 rounded-lg text-foreground hover:bg-muted cursor-pointer"
                         >
                           <Edit className="w-3.5 h-3.5" />
                         </Button>
@@ -1711,14 +1637,14 @@ export default function AdminRenforcementPage() {
               </CardContent>
             </Card>
 
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
               <CardContent className="p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-base font-extrabold text-[#141413]">
+                    <h2 className="text-base font-extrabold text-foreground">
                       Flashcards de révision ({filteredFcs.length})
                     </h2>
-                    <p className="text-xs text-[#6E6B65]">
+                    <p className="text-xs text-muted-foreground">
                       Cartes recto / verso pour la mémorisation rapide avant partiels.
                     </p>
                   </div>
@@ -1729,7 +1655,7 @@ export default function AdminRenforcementPage() {
                         if (v !== null) setFcFilterUe(v);
                       }}
                     >
-                      <SelectTrigger className="w-full sm:w-52 sm:max-w-[260px] !h-10 sm:!h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectTrigger className="w-full sm:w-52 sm:max-w-[260px] !h-10 sm:!h-9 px-3 rounded-xl border-input bg-white text-xs">
                         <SelectValue className="truncate">
                           {fcFilterUe === 'Tous' ? 'Toutes UE' : formatUeLabel(fcFilterUe)}
                         </SelectValue>
@@ -1737,7 +1663,7 @@ export default function AdminRenforcementPage() {
                       <SelectContent
                         align="start"
                         alignItemWithTrigger={false}
-                        className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                        className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-border bg-white"
                       >
                         <SelectItem value="Tous" className="text-xs">Toutes UE</SelectItem>
                         {ueCodes.map((c) => (
@@ -1768,7 +1694,7 @@ export default function AdminRenforcementPage() {
                         if (fcFilterUe !== 'Tous') setFcUe(fcFilterUe);
                         setAddFcOpen(true);
                       }}
-                      className="px-3.5 h-9 rounded-xl border-[#D8D4CC] text-xs font-bold gap-1.5 cursor-pointer"
+                      className="px-3.5 h-9 rounded-xl border-input text-xs font-bold gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Nouvelle flashcard</span>
@@ -1777,7 +1703,7 @@ export default function AdminRenforcementPage() {
                 </div>
 
                 {filteredFcs.length === 0 ? (
-                  <p className="text-xs text-[#6E6B65] py-4 text-center border border-dashed border-[#E8E5DE] rounded-xl bg-[#FAF8F5]">
+                  <p className="text-xs text-muted-foreground py-4 text-center border border-dashed border-border rounded-xl bg-background">
                     Aucune flashcard pour ce filtre.
                   </p>
                 ) : (
@@ -1785,24 +1711,24 @@ export default function AdminRenforcementPage() {
                   {filteredFcs.map((fc) => (
                     <div
                       key={fc.id}
-                      className="p-4 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] flex items-start justify-between gap-3"
+                      className="p-4 rounded-xl border border-border bg-background flex items-start justify-between gap-3"
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge
                             variant="secondary"
-                            className="bg-white text-[#141413] font-mono text-[10px] font-bold px-2 py-0.5 rounded h-auto"
+                            className="bg-white text-foreground font-mono text-[10px] font-bold px-2 py-0.5 rounded h-auto"
                           >
                             {fc.ueCode}
                           </Badge>
                           {ueByCode.get(fc.ueCode)?.title ? (
-                            <span className="text-[11px] text-[#6E6B65] truncate max-w-[220px]">
+                            <span className="text-[11px] text-muted-foreground truncate max-w-[220px]">
                               {ueByCode.get(fc.ueCode)?.title}
                             </span>
                           ) : null}
                         </div>
-                        <p className="text-xs font-bold text-[#141413] pt-1">{fc.front}</p>
-                        <p className="text-xs text-[#6E6B65]">{fc.back}</p>
+                        <p className="text-xs font-bold text-foreground pt-1">{fc.front}</p>
+                        <p className="text-xs text-muted-foreground">{fc.back}</p>
                         {fc.hint && (
                           <p className="text-[11px] text-[#B45309] italic pt-0.5">
                             Indice : {fc.hint}
@@ -1816,7 +1742,7 @@ export default function AdminRenforcementPage() {
                           size="icon-xs"
                           onClick={() => setEditFc({ ...fc })}
                           aria-label="Modifier flashcard"
-                          className="h-7 w-7 rounded-lg text-[#141413] hover:bg-[#E8E5DE] cursor-pointer"
+                          className="h-7 w-7 rounded-lg text-foreground hover:bg-secondary cursor-pointer"
                         >
                           <Edit className="w-3 h-3" />
                         </Button>
@@ -1841,14 +1767,14 @@ export default function AdminRenforcementPage() {
 
           {/* TAB 4: Séances live Google Meet */}
           <TabsContent value="lives" className="mt-0">
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
               <CardContent className="p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-base font-extrabold text-[#141413]">
+                    <h2 className="text-base font-extrabold text-foreground">
                       Séances Google Meet ({(state?.liveSessions ?? []).length})
                     </h2>
-                    <p className="text-xs text-[#6E6B65]">
+                    <p className="text-xs text-muted-foreground">
                       Planifie les directs hebdomadaires par UE et publie le lien replay après la séance.
                     </p>
                   </div>
@@ -1905,13 +1831,13 @@ export default function AdminRenforcementPage() {
                     return (
                     <div
                       key={s.id}
-                      className="p-4 rounded-xl border border-[#E8E5DE] flex flex-wrap items-center justify-between gap-4"
+                      className="p-4 rounded-xl border border-border flex flex-wrap items-center justify-between gap-4"
                     >
                       <div className="space-y-1 min-w-0">
-                        <p className="text-sm font-bold text-[#141413]">
+                        <p className="text-sm font-bold text-foreground">
                           <span className="font-mono text-[#FF5218]">{s.ueCode}</span> · {s.title}
                         </p>
-                        <p className="text-xs text-[#6E6B65] truncate">
+                        <p className="text-xs text-muted-foreground truncate">
                           {s.dateLabel} · {s.timeLabel}
                           {s.durationMinutes ? ` (${s.durationMinutes} min)` : ''} · {s.meetUrl}
                         </p>
@@ -1939,7 +1865,7 @@ export default function AdminRenforcementPage() {
                               : phase === 'live'
                               ? 'bg-[#FEECEE] text-[#D9383A]'
                               : phase === 'awaiting_replay'
-                              ? 'bg-[#F3F1EC] text-[#6E6B65]'
+                              ? 'bg-muted text-muted-foreground'
                               : 'bg-[#FFEFE8] text-[#D94312]'
                           }`}
                         >
@@ -1956,7 +1882,7 @@ export default function AdminRenforcementPage() {
                           variant="outline"
                           size="xs"
                           onClick={() => openEditLive(s)}
-                          className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                          className="px-3 h-8 rounded-lg border-input text-xs font-bold cursor-pointer"
                         >
                           Modifier / Replay
                         </Button>
@@ -1983,18 +1909,18 @@ export default function AdminRenforcementPage() {
 
       {/* Add Filière Dialog */}
       <Dialog open={addFiliereOpen} onOpenChange={setAddFiliereOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Ajouter une filière UNCHK
             </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
+            <DialogDescription className="text-xs text-muted-foreground">
               Les filières ouvertes apparaissent sur le sélecteur public et le tableau de bord.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleAddFiliere} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="fil-code" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="fil-code" className="text-xs font-semibold text-foreground">
                 Code court
               </Label>
               <Input
@@ -2004,11 +1930,11 @@ export default function AdminRenforcementPage() {
                 value={filCode}
                 onChange={(e) => setFilCode(e.target.value)}
                 placeholder="Ex. MIC, AGN, CD"
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono uppercase"
+                className="h-10 px-3 rounded-xl border-input text-xs font-mono uppercase"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="fil-name" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="fil-name" className="text-xs font-semibold text-foreground">
                 Nom complet
               </Label>
               <Input
@@ -2018,11 +1944,11 @@ export default function AdminRenforcementPage() {
                 value={filName}
                 onChange={(e) => setFilName(e.target.value)}
                 placeholder="Ex. Multimédia, Internet et Communication"
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                className="h-10 px-3 rounded-xl border-input text-sm"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="fil-status" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="fil-status" className="text-xs font-semibold text-foreground">
                 Statut d&apos;ouverture
               </Label>
               <Select
@@ -2031,10 +1957,10 @@ export default function AdminRenforcementPage() {
                   if (v === 'Ouverte' || v === 'Bientôt') setFilStatus(v);
                 }}
               >
-                <SelectTrigger id="fil-status" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                <SelectTrigger id="fil-status" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                   <SelectValue>{filStatus}</SelectValue>
                 </SelectTrigger>
-                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                <SelectContent className="rounded-xl border-border bg-white">
                   <SelectItem value="Ouverte" className="text-xs">Ouverte</SelectItem>
                   <SelectItem value="Bientôt" className="text-xs">Bientôt</SelectItem>
                 </SelectContent>
@@ -2045,7 +1971,7 @@ export default function AdminRenforcementPage() {
                 type="button"
                 variant="outline"
                 onClick={() => setAddFiliereOpen(false)}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>
@@ -2062,16 +1988,16 @@ export default function AdminRenforcementPage() {
 
       {/* Edit Filière Dialog */}
       <Dialog open={Boolean(editFiliere)} onOpenChange={(o) => !o && setEditFiliere(null)}>
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Modifier la filière ({editFiliere?.code})
             </DialogTitle>
           </DialogHeader>
           {editFiliere && (
             <form onSubmit={handleUpdateFiliere} className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="ef-name" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="ef-name" className="text-xs font-semibold text-foreground">
                   Nom de la filière
                 </Label>
                 <Input
@@ -2080,11 +2006,11 @@ export default function AdminRenforcementPage() {
                   required
                   value={editFiliere.name}
                   onChange={(e) => setEditFiliere({ ...editFiliere, name: e.target.value })}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                  className="h-10 px-3 rounded-xl border-input text-sm"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ef-status" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="ef-status" className="text-xs font-semibold text-foreground">
                   Statut
                 </Label>
                 <Select
@@ -2095,10 +2021,10 @@ export default function AdminRenforcementPage() {
                     }
                   }}
                 >
-                  <SelectTrigger id="ef-status" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectTrigger id="ef-status" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                     <SelectValue>{editFiliere.status}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     <SelectItem value="Ouverte" className="text-xs">Ouverte</SelectItem>
                     <SelectItem value="Bientôt" className="text-xs">Bientôt</SelectItem>
                   </SelectContent>
@@ -2109,7 +2035,7 @@ export default function AdminRenforcementPage() {
                   type="button"
                   variant="outline"
                   onClick={() => setEditFiliere(null)}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                  className="rounded-xl border-input text-xs font-bold cursor-pointer"
                 >
                   Annuler
                 </Button>
@@ -2127,16 +2053,16 @@ export default function AdminRenforcementPage() {
 
       {/* Edit UE Dialog */}
       <Dialog open={Boolean(editUe)} onOpenChange={(o) => !o && setEditUe(null)}>
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Modifier l&apos;UE {editUe?.code}
             </DialogTitle>
           </DialogHeader>
           {editUe && (
             <form onSubmit={handleUpdateUe} className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="eue-title" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="eue-title" className="text-xs font-semibold text-foreground">
                   Intitulé
                 </Label>
                 <Input
@@ -2145,12 +2071,12 @@ export default function AdminRenforcementPage() {
                   required
                   value={editUe.title}
                   onChange={(e) => setEditUe({ ...editUe, title: e.target.value })}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                  className="h-10 px-3 rounded-xl border-input text-sm"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="eue-credits" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="eue-credits" className="text-xs font-semibold text-foreground">
                     Crédits ECTS
                   </Label>
                   <Input
@@ -2159,11 +2085,11 @@ export default function AdminRenforcementPage() {
                     min={1}
                     value={editUe.credits}
                     onChange={(e) => setEditUe({ ...editUe, credits: Number(e.target.value) || 5 })}
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                    className="h-10 px-3 rounded-xl border-input text-xs font-mono"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="eue-status" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="eue-status" className="text-xs font-semibold text-foreground">
                     Statut
                   </Label>
                   <Select
@@ -2174,10 +2100,10 @@ export default function AdminRenforcementPage() {
                       }
                     }}
                   >
-                    <SelectTrigger id="eue-status" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectTrigger id="eue-status" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                       <SelectValue>{editUe.status}</SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectContent className="rounded-xl border-border bg-white">
                       <SelectItem value="Publiée" className="text-xs">Publiée</SelectItem>
                       <SelectItem value="Brouillon" className="text-xs">Brouillon</SelectItem>
                     </SelectContent>
@@ -2192,7 +2118,7 @@ export default function AdminRenforcementPage() {
                     setEditUe({ ...editUe, examPrepReady: Boolean(checked) })
                   }
                 />
-                <Label htmlFor="eue-prep" className="text-xs font-medium text-[#141413] cursor-pointer">
+                <Label htmlFor="eue-prep" className="text-xs font-medium text-foreground cursor-pointer">
                   Prépa examen &amp; sujets blancs prêts
                 </Label>
               </div>
@@ -2201,7 +2127,7 @@ export default function AdminRenforcementPage() {
                   type="button"
                   variant="outline"
                   onClick={() => setEditUe(null)}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                  className="rounded-xl border-input text-xs font-bold cursor-pointer"
                 >
                   Annuler
                 </Button>
@@ -2219,15 +2145,15 @@ export default function AdminRenforcementPage() {
 
       {/* Add Probable Question Dialog */}
       <Dialog open={addPqOpen} onOpenChange={setAddPqOpen}>
-        <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-lg rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Ajouter une question probable d&apos;examen
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleAddProbableQuestion} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="pq-ue" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="pq-ue" className="text-xs font-semibold text-foreground">
                 UE ciblée
               </Label>
               <Select
@@ -2236,13 +2162,13 @@ export default function AdminRenforcementPage() {
                   if (v !== null) setPqUe(v);
                 }}
               >
-                <SelectTrigger id="pq-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                <SelectTrigger id="pq-ue" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                   <SelectValue className="truncate">{formatUeLabel(pqUe)}</SelectValue>
                 </SelectTrigger>
                 <SelectContent
                   align="start"
                   alignItemWithTrigger={false}
-                  className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                  className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-border bg-white"
                 >
                   {ueCodes.map((c) => (
                     <SelectItem key={c} value={c} className="text-xs">
@@ -2253,7 +2179,7 @@ export default function AdminRenforcementPage() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="pq-q" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="pq-q" className="text-xs font-semibold text-foreground">
                 Question d&apos;examen
               </Label>
               <Textarea
@@ -2263,11 +2189,11 @@ export default function AdminRenforcementPage() {
                 value={pqQuestion}
                 onChange={(e) => setPqQuestion(e.target.value)}
                 placeholder="Ex. Expliquer le modèle OSI et le rôle du protocole TCP."
-                className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                className="p-3 rounded-xl border-input text-xs"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="pq-a" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="pq-a" className="text-xs font-semibold text-foreground">
                 Réponse modèle / barème
               </Label>
               <Textarea
@@ -2277,7 +2203,7 @@ export default function AdminRenforcementPage() {
                 value={pqAnswer}
                 onChange={(e) => setPqAnswer(e.target.value)}
                 placeholder="Points attendus par le correcteur..."
-                className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                className="p-3 rounded-xl border-input text-xs"
               />
             </div>
             <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
@@ -2285,7 +2211,7 @@ export default function AdminRenforcementPage() {
                 type="button"
                 variant="outline"
                 onClick={() => setAddPqOpen(false)}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>
@@ -2302,15 +2228,15 @@ export default function AdminRenforcementPage() {
 
       {/* Add Flashcard Dialog */}
       <Dialog open={addFcOpen} onOpenChange={setAddFcOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Nouvelle flashcard UNCHK
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleAddFlashcard} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="fc-ue" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="fc-ue" className="text-xs font-semibold text-foreground">
                 UE
               </Label>
               <Select
@@ -2319,13 +2245,13 @@ export default function AdminRenforcementPage() {
                   if (v !== null) setFcUe(v);
                 }}
               >
-                <SelectTrigger id="fc-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                <SelectTrigger id="fc-ue" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                   <SelectValue className="truncate">{formatUeLabel(fcUe)}</SelectValue>
                 </SelectTrigger>
                 <SelectContent
                   align="start"
                   alignItemWithTrigger={false}
-                  className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                  className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-border bg-white"
                 >
                   {ueCodes.map((c) => (
                     <SelectItem key={c} value={c} className="text-xs">
@@ -2336,7 +2262,7 @@ export default function AdminRenforcementPage() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="fc-front" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="fc-front" className="text-xs font-semibold text-foreground">
                 Recto (question courte)
               </Label>
               <Input
@@ -2345,11 +2271,11 @@ export default function AdminRenforcementPage() {
                 required
                 value={fcFront}
                 onChange={(e) => setFcFront(e.target.value)}
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                className="h-10 px-3 rounded-xl border-input text-xs"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="fc-back" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="fc-back" className="text-xs font-semibold text-foreground">
                 Verso (réponse clé)
               </Label>
               <Textarea
@@ -2358,11 +2284,11 @@ export default function AdminRenforcementPage() {
                 required
                 value={fcBack}
                 onChange={(e) => setFcBack(e.target.value)}
-                className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                className="p-3 rounded-xl border-input text-xs"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="fc-hint" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="fc-hint" className="text-xs font-semibold text-foreground">
                 Indice (facultatif)
               </Label>
               <Input
@@ -2371,7 +2297,7 @@ export default function AdminRenforcementPage() {
                 value={fcHint}
                 onChange={(e) => setFcHint(e.target.value)}
                 placeholder="Ex. Pense à la différence entre création et lecture…"
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                className="h-10 px-3 rounded-xl border-input text-xs"
               />
             </div>
             <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
@@ -2379,7 +2305,7 @@ export default function AdminRenforcementPage() {
                 type="button"
                 variant="outline"
                 onClick={() => setAddFcOpen(false)}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>
@@ -2396,12 +2322,12 @@ export default function AdminRenforcementPage() {
 
       {/* Add Live Session Dialog */}
       <Dialog open={addLiveOpen} onOpenChange={setAddLiveOpen}>
-        <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-lg rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Planifier une séance Google Meet
             </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
+            <DialogDescription className="text-xs text-muted-foreground">
               {gcalStatus?.configured
                 ? 'Le lien Google Meet peut être généré automatiquement dans ton Google Calendar.'
                 : 'Renseigne la date, l’heure (GMT) et un lien HTTPS Google Meet valide.'}
@@ -2410,20 +2336,20 @@ export default function AdminRenforcementPage() {
           <form onSubmit={handleAddLive} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-[1fr_132px] gap-3">
               <div className="space-y-1.5 min-w-0">
-                <Label htmlFor="live-ue" className="text-xs font-semibold text-[#141413]">UE</Label>
+                <Label htmlFor="live-ue" className="text-xs font-semibold text-foreground">UE</Label>
                 <Select
                   value={liveUe}
                   onValueChange={(v) => {
                     if (v !== null) setLiveUe(v);
                   }}
                 >
-                  <SelectTrigger id="live-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectTrigger id="live-ue" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                     <SelectValue className="truncate">{formatUeLabel(liveUe)}</SelectValue>
                   </SelectTrigger>
                   <SelectContent
                     align="start"
                     alignItemWithTrigger={false}
-                    className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                    className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-border bg-white"
                   >
                     {ueCodes.map((c) => (
                       <SelectItem key={c} value={c} className="text-xs">
@@ -2434,17 +2360,17 @@ export default function AdminRenforcementPage() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="live-duration" className="text-xs font-semibold text-[#141413]">Durée (minutes)</Label>
+                <Label htmlFor="live-duration" className="text-xs font-semibold text-foreground">Durée (minutes)</Label>
                 <Select
                   value={liveDuration}
                   onValueChange={(v) => {
                     if (v !== null) setLiveDuration(v);
                   }}
                 >
-                  <SelectTrigger id="live-duration" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectTrigger id="live-duration" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                     <SelectValue>{liveDuration} min</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     {['45', '60', '75', '90', '120'].map((m) => (
                       <SelectItem key={m} value={m} className="text-xs">{m} min</SelectItem>
                     ))}
@@ -2454,30 +2380,30 @@ export default function AdminRenforcementPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="live-date" className="text-xs font-semibold text-[#141413]">Date</Label>
+                <Label htmlFor="live-date" className="text-xs font-semibold text-foreground">Date</Label>
                 <Input
                   id="live-date"
                   type="date"
                   required
                   value={liveDateInput}
                   onChange={(e) => setLiveDateInput(e.target.value)}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="h-10 px-3 rounded-xl border-input text-xs"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="live-time" className="text-xs font-semibold text-[#141413]">Heure (GMT)</Label>
+                <Label htmlFor="live-time" className="text-xs font-semibold text-foreground">Heure (GMT)</Label>
                 <Input
                   id="live-time"
                   type="time"
                   required
                   value={liveTimeInput}
                   onChange={(e) => setLiveTimeInput(e.target.value)}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="h-10 px-3 rounded-xl border-input text-xs"
                 />
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="live-title" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="live-title" className="text-xs font-semibold text-foreground">
                 Thème de la séance
               </Label>
               <Input
@@ -2487,23 +2413,23 @@ export default function AdminRenforcementPage() {
                 value={liveTitle}
                 onChange={(e) => setLiveTitle(e.target.value)}
                 placeholder="Ex. Correction sujet blanc INF351"
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                className="h-10 px-3 rounded-xl border-input text-sm"
               />
             </div>
             {gcalStatus?.configured && (
-              <label className="flex items-center gap-2.5 p-3 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] cursor-pointer">
+              <label className="flex items-center gap-2.5 p-3 rounded-xl border border-border bg-background cursor-pointer">
                 <Checkbox
                   checked={liveAutoMeet}
                   onCheckedChange={(checked) => setLiveAutoMeet(Boolean(checked))}
                 />
-                <span className="text-xs font-semibold text-[#141413]">
+                <span className="text-xs font-semibold text-foreground">
                   Générer automatiquement le lien Google Meet via Google Calendar
                 </span>
               </label>
             )}
             {(!liveAutoMeet || !gcalStatus?.configured) && (
               <div className="space-y-1.5">
-                <Label htmlFor="live-url" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="live-url" className="text-xs font-semibold text-foreground">
                   Lien Google Meet (manuel)
                 </Label>
                 <Input
@@ -2513,7 +2439,7 @@ export default function AdminRenforcementPage() {
                   value={liveMeetUrl}
                   onChange={(e) => setLiveMeetUrl(e.target.value)}
                   placeholder="https://meet.google.com/xxx-xxxx-xxx"
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                  className="h-10 px-3 rounded-xl border-input text-xs font-mono"
                 />
               </div>
             )}
@@ -2522,7 +2448,7 @@ export default function AdminRenforcementPage() {
                 type="button"
                 variant="outline"
                 onClick={() => setAddLiveOpen(false)}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>
@@ -2541,58 +2467,58 @@ export default function AdminRenforcementPage() {
 
       {/* Edit / Replay Live Session Dialog */}
       <Dialog open={Boolean(editLive)} onOpenChange={(o) => !o && setEditLive(null)}>
-        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Modifier séance &amp; vidéo Replay ({editLive ? formatUeLabel(editLive.ueCode) : ''})
             </DialogTitle>
           </DialogHeader>
           {editLive && (
             <form onSubmit={handleUpdateLive} className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="el-title" className="text-xs font-semibold text-[#141413]">Titre</Label>
+                <Label htmlFor="el-title" className="text-xs font-semibold text-foreground">Titre</Label>
                 <Input
                   id="el-title"
                   type="text"
                   required
                   value={editLive.title}
                   onChange={(e) => setEditLive({ ...editLive, title: e.target.value })}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                  className="h-10 px-3 rounded-xl border-input text-sm"
                 />
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="el-date-iso" className="text-xs font-semibold text-[#141413]">Date</Label>
+                  <Label htmlFor="el-date-iso" className="text-xs font-semibold text-foreground">Date</Label>
                   <Input
                     id="el-date-iso"
                     type="date"
                     value={editLiveDate}
                     onChange={(e) => setEditLiveDate(e.target.value)}
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                    className="h-10 px-3 rounded-xl border-input text-xs"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="el-time-iso" className="text-xs font-semibold text-[#141413]">Heure (GMT)</Label>
+                  <Label htmlFor="el-time-iso" className="text-xs font-semibold text-foreground">Heure (GMT)</Label>
                   <Input
                     id="el-time-iso"
                     type="time"
                     value={editLiveTime}
                     onChange={(e) => setEditLiveTime(e.target.value)}
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                    className="h-10 px-3 rounded-xl border-input text-xs"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="el-dur" className="text-xs font-semibold text-[#141413]">Durée</Label>
+                  <Label htmlFor="el-dur" className="text-xs font-semibold text-foreground">Durée</Label>
                   <Select
                     value={editLiveDuration}
                     onValueChange={(v) => {
                       if (v !== null) setEditLiveDuration(v);
                     }}
                   >
-                    <SelectTrigger id="el-dur" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectTrigger id="el-dur" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                       <SelectValue>{editLiveDuration} min</SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectContent className="rounded-xl border-border bg-white">
                       {['45', '60', '75', '90', '120'].map((m) => (
                         <SelectItem key={m} value={m} className="text-xs">{m} min</SelectItem>
                       ))}
@@ -2602,38 +2528,38 @@ export default function AdminRenforcementPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="el-status" className="text-xs font-semibold text-[#141413]">Statut</Label>
+                  <Label htmlFor="el-status" className="text-xs font-semibold text-foreground">Statut</Label>
                   <Select
                     value={editLive.status}
                     onValueChange={(v) => {
                       if (v === 'upcoming' || v === 'replay') setEditLive({ ...editLive, status: v });
                     }}
                   >
-                    <SelectTrigger id="el-status" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectTrigger id="el-status" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                       <SelectValue>
                         {editLive.status === 'replay' ? 'Replay ajouté' : 'Planifiée'}
                       </SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectContent className="rounded-xl border-border bg-white">
                       <SelectItem value="upcoming" className="text-xs">Planifiée</SelectItem>
                       <SelectItem value="replay" className="text-xs">Replay ajouté</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="el-rpdur" className="text-xs font-semibold text-[#141413]">Durée du replay</Label>
+                  <Label htmlFor="el-rpdur" className="text-xs font-semibold text-foreground">Durée du replay</Label>
                   <Input
                     id="el-rpdur"
                     type="text"
                     value={editLive.replayDuration ?? ''}
                     onChange={(e) => setEditLive({ ...editLive, replayDuration: e.target.value })}
                     placeholder="Ex. 1h 15"
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                    className="h-10 px-3 rounded-xl border-input text-xs"
                   />
                 </div>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="el-meet" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="el-meet" className="text-xs font-semibold text-foreground">
                   Lien Google Meet
                 </Label>
                 <Input
@@ -2641,14 +2567,14 @@ export default function AdminRenforcementPage() {
                   type="url"
                   value={editLive.meetUrl}
                   onChange={(e) => setEditLive({ ...editLive, meetUrl: e.target.value })}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                  className="h-10 px-3 rounded-xl border-input text-xs font-mono"
                 />
               </div>
-              <div className="space-y-2 rounded-xl border border-[#E8E5DE] p-3.5 bg-white">
-                <Label className="text-xs font-semibold text-[#141413]">
+              <div className="space-y-2 rounded-xl border border-border p-3.5 bg-white">
+                <Label className="text-xs font-semibold text-foreground">
                   Vidéo Replay (YouTube non répertorié, Google Drive, ou upload MP4/WebM)
                 </Label>
-                <p className="text-[11px] text-[#6E6B65]">
+                <p className="text-[11px] text-muted-foreground">
                   Pour Google Drive, pense à partager le fichier en « Tous les utilisateurs disposant du lien ».
                 </p>
                 <VideoSourceInput
@@ -2672,7 +2598,7 @@ export default function AdminRenforcementPage() {
                   type="button"
                   variant="outline"
                   onClick={() => setEditLive(null)}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                  className="rounded-xl border-input text-xs font-bold cursor-pointer"
                 >
                   Annuler
                 </Button>
@@ -2692,19 +2618,19 @@ export default function AdminRenforcementPage() {
 
       {/* Add Reinforcement Course Dialog */}
       <Dialog open={addCourseOpen} onOpenChange={setAddCourseOpen}>
-        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Nouveau cours de renforcement UNCHK
             </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
+            <DialogDescription className="text-xs text-muted-foreground">
               Crée un contenu complet pour une unité d&apos;enseignement avec chapitres, vidéos et ressources.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateRenforcementCourse} className="space-y-4 pt-2">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="rc-ue" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="rc-ue" className="text-xs font-semibold text-foreground">
                   Code de l&apos;UE
                 </Label>
                 {ues.length > 0 ? (
@@ -2721,13 +2647,13 @@ export default function AdminRenforcementPage() {
                       }
                     }}
                   >
-                    <SelectTrigger id="rc-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectTrigger id="rc-ue" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                       <SelectValue className="truncate">{formatUeLabel(newCourseUe)}</SelectValue>
                     </SelectTrigger>
                     <SelectContent
                       align="start"
                       alignItemWithTrigger={false}
-                      className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                      className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-border bg-white"
                     >
                       {ues.map((u) => (
                         <SelectItem key={u.code} value={u.code} className="text-xs">
@@ -2743,23 +2669,23 @@ export default function AdminRenforcementPage() {
                     value={newCourseUe}
                     onChange={(e) => setNewCourseUe(e.target.value.toUpperCase())}
                     placeholder="INF351"
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                    className="h-10 px-3 rounded-xl border-input text-xs font-mono"
                   />
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="rc-sem" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="rc-sem" className="text-xs font-semibold text-foreground">
                   Semestre
                 </Label>
                 <Select
                   value={newCourseSemester}
                   onValueChange={(v) => v && setNewCourseSemester(v)}
                 >
-                  <SelectTrigger id="rc-sem" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectTrigger id="rc-sem" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                     <SelectValue>{newCourseSemester}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     {['S1', 'S2', 'S3', 'S4', 'S5'].map((s) => (
                       <SelectItem key={s} value={s} className="text-xs">
                         Semestre {s}
@@ -2771,7 +2697,7 @@ export default function AdminRenforcementPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="rc-title" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="rc-title" className="text-xs font-semibold text-foreground">
                 Intitulé du cours
               </Label>
               <Input
@@ -2780,12 +2706,12 @@ export default function AdminRenforcementPage() {
                 value={newCourseTitle}
                 onChange={(e) => setNewCourseTitle(e.target.value)}
                 placeholder="Ex. Programmation web avancée"
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm font-bold"
+                className="h-10 px-3 rounded-xl border-input text-sm font-bold"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="rc-sub" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="rc-sub" className="text-xs font-semibold text-foreground">
                 Sous-titre / Résumé
               </Label>
               <Input
@@ -2793,23 +2719,23 @@ export default function AdminRenforcementPage() {
                 value={newCourseSubtitle}
                 onChange={(e) => setNewCourseSubtitle(e.target.value)}
                 placeholder="Ex. Architecture client-serveur, API REST Node.js/Express..."
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                className="h-10 px-3 rounded-xl border-input text-xs"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="rc-lvl" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="rc-lvl" className="text-xs font-semibold text-foreground">
                   Niveau
                 </Label>
                 <Select
                   value={newCourseLevel}
                   onValueChange={(v) => v && setNewCourseLevel(v as any)}
                 >
-                  <SelectTrigger id="rc-lvl" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectTrigger id="rc-lvl" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                     <SelectValue>{newCourseLevel}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     {['Débutant', 'Intermédiaire', 'Avancé'].map((lvl) => (
                       <SelectItem key={lvl} value={lvl} className="text-xs">
                         {lvl}
@@ -2820,17 +2746,17 @@ export default function AdminRenforcementPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="rc-status" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="rc-status" className="text-xs font-semibold text-foreground">
                   Statut initial
                 </Label>
                 <Select
                   value={newCourseStatus}
                   onValueChange={(v) => v && setNewCourseStatus(v as any)}
                 >
-                  <SelectTrigger id="rc-status" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectTrigger id="rc-status" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                     <SelectValue>{newCourseStatus}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     <SelectItem value="Publié" className="text-xs">Publié</SelectItem>
                     <SelectItem value="Brouillon" className="text-xs">Brouillon</SelectItem>
                   </SelectContent>
@@ -2839,13 +2765,13 @@ export default function AdminRenforcementPage() {
             </div>
 
             {/* Video configuration with automatic duration detection */}
-            <div className="space-y-3 rounded-xl border border-[#E8E5DE] p-4 bg-[#FAF8F5]">
+            <div className="space-y-3 rounded-xl border border-border p-4 bg-background">
               <div className="space-y-1">
-                <p className="text-xs font-bold text-[#141413] flex items-center gap-1.5">
+                <p className="text-xs font-bold text-foreground flex items-center gap-1.5">
                   <Video className="w-4 h-4 text-[#FF5218]" />
                   <span>Vidéo d&apos;introduction (optionnelle)</span>
                 </p>
-                <p className="text-[11px] text-[#6E6B65]">
+                <p className="text-[11px] text-muted-foreground">
                   Téléverse un fichier vidéo ou colle un lien URL. La durée (heures / minutes) sera calculée et remplie automatiquement.
                 </p>
               </div>
@@ -2871,7 +2797,7 @@ export default function AdminRenforcementPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div className="space-y-1">
-                  <Label htmlFor="rc-lesson-title" className="text-[11px] font-semibold text-[#141413]">
+                  <Label htmlFor="rc-lesson-title" className="text-[11px] font-semibold text-foreground">
                     Titre de la première leçon
                   </Label>
                   <Input
@@ -2879,12 +2805,12 @@ export default function AdminRenforcementPage() {
                     value={newCourseLessonTitle}
                     onChange={(e) => setNewCourseLessonTitle(e.target.value)}
                     placeholder="Ex. Présentation générale du cours"
-                    className="h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                    className="h-9 px-3 rounded-xl border-input bg-white text-xs"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <Label htmlFor="rc-dur" className="text-[11px] font-semibold text-[#141413] flex items-center justify-between">
+                  <Label htmlFor="rc-dur" className="text-[11px] font-semibold text-foreground flex items-center justify-between">
                     <span>Durée de la vidéo</span>
                     <span className="text-[10px] text-[#1D9A56] font-normal flex items-center gap-1">
                       <Clock className="w-3 h-3" />
@@ -2896,7 +2822,7 @@ export default function AdminRenforcementPage() {
                     value={newCourseDuration}
                     onChange={(e) => setNewCourseDuration(e.target.value)}
                     placeholder="12:00 ou 1:15:30"
-                    className="h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs font-mono font-bold"
+                    className="h-9 px-3 rounded-xl border-input bg-white text-xs font-mono font-bold"
                   />
                 </div>
               </div>
@@ -2907,7 +2833,7 @@ export default function AdminRenforcementPage() {
                 type="button"
                 variant="outline"
                 onClick={() => setAddCourseOpen(false)}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>
@@ -2924,16 +2850,16 @@ export default function AdminRenforcementPage() {
 
       {/* Edit Reinforcement Course Dialog */}
       <Dialog open={Boolean(editCourse)} onOpenChange={(o) => !o && setEditCourse(null)}>
-        <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Modifier paramètres du cours ({editCourse?.ueCode})
             </DialogTitle>
           </DialogHeader>
           {editCourse && (
             <form onSubmit={handleUpdateRenforcementCourse} className="space-y-4 pt-2">
               <div className="space-y-1.5">
-                <Label htmlFor="ec-title" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="ec-title" className="text-xs font-semibold text-foreground">
                   Titre du cours
                 </Label>
                 <Input
@@ -2941,47 +2867,47 @@ export default function AdminRenforcementPage() {
                   required
                   value={editCourse.title}
                   onChange={(e) => setEditCourse({ ...editCourse, title: e.target.value })}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm font-bold"
+                  className="h-10 px-3 rounded-xl border-input text-sm font-bold"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="ec-sub" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="ec-sub" className="text-xs font-semibold text-foreground">
                   Sous-titre / Descriptif
                 </Label>
                 <Input
                   id="ec-sub"
                   value={editCourse.subtitle}
                   onChange={(e) => setEditCourse({ ...editCourse, subtitle: e.target.value })}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="h-10 px-3 rounded-xl border-input text-xs"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="ec-ue" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="ec-ue" className="text-xs font-semibold text-foreground">
                     Code UE
                   </Label>
                   <Input
                     id="ec-ue"
                     value={editCourse.ueCode ?? ''}
                     onChange={(e) => setEditCourse({ ...editCourse, ueCode: e.target.value.toUpperCase() })}
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono font-bold uppercase"
+                    className="h-10 px-3 rounded-xl border-input text-xs font-mono font-bold uppercase"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="ec-sem" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="ec-sem" className="text-xs font-semibold text-foreground">
                     Semestre
                   </Label>
                   <Select
                     value={editCourse.semester ?? 'S5'}
                     onValueChange={(v) => v && setEditCourse({ ...editCourse, semester: v })}
                   >
-                    <SelectTrigger id="ec-sem" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectTrigger id="ec-sem" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                       <SelectValue>{editCourse.semester ?? 'S5'}</SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectContent className="rounded-xl border-border bg-white">
                       {['S1', 'S2', 'S3', 'S4', 'S5'].map((s) => (
                         <SelectItem key={s} value={s} className="text-xs">
                           Semestre {s}
@@ -2994,17 +2920,17 @@ export default function AdminRenforcementPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="ec-lvl" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="ec-lvl" className="text-xs font-semibold text-foreground">
                     Niveau
                   </Label>
                   <Select
                     value={editCourse.level}
                     onValueChange={(v) => v && setEditCourse({ ...editCourse, level: v as any })}
                   >
-                    <SelectTrigger id="ec-lvl" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectTrigger id="ec-lvl" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                       <SelectValue>{editCourse.level}</SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectContent className="rounded-xl border-border bg-white">
                       {['Débutant', 'Intermédiaire', 'Avancé'].map((lvl) => (
                         <SelectItem key={lvl} value={lvl} className="text-xs">
                           {lvl}
@@ -3015,17 +2941,17 @@ export default function AdminRenforcementPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="ec-status" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="ec-status" className="text-xs font-semibold text-foreground">
                     Statut
                   </Label>
                   <Select
                     value={editCourse.status}
                     onValueChange={(v) => v && setEditCourse({ ...editCourse, status: v as any })}
                   >
-                    <SelectTrigger id="ec-status" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectTrigger id="ec-status" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                       <SelectValue>{editCourse.status}</SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectContent className="rounded-xl border-border bg-white">
                       <SelectItem value="Publié" className="text-xs">Publié</SelectItem>
                       <SelectItem value="Brouillon" className="text-xs">Brouillon</SelectItem>
                       <SelectItem value="Archivé" className="text-xs">Archivé</SelectItem>
@@ -3039,7 +2965,7 @@ export default function AdminRenforcementPage() {
                   type="button"
                   variant="outline"
                   onClick={() => setEditCourse(null)}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                  className="rounded-xl border-input text-xs font-bold cursor-pointer"
                 >
                   Annuler
                 </Button>
@@ -3057,16 +2983,16 @@ export default function AdminRenforcementPage() {
 
       {/* Edit Probable Question Dialog */}
       <Dialog open={Boolean(editPq)} onOpenChange={(o) => !o && setEditPq(null)}>
-        <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-lg rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Modifier la question probable ({editPq ? formatUeLabel(editPq.ueCode) : ''})
             </DialogTitle>
           </DialogHeader>
           {editPq && (
             <form onSubmit={handleUpdateProbableQuestion} className="space-y-4 pt-2">
               <div className="space-y-1.5">
-                <Label htmlFor="epq-ue" className="text-xs font-semibold text-[#141413]">UE</Label>
+                <Label htmlFor="epq-ue" className="text-xs font-semibold text-foreground">UE</Label>
                 {ueCodes.length > 0 ? (
                   <Select
                     value={editPq.ueCode}
@@ -3074,13 +3000,13 @@ export default function AdminRenforcementPage() {
                       if (v !== null) setEditPq({ ...editPq, ueCode: v });
                     }}
                   >
-                    <SelectTrigger id="epq-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectTrigger id="epq-ue" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                       <SelectValue className="truncate">{formatUeLabel(editPq.ueCode)}</SelectValue>
                     </SelectTrigger>
                     <SelectContent
                       align="start"
                       alignItemWithTrigger={false}
-                      className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                      className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-border bg-white"
                     >
                       {ueCodes.map((c) => (
                         <SelectItem key={c} value={c} className="text-xs">
@@ -3094,30 +3020,30 @@ export default function AdminRenforcementPage() {
                     id="epq-ue"
                     value={editPq.ueCode}
                     onChange={(e) => setEditPq({ ...editPq, ueCode: e.target.value.toUpperCase() })}
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono uppercase"
+                    className="h-10 px-3 rounded-xl border-input text-xs font-mono uppercase"
                   />
                 )}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="epq-q" className="text-xs font-semibold text-[#141413]">Énoncé de la question</Label>
+                <Label htmlFor="epq-q" className="text-xs font-semibold text-foreground">Énoncé de la question</Label>
                 <Textarea
                   id="epq-q"
                   rows={3}
                   required
                   value={editPq.question}
                   onChange={(e) => setEditPq({ ...editPq, question: e.target.value })}
-                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="p-3 rounded-xl border-input text-xs"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="epq-a" className="text-xs font-semibold text-[#141413]">Corrigé modèle</Label>
+                <Label htmlFor="epq-a" className="text-xs font-semibold text-foreground">Corrigé modèle</Label>
                 <Textarea
                   id="epq-a"
                   rows={4}
                   required
                   value={editPq.modelAnswer}
                   onChange={(e) => setEditPq({ ...editPq, modelAnswer: e.target.value })}
-                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="p-3 rounded-xl border-input text-xs"
                 />
               </div>
               <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
@@ -3125,7 +3051,7 @@ export default function AdminRenforcementPage() {
                   type="button"
                   variant="outline"
                   onClick={() => setEditPq(null)}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                  className="rounded-xl border-input text-xs font-bold cursor-pointer"
                 >
                   Annuler
                 </Button>
@@ -3143,16 +3069,16 @@ export default function AdminRenforcementPage() {
 
       {/* Edit Flashcard Dialog */}
       <Dialog open={Boolean(editFc)} onOpenChange={(o) => !o && setEditFc(null)}>
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Modifier la flashcard ({editFc ? formatUeLabel(editFc.ueCode) : ''})
             </DialogTitle>
           </DialogHeader>
           {editFc && (
             <form onSubmit={handleUpdateFlashcard} className="space-y-4 pt-2">
               <div className="space-y-1.5">
-                <Label htmlFor="efc-ue" className="text-xs font-semibold text-[#141413]">UE</Label>
+                <Label htmlFor="efc-ue" className="text-xs font-semibold text-foreground">UE</Label>
                 {ueCodes.length > 0 ? (
                   <Select
                     value={editFc.ueCode}
@@ -3160,13 +3086,13 @@ export default function AdminRenforcementPage() {
                       if (v !== null) setEditFc({ ...editFc, ueCode: v });
                     }}
                   >
-                    <SelectTrigger id="efc-ue" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectTrigger id="efc-ue" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                       <SelectValue className="truncate">{formatUeLabel(editFc.ueCode)}</SelectValue>
                     </SelectTrigger>
                     <SelectContent
                       align="start"
                       alignItemWithTrigger={false}
-                      className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-[#E8E5DE] bg-white"
+                      className="w-auto min-w-72 max-w-[min(92vw,420px)] rounded-xl border-border bg-white"
                     >
                       {ueCodes.map((c) => (
                         <SelectItem key={c} value={c} className="text-xs">
@@ -3180,41 +3106,41 @@ export default function AdminRenforcementPage() {
                     id="efc-ue"
                     value={editFc.ueCode}
                     onChange={(e) => setEditFc({ ...editFc, ueCode: e.target.value.toUpperCase() })}
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono uppercase"
+                    className="h-10 px-3 rounded-xl border-input text-xs font-mono uppercase"
                   />
                 )}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="efc-front" className="text-xs font-semibold text-[#141413]">Recto (Question / Notion)</Label>
+                <Label htmlFor="efc-front" className="text-xs font-semibold text-foreground">Recto (Question / Notion)</Label>
                 <Textarea
                   id="efc-front"
                   rows={2}
                   required
                   value={editFc.front}
                   onChange={(e) => setEditFc({ ...editFc, front: e.target.value })}
-                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="p-3 rounded-xl border-input text-xs"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="efc-back" className="text-xs font-semibold text-[#141413]">Verso (Réponse / Définition)</Label>
+                <Label htmlFor="efc-back" className="text-xs font-semibold text-foreground">Verso (Réponse / Définition)</Label>
                 <Textarea
                   id="efc-back"
                   rows={3}
                   required
                   value={editFc.back}
                   onChange={(e) => setEditFc({ ...editFc, back: e.target.value })}
-                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="p-3 rounded-xl border-input text-xs"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="efc-hint" className="text-xs font-semibold text-[#141413]">Indice (facultatif)</Label>
+                <Label htmlFor="efc-hint" className="text-xs font-semibold text-foreground">Indice (facultatif)</Label>
                 <Input
                   id="efc-hint"
                   type="text"
                   value={editFc.hint ?? ''}
                   onChange={(e) => setEditFc({ ...editFc, hint: e.target.value })}
                   placeholder="Indice affiché avant de retourner la carte"
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="h-10 px-3 rounded-xl border-input text-xs"
                 />
               </div>
               <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
@@ -3222,7 +3148,7 @@ export default function AdminRenforcementPage() {
                   type="button"
                   variant="outline"
                   onClick={() => setEditFc(null)}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                  className="rounded-xl border-input text-xs font-bold cursor-pointer"
                 >
                   Annuler
                 </Button>
@@ -3240,9 +3166,9 @@ export default function AdminRenforcementPage() {
 
       {/* AI Generate Flashcards Dialog */}
       <Dialog open={aiFcOpen} onOpenChange={(o) => !aiFcLoading && setAiFcOpen(o)}>
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413] flex items-center gap-2">
+            <DialogTitle className="text-lg font-extrabold text-foreground flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-[#FF5218]" />
               Générer des flashcards par IA
             </DialogTitle>
@@ -3252,7 +3178,7 @@ export default function AdminRenforcementPage() {
             return (
               <form onSubmit={handleGenerateAiFlashcards} className="space-y-4 pt-1">
                 <div className="space-y-1.5">
-                  <Label htmlFor="aifc-course" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="aifc-course" className="text-xs font-semibold text-foreground">
                     Cours / UE source
                   </Label>
                   <Select
@@ -3266,14 +3192,14 @@ export default function AdminRenforcementPage() {
                       }
                     }}
                   >
-                    <SelectTrigger id="aifc-course" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                    <SelectTrigger id="aifc-course" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                       <SelectValue>
                         {selectedAiCourse
                           ? `${selectedAiCourse.ueCode} — ${selectedAiCourse.title}`
                           : 'Choisir un cours'}
                       </SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectContent className="rounded-xl border-border bg-white">
                       {renforcementCourses.map((rc) => (
                         <SelectItem key={rc.id} value={rc.id} className="text-xs">
                           {rc.ueCode} — {rc.title}
@@ -3285,7 +3211,7 @@ export default function AdminRenforcementPage() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label htmlFor="aifc-chapter" className="text-xs font-semibold text-[#141413]">
+                    <Label htmlFor="aifc-chapter" className="text-xs font-semibold text-foreground">
                       Périmètre
                     </Label>
                     <Select
@@ -3294,14 +3220,14 @@ export default function AdminRenforcementPage() {
                         if (v !== null) setAiFcChapterId(v);
                       }}
                     >
-                      <SelectTrigger id="aifc-chapter" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectTrigger id="aifc-chapter" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                         <SelectValue>
                           {aiFcChapterId === '__all__'
                             ? 'Tout le cours'
                             : selectedAiCourse?.chapters.find((c) => c.id === aiFcChapterId)?.title ?? 'Chapitre'}
                         </SelectValue>
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectContent className="rounded-xl border-border bg-white">
                         <SelectItem value="__all__" className="text-xs">Tout le cours</SelectItem>
                         {(selectedAiCourse?.chapters ?? []).map((ch) => (
                           <SelectItem key={ch.id} value={ch.id} className="text-xs">
@@ -3313,7 +3239,7 @@ export default function AdminRenforcementPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="aifc-count" className="text-xs font-semibold text-[#141413]">
+                    <Label htmlFor="aifc-count" className="text-xs font-semibold text-foreground">
                       Nombre de cartes
                     </Label>
                     <Select
@@ -3322,10 +3248,10 @@ export default function AdminRenforcementPage() {
                         if (v !== null) setAiFcCount(v);
                       }}
                     >
-                      <SelectTrigger id="aifc-count" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectTrigger id="aifc-count" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                         <SelectValue>{aiFcCount} cartes</SelectValue>
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectContent className="rounded-xl border-border bg-white">
                         {['3', '5', '6', '8', '10', '12'].map((n) => (
                           <SelectItem key={n} value={n} className="text-xs">
                             {n} cartes
@@ -3337,7 +3263,7 @@ export default function AdminRenforcementPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="aifc-focus" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="aifc-focus" className="text-xs font-semibold text-foreground">
                     Consigne spécifique (facultatif)
                   </Label>
                   <Textarea
@@ -3346,7 +3272,7 @@ export default function AdminRenforcementPage() {
                     value={aiFcFocus}
                     onChange={(e) => setAiFcFocus(e.target.value)}
                     placeholder="Ex. Insiste sur les requêtes HTTP, les codes d’erreur et le JWT…"
-                    className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                    className="p-3 rounded-xl border-input text-xs"
                   />
                 </div>
 
@@ -3356,7 +3282,7 @@ export default function AdminRenforcementPage() {
                     variant="outline"
                     disabled={aiFcLoading}
                     onClick={() => setAiFcOpen(false)}
-                    className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                    className="rounded-xl border-input text-xs font-bold cursor-pointer"
                   >
                     Annuler
                   </Button>

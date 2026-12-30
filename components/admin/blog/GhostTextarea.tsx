@@ -207,7 +207,7 @@ export function GhostTextarea({
 
   return (
     <div className="space-y-1.5">
-      <div className="relative rounded-xl border border-[#D8D4CC] bg-white focus-within:border-[#141413] focus-within:ring-2 focus-within:ring-[#141413]/10 transition-colors">
+      <div className="relative rounded-xl border border-input bg-white focus-within:border-[#141413] focus-within:ring-2 focus-within:ring-[#141413]/10 transition-colors">
         {/* Transparent mirror layer for inline ghost suggestion */}
         {ghostText && (
           <div
@@ -237,7 +237,7 @@ export function GhostTextarea({
           onClick={handleCaretOrScroll}
           onKeyUp={handleCaretOrScroll}
           onScroll={handleCaretOrScroll}
-          className={`relative z-10 w-full resize-none rounded-xl bg-transparent px-3.5 py-2.5 text-[13px] leading-[1.6] font-sans text-[#141413] placeholder:text-[#9E9A92] focus:outline-none disabled:opacity-70 ${className}`}
+          className={`relative z-10 w-full resize-none rounded-xl bg-transparent px-3.5 py-2.5 text-[13px] leading-[1.6] font-sans text-foreground placeholder:text-[#9E9A92] focus:outline-none disabled:opacity-70 ${className}`}
         />
       </div>
 
@@ -257,10 +257,10 @@ export function GhostTextarea({
                   e.preventDefault();
                   acceptSuggestion();
                 }}
-                className="inline-flex items-center gap-1 rounded-md bg-[#F3F0E9] hover:bg-[#E7E2D8] px-2 py-0.5 font-semibold text-[#141413] cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1 rounded-md bg-muted hover:bg-[#E7E2D8] px-2 py-0.5 font-semibold text-foreground cursor-pointer transition-colors"
               >
                 <CornerDownRight className="w-3 h-3 text-[#FF5218]" />
-                Accepter <kbd className="font-mono text-[10px] text-[#6E6B65]">Tab</kbd>
+                Accepter <kbd className="font-mono text-[10px] text-muted-foreground">Tab</kbd>
               </button>
               <span className="text-[10px] text-[#9E9A92]">Échap pour masquer</span>
             </div>

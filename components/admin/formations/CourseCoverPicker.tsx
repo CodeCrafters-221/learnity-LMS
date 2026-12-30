@@ -348,9 +348,9 @@ export function CourseCoverPicker({
       {/* Header + Optional badge + Reset */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <span className="block text-xs font-bold text-[#141413] dark:text-[#EFEAE2] leading-snug">
+          <span className="block text-xs font-bold text-foreground dark:text-[#EFEAE2] leading-snug">
             Fond de la carte
-            <span className="font-medium text-[#6E6B65] dark:text-[#A69F95]"> (arrière-plan)</span>
+            <span className="font-medium text-muted-foreground dark:text-[#A69F95]"> (arrière-plan)</span>
           </span>
         </div>
 
@@ -359,13 +359,13 @@ export function CourseCoverPicker({
             <button
               type="button"
               onClick={handleResetDefault}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6E6B65] dark:text-[#A69F95] hover:text-[#141413] dark:hover:text-[#EFEAE2] whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground dark:text-[#A69F95] hover:text-foreground dark:hover:text-[#EFEAE2] whitespace-nowrap cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Réinitialiser</span>
             </button>
           ) : (
-            <span className="px-2 py-0.5 rounded-full bg-[#F3F1EC] dark:bg-[#383430] text-[#6E6B65] dark:text-[#BDB6AC] text-[10px] font-semibold whitespace-nowrap">
+            <span className="px-2 py-0.5 rounded-full bg-muted dark:bg-[#383430] text-muted-foreground dark:text-[#BDB6AC] text-[10px] font-semibold whitespace-nowrap">
               Optionnel
             </span>
           )}
@@ -373,14 +373,14 @@ export function CourseCoverPicker({
       </div>
 
       {/* Mode Switcher */}
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F3F1EC] dark:bg-[#1D1B19] border border-[#E8E5DE] dark:border-[#3D3934]">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-muted dark:bg-[#1D1B19] border border-border dark:border-[#3D3934]">
         <button
           type="button"
           onClick={() => handleSelectMode('preset')}
           className={`h-8 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-[0.98] cursor-pointer ${
             mode === 'preset'
-              ? 'bg-white text-[#141413] dark:bg-[#3D3833] dark:text-[#FAF7F2] shadow-xs ring-1 ring-black/5 dark:ring-white/10'
-              : 'text-[#6E6B65] dark:text-[#A69F95] hover:text-[#141413] dark:hover:text-[#EFEAE2]'
+              ? 'bg-white text-foreground dark:bg-[#3D3833] dark:text-[#FAF7F2] shadow-xs ring-1 ring-black/5 dark:ring-white/10'
+              : 'text-muted-foreground dark:text-[#A69F95] hover:text-foreground dark:hover:text-[#EFEAE2]'
           }`}
         >
           <Sparkles className="w-3.5 h-3.5 text-[#FF5218] shrink-0" />
@@ -391,8 +391,8 @@ export function CourseCoverPicker({
           onClick={() => handleSelectMode('color')}
           className={`h-8 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-[0.98] cursor-pointer ${
             mode === 'color'
-              ? 'bg-white text-[#141413] dark:bg-[#3D3833] dark:text-[#FAF7F2] shadow-xs ring-1 ring-black/5 dark:ring-white/10'
-              : 'text-[#6E6B65] dark:text-[#A69F95] hover:text-[#141413] dark:hover:text-[#EFEAE2]'
+              ? 'bg-white text-foreground dark:bg-[#3D3833] dark:text-[#FAF7F2] shadow-xs ring-1 ring-black/5 dark:ring-white/10'
+              : 'text-muted-foreground dark:text-[#A69F95] hover:text-foreground dark:hover:text-[#EFEAE2]'
           }`}
         >
           <Palette className="w-3.5 h-3.5 text-[#FF5218] shrink-0" />
@@ -403,8 +403,8 @@ export function CourseCoverPicker({
           onClick={() => handleSelectMode('image')}
           className={`h-8 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-[0.98] cursor-pointer ${
             mode === 'image'
-              ? 'bg-white text-[#141413] dark:bg-[#3D3833] dark:text-[#FAF7F2] shadow-xs ring-1 ring-black/5 dark:ring-white/10'
-              : 'text-[#6E6B65] dark:text-[#A69F95] hover:text-[#141413] dark:hover:text-[#EFEAE2]'
+              ? 'bg-white text-foreground dark:bg-[#3D3833] dark:text-[#FAF7F2] shadow-xs ring-1 ring-black/5 dark:ring-white/10'
+              : 'text-muted-foreground dark:text-[#A69F95] hover:text-foreground dark:hover:text-[#EFEAE2]'
           }`}
         >
           <ImagePlus className="w-3.5 h-3.5 text-[#FF5218] shrink-0" />
@@ -429,7 +429,7 @@ export function CourseCoverPicker({
                 className={`group min-w-0 rounded-xl p-1.5 sm:p-2 border text-center space-y-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-[0.97] cursor-pointer ${
                   selected
                     ? 'border-[#141413] bg-white ring-2 ring-[#141413]/15 dark:border-[#EFEAE2] dark:bg-[#36322E] dark:ring-1 dark:ring-[#EFEAE2]/25'
-                    : 'border-[#E8E5DE] bg-[#FAF8F5] hover:border-[#CFCAC0] dark:border-[#3D3934] dark:bg-[#24211E] dark:hover:border-[#5E5850]'
+                    : 'border-border bg-background hover:border-[#CFCAC0] dark:border-[#3D3934] dark:bg-[#24211E] dark:hover:border-[#5E5850]'
                 }`}
               >
                 <span
@@ -453,7 +453,7 @@ export function CourseCoverPicker({
                 <span
                   className={`block text-[11px] leading-tight truncate ${
                     selected
-                      ? 'font-extrabold text-[#141413] dark:text-[#FAF7F2]'
+                      ? 'font-extrabold text-foreground dark:text-[#FAF7F2]'
                       : 'font-semibold text-[#57534E] dark:text-[#C5BEB3]'
                   }`}
                 >
@@ -467,10 +467,10 @@ export function CourseCoverPicker({
 
       {/* Mode 2: Custom Hex Color */}
       {mode === 'color' && (
-        <div className="space-y-3 rounded-xl bg-[#FAF8F5] dark:bg-[#24211E] border border-[#E8E5DE] dark:border-[#3D3934] p-3.5">
+        <div className="space-y-3 rounded-xl bg-background dark:bg-[#24211E] border border-border dark:border-[#3D3934] p-3.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <label
-              className="relative w-10 h-10 rounded-xl border border-[#D8D4CC] overflow-hidden shrink-0 cursor-pointer shadow-xs"
+              className="relative w-10 h-10 rounded-xl border border-input overflow-hidden shrink-0 cursor-pointer shadow-xs"
               style={{ backgroundColor: activeHex }}
               title="Ouvrir le sélecteur de couleur"
             >
@@ -491,20 +491,20 @@ export function CourseCoverPicker({
                 placeholder="#2563EB"
                 maxLength={7}
                 aria-label="Code couleur hexadécimal"
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] dark:border-[#4C4741] bg-white dark:bg-[#2E2A26] font-mono text-xs uppercase"
+                className="h-10 px-3 rounded-xl border-input dark:border-[#4C4741] bg-white dark:bg-[#2E2A26] font-mono text-xs uppercase"
               />
             </div>
 
-            <span className="text-[11px] text-[#6E6B65]">
+            <span className="text-[11px] text-muted-foreground">
               Contraste icône :{' '}
-              <strong className="text-[#141413]">
+              <strong className="text-foreground">
                 {isDarkHexColor(activeHex) ? 'Blanc auto' : 'Noir auto'}
               </strong>
             </span>
           </div>
 
           <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold text-[#6E6B65]">Nuances suggérées</p>
+            <p className="text-[11px] font-semibold text-muted-foreground">Nuances suggérées</p>
             <div className="flex flex-wrap gap-2">
               {CUSTOM_SWATCHES.map((sw) => {
                 const active = normalizeHexColor(value.coverColor) === sw.hex;
@@ -524,7 +524,7 @@ export function CourseCoverPicker({
                   >
                     {active && (
                       <Check
-                        className={`w-3.5 h-3.5 ${dark ? 'text-white' : 'text-[#141413]'}`}
+                        className={`w-3.5 h-3.5 ${dark ? 'text-white' : 'text-foreground'}`}
                       />
                     )}
                   </button>
@@ -537,7 +537,7 @@ export function CourseCoverPicker({
 
       {/* Mode 3: Cover Image (Upload or URL) */}
       {mode === 'image' && (
-        <div className="space-y-3 rounded-xl bg-[#FAF8F5] dark:bg-[#24211E] border border-[#E8E5DE] dark:border-[#3D3934] p-3.5">
+        <div className="space-y-3 rounded-xl bg-background dark:bg-[#24211E] border border-border dark:border-[#3D3934] p-3.5">
           <input
             ref={fileInputRef}
             type="file"
@@ -572,26 +572,26 @@ export function CourseCoverPicker({
             className={`rounded-xl border-2 border-dashed p-4 text-center transition-colors cursor-pointer ${
               dragging
                 ? 'border-[#FF5218] bg-[#FFEFE8] dark:bg-[#FF5218]/15'
-                : 'border-[#D8D4CC] dark:border-[#4C4741] bg-white dark:bg-[#2E2A26] hover:border-[#141413] dark:hover:border-[#EFEAE2]'
+                : 'border-input dark:border-[#4C4741] bg-white dark:bg-[#2E2A26] hover:border-[#141413] dark:hover:border-[#EFEAE2]'
             }`}
           >
             <div className="flex flex-col items-center gap-1.5">
               {uploading ? (
                 <>
                   <Loader2 className="w-5 h-5 text-[#FF5218] animate-spin" />
-                  <p className="text-xs font-bold text-[#141413]">
+                  <p className="text-xs font-bold text-foreground">
                     Optimisation et import de l’image…
                   </p>
                 </>
               ) : (
                 <>
                   <Upload className="w-5 h-5 text-[#FF5218]" />
-                  <p className="text-xs font-bold text-[#141413]">
+                  <p className="text-xs font-bold text-foreground">
                     {value.coverImageUrl
                       ? 'Remplacer l’image depuis ton ordinateur'
                       : 'Clique ou glisse une image ici'}
                   </p>
-                  <p className="text-[11px] text-[#6E6B65]">
+                  <p className="text-[11px] text-muted-foreground">
                     PNG, JPG, WebP · Redimensionnée automatiquement au format carte
                   </p>
                 </>
@@ -600,7 +600,7 @@ export function CourseCoverPicker({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-[11px] font-semibold text-[#6E6B65] inline-flex items-center gap-1">
+            <Label className="text-[11px] font-semibold text-muted-foreground inline-flex items-center gap-1">
               <Link2 className="w-3 h-3" />
               <span>Ou coller une URL d’image directe</span>
             </Label>
@@ -610,7 +610,7 @@ export function CourseCoverPicker({
                 value={urlDraft}
                 onChange={(e) => handleApplyExternalUrl(e.target.value)}
                 placeholder="https://.../couverture-html-css.webp"
-                className="h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs font-mono"
+                className="h-9 px-3 rounded-xl border-input bg-white text-xs font-mono"
               />
               {value.coverImageUrl && (
                 <Button
@@ -638,7 +638,7 @@ export function CourseCoverPicker({
 
       {/* Symbol / Icon Text control (shown when using color or preset background) */}
       {mode !== 'image' && (
-        <div className="space-y-2.5 pt-1 border-t border-[#F1EFEA] dark:border-[#3D3934]">
+        <div className="space-y-2.5 pt-1 border-t border-border dark:border-[#3D3934]">
           <div className="flex items-center justify-between gap-3 pt-2">
             <Label
               htmlFor="cover-icon-text"
@@ -658,7 +658,7 @@ export function CourseCoverPicker({
                 })
               }
               placeholder="</>"
-              className="w-24 h-8 px-2.5 rounded-lg border-[#D8D4CC] dark:border-[#4C4741] bg-white dark:bg-[#24211E] font-mono text-xs font-bold text-center text-[#141413] dark:text-[#EFEAE2]"
+              className="w-24 h-8 px-2.5 rounded-lg border-input dark:border-[#4C4741] bg-white dark:bg-[#24211E] font-mono text-xs font-bold text-center text-foreground dark:text-[#EFEAE2]"
             />
           </div>
 
@@ -674,7 +674,7 @@ export function CourseCoverPicker({
                   className={`h-8 rounded-lg font-mono text-[11px] font-bold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] active:scale-[0.96] cursor-pointer ${
                     active
                       ? 'bg-[#141413] text-white border-[#141413] dark:bg-[#EFEAE2] dark:text-[#1A1817] dark:border-[#EFEAE2] shadow-xs'
-                      : 'bg-white text-[#57534E] border-[#E8E5DE] hover:border-[#141413] dark:bg-[#24211E] dark:text-[#C5BEB3] dark:border-[#3D3934] dark:hover:border-[#6E675E] dark:hover:text-[#FAF7F2]'
+                      : 'bg-white text-[#57534E] border-border hover:border-[#141413] dark:bg-[#24211E] dark:text-[#C5BEB3] dark:border-[#3D3934] dark:hover:border-[#6E675E] dark:hover:text-[#FAF7F2]'
                   }`}
                 >
                   {sym}
@@ -688,10 +688,10 @@ export function CourseCoverPicker({
       {/* Live Preview */}
       {showPreview && (
         <div className="space-y-1.5 pt-1">
-          <p className="text-[11px] font-semibold text-[#6E6B65]">
+          <p className="text-[11px] font-semibold text-muted-foreground">
             Aperçu en direct de l’en-tête de carte
           </p>
-          <div className="rounded-2xl border border-[#E8E5DE] bg-white overflow-hidden max-w-sm shadow-2xs">
+          <div className="rounded-2xl border border-border bg-white overflow-hidden max-w-sm shadow-2xs">
             <CourseArtwork
               variant={value.accentVariant}
               iconText={value.iconText || '</>'}
@@ -701,8 +701,8 @@ export function CourseCoverPicker({
               bottomBadge={technologyBadge.toUpperCase()}
               heightClass="h-32"
             />
-            <div className="px-4 py-3 bg-[#FAF8F5] border-t border-[#EFECE6]">
-              <p className="text-xs font-extrabold text-[#141413] truncate">
+            <div className="px-4 py-3 bg-background border-t border-border">
+              <p className="text-xs font-extrabold text-foreground truncate">
                 {courseTitle || 'Titre de la formation'}
               </p>
             </div>

@@ -94,7 +94,7 @@ function RichFlashcardText({
             className={`px-1.5 py-0.5 rounded-md font-mono text-[0.88em] ${
               tone === 'dark'
                 ? 'bg-white/12 text-[#FFD6C4]'
-                : 'bg-[#F1EFEA] text-[#141413] border border-[#E5E1D9]'
+                : 'bg-muted text-foreground border border-border'
             }`}
           >
             {tok.slice(1, -1)}
@@ -610,15 +610,15 @@ export function FlashcardDeck({
   // Empty state when the UE has no flashcards yet
   if (cards.length === 0) {
     return (
-      <div className="max-w-2xl mx-auto rounded-3xl border border-[#E8E5DE] bg-white p-10 sm:p-12 text-center space-y-4">
-        <div className="mx-auto w-12 h-12 rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] flex items-center justify-center">
-          <Layers className="w-5 h-5 text-[#6E6B65]" />
+      <div className="max-w-2xl mx-auto rounded-3xl border border-border bg-white p-10 sm:p-12 text-center space-y-4">
+        <div className="mx-auto w-12 h-12 rounded-2xl bg-background border border-border flex items-center justify-center">
+          <Layers className="w-5 h-5 text-muted-foreground" />
         </div>
         <div className="space-y-1.5">
-          <h3 className="text-lg font-extrabold text-[#141413]">
+          <h3 className="text-lg font-extrabold text-foreground">
             Aucune flashcard pour {ueCode} pour l&apos;instant
           </h3>
-          <p className="text-sm text-[#6E6B65] max-w-md mx-auto leading-relaxed">
+          <p className="text-sm text-muted-foreground max-w-md mx-auto leading-relaxed">
             L&apos;équipe Learnity prépare les cartes de révision pour {ueTitle}. Reviens bientôt
             ou entraîne-toi avec l&apos;examen blanc.
           </p>
@@ -651,7 +651,7 @@ export function FlashcardDeck({
               onClick={() => setMode('cards')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
                 mode === 'cards'
-                  ? 'bg-white text-[#141413]'
+                  ? 'bg-white text-foreground'
                   : 'text-[#A6A199] hover:text-white'
               }`}
             >
@@ -665,7 +665,7 @@ export function FlashcardDeck({
               title={cards.length < 2 ? 'Ajoute au moins 2 flashcards pour lancer le quiz' : 'Lancer un quiz QCM depuis les flashcards'}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap inline-flex items-center gap-1.5 ${
                 cards.length < 2
-                  ? 'text-[#6E6B65] cursor-not-allowed'
+                  ? 'text-muted-foreground cursor-not-allowed'
                   : mode === 'quiz'
                     ? 'bg-[#FF5218] text-white cursor-pointer'
                     : 'text-[#A6A199] hover:text-white cursor-pointer'
@@ -677,14 +677,14 @@ export function FlashcardDeck({
           </div>
 
           {mode === 'cards' && (
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted">
               <button
                 type="button"
                 onClick={() => handleSwitchFilter('all')}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                   filter === 'all'
-                    ? 'bg-white text-[#141413] shadow-xs'
-                    : 'text-[#6E6B65] hover:text-[#141413]'
+                    ? 'bg-white text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 Toutes ({stats.total})
@@ -695,7 +695,7 @@ export function FlashcardDeck({
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                   filter === 'review'
                     ? 'bg-white text-[#B45309] shadow-xs'
-                    : 'text-[#6E6B65] hover:text-[#141413]'
+                    : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 À revoir ({stats.review})
@@ -706,7 +706,7 @@ export function FlashcardDeck({
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                   filter === 'known'
                     ? 'bg-white text-[#1D9A56] shadow-xs'
-                    : 'text-[#6E6B65] hover:text-[#141413]'
+                    : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 Maîtrisées ({stats.known})
@@ -724,10 +724,10 @@ export function FlashcardDeck({
                 size="sm"
                 onClick={handleToggleShuffle}
                 title="Mélanger les cartes"
-                className={`h-8 px-2.5 rounded-xl border-[#E8E5DE] text-xs font-semibold gap-1.5 cursor-pointer ${
+                className={`h-8 px-2.5 rounded-xl border-border text-xs font-semibold gap-1.5 cursor-pointer ${
                   isShuffled
                     ? 'bg-[#141413] text-white border-[#141413] hover:bg-[#2A2926]'
-                    : 'bg-white text-[#141413] hover:bg-[#F1EFEA]'
+                    : 'bg-white text-foreground hover:bg-muted'
                 }`}
               >
                 <Shuffle className="w-3.5 h-3.5" />
@@ -739,7 +739,7 @@ export function FlashcardDeck({
                 size="sm"
                 onClick={() => handleRestart()}
                 title="Recommencer le paquet"
-                className="h-8 px-2.5 rounded-xl border-[#E8E5DE] bg-white hover:bg-[#F1EFEA] text-xs font-semibold text-[#141413] gap-1.5 cursor-pointer"
+                className="h-8 px-2.5 rounded-xl border-border bg-white hover:bg-muted text-xs font-semibold text-foreground gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Recommencer</span>
@@ -753,7 +753,7 @@ export function FlashcardDeck({
             onClick={() => setIsFullscreen((f) => !f)}
             title={isFullscreen ? 'Quitter le mode focus (Échap)' : 'Mode focus'}
             aria-label={isFullscreen ? 'Quitter le mode focus' : 'Mode focus'}
-            className="h-8 w-8 rounded-xl border-[#E8E5DE] bg-white hover:bg-[#F1EFEA] text-[#141413] cursor-pointer"
+            className="h-8 w-8 rounded-xl border-border bg-white hover:bg-muted text-foreground cursor-pointer"
           >
             {isFullscreen ? (
               <Minimize2 className="w-3.5 h-3.5" />
@@ -768,15 +768,15 @@ export function FlashcardDeck({
       {mode === 'quiz' && (
         <div className="space-y-5">
           {quizDone ? (
-            <div className="rounded-3xl border border-[#E8E5DE] bg-white p-8 sm:p-10 text-center space-y-6 shadow-[0_12px_36px_-18px_rgba(20,20,19,0.18)]">
+            <div className="rounded-3xl border border-border bg-white p-8 sm:p-10 text-center space-y-6 shadow-[0_12px_36px_-18px_rgba(20,20,19,0.18)]">
               <div className="mx-auto w-14 h-14 rounded-2xl bg-[#FFF4EE] border border-[#F3D7B6] flex items-center justify-center">
                 <Sparkles className="w-6 h-6 text-[#FF5218]" />
               </div>
               <div className="space-y-1.5">
-                <h3 className="text-2xl font-extrabold tracking-tight text-[#141413]">
+                <h3 className="text-2xl font-extrabold tracking-tight text-foreground">
                   Quiz flash terminé : {quizScore} / {quizQuestions.length}
                 </h3>
-                <p className="text-sm text-[#6E6B65]">
+                <p className="text-sm text-muted-foreground">
                   {Math.round((quizScore / Math.max(1, quizQuestions.length)) * 100)} % de bonnes
                   réponses. Tes statuts « Maîtrisée » et « À revoir » ont été mis à jour.
                 </p>
@@ -804,7 +804,7 @@ export function FlashcardDeck({
                   type="button"
                   variant="outline"
                   onClick={() => setMode('cards')}
-                  className="h-10 px-4 rounded-xl border-[#D8D4CC] bg-white hover:bg-[#F1EFEA] text-xs font-bold text-[#141413] cursor-pointer"
+                  className="h-10 px-4 rounded-xl border-input bg-white hover:bg-muted text-xs font-bold text-foreground cursor-pointer"
                 >
                   Retour aux cartes
                 </Button>
@@ -814,14 +814,14 @@ export function FlashcardDeck({
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-semibold text-[#6E6B65] tabular-nums">
+                  <span className="font-mono font-semibold text-muted-foreground tabular-nums">
                     Question {quizIndex + 1} / {quizQuestions.length}
                   </span>
-                  <span className="text-[#6E6B65] tabular-nums">
-                    Score : <span className="font-bold text-[#141413]">{quizScore}</span>
+                  <span className="text-muted-foreground tabular-nums">
+                    Score : <span className="font-bold text-foreground">{quizScore}</span>
                   </span>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-[#E8E5DE] overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-secondary overflow-hidden">
                   <div
                     className="h-full rounded-full bg-[#FF5218] transition-all duration-300 ease-out"
                     style={{
@@ -831,7 +831,7 @@ export function FlashcardDeck({
                 </div>
               </div>
 
-              <div className="rounded-3xl bg-white border border-[#E8E5DE] p-6 sm:p-8 space-y-6 shadow-[0_14px_38px_-18px_rgba(20,20,19,0.18)]">
+              <div className="rounded-3xl bg-white border border-border p-6 sm:p-8 space-y-6 shadow-[0_14px_38px_-18px_rgba(20,20,19,0.18)]">
                 <div className="space-y-2">
                   <Badge
                     variant="secondary"
@@ -839,7 +839,7 @@ export function FlashcardDeck({
                   >
                     QUIZ FLASH · {activeQuizQ.card.ueCode}
                   </Badge>
-                  <div className="text-xl sm:text-2xl font-extrabold text-[#141413] leading-snug">
+                  <div className="text-xl sm:text-2xl font-extrabold text-foreground leading-snug">
                     <RichFlashcardText text={activeQuizQ.card.front} tone="light" align="left" />
                   </div>
                   {activeQuizQ.card.hint && quizSelectedId === null && (
@@ -847,11 +847,11 @@ export function FlashcardDeck({
                       <button
                         type="button"
                         onClick={() => setShowQuizHint((prev) => !prev)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF8F5] hover:bg-[#EFECE6] border border-[#E8E5DE] text-[11px] font-bold text-[#6E6B65] hover:text-[#141413] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-background hover:bg-muted border border-border text-[11px] font-bold text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                       >
                         <Lightbulb className="w-3.5 h-3.5 text-[#D97706]" />
                         {showQuizHint ? 'Masquer l’indice' : 'Afficher l’indice'}
-                        <kbd className="hidden sm:inline ml-0.5 px-1 py-0 rounded bg-[#EFECE6] border border-[#DFDBD2] font-mono text-[9px] text-[#5C5953]">
+                        <kbd className="hidden sm:inline ml-0.5 px-1 py-0 rounded bg-muted border border-input font-mono text-[9px] text-[#5C5953]">
                           H
                         </kbd>
                       </button>
@@ -869,13 +869,13 @@ export function FlashcardDeck({
                     const isAnswered = quizSelectedId !== null;
                     const isSelected = quizSelectedId === choice.id;
                     let cls =
-                      'border-[#E8E5DE] bg-[#FAF8F5] hover:border-[#141413] hover:bg-white text-[#141413]';
+                      'border-border bg-background hover:border-[#141413] hover:bg-white text-foreground';
                     if (isAnswered && choice.isCorrect) {
-                      cls = 'border-[#28A766] bg-[#EAF7EF] text-[#141413]';
+                      cls = 'border-[#28A766] bg-[#EAF7EF] text-foreground';
                     } else if (isAnswered && isSelected && !choice.isCorrect) {
-                      cls = 'border-[#D9383A] bg-[#FEECEE] text-[#141413]';
+                      cls = 'border-[#D9383A] bg-[#FEECEE] text-foreground';
                     } else if (isAnswered) {
-                      cls = 'border-[#E8E5DE] bg-white opacity-60 text-[#6E6B65]';
+                      cls = 'border-border bg-white opacity-60 text-muted-foreground';
                     }
 
                     return (
@@ -888,7 +888,7 @@ export function FlashcardDeck({
                           isAnswered ? 'cursor-default' : 'cursor-pointer'
                         } ${cls}`}
                       >
-                        <span className="font-mono text-xs font-bold text-[#6E6B65] mt-0.5 shrink-0">
+                        <span className="font-mono text-xs font-bold text-muted-foreground mt-0.5 shrink-0">
                           {String.fromCharCode(65 + idx)}
                         </span>
                         <div className="flex-1 min-w-0">
@@ -930,22 +930,22 @@ export function FlashcardDeck({
           {/* Progress strip */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-mono font-semibold text-[#6E6B65] tabular-nums">
+              <span className="font-mono font-semibold text-muted-foreground tabular-nums">
                 {visibleCards.length === 0
                   ? '0 / 0'
                   : isCompleted
                     ? `${visibleCards.length} / ${visibleCards.length} terminées`
                     : `Carte ${safeIndex + 1} / ${visibleCards.length}`}
               </span>
-              <span className="text-[#6E6B65] tabular-nums">
+              <span className="text-muted-foreground tabular-nums">
                 Maîtrise :{' '}
-                <span className="font-bold text-[#141413]">{stats.masteryPercent} %</span>
+                <span className="font-bold text-foreground">{stats.masteryPercent} %</span>
                 {!isSignedIn && (
                   <span className="ml-2 text-[11px] text-[#9C978F]">(session locale)</span>
                 )}
               </span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#E8E5DE] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-secondary overflow-hidden">
               <div
                 className="h-full rounded-full bg-[#FF5218] transition-all duration-300 ease-out"
                 style={{
@@ -957,13 +957,13 @@ export function FlashcardDeck({
 
           {/* Empty filter state */}
           {visibleCards.length === 0 && !isCompleted && (
-            <div className="rounded-3xl border border-[#E8E5DE] bg-white p-10 text-center space-y-4">
-              <p className="text-base font-extrabold text-[#141413]">
+            <div className="rounded-3xl border border-border bg-white p-10 text-center space-y-4">
+              <p className="text-base font-extrabold text-foreground">
                 {filter === 'review'
                   ? 'Aucune carte marquée « À revoir ».'
                   : 'Aucune carte marquée « Maîtrisée » pour le moment.'}
               </p>
-              <p className="text-xs text-[#6E6B65]">
+              <p className="text-xs text-muted-foreground">
                 {filter === 'review'
                   ? 'Bravo, tu peux parcourir tout le paquet pour consolider tes acquis.'
                   : 'Retourne les cartes et clique sur « Je maîtrise » pour suivre ta progression.'}
@@ -980,16 +980,16 @@ export function FlashcardDeck({
 
           {/* End-of-session summary */}
           {isCompleted && (
-            <div className="rounded-3xl border border-[#E8E5DE] bg-white p-8 sm:p-10 text-center space-y-6 shadow-[0_12px_36px_-18px_rgba(20,20,19,0.18)]">
+            <div className="rounded-3xl border border-border bg-white p-8 sm:p-10 text-center space-y-6 shadow-[0_12px_36px_-18px_rgba(20,20,19,0.18)]">
               <div className="mx-auto w-14 h-14 rounded-2xl bg-[#EAF7EF] border border-[#CBEAD6] flex items-center justify-center">
                 <Sparkles className="w-6 h-6 text-[#1D9A56]" />
               </div>
 
               <div className="space-y-1.5">
-                <h3 className="text-2xl font-extrabold tracking-tight text-[#141413]">
+                <h3 className="text-2xl font-extrabold tracking-tight text-foreground">
                   Série terminée !
                 </h3>
-                <p className="text-sm text-[#6E6B65]">
+                <p className="text-sm text-muted-foreground">
                   Voici ton bilan actuel sur les flashcards de {ueCode}.
                 </p>
               </div>
@@ -1003,11 +1003,11 @@ export function FlashcardDeck({
                   <p className="text-2xl font-extrabold text-[#B45309] tabular-nums">{stats.review}</p>
                   <p className="text-[11px] font-semibold text-[#B45309]">À revoir</p>
                 </div>
-                <div className="rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] p-3.5">
-                  <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+                <div className="rounded-2xl bg-background border border-border p-3.5">
+                  <p className="text-2xl font-extrabold text-foreground tabular-nums">
                     {stats.remaining}
                   </p>
-                  <p className="text-[11px] font-semibold text-[#6E6B65]">Non évaluées</p>
+                  <p className="text-[11px] font-semibold text-muted-foreground">Non évaluées</p>
                 </div>
               </div>
 
@@ -1026,7 +1026,7 @@ export function FlashcardDeck({
                     type="button"
                     variant="outline"
                     onClick={() => startFlashQuiz()}
-                    className="h-10 px-4 rounded-xl border-[#141413] bg-white hover:bg-[#FAF8F5] text-xs font-bold text-[#141413] gap-1.5 cursor-pointer"
+                    className="h-10 px-4 rounded-xl border-[#141413] bg-white hover:bg-background text-xs font-bold text-foreground gap-1.5 cursor-pointer"
                   >
                     <HelpCircle className="w-3.5 h-3.5" />
                     Tester en Quiz flash
@@ -1044,7 +1044,7 @@ export function FlashcardDeck({
                     type="button"
                     variant="outline"
                     onClick={() => void handleResetAllMastery()}
-                    className="h-10 px-4 rounded-xl border-[#D8D4CC] bg-white hover:bg-[#F1EFEA] text-xs font-bold text-[#6E6B65] cursor-pointer"
+                    className="h-10 px-4 rounded-xl border-input bg-white hover:bg-muted text-xs font-bold text-muted-foreground cursor-pointer"
                   >
                     Réinitialiser la maîtrise
                   </Button>
@@ -1061,13 +1061,13 @@ export function FlashcardDeck({
                 {visibleCards.length > 2 && (
                   <div
                     aria-hidden="true"
-                    className="absolute inset-x-6 top-5 bottom-0 rounded-3xl bg-[#EFECE6] border border-[#E2DDD4] opacity-70"
+                    className="absolute inset-x-6 top-5 bottom-0 rounded-3xl bg-muted border border-border opacity-70"
                   />
                 )}
                 {visibleCards.length > 1 && (
                   <div
                     aria-hidden="true"
-                    className="absolute inset-x-3 top-3 bottom-2 rounded-3xl bg-[#F6F4EF] border border-[#E5E1D9]"
+                    className="absolute inset-x-3 top-3 bottom-2 rounded-3xl bg-muted border border-border"
                   />
                 )}
 
@@ -1128,12 +1128,12 @@ export function FlashcardDeck({
                       }`}
                     >
                       {/* FRONT FACE (Light & crisp) */}
-                      <div className="absolute inset-0 rounded-3xl bg-white border border-[#E8E5DE] shadow-[0_14px_38px_-18px_rgba(20,20,19,0.22)] p-7 sm:p-9 flex flex-col justify-between [backface-visibility:hidden] overflow-y-auto">
+                      <div className="absolute inset-0 rounded-3xl bg-white border border-border shadow-[0_14px_38px_-18px_rgba(20,20,19,0.22)] p-7 sm:p-9 flex flex-col justify-between [backface-visibility:hidden] overflow-y-auto">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <Badge
                               variant="secondary"
-                              className="bg-[#FAF8F5] text-[#6E6B65] border border-[#E8E5DE] font-mono text-[10px] font-bold px-2 py-0.5 rounded-md h-auto"
+                              className="bg-background text-muted-foreground border border-border font-mono text-[10px] font-bold px-2 py-0.5 rounded-md h-auto"
                             >
                               {activeCard.ueCode}
                             </Badge>
@@ -1156,7 +1156,7 @@ export function FlashcardDeck({
                         </div>
 
                         <div className="my-auto py-5 space-y-4">
-                          <div className="text-xl sm:text-[26px] font-extrabold tracking-tight text-[#141413] leading-snug">
+                          <div className="text-xl sm:text-[26px] font-extrabold tracking-tight text-foreground leading-snug">
                             <RichFlashcardText text={activeCard.front} tone="light" align="center" />
                           </div>
 
@@ -1170,7 +1170,7 @@ export function FlashcardDeck({
                                   e.stopPropagation();
                                   setShowHint((prev) => !prev);
                                 }}
-                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF8F5] hover:bg-[#EFECE6] border border-[#E8E5DE] text-[11px] font-bold text-[#6E6B65] hover:text-[#141413] transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-background hover:bg-muted border border-border text-[11px] font-bold text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                               >
                                 <Lightbulb className="w-3.5 h-3.5 text-[#D97706]" />
                                 {showHint ? 'Masquer l’indice' : 'Afficher l’indice'}
@@ -1232,7 +1232,7 @@ export function FlashcardDeck({
                   variant="outline"
                   onClick={handlePrev}
                   aria-label="Carte précédente"
-                  className="h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white hover:bg-[#F1EFEA] text-xs font-bold text-[#141413] gap-1 cursor-pointer"
+                  className="h-10 px-3.5 rounded-xl border-input bg-white hover:bg-muted text-xs font-bold text-foreground gap-1 cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span className="hidden sm:inline">Précédente</span>
@@ -1272,7 +1272,7 @@ export function FlashcardDeck({
                   variant="outline"
                   onClick={handleNext}
                   aria-label="Carte suivante"
-                  className="h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white hover:bg-[#F1EFEA] text-xs font-bold text-[#141413] gap-1 cursor-pointer"
+                  className="h-10 px-3.5 rounded-xl border-input bg-white hover:bg-muted text-xs font-bold text-foreground gap-1 cursor-pointer"
                 >
                   <span className="hidden sm:inline">Suivante</span>
                   <ChevronRight className="w-4 h-4" />
@@ -1282,36 +1282,36 @@ export function FlashcardDeck({
               {/* Subtle keyboard hints */}
               <div className="hidden sm:flex items-center justify-center flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#9C978F]">
                 <span>
-                  <kbd className="px-1.5 py-0.5 rounded bg-[#EFECE6] border border-[#DFDBD2] font-mono text-[10px] text-[#5C5953]">
+                  <kbd className="px-1.5 py-0.5 rounded bg-muted border border-input font-mono text-[10px] text-[#5C5953]">
                     Espace
                   </kbd>{' '}
                   Retourner
                 </span>
                 <span>
-                  <kbd className="px-1.5 py-0.5 rounded bg-[#EFECE6] border border-[#DFDBD2] font-mono text-[10px] text-[#5C5953]">
+                  <kbd className="px-1.5 py-0.5 rounded bg-muted border border-input font-mono text-[10px] text-[#5C5953]">
                     ←
                   </kbd>{' '}
-                  <kbd className="px-1.5 py-0.5 rounded bg-[#EFECE6] border border-[#DFDBD2] font-mono text-[10px] text-[#5C5953]">
+                  <kbd className="px-1.5 py-0.5 rounded bg-muted border border-input font-mono text-[10px] text-[#5C5953]">
                     →
                   </kbd>{' '}
                   Naviguer
                 </span>
                 {activeCard.hint && (
                   <span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[#EFECE6] border border-[#DFDBD2] font-mono text-[10px] text-[#5C5953]">
+                    <kbd className="px-1.5 py-0.5 rounded bg-muted border border-input font-mono text-[10px] text-[#5C5953]">
                       H
                     </kbd>{' '}
                     Indice
                   </span>
                 )}
                 <span>
-                  <kbd className="px-1.5 py-0.5 rounded bg-[#EFECE6] border border-[#DFDBD2] font-mono text-[10px] text-[#5C5953]">
+                  <kbd className="px-1.5 py-0.5 rounded bg-muted border border-input font-mono text-[10px] text-[#5C5953]">
                     1
                   </kbd>{' '}
                   À revoir
                 </span>
                 <span>
-                  <kbd className="px-1.5 py-0.5 rounded bg-[#EFECE6] border border-[#DFDBD2] font-mono text-[10px] text-[#5C5953]">
+                  <kbd className="px-1.5 py-0.5 rounded bg-muted border border-input font-mono text-[10px] text-[#5C5953]">
                     2
                   </kbd>{' '}
                   Je maîtrise
@@ -1326,20 +1326,20 @@ export function FlashcardDeck({
 
   if (isFullscreen) {
     return (
-      <div className="fixed inset-0 z-50 bg-[#FAF8F5]/98 backdrop-blur-sm overflow-y-auto px-4 sm:px-6 py-8">
+      <div className="fixed inset-0 z-50 bg-background/95 backdrop-blur-sm overflow-y-auto px-4 sm:px-6 py-8">
         <div className="max-w-3xl mx-auto mb-6 flex items-center justify-between">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-widest text-[#FF5218]">
               MODE FOCUS · {ueCode}
             </p>
-            <p className="text-sm font-extrabold text-[#141413]">{ueTitle}</p>
+            <p className="text-sm font-extrabold text-foreground">{ueTitle}</p>
           </div>
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={() => setIsFullscreen(false)}
-            className="h-8 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs font-bold text-[#141413] gap-1.5 cursor-pointer"
+            className="h-8 px-3 rounded-xl border-input bg-white text-xs font-bold text-foreground gap-1.5 cursor-pointer"
           >
             <Minimize2 className="w-3.5 h-3.5" />
             Fermer

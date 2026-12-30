@@ -653,10 +653,10 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-extrabold text-[#141413]">
+          <h2 className="text-lg font-extrabold text-foreground">
             Pratique, Défis & Projets guidés
           </h2>
-          <p className="text-xs text-[#6E6B65]">
+          <p className="text-xs text-muted-foreground">
             Crée, modifie et publie les exercices de <span className="font-mono">/pratique</span> et les projets de <span className="font-mono">/projets</span> avec leurs tests automatisés.
           </p>
         </div>
@@ -687,24 +687,24 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
             }
           }}
         >
-          <TabsList className="inline-flex !h-10 items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+          <TabsList className="inline-flex !h-10 items-center gap-1 p-1 rounded-xl bg-muted">
             <TabsTrigger
               value="exercise"
-              className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-muted-foreground data-active:bg-white data-active:text-[#141413] cursor-pointer"
             >
               <Code2 className="w-3.5 h-3.5 mr-1.5" />
               Exercices ({exercises.length})
             </TabsTrigger>
             <TabsTrigger
               value="challenge"
-              className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-muted-foreground data-active:bg-white data-active:text-[#141413] cursor-pointer"
             >
               <Flame className="w-3.5 h-3.5 mr-1.5" />
               Défis ({challenges.length})
             </TabsTrigger>
             <TabsTrigger
               value="project"
-              className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-muted-foreground data-active:bg-white data-active:text-[#141413] cursor-pointer"
             >
               <FolderGit2 className="w-3.5 h-3.5 mr-1.5" />
               Projets ({projects.length})
@@ -718,7 +718,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher par titre, slug..."
-            className="h-9 pl-8 rounded-xl bg-white border-[#E8E5DE] text-xs"
+            className="h-9 pl-8 rounded-xl bg-white border-border text-xs"
           />
         </div>
       </div>
@@ -731,43 +731,43 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
             return (
               <Card
                 key={ex.slug}
-                className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none"
+                className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none"
               >
                 <CardContent className="p-4 flex flex-col justify-between h-full gap-3">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-mono font-bold uppercase text-[#6E6B65]">
+                      <span className="text-[11px] font-mono font-bold uppercase text-muted-foreground">
                         {ex.category} · {ex.primaryLanguage} · {ex.difficulty}
                       </span>
                       <Badge
                         className={`text-[10px] font-bold border-0 h-auto py-0.5 px-2 ${
                           ex.isPublished
                             ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                            : 'bg-[#F1EFEA] text-[#6E6B65]'
+                            : 'bg-muted text-muted-foreground'
                         }`}
                       >
                         {ex.isPublished ? 'Publié' : 'Brouillon'}
                       </Badge>
                     </div>
-                    <h3 className="text-sm font-extrabold text-[#141413]">{ex.title}</h3>
-                    <p className="text-xs text-[#6E6B65] line-clamp-2">{ex.description}</p>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#6E6B65]">
+                    <h3 className="text-sm font-extrabold text-foreground">{ex.title}</h3>
+                    <p className="text-xs text-muted-foreground line-clamp-2">{ex.description}</p>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                       <span className="font-mono">
                         {ex.tests.length} tests · +{ex.xpReward} XP · {ex.durationMinutes} min
                       </span>
                       {linkedCourse && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FAF8F5] border border-[#E8E5DE] text-[#3D3B37] font-semibold">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-background border border-border text-[#3D3B37] font-semibold">
                           <BookOpen className="w-3 h-3 text-[#FF5218]" />
                           {linkedCourse.title}
                         </span>
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center justify-between pt-2.5 border-t border-[#F1EFEA]">
+                  <div className="flex items-center justify-between pt-2.5 border-t border-border">
                     <Link
                       href={`/pratique/${ex.slug}`}
                       target="_blank"
-                      className="text-[11px] font-semibold text-[#6E6B65] hover:text-[#FF5218] inline-flex items-center gap-1"
+                      className="text-[11px] font-semibold text-muted-foreground hover:text-[#FF5218] inline-flex items-center gap-1"
                     >
                       Ouvrir dans l’IDE
                       <ExternalLink className="w-3 h-3" />
@@ -802,7 +802,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
             );
           })}
           {filteredExercises.length === 0 && (
-            <p className="text-xs text-[#6E6B65] col-span-full py-8 text-center">
+            <p className="text-xs text-muted-foreground col-span-full py-8 text-center">
               Aucun exercice trouvé. Clique sur « Nouvel exercice » pour en créer un.
             </p>
           )}
@@ -815,35 +815,35 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
           {filteredChallenges.map((ch) => (
             <Card
               key={ch.slug}
-              className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none"
+              className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none"
             >
               <CardContent className="p-4 flex flex-col justify-between h-full gap-3">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-mono font-bold uppercase text-[#6E6B65]">
+                    <span className="text-[11px] font-mono font-bold uppercase text-muted-foreground">
                       {ch.primaryLanguage} · {ch.difficulty}
                     </span>
                     <Badge
                       className={`text-[10px] font-bold border-0 h-auto py-0.5 px-2 ${
                         ch.isPublished
                           ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                          : 'bg-[#F1EFEA] text-[#6E6B65]'
+                          : 'bg-muted text-muted-foreground'
                       }`}
                     >
                       {ch.isPublished ? 'Publié' : 'Brouillon'}
                     </Badge>
                   </div>
-                  <h3 className="text-sm font-extrabold text-[#141413]">{ch.title}</h3>
-                  <p className="text-xs text-[#6E6B65] line-clamp-2">{ch.description}</p>
-                  <span className="text-[11px] font-mono text-[#6E6B65]">
+                  <h3 className="text-sm font-extrabold text-foreground">{ch.title}</h3>
+                  <p className="text-xs text-muted-foreground line-clamp-2">{ch.description}</p>
+                  <span className="text-[11px] font-mono text-muted-foreground">
                     {ch.tests.length} tests · +{ch.xpReward} XP · {ch.estimatedMinutes} min
                   </span>
                 </div>
-                <div className="flex items-center justify-between pt-2.5 border-t border-[#F1EFEA]">
+                <div className="flex items-center justify-between pt-2.5 border-t border-border">
                   <Link
                     href={`/pratique/${ch.slug}`}
                     target="_blank"
-                    className="text-[11px] font-semibold text-[#6E6B65] hover:text-[#FF5218] inline-flex items-center gap-1"
+                    className="text-[11px] font-semibold text-muted-foreground hover:text-[#FF5218] inline-flex items-center gap-1"
                   >
                     Ouvrir dans l’IDE
                     <ExternalLink className="w-3 h-3" />
@@ -877,7 +877,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
             </Card>
           ))}
           {filteredChallenges.length === 0 && (
-            <p className="text-xs text-[#6E6B65] col-span-full py-8 text-center">
+            <p className="text-xs text-muted-foreground col-span-full py-8 text-center">
               Aucun défi trouvé.
             </p>
           )}
@@ -892,43 +892,43 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
             return (
               <Card
                 key={proj.slug}
-                className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none"
+                className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none"
               >
                 <CardContent className="p-4 flex flex-col justify-between h-full gap-3">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-mono font-bold uppercase text-[#6E6B65]">
+                      <span className="text-[11px] font-mono font-bold uppercase text-muted-foreground">
                         {proj.difficulty} · {proj.estimatedHours}
                       </span>
                       <Badge
                         className={`text-[10px] font-bold border-0 h-auto py-0.5 px-2 ${
                           proj.isPublished
                             ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                            : 'bg-[#F1EFEA] text-[#6E6B65]'
+                            : 'bg-muted text-muted-foreground'
                         }`}
                       >
                         {proj.isPublished ? 'Publié' : 'Brouillon'}
                       </Badge>
                     </div>
-                    <h3 className="text-sm font-extrabold text-[#141413]">{proj.title}</h3>
-                    <p className="text-xs text-[#6E6B65] line-clamp-2">{proj.tagline}</p>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#6E6B65]">
+                    <h3 className="text-sm font-extrabold text-foreground">{proj.title}</h3>
+                    <p className="text-xs text-muted-foreground line-clamp-2">{proj.tagline}</p>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                       <span className="font-mono">
                         {proj.tests.length} tests · +{proj.xpReward} XP
                       </span>
                       {linkedCourse && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FAF8F5] border border-[#E8E5DE] text-[#3D3B37] font-semibold">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-background border border-border text-[#3D3B37] font-semibold">
                           <BookOpen className="w-3 h-3 text-[#FF5218]" />
                           {linkedCourse.title}
                         </span>
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center justify-between pt-2.5 border-t border-[#F1EFEA]">
+                  <div className="flex items-center justify-between pt-2.5 border-t border-border">
                     <Link
                       href={`/projets/${proj.slug}`}
                       target="_blank"
-                      className="text-[11px] font-semibold text-[#6E6B65] hover:text-[#FF5218] inline-flex items-center gap-1"
+                      className="text-[11px] font-semibold text-muted-foreground hover:text-[#FF5218] inline-flex items-center gap-1"
                     >
                       Ouvrir le projet
                       <ExternalLink className="w-3 h-3" />
@@ -963,7 +963,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
             );
           })}
           {filteredProjects.length === 0 && (
-            <p className="text-xs text-[#6E6B65] col-span-full py-8 text-center">
+            <p className="text-xs text-muted-foreground col-span-full py-8 text-center">
               Aucun projet guidé trouvé.
             </p>
           )}
@@ -975,7 +975,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
         <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl">
           <form onSubmit={handleSave} className="space-y-4">
             <DialogHeader>
-              <DialogTitle className="text-lg font-extrabold text-[#141413]">
+              <DialogTitle className="text-lg font-extrabold text-foreground">
                 {form.originalSlug ? 'Modifier' : 'Créer'}{' '}
                 {editorKind === 'exercise'
                   ? 'un exercice guidé'
@@ -983,7 +983,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
                     ? 'un défi de code'
                     : 'un projet guidé'}
               </DialogTitle>
-              <DialogDescription className="text-xs text-[#6E6B65]">
+              <DialogDescription className="text-xs text-muted-foreground">
                 Configure les métadonnées, les fichiers starter/solution et les tests automatisés exécutés dans le sandbox.
               </DialogDescription>
             </DialogHeader>
@@ -994,7 +994,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
                 if (v === 'infos' || v === 'code' || v === 'tests') setEditorTab(v);
               }}
             >
-              <TabsList className="grid grid-cols-3 w-full h-10 bg-[#EFECE6] p-1 rounded-xl">
+              <TabsList className="grid grid-cols-3 w-full h-10 bg-muted p-1 rounded-xl">
                 <TabsTrigger value="infos" className="text-xs font-bold rounded-lg cursor-pointer">
                   1. Infos & Pédagogie
                 </TabsTrigger>
@@ -1066,7 +1066,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
                             category: e.target.value as CodingExercise['category'],
                           }))
                         }
-                        className="w-full h-9 px-2.5 rounded-xl border border-[#E8E5DE] bg-white text-xs font-semibold"
+                        className="w-full h-9 px-2.5 rounded-xl border border-border bg-white text-xs font-semibold"
                       >
                         <option value="HTML/CSS">HTML/CSS</option>
                         <option value="JavaScript">JavaScript</option>
@@ -1089,7 +1089,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
                             primaryLanguage: e.target.value as CodeLanguage,
                           }))
                         }
-                        className="w-full h-9 px-2.5 rounded-xl border border-[#E8E5DE] bg-white text-xs font-semibold"
+                        className="w-full h-9 px-2.5 rounded-xl border border-border bg-white text-xs font-semibold"
                       >
                         {editorKind === 'exercise' && <option value="html">HTML5</option>}
                         {editorKind === 'exercise' && <option value="css">CSS3</option>}
@@ -1109,7 +1109,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
                           difficulty: e.target.value as LabDifficulty,
                         }))
                       }
-                      className="w-full h-9 px-2.5 rounded-xl border border-[#E8E5DE] bg-white text-xs font-semibold"
+                      className="w-full h-9 px-2.5 rounded-xl border border-border bg-white text-xs font-semibold"
                     >
                       <option value="Débutant">Débutant</option>
                       <option value="Intermédiaire">Intermédiaire</option>
@@ -1166,7 +1166,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
                       <select
                         value={form.courseSlug}
                         onChange={(e) => setForm((p) => ({ ...p, courseSlug: e.target.value }))}
-                        className="w-full h-9 px-2.5 rounded-xl border border-[#E8E5DE] bg-white text-xs font-semibold"
+                        className="w-full h-9 px-2.5 rounded-xl border border-border bg-white text-xs font-semibold"
                       >
                         <option value="">— Aucun cours associé —</option>
                         {allCourses.map((c) => (
@@ -1188,8 +1188,8 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between px-3.5 h-9 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5]">
-                    <span className="text-xs font-bold text-[#141413]">
+                  <div className="flex items-center justify-between px-3.5 h-9 rounded-xl border border-border bg-background">
+                    <span className="text-xs font-bold text-foreground">
                       Publier sur la plateforme
                     </span>
                     <Switch
@@ -1222,7 +1222,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
                             accentVariant: e.target.value as GuidedProject['accentVariant'],
                           }))
                         }
-                        className="w-full h-9 px-2.5 rounded-xl border border-[#E8E5DE] bg-white text-xs font-semibold"
+                        className="w-full h-9 px-2.5 rounded-xl border border-border bg-white text-xs font-semibold"
                       >
                         <option value="dark">Sombre (#141413)</option>
                         <option value="orange">Orange Learnity</option>
@@ -1273,14 +1273,14 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
               {/* Tab 2: Code (Starter & Solution) */}
               <TabsContent value="code" className="space-y-3.5 pt-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-xl bg-[#EFECE6] p-1 gap-1">
+                  <div className="inline-flex rounded-xl bg-muted p-1 gap-1">
                     <button
                       type="button"
                       onClick={() => setCodeTarget('starter')}
                       className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
                         codeTarget === 'starter'
                           ? 'bg-[#141413] text-white'
-                          : 'text-[#6E6B65] hover:text-[#141413]'
+                          : 'text-muted-foreground hover:text-foreground'
                       }`}
                     >
                       Code de départ (Starter)
@@ -1291,7 +1291,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
                       className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
                         codeTarget === 'solution'
                           ? 'bg-[#FF5218] text-white'
-                          : 'text-[#6E6B65] hover:text-[#141413]'
+                          : 'text-muted-foreground hover:text-foreground'
                       }`}
                     >
                       Solution complète
@@ -1352,7 +1352,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
               {/* Tab 3: Automated Tests */}
               <TabsContent value="tests" className="space-y-4 pt-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-[#6E6B65]">
+                  <p className="text-xs text-muted-foreground">
                     Chaque test est exécuté automatiquement quand l’étudiant clique sur « Valider ».
                   </p>
                   <div className="flex items-center gap-2">
@@ -1419,10 +1419,10 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
                   {form.tests.map((t, idx) => (
                     <div
                       key={t.id + idx}
-                      className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-3.5 space-y-2.5"
+                      className="rounded-xl border border-border bg-background p-3.5 space-y-2.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-mono font-bold text-[#6E6B65]">
+                        <span className="text-[11px] font-mono font-bold text-muted-foreground">
                           Test #{idx + 1}
                         </span>
                         <button
@@ -1452,7 +1452,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
                             onChange={(e) =>
                               updateTest(idx, { kind: e.target.value as AutomatedTestKind })
                             }
-                            className="w-full h-8 px-2 rounded-lg border border-[#E8E5DE] bg-white text-xs font-semibold"
+                            className="w-full h-8 px-2 rounded-lg border border-border bg-white text-xs font-semibold"
                           >
                             <option value="js_eval">Expression JS (js_eval)</option>
                             <option value="html_contains">HTML contient</option>
@@ -1497,7 +1497,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
                     </div>
                   ))}
                   {form.tests.length === 0 && (
-                    <p className="text-xs text-[#6E6B65] text-center py-6">
+                    <p className="text-xs text-muted-foreground text-center py-6">
                       Aucun test configuré. Clique sur « Ajouter un test » pour activer la validation automatique.
                     </p>
                   )}
@@ -1505,7 +1505,7 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
               </TabsContent>
             </Tabs>
 
-            <DialogFooter className="pt-2 border-t border-[#E8E5DE]">
+            <DialogFooter className="pt-2 border-t border-border">
               <Button
                 type="button"
                 variant="outline"
@@ -1531,10 +1531,10 @@ function PracticeLabPanelInner({ handlers }: { handlers: ConvexLabHandlers }) {
       <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent className="sm:max-w-md rounded-2xl">
           <DialogHeader>
-            <DialogTitle className="text-base font-extrabold text-[#141413]">
+            <DialogTitle className="text-base font-extrabold text-foreground">
               Confirmer la suppression
             </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
+            <DialogDescription className="text-xs text-muted-foreground">
               Veux-tu vraiment supprimer « {deleteTarget?.title} » ? Cette action est irréversible.
             </DialogDescription>
           </DialogHeader>

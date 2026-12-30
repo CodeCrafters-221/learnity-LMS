@@ -259,7 +259,7 @@ function MotDePasseInner() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] flex flex-col">
+    <div className="min-h-screen bg-background flex flex-col">
       <header className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
         <BrandLogo />
         <Tabs
@@ -274,7 +274,7 @@ function MotDePasseInner() {
           }}
           className="hidden sm:block"
         >
-          <TabsList className="inline-flex !h-10 items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+          <TabsList className="inline-flex !h-10 items-center gap-1 p-1 rounded-xl bg-muted">
             {(
               [
                 { id: 'forgot', label: 'Mot de passe oublié' },
@@ -286,7 +286,7 @@ function MotDePasseInner() {
               <TabsTrigger
                 key={tab.id}
                 value={tab.id}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 {tab.label}
               </TabsTrigger>
@@ -296,7 +296,7 @@ function MotDePasseInner() {
       </header>
 
       <main className="flex-1 flex items-center justify-center p-4">
-        <Card className="relative w-full max-w-[440px] rounded-3xl bg-white border border-[#E8E5DE] ring-0 p-8 shadow-xs overflow-hidden gap-5">
+        <Card className="relative w-full max-w-[440px] rounded-3xl bg-white border border-border ring-0 p-8 shadow-xs overflow-hidden gap-5">
           <div
             className="absolute -top-8 -right-8 w-24 h-24 rounded-full bg-[#FF5218] pointer-events-none"
             aria-hidden="true"
@@ -305,17 +305,17 @@ function MotDePasseInner() {
           {step === 'forgot' && (
             <>
               <div className="space-y-2 pr-10">
-                <h1 className="text-2xl font-extrabold text-[#141413]">
+                <h1 className="text-2xl font-extrabold text-foreground">
                   Mot de passe oublié ?
                 </h1>
-                <p className="text-sm text-[#6E6B65]">
+                <p className="text-sm text-muted-foreground">
                   Indique ton e-mail : nous t&apos;envoyons un lien sécurisé par e-mail pour en
                   choisir un nouveau.
                 </p>
               </div>
               <form onSubmit={handleRequestReset} className="space-y-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="reset-email" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="reset-email" className="text-xs font-semibold text-foreground">
                     E-mail
                   </Label>
                   <Input
@@ -326,7 +326,7 @@ function MotDePasseInner() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="toi@exemple.com"
-                    className="h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                    className="h-11 px-3.5 rounded-xl border-input bg-white text-sm"
                   />
                 </div>
                 {errorMsg && <p className="text-xs font-semibold text-[#D9383A]">{errorMsg}</p>}
@@ -346,10 +346,10 @@ function MotDePasseInner() {
               <div className="w-11 h-11 rounded-2xl bg-[#FFEFE8] text-[#FF5218] flex items-center justify-center">
                 <Mail className="w-5 h-5" />
               </div>
-              <h1 className="text-2xl font-extrabold text-[#141413]">E-mail envoyé</h1>
-              <p className="text-sm text-[#6E6B65] leading-relaxed">
+              <h1 className="text-2xl font-extrabold text-foreground">E-mail envoyé</h1>
+              <p className="text-sm text-muted-foreground leading-relaxed">
                 Si un compte correspond à{' '}
-                <strong className="text-[#141413]">{email.trim() || 'cet e-mail'}</strong>, un
+                <strong className="text-foreground">{email.trim() || 'cet e-mail'}</strong>, un
                 lien valable 1 heure vient d&apos;être envoyé. Pense à vérifier tes spams ou
                 courriers indésirables.
               </p>
@@ -368,7 +368,7 @@ function MotDePasseInner() {
                     setStep('forgot');
                     setErrorMsg('');
                   }}
-                  className="w-full h-10 rounded-xl border-[#D8D4CC] text-xs font-semibold text-[#141413] cursor-pointer"
+                  className="w-full h-10 rounded-xl border-input text-xs font-semibold text-foreground cursor-pointer"
                 >
                   Utiliser une autre adresse e-mail
                 </Button>
@@ -382,8 +382,8 @@ function MotDePasseInner() {
                 <div className="w-11 h-11 rounded-2xl bg-[#E8F8EF] text-[#1D9A56] flex items-center justify-center">
                   <CheckCircle2 className="w-5 h-5" />
                 </div>
-                <h1 className="text-2xl font-extrabold text-[#141413]">Mot de passe mis à jour</h1>
-                <p className="text-sm text-[#6E6B65] leading-relaxed">
+                <h1 className="text-2xl font-extrabold text-foreground">Mot de passe mis à jour</h1>
+                <p className="text-sm text-muted-foreground leading-relaxed">
                   {confirmMsg || 'Tu peux maintenant te connecter avec ton nouveau mot de passe.'}
                 </p>
                 <Button
@@ -397,15 +397,15 @@ function MotDePasseInner() {
             ) : (
               <form onSubmit={handleResetPassword} className="space-y-4">
                 <div className="space-y-1 pr-10">
-                  <h1 className="text-2xl font-extrabold text-[#141413]">Nouveau mot de passe</h1>
-                  <p className="text-xs text-[#6E6B65]">
+                  <h1 className="text-2xl font-extrabold text-foreground">Nouveau mot de passe</h1>
+                  <p className="text-xs text-muted-foreground">
                     Choisis un mot de passe d&apos;au moins 8 caractères.
                   </p>
                 </div>
 
                 {!tokenParam && (!state?.user || isConvexAuthConfigured()) && (
                   <div className="space-y-1.5">
-                    <Label htmlFor="reset-token" className="text-xs font-semibold text-[#141413]">
+                    <Label htmlFor="reset-token" className="text-xs font-semibold text-foreground">
                       Code de réinitialisation (reçu par e-mail)
                     </Label>
                     <Input
@@ -414,13 +414,13 @@ function MotDePasseInner() {
                       value={resetToken}
                       onChange={(e) => setResetToken(e.target.value)}
                       placeholder="Colle le jeton du lien reçu"
-                      className="h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-xs font-mono"
+                      className="h-10 px-3.5 rounded-xl border-input bg-white text-xs font-mono"
                     />
                   </div>
                 )}
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="new-pw" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="new-pw" className="text-xs font-semibold text-foreground">
                     Nouveau mot de passe
                   </Label>
                   <div className="relative">
@@ -433,7 +433,7 @@ function MotDePasseInner() {
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="8 caractères minimum"
-                      className="h-11 px-3.5 pr-11 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                      className="h-11 px-3.5 pr-11 rounded-xl border-input bg-white text-sm"
                     />
                     <button
                       type="button"
@@ -441,7 +441,7 @@ function MotDePasseInner() {
                       aria-label={
                         showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'
                       }
-                      className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#6E6B65] hover:text-[#141413] hover:bg-[#F1EFEA] transition-colors cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -449,7 +449,7 @@ function MotDePasseInner() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="confirm-pw" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="confirm-pw" className="text-xs font-semibold text-foreground">
                     Confirmer le mot de passe
                   </Label>
                   <Input
@@ -461,7 +461,7 @@ function MotDePasseInner() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Retape le mot de passe"
-                    className="h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                    className="h-11 px-3.5 rounded-xl border-input bg-white text-sm"
                   />
                 </div>
 
@@ -480,14 +480,14 @@ function MotDePasseInner() {
 
           {step === 'verify' && (
             <div className="space-y-4 pr-6">
-              <h1 className="text-2xl font-extrabold text-[#141413]">Vérifier l&apos;e-mail</h1>
-              <p className="text-sm text-[#6E6B65] leading-relaxed">
+              <h1 className="text-2xl font-extrabold text-foreground">Vérifier l&apos;e-mail</h1>
+              <p className="text-sm text-muted-foreground leading-relaxed">
                 Tu peux déjà tester les 3 premières leçons gratuites. Confirme ton e-mail avant de
                 passer un paiement.
               </p>
               {isConvexAuthConfigured() && (
                 <div className="space-y-1.5">
-                  <Label htmlFor="verify-email" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="verify-email" className="text-xs font-semibold text-foreground">
                     Adresse e-mail
                   </Label>
                   <Input
@@ -497,7 +497,7 @@ function MotDePasseInner() {
                     value={email || state?.user?.email || ''}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="toi@exemple.com"
-                    className="h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                    className="h-11 px-3.5 rounded-xl border-input bg-white text-sm"
                   />
                 </div>
               )}
@@ -530,7 +530,7 @@ function MotDePasseInner() {
 
 export default function MotDePassePage() {
   return (
-    <Suspense fallback={<div className="p-8 text-sm text-[#6E6B65]">Chargement…</div>}>
+    <Suspense fallback={<div className="p-8 text-sm text-muted-foreground">Chargement…</div>}>
       <MotDePasseInner />
     </Suspense>
   );

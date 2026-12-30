@@ -199,7 +199,26 @@ export async function verifyProviderWebhookSignature(params: {
     return { valid: false, reason: `Missing ${PAYMENT_PROVIDERS[params.provider].displayName} signature header.` };
   }
 
-  // Support "v1=<hex>" or "sha256=<hex>" or bare "<hex>"
+  if (params.provider === 'wave') {
+    // Wave-Signature format: "t=<unix_seconds>,v1=<hex>" signing `${timestamp}${rawBody}`
+    const parts = rawSig.split(',').map((p) => p.trim());
+    const tPart = parts.find((p) => p.startsWith('t='))?.slice(2);
+    const v1Part = parts.find((p) => p.startsWith('v1='))?.slice(3);
+
+    if (tPart && v1Part) {
+      const tsSeconds = Number(tPart);
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      if (!Number.isFinite(tsSeconds) || Math.abs(nowSeconds - tsSeconds) > 300) {
+        return { valid: false, reason: 'Wave webhook timestamp expired or invalid.' };
+      }
+      const expected = await computeHmacSha256Hex(secret, `${tPart}${params.rawBody}`);
+      return constantTimeEqualHex(v1Part, expected)
+        ? { valid: true }
+        : { valid: false, reason: 'Invalid Wave HMAC signature.' };
+    }
+  }
+
+  // Generic HMAC-SHA256 fallback ("v1=<hex>", "sha256=<hex>", or bare "<hex>")
   const normalizedHex = rawSig.includes('=')
     ? rawSig
         .split(',')
@@ -212,6 +231,27 @@ export async function verifyProviderWebhookSignature(params: {
   return constantTimeEqualHex(normalizedHex, expected)
     ? { valid: true }
     : { valid: false, reason: `Invalid ${PAYMENT_PROVIDERS[params.provider].displayName} HMAC signature.` };
+}
+
+/**
+ * Generates a collision-resistant, human-readable payment reference (e.g. LRN-2026-K8M4P9X2)
+ * using Web Crypto (works in Node.js, Convex V8 runtime, and browsers).
+ */
+export function generatePaymentReference(date: Date = new Date()): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(8);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 8; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let token = '';
+  for (let i = 0; i < 8; i++) {
+    token += alphabet.charAt(bytes[i] % alphabet.length);
+  }
+  return `LRN-${date.getFullYear()}-${token}`;
 }
 
 /**

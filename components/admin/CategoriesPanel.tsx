@@ -171,25 +171,25 @@ export function CategoriesPanel() {
     <div className="space-y-5">
       {/* KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3.5">
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-4 space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               Catégories
             </p>
-            <p className="text-2xl font-extrabold text-[#141413] tabular-nums">{list.length}</p>
+            <p className="text-2xl font-extrabold text-foreground tabular-nums">{list.length}</p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-4 space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               Actives
             </p>
             <p className="text-2xl font-extrabold text-[#1D9A56] tabular-nums">{activeCount}</p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none col-span-2 lg:col-span-1">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none col-span-2 lg:col-span-1">
           <CardContent className="p-4 space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               Technologies
             </p>
             <p className="text-2xl font-extrabold text-[#FF5218] tabular-nums">{totalTechs}</p>
@@ -200,12 +200,12 @@ export function CategoriesPanel() {
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="w-4 h-4 text-[#6E6B65] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher un domaine ou une techno..."
-            className="h-9 pl-9 bg-white border-[#D8D4CC] rounded-xl text-xs"
+            className="h-9 pl-9 bg-white border-input rounded-xl text-xs"
           />
         </div>
 
@@ -221,17 +221,17 @@ export function CategoriesPanel() {
 
       {/* Category Cards Grid */}
       {categories === undefined ? (
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
-          <CardContent className="p-8 text-center text-xs text-[#6E6B65]">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
+          <CardContent className="p-8 text-center text-xs text-muted-foreground">
             Chargement des catégories…
           </CardContent>
         </Card>
       ) : filtered.length === 0 ? (
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
           <CardContent className="p-8 text-center space-y-2">
-            <FolderTree className="w-9 h-9 text-[#6E6B65] mx-auto opacity-50" />
-            <p className="text-sm font-bold text-[#141413]">Aucune catégorie trouvée</p>
-            <p className="text-xs text-[#6E6B65]">
+            <FolderTree className="w-9 h-9 text-muted-foreground mx-auto opacity-50" />
+            <p className="text-sm font-bold text-foreground">Aucune catégorie trouvée</p>
+            <p className="text-xs text-muted-foreground">
               Ajoute une nouvelle catégorie pour organiser ton catalogue de formations.
             </p>
           </CardContent>
@@ -243,15 +243,15 @@ export function CategoriesPanel() {
               key={cat._id}
               className={`rounded-2xl border bg-white ring-0 py-0 shadow-none transition-colors ${
                 cat.isActive
-                  ? 'border-[#E8E5DE] hover:border-[#D0CBC0]'
-                  : 'border-dashed border-[#D8D4CC] opacity-75'
+                  ? 'border-border hover:border-[#D0CBC0]'
+                  : 'border-dashed border-input opacity-75'
               }`}
             >
               <CardContent className="p-5 space-y-3.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-sm font-extrabold text-[#141413] truncate">
+                      <h3 className="text-sm font-extrabold text-foreground truncate">
                         {cat.domain}
                       </h3>
                       <Badge
@@ -259,14 +259,14 @@ export function CategoriesPanel() {
                         className={`text-[10px] font-bold px-2 py-0.5 h-auto ${
                           cat.isActive
                             ? 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]'
-                            : 'bg-[#F1EFEA] text-[#5C5953] border-[#D8D4CC]'
+                            : 'bg-muted text-[#5C5953] border-input'
                         }`}
                       >
                         {cat.isActive ? 'Active' : 'Inactive'}
                       </Badge>
                     </div>
                     {cat.description && (
-                      <p className="text-xs text-[#6E6B65] line-clamp-2">{cat.description}</p>
+                      <p className="text-xs text-muted-foreground line-clamp-2">{cat.description}</p>
                     )}
                     <p className="text-[11px] font-mono text-[#8C877E]">/{cat.slug}</p>
                   </div>
@@ -285,7 +285,7 @@ export function CategoriesPanel() {
                       size="icon"
                       title="Modifier la catégorie"
                       onClick={() => openEdit(cat)}
-                      className="h-8 w-8 text-[#6E6B65] hover:text-[#FF5218] cursor-pointer"
+                      className="h-8 w-8 text-muted-foreground hover:text-[#FF5218] cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </Button>
@@ -306,7 +306,7 @@ export function CategoriesPanel() {
                           size="sm"
                           disabled={deletingId === cat._id}
                           onClick={() => setConfirmDeleteId(null)}
-                          className="h-7 px-2 rounded-lg border-[#D8D4CC] text-[10px] font-bold cursor-pointer"
+                          className="h-7 px-2 rounded-lg border-input text-[10px] font-bold cursor-pointer"
                         >
                           Non
                         </Button>
@@ -318,7 +318,7 @@ export function CategoriesPanel() {
                         size="icon"
                         title="Supprimer la catégorie"
                         onClick={() => setConfirmDeleteId(cat._id)}
-                        className="h-8 w-8 text-[#6E6B65] hover:text-[#D9383A] cursor-pointer"
+                        className="h-8 w-8 text-muted-foreground hover:text-[#D9383A] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>
@@ -327,7 +327,7 @@ export function CategoriesPanel() {
                 </div>
 
                 {/* Tech chips */}
-                <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#F1EFEA]">
+                <div className="flex flex-wrap gap-1.5 pt-2 border-t border-border">
                   {cat.technologies.length === 0 ? (
                     <span className="text-[11px] text-[#8C877E] italic">
                       Aucune technologie associée
@@ -336,7 +336,7 @@ export function CategoriesPanel() {
                     cat.technologies.map((tech) => (
                       <span
                         key={tech}
-                        className="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#E8E5DE] text-[11px] font-semibold text-[#3D3B37]"
+                        className="px-2.5 py-1 rounded-lg bg-background border border-border text-[11px] font-semibold text-[#3D3B37]"
                       >
                         {tech}
                       </span>
@@ -351,19 +351,19 @@ export function CategoriesPanel() {
 
       {/* Create / Edit Dialog */}
       <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
-        <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-lg rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               {editingId ? 'Modifier la catégorie' : 'Nouvelle catégorie'}
             </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
+            <DialogDescription className="text-xs text-muted-foreground">
               Organise tes domaines de formation et les technologies associées.
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSave} className="space-y-4 pt-2">
             <div className="space-y-1.5">
-              <Label htmlFor="cat-domain" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="cat-domain" className="text-xs font-semibold text-foreground">
                 Nom du domaine / catégorie
               </Label>
               <Input
@@ -372,12 +372,12 @@ export function CategoriesPanel() {
                 value={domain}
                 onChange={(e) => setDomain(e.target.value)}
                 placeholder="Ex. Développement Web, IA, Mobile..."
-                className="h-10 bg-white border-[#D8D4CC] rounded-xl text-sm"
+                className="h-10 bg-white border-input rounded-xl text-sm"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="cat-desc" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="cat-desc" className="text-xs font-semibold text-foreground">
                 Description (optionnel)
               </Label>
               <Textarea
@@ -386,12 +386,12 @@ export function CategoriesPanel() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Courte description du domaine..."
-                className="bg-white border-[#D8D4CC] rounded-xl text-xs"
+                className="bg-white border-input rounded-xl text-xs"
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="cat-tech-input" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="cat-tech-input" className="text-xs font-semibold text-foreground">
                 Technologies associées
               </Label>
               <div className="flex gap-2">
@@ -406,13 +406,13 @@ export function CategoriesPanel() {
                     }
                   }}
                   placeholder="Ex. React, Next.js (séparées par des virgules)"
-                  className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs flex-1"
+                  className="h-9 bg-white border-input rounded-xl text-xs flex-1"
                 />
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => addTechChips(techDraft)}
-                  className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                  className="h-9 px-3 rounded-xl border-input text-xs font-bold cursor-pointer"
                 >
                   Ajouter
                 </Button>
@@ -422,7 +422,7 @@ export function CategoriesPanel() {
                   {technologies.map((tech) => (
                     <span
                       key={tech}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#E8E5DE] text-[11px] font-semibold text-[#141413]"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-background border border-border text-[11px] font-semibold text-foreground"
                     >
                       {tech}
                       <button
@@ -440,8 +440,8 @@ export function CategoriesPanel() {
             </div>
 
             {editingId && (
-              <label className="flex items-center justify-between pt-2 border-t border-[#F1EFEA] cursor-pointer">
-                <span className="text-xs font-semibold text-[#141413]">Catégorie active</span>
+              <label className="flex items-center justify-between pt-2 border-t border-border cursor-pointer">
+                <span className="text-xs font-semibold text-foreground">Catégorie active</span>
                 <Switch
                   checked={isActive}
                   onCheckedChange={setIsActive}
@@ -455,7 +455,7 @@ export function CategoriesPanel() {
                 type="button"
                 variant="outline"
                 onClick={() => setEditorOpen(false)}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>

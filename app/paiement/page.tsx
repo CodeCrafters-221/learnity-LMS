@@ -138,15 +138,15 @@ function PaiementInner({
 
   if (!state) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] flex flex-col">
+      <div className="min-h-screen bg-background flex flex-col">
         <header className="max-w-[1040px] w-full mx-auto px-4 sm:px-6 h-20 flex items-center justify-between">
           <BrandLogo />
         </header>
         <main className="flex-1 max-w-[1040px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
-          <Card className="rounded-3xl border border-[#E8E5DE] ring-0 py-0 shadow-none max-w-lg">
+          <Card className="rounded-3xl border border-border ring-0 py-0 shadow-none max-w-lg">
             <CardContent className="p-10 text-center space-y-4">
               <Loader2 className="w-10 h-10 text-[#FF5218] animate-spin mx-auto" />
-              <h1 className="text-xl font-extrabold text-[#141413]">
+              <h1 className="text-xl font-extrabold text-foreground">
                 Chargement des offres…
               </h1>
             </CardContent>
@@ -158,17 +158,17 @@ function PaiementInner({
 
   if (courseMissing) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] flex flex-col">
+      <div className="min-h-screen bg-background flex flex-col">
         <header className="max-w-[1040px] w-full mx-auto px-4 sm:px-6 h-20 flex items-center justify-between">
           <BrandLogo />
         </header>
         <main className="flex-1 max-w-[1040px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
-          <Card className="rounded-3xl border border-[#E8E5DE] ring-0 py-0 shadow-none max-w-lg">
+          <Card className="rounded-3xl border border-border ring-0 py-0 shadow-none max-w-lg">
             <CardContent className="p-8 space-y-4">
-              <h1 className="text-2xl font-extrabold text-[#141413]">
+              <h1 className="text-2xl font-extrabold text-foreground">
                 Cours introuvable
               </h1>
-              <p className="text-sm text-[#6E6B65]">
+              <p className="text-sm text-muted-foreground">
                 Ce cours n&apos;existe pas ou n&apos;est plus disponible à l&apos;achat.
               </p>
               <Button
@@ -190,10 +190,10 @@ function PaiementInner({
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] flex flex-col">
+    <div className="min-h-screen bg-background flex flex-col">
       <header className="max-w-[1040px] w-full mx-auto px-4 sm:px-6 h-20 flex items-center justify-between">
         <BrandLogo />
-        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6B65]">
+        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <MessageCircle className="w-3.5 h-3.5" />
           <span>Paiement via WhatsApp</span>
         </div>
@@ -209,16 +209,16 @@ function PaiementInner({
               }
             }}
           >
-            <TabsList className="inline-flex w-fit !h-10 items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+            <TabsList className="inline-flex w-fit !h-10 items-center gap-1 p-1 rounded-xl bg-muted">
               <TabsTrigger
                 value="premium"
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 Depuis Premium
               </TabsTrigger>
               <TabsTrigger
                 value="renforcement"
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 Depuis Renforcement
               </TabsTrigger>
@@ -226,15 +226,15 @@ function PaiementInner({
           </Tabs>
         )}
 
-        <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">
+        <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
           {lifetimeCourse ? 'Acheter ce cours à vie' : 'Passer Premium'}
         </h1>
 
         {checkoutStep === 'creating' && (
-          <Card className="rounded-3xl border border-[#E8E5DE] ring-0 py-0 shadow-none max-w-lg">
+          <Card className="rounded-3xl border border-border ring-0 py-0 shadow-none max-w-lg">
             <CardContent className="p-10 text-center space-y-4">
               <Loader2 className="w-10 h-10 text-[#FF5218] animate-spin mx-auto" />
-              <h2 className="text-xl font-extrabold text-[#141413]">Préparation de ta demande…</h2>
+              <h2 className="text-xl font-extrabold text-foreground">Préparation de ta demande…</h2>
             </CardContent>
           </Card>
         )}
@@ -246,10 +246,10 @@ function PaiementInner({
                 <CheckCircle2 className="w-5 h-5" />
                 <span>Demande enregistrée</span>
               </div>
-              <h2 className="text-2xl font-extrabold text-[#141413]">
+              <h2 className="text-2xl font-extrabold text-foreground">
                 Finalise sur WhatsApp
               </h2>
-              <ol className="list-decimal pl-5 text-sm text-[#6E6B65] space-y-1.5">
+              <ol className="list-decimal pl-5 text-sm text-muted-foreground space-y-1.5">
                 <li>
                   Envoie <strong>{formatFcfa(amountFcfa)}</strong> par Wave ou
                   Orange Money au numéro indiqué dans la conversation WhatsApp.
@@ -259,7 +259,7 @@ function PaiementInner({
               </ol>
               <p className="text-sm">
                 Référence :{' '}
-                <span className="font-mono font-bold text-[#141413]">{request.reference}</span>
+                <span className="font-mono font-bold text-foreground">{request.reference}</span>
               </p>
               <div className="flex flex-wrap gap-3 pt-2">
                 <Button
@@ -269,7 +269,7 @@ function PaiementInner({
                       href={request.whatsappUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-5 h-11 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-[#141413] text-sm font-bold inline-flex items-center gap-2"
+                      className="px-5 h-11 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-foreground text-sm font-bold inline-flex items-center gap-2"
                     />
                   }
                 >
@@ -282,7 +282,7 @@ function PaiementInner({
                   render={
                     <Link
                       href="/abonnement"
-                      className="px-5 h-11 rounded-xl border-[#D8D4CC] hover:border-[#141413] text-sm font-bold text-[#141413]"
+                      className="px-5 h-11 rounded-xl border-input hover:border-[#141413] text-sm font-bold text-foreground"
                     />
                   }
                 >
@@ -302,7 +302,7 @@ function PaiementInner({
                     1 · TON OFFRE
                   </p>
                   {visiblePlans.length === 0 ? (
-                    <p className="text-sm text-[#6E6B65]">
+                    <p className="text-sm text-muted-foreground">
                       Aucune offre n&apos;est disponible pour le moment.
                     </p>
                   ) : (
@@ -318,7 +318,7 @@ function PaiementInner({
                             className={`relative text-left p-5 rounded-2xl border-2 transition-colors cursor-pointer ${
                               selected
                                 ? 'border-[#141413] bg-white'
-                                : 'border-[#E8E5DE] bg-white hover:border-[#BDB8AF]'
+                                : 'border-border bg-white hover:border-[#BDB8AF]'
                             }`}
                           >
                             {discount !== null && (
@@ -326,11 +326,11 @@ function PaiementInner({
                                 −{discount} %
                               </Badge>
                             )}
-                            <p className="text-sm font-bold text-[#141413]">{plan.name}</p>
-                            <p className="text-2xl font-extrabold text-[#141413] mt-1 tabular-nums">
+                            <p className="text-sm font-bold text-foreground">{plan.name}</p>
+                            <p className="text-2xl font-extrabold text-foreground mt-1 tabular-nums">
                               {formatFcfa(plan.priceFcfa)}
                             </p>
-                            <p className="text-xs text-[#6E6B65] mt-1.5 leading-relaxed">
+                            <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
                               {plan.description}
                             </p>
                           </button>
@@ -345,7 +345,7 @@ function PaiementInner({
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
                   {lifetimeCourse ? '1' : '2'} · PAIEMENT
                 </p>
-                <p className="text-xs text-[#6E6B65] leading-relaxed">
+                <p className="text-xs text-muted-foreground leading-relaxed">
                   Tu règles par Wave ou Orange Money et tu envoies la preuve sur WhatsApp. Ton
                   accès est activé après validation par notre équipe.
                 </p>
@@ -354,7 +354,7 @@ function PaiementInner({
               {errorMsg && <p className="text-xs font-semibold text-[#D9383A]">{errorMsg}</p>}
 
               {isCourseBlocked && lifetimeCourse && (
-                <div className="rounded-xl border border-[#E8E5DE] bg-[#F1EFEA] px-4 py-3 text-xs font-semibold text-[#5C5953]">
+                <div className="rounded-xl border border-border bg-muted px-4 py-3 text-xs font-semibold text-[#5C5953]">
                   {lifetimeCourse.status === 'Bientôt'
                     ? 'Ce cours est actuellement affiché comme « Bientôt disponible ». L’achat est bloqué jusqu’à sa publication.'
                     : 'Ce cours est temporairement indisponible. L’achat est suspendu.'}
@@ -366,7 +366,7 @@ function PaiementInner({
                 disabled={!canPay}
                 className={
                   !canPay
-                    ? 'px-7 h-12 rounded-xl bg-[#D8D4CC] text-[#6E6B65] text-sm font-bold tabular-nums cursor-not-allowed'
+                    ? 'px-7 h-12 rounded-xl bg-secondary text-muted-foreground text-sm font-bold tabular-nums cursor-not-allowed'
                     : 'px-7 h-12 rounded-xl bg-[#25D366] hover:bg-[#1EBE5A] text-white text-sm font-bold tabular-nums cursor-pointer'
                 }
               >

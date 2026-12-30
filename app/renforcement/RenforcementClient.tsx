@@ -117,7 +117,7 @@ export default function RenforcementPage() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+    <div className="min-h-screen flex flex-col bg-background">
       <Navbar />
 
       <main className="flex-1">
@@ -127,13 +127,13 @@ export default function RenforcementPage() {
             <div className="lg:col-span-6 space-y-6">
               <Badge
                 variant="outline"
-                className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border-[#E8E5DE] text-[11px] font-bold tracking-wider uppercase text-[#6E6B65] h-auto"
+                className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border-border text-[11px] font-bold tracking-wider uppercase text-muted-foreground h-auto"
               >
                 <span className="w-2 h-2 rounded-full bg-[#FF5218]" aria-hidden="true" />
                 <span>RENFORCEMENT · UNCHK · IDA</span>
               </Badge>
 
-              <h1 className="text-[38px] sm:text-[52px] font-extrabold tracking-tight leading-[1.05] text-[#141413]">
+              <h1 className="text-[38px] sm:text-[52px] font-extrabold tracking-tight leading-[1.05] text-foreground">
                 Le <span className="highlight-yellow">déclic</span> avant tes examens à
                 l&apos;UNCHK<span className="text-[#FF5218]">.</span>
               </h1>
@@ -161,7 +161,7 @@ export default function RenforcementPage() {
                   render={
                     <a
                       href="#tarifs"
-                      className="px-6 h-12 rounded-xl bg-white hover:bg-[#F1EFEA] border-[#D8D4CC] text-[#141413] text-sm font-bold"
+                      className="px-6 h-12 rounded-xl bg-white hover:bg-muted border-input text-foreground text-sm font-bold"
                     />
                   }
                 >
@@ -169,7 +169,7 @@ export default function RenforcementPage() {
                 </Button>
               </div>
 
-              <p className="text-xs text-[#6E6B65]">
+              <p className="text-xs text-muted-foreground">
                 Filière ouverte : Informatique, Développement d&apos;Applications (IDA), de S1 à
                 S5. Autres filières bientôt.
               </p>
@@ -177,13 +177,13 @@ export default function RenforcementPage() {
 
             {/* Right Interactive Semester Selector Card */}
             <div className="lg:col-span-6">
-              <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-sm">
+              <Card className="rounded-3xl border border-border bg-white ring-0 py-0 shadow-sm">
                 <CardContent className="p-6 sm:p-7 space-y-5">
-                  <h2 className="text-lg font-extrabold text-[#141413]">Trouve ton semestre</h2>
+                  <h2 className="text-lg font-extrabold text-foreground">Trouve ton semestre</h2>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <Label htmlFor="renfo-univ" className="text-xs font-semibold text-[#6E6B65]">
+                      <Label htmlFor="renfo-univ" className="text-xs font-semibold text-muted-foreground">
                         Université
                       </Label>
                       <Select
@@ -194,11 +194,11 @@ export default function RenforcementPage() {
                       >
                         <SelectTrigger
                           id="renfo-univ"
-                          className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm font-medium"
+                          className="w-full !h-10 px-3 rounded-xl border-input bg-white text-sm font-medium"
                         >
                           <SelectValue>{university}</SelectValue>
                         </SelectTrigger>
-                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                        <SelectContent className="rounded-xl border-border bg-white">
                           <SelectItem value="UNCHK" className="text-sm">
                             UNCHK
                           </SelectItem>
@@ -208,7 +208,7 @@ export default function RenforcementPage() {
                     <div className="space-y-1">
                       <Label
                         htmlFor="renfo-filiere"
-                        className="text-xs font-semibold text-[#6E6B65]"
+                        className="text-xs font-semibold text-muted-foreground"
                       >
                         Filière
                       </Label>
@@ -220,11 +220,11 @@ export default function RenforcementPage() {
                       >
                         <SelectTrigger
                           id="renfo-filiere"
-                          className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm font-medium"
+                          className="w-full !h-10 px-3 rounded-xl border-input bg-white text-sm font-medium"
                         >
                           <SelectValue>{filiere}</SelectValue>
                         </SelectTrigger>
-                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                        <SelectContent className="rounded-xl border-border bg-white">
                           {filieres.length > 0 ? (
                             filieres.map((f) => (
                               <SelectItem
@@ -251,7 +251,7 @@ export default function RenforcementPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <span className="block text-xs font-semibold text-[#6E6B65]">Niveau</span>
+                    <span className="block text-xs font-semibold text-muted-foreground">Niveau</span>
                     <div className="flex items-center gap-2">
                       {(['L1', 'L2', 'L3'] as const).map((lvl) => (
                         <Button
@@ -263,7 +263,7 @@ export default function RenforcementPage() {
                           className={`px-4 h-8 rounded-full text-xs font-bold cursor-pointer ${
                             level === lvl
                               ? 'bg-[#141413] text-white hover:bg-[#2A2926]'
-                              : 'bg-white border-[#D8D4CC] text-[#141413]'
+                              : 'bg-white border-input text-foreground'
                           }`}
                         >
                           {lvl}
@@ -273,7 +273,7 @@ export default function RenforcementPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <span className="block text-xs font-semibold text-[#6E6B65]">Semestre</span>
+                    <span className="block text-xs font-semibold text-muted-foreground">Semestre</span>
                     <div className="flex items-center gap-2">
                       {semestersByLevel[level].map((sem) => (
                         <Button
@@ -285,7 +285,7 @@ export default function RenforcementPage() {
                           className={`px-4 h-8 rounded-full text-xs font-bold cursor-pointer ${
                             semester === sem
                               ? 'bg-[#141413] text-white hover:bg-[#2A2926]'
-                              : 'bg-white border-[#D8D4CC] text-[#141413]'
+                              : 'bg-white border-input text-foreground'
                           }`}
                         >
                           {sem}
@@ -295,13 +295,13 @@ export default function RenforcementPage() {
                   </div>
 
                   {/* Live UE List */}
-                  <div className="rounded-2xl bg-[#F1EFEA] p-4 space-y-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                  <div className="rounded-2xl bg-muted p-4 space-y-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                       LES UE DU {semester} · {level}
                     </p>
                     <div className="space-y-2">
                       {ues.length === 0 ? (
-                        <p className="text-xs text-[#6E6B65] py-2">
+                        <p className="text-xs text-muted-foreground py-2">
                           Aucune UE publiée pour ce semestre pour le moment.
                         </p>
                       ) : (
@@ -309,15 +309,15 @@ export default function RenforcementPage() {
                           <Link
                             key={ue.code}
                             href={`/renforcement/ue/${ue.code}`}
-                            className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-white border border-[#E8E5DE] hover:border-[#141413] text-xs font-bold text-[#141413] transition-colors"
+                            className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-white border border-border hover:border-[#141413] text-xs font-bold text-foreground transition-colors"
                           >
                             <span>{ue.title}</span>
-                            <ChevronRight className="w-4 h-4 text-[#6E6B65]" />
+                            <ChevronRight className="w-4 h-4 text-muted-foreground" />
                           </Link>
                         ))
                       )}
                     </div>
-                    <p className="text-[11px] text-[#6E6B65] pt-0.5">
+                    <p className="text-[11px] text-muted-foreground pt-0.5">
                       {ues.length} UE configurée{ues.length > 1 ? 's' : ''} pour {level} ·{' '}
                       {semester}.
                     </p>
@@ -344,7 +344,7 @@ export default function RenforcementPage() {
             <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
               COMMENT ÇA MARCHE
             </p>
-            <h2 className="text-2xl sm:text-[34px] font-extrabold tracking-tight text-[#141413] max-w-xl">
+            <h2 className="text-2xl sm:text-[34px] font-extrabold tracking-tight text-foreground max-w-xl">
               Chaque UE, de la première leçon à l&apos;examen.
             </h2>
           </div>
@@ -379,7 +379,7 @@ export default function RenforcementPage() {
             ].map((step) => (
               <div key={step.num} className="pt-5 border-t-2 border-[#141413] space-y-2">
                 <span className="text-xs font-mono font-bold text-[#FF5218]">{step.num}</span>
-                <h3 className="text-base font-extrabold text-[#141413]">{step.title}</h3>
+                <h3 className="text-base font-extrabold text-foreground">{step.title}</h3>
                 <p className="text-xs text-[#5C5953] leading-relaxed">{step.desc}</p>
               </div>
             ))}
@@ -393,7 +393,7 @@ export default function RenforcementPage() {
               <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
                 NOS PROPRES COURS
               </p>
-              <h2 className="text-2xl sm:text-[32px] font-extrabold tracking-tight text-[#141413]">
+              <h2 className="text-2xl sm:text-[32px] font-extrabold tracking-tight text-foreground">
                 Le même programme, expliqué autrement.
               </h2>
               <p className="text-sm text-[#5C5953] leading-relaxed">
@@ -420,10 +420,10 @@ export default function RenforcementPage() {
             <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
               TARIFS DU RENFORCEMENT
             </p>
-            <h2 className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-[#141413]">
+            <h2 className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-foreground">
               Choisis ton accès au renforcement.
             </h2>
-            <p className="text-sm text-[#6E6B65]">
+            <p className="text-sm text-muted-foreground">
               Paiement Wave ou Orange Money via WhatsApp. Sans engagement.
             </p>
           </div>
@@ -444,7 +444,7 @@ export default function RenforcementPage() {
                   className={
                     highlighted
                       ? 'relative rounded-2xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none overflow-visible'
-                      : 'rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none'
+                      : 'rounded-2xl border border-border ring-0 py-0 shadow-none'
                   }
                 >
                   {badge && (
@@ -457,35 +457,35 @@ export default function RenforcementPage() {
                       <div>
                         <h3
                           className={`text-sm font-bold ${
-                            highlighted ? 'text-white' : 'text-[#141413]'
+                            highlighted ? 'text-white' : 'text-foreground'
                           }`}
                         >
                           {plan.name}
                         </h3>
                         <p
                           className={`text-3xl font-extrabold mt-2 tabular-nums ${
-                            highlighted ? 'text-white' : 'text-[#141413]'
+                            highlighted ? 'text-white' : 'text-foreground'
                           }`}
                         >
                           {formatFcfa(plan.priceFcfa)}{' '}
                           {plan.periodLabel && (
                             <span
                               className={`text-xs font-medium ${
-                                highlighted ? 'text-[#A6A199]' : 'text-[#6E6B65]'
+                                highlighted ? 'text-[#A6A199]' : 'text-muted-foreground'
                               }`}
                             >
                               {plan.periodLabel}
                             </span>
                           )}{' '}
                           {plan.originalPriceFcfa && (
-                            <span className="text-sm line-through text-[#6E6B65] font-normal">
+                            <span className="text-sm line-through text-muted-foreground font-normal">
                               {plan.originalPriceFcfa.toLocaleString('fr-FR')}
                             </span>
                           )}
                         </p>
                         <p
                           className={`text-xs mt-1.5 ${
-                            highlighted ? 'text-[#A6A199]' : 'text-[#6E6B65]'
+                            highlighted ? 'text-[#A6A199]' : 'text-muted-foreground'
                           }`}
                         >
                           {plan.description}
@@ -524,7 +524,7 @@ export default function RenforcementPage() {
             })}
           </div>
 
-          <p className="text-center text-xs text-[#6E6B65]">
+          <p className="text-center text-xs text-muted-foreground">
             Paiement Wave ou Orange Money via WhatsApp. Sans engagement. Rappel 3 jours avant la
             fin, puis 5 jours de grâce.
           </p>
@@ -532,22 +532,22 @@ export default function RenforcementPage() {
 
         {/* FAQ & Indépendance UNCHK */}
         <section className="max-w-[780px] mx-auto px-4 sm:px-6 pb-10 space-y-6">
-          <h2 className="text-2xl font-extrabold tracking-tight text-[#141413]">
+          <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
             Questions fréquentes
           </h2>
 
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 overflow-hidden shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 overflow-hidden shadow-none">
             <Accordion defaultValue={['0']}>
               {RENFO_FAQS.map((faq, idx) => (
                 <AccordionItem
                   key={faq.q}
                   value={String(idx)}
-                  className="border-b border-[#E8E5DE] last:border-b-0"
+                  className="border-b border-border last:border-b-0"
                 >
-                  <AccordionTrigger className="px-6 py-4 text-sm font-bold text-[#141413] hover:no-underline cursor-pointer">
+                  <AccordionTrigger className="px-6 py-4 text-sm font-bold text-foreground hover:no-underline cursor-pointer">
                     {faq.q}
                   </AccordionTrigger>
-                  <AccordionContent className="px-6 pb-5 text-sm text-[#6E6B65] leading-relaxed">
+                  <AccordionContent className="px-6 pb-5 text-sm text-muted-foreground leading-relaxed">
                     {faq.a}
                   </AccordionContent>
                 </AccordionItem>
@@ -555,9 +555,9 @@ export default function RenforcementPage() {
             </Accordion>
           </Card>
 
-          <div className="space-y-1.5 text-xs text-[#6E6B65]">
+          <div className="space-y-1.5 text-xs text-muted-foreground">
             <p>
-              <strong className="text-[#141413]">Autres filières bientôt :</strong> Arts
+              <strong className="text-foreground">Autres filières bientôt :</strong> Arts
               graphiques et numériques, et d&apos;autres au fur et à mesure.
             </p>
             <p>

@@ -32,26 +32,10 @@ import { CodeSandboxEmbedStudio } from '@/components/lab/CodeSandboxEmbedStudio'
 import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
 
 // Panneau tuteur IA : chunk chargé seulement à la première ouverture (clic).
-const LabAiTutorPanel = dynamic(
-  () => import('@/components/lab/LabAiTutorPanel').then((mod) => mod.LabAiTutorPanel),
-  { ssr: false }
-);
-
-// Runtime React (Sandpack) : chunk chargé uniquement sur les cours React.
-const ReactSandpackRunner = dynamic(
-  () =>
-    import('@/components/lab/ReactSandpackRunner').then(
-      (mod) => mod.ReactSandpackRunner
-    ),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="w-full h-full flex items-center justify-center bg-[#F3F0EA] text-xs font-mono text-[#6E6B65]">
-        Initialisation du moteur React (Sandpack)…
-      </div>
-    ),
-  }
-);
+import {
+  DynamicLabAiTutorPanel as LabAiTutorPanel,
+  DynamicReactSandpackRunner as ReactSandpackRunner,
+} from '@/components/lab/studio-shared';
 import {
   LabLayoutSwitcher,
   readStoredLabLayout,
@@ -1146,7 +1130,7 @@ export function CoursePracticeStudio({
 
         {/* Right Pane: Unified Preview / Console */}
         <section
-          className={`flex-1 min-w-0 flex-col bg-[#FAF8F5] text-[#141413] ${
+          className={`flex-1 min-w-0 flex-col bg-background text-foreground ${
             layoutPreset === 'result' ? 'lg:max-w-none' : 'lg:max-w-[44%]'
           } ${
             mobilePane === 'code' ? 'hidden' : 'flex'
@@ -1154,7 +1138,7 @@ export function CoursePracticeStudio({
             layoutPreset === 'focus' ? 'lg:hidden' : 'lg:flex'
           }`}
         >
-          <div className="shrink-0 h-10 bg-white border-b border-[#E8E5DE] px-3 flex items-center justify-between gap-2">
+          <div className="shrink-0 h-10 bg-white border-b border-border px-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -1162,7 +1146,7 @@ export function CoursePracticeStudio({
                 className={`h-7 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                   outputTab === 'preview'
                     ? 'bg-[#141413] text-white'
-                    : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
+                    : 'text-muted-foreground hover:bg-muted'
                 }`}
               >
                 <Eye className="w-3.5 h-3.5" />
@@ -1174,7 +1158,7 @@ export function CoursePracticeStudio({
                 className={`h-7 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                   outputTab === 'console'
                     ? 'bg-[#141413] text-white'
-                    : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
+                    : 'text-muted-foreground hover:bg-muted'
                 }`}
               >
                 <Terminal className="w-3.5 h-3.5" />
@@ -1188,14 +1172,14 @@ export function CoursePracticeStudio({
             </div>
 
             {outputTab === 'preview' && (
-              <div className="flex items-center gap-1 bg-[#F3F0EA] p-0.5 rounded-lg">
+              <div className="flex items-center gap-1 bg-muted p-0.5 rounded-lg">
                 <button
                   type="button"
                   onClick={() => setViewportMode('desktop')}
                   className={`w-6 h-6 rounded-md inline-flex items-center justify-center cursor-pointer ${
                     viewportMode === 'desktop'
-                      ? 'bg-white text-[#141413] shadow-xs'
-                      : 'text-[#6E6B65]'
+                      ? 'bg-white text-foreground shadow-xs'
+                      : 'text-muted-foreground'
                   }`}
                   title="Vue bureau"
                   aria-label="Vue bureau"
@@ -1207,8 +1191,8 @@ export function CoursePracticeStudio({
                   onClick={() => setViewportMode('mobile')}
                   className={`w-6 h-6 rounded-md inline-flex items-center justify-center cursor-pointer ${
                     viewportMode === 'mobile'
-                      ? 'bg-white text-[#141413] shadow-xs'
-                      : 'text-[#6E6B65]'
+                      ? 'bg-white text-foreground shadow-xs'
+                      : 'text-muted-foreground'
                   }`}
                   title="Vue mobile"
                   aria-label="Vue mobile"
@@ -1279,12 +1263,12 @@ export function CoursePracticeStudio({
                 </div>
               </div>
             ) : outputTab === 'preview' ? (
-              <div className="w-full h-full flex items-stretch justify-center p-3 bg-[#F3F0EA]">
+              <div className="w-full h-full flex items-stretch justify-center p-3 bg-muted">
                 <iframe
                   title="Aperçu en direct"
                   sandbox="allow-scripts"
                   srcDoc={srcDoc}
-                  className={`h-full bg-white rounded-xl border border-[#E8E5DE] transition-all duration-200 ${
+                  className={`h-full bg-white rounded-xl border border-border transition-all duration-200 ${
                     viewportMode === 'mobile' ? 'w-[375px] max-w-full' : 'w-full'
                   }`}
                 />

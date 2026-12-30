@@ -1,3 +1,6 @@
+import Image from 'next/image';
+import { isNextImageOptimizable } from '@/lib/core/image-url';
+
 export function normalizeHexColor(raw?: string | null): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
@@ -47,19 +50,19 @@ export function CourseArtwork({
     },
     orange: {
       bg: 'bg-[#FF5218]',
-      icon: 'text-[#141413]',
+      icon: 'text-foreground',
     },
     cream: {
-      bg: 'bg-[#EFECE6]',
-      icon: 'text-[#141413]',
+      bg: 'bg-muted',
+      icon: 'text-foreground',
     },
     yellow: {
       bg: 'bg-[#FCE068]',
-      icon: 'text-[#141413]',
+      icon: 'text-foreground',
     },
     peach: {
       bg: 'bg-[#FCE4DB]',
-      icon: 'text-[#141413]',
+      icon: 'text-foreground',
     },
   }[variant];
 
@@ -76,7 +79,7 @@ export function CourseArtwork({
   const iconColorClass = customBg
     ? customIsDark
       ? 'text-white'
-      : 'text-[#141413]'
+      : 'text-foreground'
     : styles.icon;
 
   const squareBorderClass = customBg
@@ -94,11 +97,13 @@ export function CourseArtwork({
     >
       {trimmedImageUrl && (
         <>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <Image
             src={trimmedImageUrl}
             alt={alt}
-            className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            fill
+            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+            unoptimized={!isNextImageOptimizable(trimmedImageUrl)}
+            className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
           {(topLeftBadge || bottomBadge) && (
             <div

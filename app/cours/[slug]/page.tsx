@@ -123,7 +123,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
         />
       )}
 
-      <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+      <div className="min-h-screen flex flex-col bg-background">
         <Navbar />
 
         {/* Dark Hero Header Band */}
@@ -210,8 +210,8 @@ export default async function CourseDetailPage({ params }: PageProps) {
             {/* Left Content */}
             <div className="lg:col-span-8 space-y-8">
               {/* Prérequis */}
-              <Card className="rounded-2xl bg-[#F1EFEA] border border-[#E8E5DE] ring-0 p-6 gap-2 shadow-none">
-                <h2 className="text-sm font-extrabold text-[#141413]">Prérequis</h2>
+              <Card className="rounded-2xl bg-muted border border-border ring-0 p-6 gap-2 shadow-none">
+                <h2 className="text-sm font-extrabold text-foreground">Prérequis</h2>
                 <p className="text-sm text-[#5C5953] leading-relaxed">
                   {course.prerequisites}{' '}
                   {course.prerequisiteCourseSlug && (
@@ -226,8 +226,8 @@ export default async function CourseDetailPage({ params }: PageProps) {
               </Card>
 
               {/* Ce que tu sauras faire */}
-              <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-6 gap-4 shadow-none">
-                <h2 className="text-lg font-extrabold text-[#141413]">
+              <Card className="rounded-2xl bg-white border border-border ring-0 p-6 gap-4 shadow-none">
+                <h2 className="text-lg font-extrabold text-foreground">
                   Ce que tu sauras faire
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -255,10 +255,10 @@ export default async function CourseDetailPage({ params }: PageProps) {
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-end justify-between gap-2">
                     <div>
-                      <h2 className="text-xl font-extrabold text-[#141413]">
+                      <h2 className="text-xl font-extrabold text-foreground">
                         Pratique & Projets liés à ce cours
                       </h2>
-                      <p className="text-xs text-[#6E6B65] mt-0.5">
+                      <p className="text-xs text-muted-foreground mt-0.5">
                         Valide tes acquis avec des exercices auto-testés et construis des projets publiables sur ton portfolio.
                       </p>
                     </div>
@@ -274,7 +274,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
                       {course.linkedProjects.length > 0 && (
                         <Link
                           href="/projets"
-                          className="text-[#141413] hover:text-[#FF5218] hover:underline"
+                          className="text-foreground hover:text-[#FF5218] hover:underline"
                         >
                           Tous les projets →
                         </Link>
@@ -287,7 +287,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
                       <Link
                         key={ex.id}
                         href={`/pratique/${ex.slug}`}
-                        className="group rounded-2xl bg-white border border-[#E8E5DE] hover:border-[#FF5218] p-4 flex flex-col justify-between gap-3 transition-colors"
+                        className="group rounded-2xl bg-white border border-border hover:border-[#FF5218] p-4 flex flex-col justify-between gap-3 transition-colors"
                       >
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
@@ -295,22 +295,22 @@ export default async function CourseDetailPage({ params }: PageProps) {
                               <Code2 className="w-3.5 h-3.5" />
                               Exercice · {ex.difficulty}
                             </span>
-                            <span className="text-[11px] font-mono font-bold text-[#6E6B65]">
+                            <span className="text-[11px] font-mono font-bold text-muted-foreground">
                               +{ex.xpReward} XP
                             </span>
                           </div>
-                          <p className="text-sm font-extrabold text-[#141413] group-hover:text-[#FF5218] transition-colors">
+                          <p className="text-sm font-extrabold text-foreground group-hover:text-[#FF5218] transition-colors">
                             {ex.title}
                           </p>
-                          <p className="text-xs text-[#6E6B65] line-clamp-2">
+                          <p className="text-xs text-muted-foreground line-clamp-2">
                             {ex.description}
                           </p>
                         </div>
-                        <div className="flex items-center justify-between text-[11px] text-[#6E6B65] pt-2 border-t border-[#F1EFEA]">
+                        <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-2 border-t border-border">
                           <span className="font-mono">
                             {ex.testCount} tests · ~{ex.durationMinutes} min
                           </span>
-                          <span className="font-bold text-[#141413] group-hover:text-[#FF5218] inline-flex items-center gap-1">
+                          <span className="font-bold text-foreground group-hover:text-[#FF5218] inline-flex items-center gap-1">
                             Pratiquer
                             <ArrowRight className="w-3 h-3" />
                           </span>
@@ -322,11 +322,11 @@ export default async function CourseDetailPage({ params }: PageProps) {
                       <Link
                         key={proj.id}
                         href={`/projets/${proj.slug}`}
-                        className="group rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] hover:border-[#141413] p-4 flex flex-col justify-between gap-3 transition-colors"
+                        className="group rounded-2xl bg-background border border-border hover:border-[#141413] p-4 flex flex-col justify-between gap-3 transition-colors"
                       >
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#141413]">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-foreground">
                               <FolderGit2 className="w-3.5 h-3.5 text-[#FF5218]" />
                               Projet guidé · {proj.difficulty}
                             </span>
@@ -334,18 +334,18 @@ export default async function CourseDetailPage({ params }: PageProps) {
                               +{proj.xpReward} XP
                             </span>
                           </div>
-                          <p className="text-sm font-extrabold text-[#141413] group-hover:text-[#FF5218] transition-colors">
+                          <p className="text-sm font-extrabold text-foreground group-hover:text-[#FF5218] transition-colors">
                             {proj.title}
                           </p>
-                          <p className="text-xs text-[#6E6B65] line-clamp-2">
+                          <p className="text-xs text-muted-foreground line-clamp-2">
                             {proj.tagline}
                           </p>
                         </div>
-                        <div className="flex items-center justify-between text-[11px] text-[#6E6B65] pt-2 border-t border-[#E8E5DE]">
+                        <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-2 border-t border-border">
                           <span className="font-mono">
                             {proj.estimatedHours} · {proj.testCount} critères
                           </span>
-                          <span className="font-bold text-[#141413] group-hover:text-[#FF5218] inline-flex items-center gap-1">
+                          <span className="font-bold text-foreground group-hover:text-[#FF5218] inline-flex items-center gap-1">
                             Démarrer
                             <ArrowRight className="w-3 h-3" />
                           </span>
@@ -367,13 +367,13 @@ export default async function CourseDetailPage({ params }: PageProps) {
 
             {/* Right Sticky Purchase / Start Card */}
             <aside className="lg:col-span-4 lg:sticky lg:top-24">
-              <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 py-0 gap-0 shadow-sm overflow-hidden">
-                <div className="relative h-44 bg-[#EFECE6] flex items-center justify-center">
-                  <span className="font-mono text-6xl text-[#141413]">{course.iconText}</span>
+              <Card className="rounded-2xl bg-white border border-border ring-0 py-0 gap-0 shadow-sm overflow-hidden">
+                <div className="relative h-44 bg-muted flex items-center justify-center">
+                  <span className="font-mono text-6xl text-foreground">{course.iconText}</span>
                   {!isCourseUnavailable && course.firstLessonId && (
                     <Link
                       href={`/cours/${course.slug}/lecons/${course.firstLessonId}`}
-                      className="absolute bottom-4 left-4 inline-flex items-center gap-2.5 text-xs font-bold text-[#141413] hover:text-[#FF5218]"
+                      className="absolute bottom-4 left-4 inline-flex items-center gap-2.5 text-xs font-bold text-foreground hover:text-[#FF5218]"
                     >
                       <span className="w-9 h-9 rounded-full bg-[#141413] text-white flex items-center justify-center">
                         <Play className="w-4 h-4 fill-current ml-0.5" />
@@ -393,16 +393,16 @@ export default async function CourseDetailPage({ params }: PageProps) {
 
                 <div className="p-6 space-y-4">
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                       {isCourseUnavailable
                         ? 'STATUT DU COURS'
                         : hasFullAccess
                           ? accessEyebrow
                           : 'INCLUS DANS PREMIUM'}
                     </p>
-                    <p className="text-3xl font-extrabold text-[#141413] mt-1 tabular-nums">
+                    <p className="text-3xl font-extrabold text-foreground mt-1 tabular-nums">
                       {isCourseUnavailable ? (
-                        <span className="text-2xl text-[#6E6B65]">
+                        <span className="text-2xl text-muted-foreground">
                           {course.status === 'Bientôt'
                             ? 'Bientôt disponible'
                             : 'Inscriptions fermées'}
@@ -415,12 +415,12 @@ export default async function CourseDetailPage({ params }: PageProps) {
                       ) : premiumMonthlyPlan ? (
                         <>
                           {formatFcfa(premiumMonthlyPlan.priceFcfa)}{' '}
-                          <span className="text-xs font-medium text-[#6E6B65]">
+                          <span className="text-xs font-medium text-muted-foreground">
                             {premiumMonthlyPlan.periodLabel || '/ mois'}
                           </span>
                         </>
                       ) : (
-                        <span className="text-2xl text-[#6E6B65]">Premium</span>
+                        <span className="text-2xl text-muted-foreground">Premium</span>
                       )}
                     </p>
                   </div>
@@ -430,13 +430,13 @@ export default async function CourseDetailPage({ params }: PageProps) {
                       <Button
                         type="button"
                         disabled
-                        className="w-full h-11 rounded-xl bg-[#E8E5DE] text-[#6E6B65] text-xs sm:text-sm font-bold cursor-not-allowed opacity-90"
+                        className="w-full h-11 rounded-xl bg-secondary text-muted-foreground text-xs sm:text-sm font-bold cursor-not-allowed opacity-90"
                       >
                         {course.status === 'Bientôt'
                           ? 'Bientôt disponible — achat bloqué'
                           : 'Indisponible — achat bloqué'}
                       </Button>
-                      <p className="text-xs text-center text-[#6E6B65] leading-relaxed">
+                      <p className="text-xs text-center text-muted-foreground leading-relaxed">
                         {course.status === 'Bientôt'
                           ? 'Ce cours est en préparation. Les leçons et le paiement ouvriront dès sa publication.'
                           : 'Ce cours est temporairement indisponible. Les inscriptions et paiements sont suspendus.'}
@@ -453,7 +453,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
                           defaultLabel="Commencer le cours"
                         />
                       ) : (
-                        <p className="text-xs text-center font-semibold text-[#6E6B65] py-1">
+                        <p className="text-xs text-center font-semibold text-muted-foreground py-1">
                           Leçons bientôt disponibles
                         </p>
                       )}
@@ -462,14 +462,14 @@ export default async function CourseDetailPage({ params }: PageProps) {
                           nativeButton={false}
                           variant="outline"
                           render={<Link href="/abonnement" />}
-                          className="w-full h-11 rounded-xl border-[#D8D4CC] hover:bg-[#FAF8F5] text-[#141413] text-sm font-bold"
+                          className="w-full h-11 rounded-xl border-input hover:bg-background text-foreground text-sm font-bold"
                         >
                           {course.accessKind === 'lifetime'
                             ? 'Voir mes achats à vie'
                             : 'Gérer mon abonnement'}
                         </Button>
                       )}
-                      <p className="text-xs text-center text-[#6E6B65] leading-relaxed">
+                      <p className="text-xs text-center text-muted-foreground leading-relaxed">
                         Toutes les leçons, quiz, exercices et supports (PDF et code source) sont
                         débloqués pour ton compte.
                       </p>
@@ -497,16 +497,16 @@ export default async function CourseDetailPage({ params }: PageProps) {
                             defaultLabel="Commencer les 3 leçons gratuites"
                           />
                         ) : (
-                          <p className="text-xs text-center font-semibold text-[#6E6B65] py-1">
+                          <p className="text-xs text-center font-semibold text-muted-foreground py-1">
                             Leçons bientôt disponibles
                           </p>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-3 text-xs text-[#6E6B65]">
-                        <Separator className="!w-auto flex-1 bg-[#E8E5DE]" />
+                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                        <Separator className="!w-auto flex-1 bg-secondary" />
                         <span>ou</span>
-                        <Separator className="!w-auto flex-1 bg-[#E8E5DE]" />
+                        <Separator className="!w-auto flex-1 bg-secondary" />
                       </div>
 
                       <Button
@@ -531,7 +531,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
 
                   {!isCourseUnavailable && !hasFullAccess && (
                     <>
-                      <Separator className="bg-[#F1EFEA]" />
+                      <Separator className="bg-muted" />
                       <p className="text-[11px] text-[#8D8982]">
                         Paiement par Wave ou Orange Money via WhatsApp.
                       </p>

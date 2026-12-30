@@ -9,18 +9,23 @@ import {
   lessonTypeValidator,
   questionTypeValidator,
 } from './schema';
-import { requirePermission } from './lib/rbac';
+import { getOptionalAuthUser, isAdminRole, requirePermission } from './lib/rbac';
 import { throwAppError } from './lib/errors';
+import { isStaffRole } from '../lib/core/rbac';
 
 /**
  * Returns all native Convex quizzes with their ordered questions for /api/state hydration.
- * Staff receives all quizzes; public/students receive published quizzes only.
+ * Staff receives all quizzes (with answer keys); public/students receive published quizzes
+ * without correctChoiceIds or explanations to prevent answer-key leakage.
  */
 export const listQuizzesForState = query({
-  args: { isStaff: v.boolean() },
-  handler: async (ctx, args) => {
+  args: { isStaff: v.optional(v.boolean()) },
+  handler: async (ctx) => {
+    const auth = await getOptionalAuthUser(ctx);
+    const effectiveIsStaff = Boolean(auth && isStaffRole(auth.role));
+
     const quizzes = await ctx.db.query('quizzes').collect();
-    const visible = args.isStaff ? quizzes : quizzes.filter((q) => q.isPublished);
+    const visible = effectiveIsStaff ? quizzes : quizzes.filter((q) => q.isPublished);
 
     return Promise.all(
       visible.map(async (quiz) => {
@@ -46,8 +51,8 @@ export const listQuizzesForState = query({
             code: qn.code,
             type: qn.type,
             choices: qn.choices,
-            correctChoiceIds: qn.correctChoiceIds,
-            explanation: qn.explanation,
+            correctChoiceIds: effectiveIsStaff ? qn.correctChoiceIds : [],
+            explanation: effectiveIsStaff ? qn.explanation : '',
             hint: qn.hint,
             chapterTitle: qn.chapterTitle,
           })),
@@ -212,6 +217,12 @@ export const upsertCourseFull = mutation({
     if (courseId) {
       const existing = await ctx.db.get('courses', courseId);
       if (!existing) throwAppError('NOT_FOUND', 'Formation introuvable.');
+      if (!isAdminRole(auth.role) && existing.ownerId !== auth.appUser._id) {
+        throwAppError(
+          'FORBIDDEN',
+          "Un formateur ne peut modifier que les formations dont il est propriétaire."
+        );
+      }
       await ctx.db.patch('courses', courseId, {
         slug: args.slug.trim() || existing.slug,
         kind: args.kind,

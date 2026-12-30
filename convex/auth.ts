@@ -7,6 +7,11 @@ import authConfig from './auth.config';
 import { getAuthOptions } from './lib/auth/server';
 
 const siteUrl = process.env.SITE_URL ?? process.env.APP_URL ?? 'http://localhost:3000';
+const isLocalSite =
+  siteUrl.startsWith('http://localhost') || siteUrl.startsWith('http://127.0.0.1');
+const trustedOrigins = isLocalSite
+  ? Array.from(new Set([siteUrl, 'http://localhost:3000']))
+  : [siteUrl];
 
 export const authComponent = createClient<DataModel>(components.betterAuth);
 
@@ -26,7 +31,7 @@ export const createAuth = (
       disabled: optionsOnly,
     },
     baseURL: siteUrl,
-    trustedOrigins: [siteUrl, 'http://localhost:3000'],
+    trustedOrigins,
     ...(googleClientId && googleClientSecret
       ? {
           socialProviders: {

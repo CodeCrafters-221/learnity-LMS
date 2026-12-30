@@ -75,7 +75,7 @@ export function CourseReviewsSection({
 
   return (
     <div className="space-y-4">
-      <h2 className="text-xl font-extrabold text-[#141413]">
+      <h2 className="text-xl font-extrabold text-foreground">
         Avis des apprenants
       </h2>
 
@@ -84,11 +84,11 @@ export function CourseReviewsSection({
           {reviews.map((rev) => (
             <Card
               key={rev.id}
-              className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-5 gap-2 shadow-none"
+              className="rounded-2xl bg-white border border-border ring-0 p-5 gap-2 shadow-none"
             >
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-[#141413]">{rev.author}</span>
-                <span className="text-[#6E6B65]">{rev.date}</span>
+                <span className="font-bold text-foreground">{rev.author}</span>
+                <span className="text-muted-foreground">{rev.date}</span>
               </div>
               <div className="flex items-center gap-1 text-[#FF5218]">
                 {Array.from({ length: rev.rating }).map((_, i) => (
@@ -100,9 +100,9 @@ export function CourseReviewsSection({
           ))}
         </div>
       ) : (
-        <Card className="rounded-2xl border border-dashed border-[#D8D4CC] bg-white/60 ring-0 p-6 gap-1.5 shadow-none">
-          <p className="text-sm font-bold text-[#141413]">Avis des apprenants</p>
-          <p className="text-xs text-[#6E6B65]">
+        <Card className="rounded-2xl border border-dashed border-input bg-white/60 ring-0 p-6 gap-1.5 shadow-none">
+          <p className="text-sm font-bold text-foreground">Avis des apprenants</p>
+          <p className="text-xs text-muted-foreground">
             Note moyenne et commentaires, affichés une fois que des apprenants ont suivi au
             moins 30 % du cours.
           </p>
@@ -110,9 +110,9 @@ export function CourseReviewsSection({
       )}
 
       {progressPct >= 30 && (
-        <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-5 shadow-none">
+        <Card className="rounded-2xl bg-white border border-border ring-0 p-5 shadow-none">
           <form onSubmit={handleSubmitReview} className="space-y-3">
-            <p className="text-sm font-bold text-[#141413]">
+            <p className="text-sm font-bold text-foreground">
               Tu as complété {progressPct} % du cours — laisse ton avis
             </p>
             <div className="flex items-center gap-1">
@@ -124,7 +124,7 @@ export function CourseReviewsSection({
                   size="icon-sm"
                   onClick={() => setRating(star)}
                   aria-label={`${star} étoiles`}
-                  className="cursor-pointer hover:bg-[#FAF8F5]"
+                  className="cursor-pointer hover:bg-background"
                 >
                   <Star
                     className={`w-5 h-5 ${
@@ -139,7 +139,7 @@ export function CourseReviewsSection({
               onChange={(e) => setComment(e.target.value)}
               rows={2}
               placeholder="Partage ce que ce cours t'a apporté..."
-              className="p-3 rounded-xl border-[#D8D4CC] bg-white text-sm"
+              className="p-3 rounded-xl border-input bg-white text-sm"
             />
             <div className="flex items-center justify-between">
               <Button

@@ -15,6 +15,7 @@ export type PublicCourseCard = Pick<
   | 'format'
   | 'status'
   | 'isAvailable'
+  | 'showOnLanding'
   | 'isNew'
   | 'iconText'
   | 'accentVariant'
@@ -55,6 +56,7 @@ export async function getFormationsPageData(): Promise<FormationsPageData> {
         formatLabel: stats.formatLabel,
         status: c.status,
         isAvailable: c.isAvailable,
+        showOnLanding: c.showOnLanding,
         isNew: c.isNew,
         iconText: c.iconText,
         accentVariant: c.accentVariant,

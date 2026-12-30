@@ -49,7 +49,10 @@ export default function LessonPlayerPage() {
   const params = useParams<{ slug: string; lessonId: string }>();
   const router = useRouter();
   const { state, refreshState } = useAppState();
-  const learningState = useQuery(api.learning.getMyLearningState, {});
+  const learningState = useQuery(
+    api.learning.getMyLearningState,
+    state?.user ? {} : 'skip'
+  );
   const markLessonMutation = useMutation(api.learning.markLessonComplete).withOptimisticUpdate(
     (store, args) => {
       const current = store.getQuery(api.learning.getMyLearningState, {});
@@ -348,13 +351,13 @@ export default function LessonPlayerPage() {
   if (!state || (isLessonMissing && resyncDoneKey !== routeKey)) {
     return (
       <div
-        className="min-h-screen bg-[#FAF8F5] p-6 sm:p-10 space-y-6 animate-pulse max-w-[1200px] mx-auto"
+        className="min-h-screen bg-background p-6 sm:p-10 space-y-6 animate-pulse max-w-[1200px] mx-auto"
         role="status"
         aria-label="Chargement de la leçon"
       >
-        <div className="h-8 w-64 rounded-xl bg-[#E8E5DE]" />
-        <div className="aspect-video w-full rounded-2xl bg-[#E8E5DE]" />
-        <div className="h-32 rounded-2xl bg-white border border-[#E8E5DE]" />
+        <div className="h-8 w-64 rounded-xl bg-secondary" />
+        <div className="aspect-video w-full rounded-2xl bg-secondary" />
+        <div className="h-32 rounded-2xl bg-white border border-border" />
       </div>
     );
   }
@@ -366,11 +369,11 @@ export default function LessonPlayerPage() {
 
   if (!course) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
-        <Card className="max-w-md w-full rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+      <div className="min-h-screen bg-background flex items-center justify-center p-6">
+        <Card className="max-w-md w-full rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-8 text-center space-y-4">
-            <h1 className="text-xl font-extrabold text-[#141413]">Formation introuvable</h1>
-            <p className="text-xs text-[#6E6B65]">
+            <h1 className="text-xl font-extrabold text-foreground">Formation introuvable</h1>
+            <p className="text-xs text-muted-foreground">
               Ce cours n&apos;existe pas ou n&apos;est pas encore publié.
             </p>
             <Button
@@ -394,7 +397,7 @@ export default function LessonPlayerPage() {
     course.status === 'Bientôt' || course.isAvailable === false;
   if (isCourseUnavailable && !isStaffRole(state.user?.role)) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-background flex items-center justify-center p-6">
         <Card className="max-w-md w-full rounded-3xl bg-[#141413] text-white border-0 ring-0 py-0 shadow-none">
           <CardContent className="p-8 sm:p-10 text-center space-y-4">
             <Lock className="w-10 h-10 text-[#FF5218] mx-auto" />
@@ -440,13 +443,13 @@ export default function LessonPlayerPage() {
 
   if (flatLessons.length === 0 || !currentLesson) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
-        <Card className="max-w-md w-full rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+      <div className="min-h-screen bg-background flex items-center justify-center p-6">
+        <Card className="max-w-md w-full rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-8 text-center space-y-4">
-            <h1 className="text-xl font-extrabold text-[#141413]">
+            <h1 className="text-xl font-extrabold text-foreground">
               {flatLessons.length === 0 ? 'Leçons à venir' : 'Leçon introuvable'}
             </h1>
-            <p className="text-xs text-[#6E6B65]">
+            <p className="text-xs text-muted-foreground">
               {flatLessons.length === 0
                 ? 'Le contenu vidéo de ce cours est en cours de publication.'
                 : 'Cette leçon n’appartient pas au programme de cette formation.'}
@@ -471,7 +474,7 @@ export default function LessonPlayerPage() {
                 render={
                   <Link
                     href={`/cours/${course.slug}`}
-                    className="px-4 h-9 rounded-xl border-[#D8D4CC] text-xs font-bold text-[#141413]"
+                    className="px-4 h-9 rounded-xl border-input text-xs font-bold text-foreground"
                   />
                 }
               >
@@ -667,9 +670,9 @@ export default function LessonPlayerPage() {
     flatLessons.length > 0 ? Math.round((completedInCourse / flatLessons.length) * 100) : 0;
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] flex flex-col">
+    <div className="min-h-screen bg-background flex flex-col">
       {/* Top Player Bar */}
-      <header className="sticky top-0 z-30 bg-[#FAF8F5]/95 backdrop-blur-md border-b border-[#E8E5DE] min-h-14 sm:min-h-16 px-3 sm:px-6 pt-[env(safe-area-inset-top)] flex items-center justify-between gap-2 sm:gap-4">
+      <header className="sticky top-0 z-30 bg-background/95 backdrop-blur-md border-b border-border min-h-14 sm:min-h-16 px-3 sm:px-6 pt-[env(safe-area-inset-top)] flex items-center justify-between gap-2 sm:gap-4">
         <div className="flex items-center gap-2.5 sm:gap-4 min-w-0 flex-1">
           <div className="hidden md:block">
             <BrandLogo href={`/cours/${course.slug}`} />
@@ -686,7 +689,7 @@ export default function LessonPlayerPage() {
                     : `/cours/${course.slug}`
                 }
                 aria-label="Retour au cours"
-                className="md:hidden w-10 h-10 rounded-xl border-[#E8E5DE] bg-white shrink-0"
+                className="md:hidden w-10 h-10 rounded-xl border-border bg-white shrink-0"
               />
             }
           >
@@ -696,7 +699,7 @@ export default function LessonPlayerPage() {
           <div className="min-w-0 flex-1 flex items-center gap-3 sm:gap-4">
             <Link
               href={`/cours/${course.slug}`}
-              className="text-xs sm:text-sm font-bold text-[#141413] hover:text-[#FF5218] truncate block max-w-full sm:max-w-xs"
+              className="text-xs sm:text-sm font-bold text-foreground hover:text-[#FF5218] truncate block max-w-full sm:max-w-xs"
             >
               {course.title}
             </Link>
@@ -704,10 +707,10 @@ export default function LessonPlayerPage() {
               <Progress
                 value={Math.max(12, progressRatio)}
                 className="w-28"
-                trackClassName="h-1.5 bg-[#E8E5DE]"
+                trackClassName="h-1.5 bg-secondary"
                 indicatorClassName="bg-[#FF5218]"
               />
-              <span className="text-xs font-mono text-[#6E6B65] tabular-nums">
+              <span className="text-xs font-mono text-muted-foreground tabular-nums">
                 {completedInCourse} / {flatLessons.length}
               </span>
             </div>
@@ -724,13 +727,13 @@ export default function LessonPlayerPage() {
               render={
                 <Link
                   href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
-                  className="hidden sm:inline-flex h-9 px-3 rounded-xl text-xs font-bold items-center gap-1.5 bg-white border-[#D8D4CC] text-[#141413] hover:border-[#FF5218]"
+                  className="hidden sm:inline-flex h-9 px-3 rounded-xl text-xs font-bold items-center gap-1.5 bg-white border-input text-foreground hover:border-[#FF5218]"
                 />
               }
             >
               <Code2 className="w-3.5 h-3.5 text-[#FF5218]" />
               <span>Pratiquer dans le Lab</span>
-              <ExternalLink className="w-3 h-3 text-[#6E6B65]" />
+              <ExternalLink className="w-3 h-3 text-muted-foreground" />
             </Button>
           )}
           {state.user ? (
@@ -762,7 +765,7 @@ export default function LessonPlayerPage() {
                 render={
                   <Link
                     href="/connexion"
-                    className="text-xs font-semibold text-[#141413] hover:text-[#FF5218] px-2.5 h-8"
+                    className="text-xs font-semibold text-foreground hover:text-[#FF5218] px-2.5 h-8"
                   />
                 }
               >
@@ -787,11 +790,11 @@ export default function LessonPlayerPage() {
 
       <div className="flex-1 flex relative">
         {/* Left Sidebar Curriculum */}
-        <aside className="hidden lg:flex w-[275px] shrink-0 flex-col justify-between border-r border-[#E8E5DE] bg-[#FAF8F5] p-5 sticky top-16 h-[calc(100dvh-4rem)] overflow-y-auto no-scrollbar">
+        <aside className="hidden lg:flex w-[275px] shrink-0 flex-col justify-between border-r border-border bg-background p-5 sticky top-16 h-[calc(100dvh-4rem)] overflow-y-auto no-scrollbar">
           <div className="space-y-6">
             {course.chapters.map((ch) => (
               <div key={ch.id} className="space-y-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65] px-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-2">
                   {String(ch.order).padStart(2, '0')} · {ch.title}
                 </p>
                 <div className="space-y-1">
@@ -814,10 +817,10 @@ export default function LessonPlayerPage() {
                         href={href}
                         className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs transition-colors ${
                           active
-                            ? 'bg-[#FFEFE8] text-[#141413] font-bold'
+                            ? 'bg-[#FFEFE8] text-foreground font-bold'
                             : unlocked
-                              ? 'text-[#3D3B37] hover:bg-[#F1EFEA]'
-                              : 'text-[#8D8982] hover:bg-[#F1EFEA]'
+                              ? 'text-[#3D3B37] hover:bg-muted'
+                              : 'text-[#8D8982] hover:bg-muted'
                         }`}
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
@@ -828,10 +831,10 @@ export default function LessonPlayerPage() {
                                 : active
                                   ? 'bg-[#FF5218] text-white'
                                   : isQuiz
-                                    ? 'border border-[#D8D4CC] text-[#6E6B65]'
+                                    ? 'border border-input text-muted-foreground'
                                     : unlocked
-                                      ? 'border border-[#BDB8AF] text-[#6E6B65]'
-                                      : 'bg-[#EFECE6] text-[#8D8982]'
+                                      ? 'border border-[#BDB8AF] text-muted-foreground'
+                                      : 'bg-muted text-[#8D8982]'
                             }`}
                           >
                             {done ? (
@@ -852,7 +855,7 @@ export default function LessonPlayerPage() {
                         {!unlocked && (
                           <Badge
                             variant="secondary"
-                            className="px-1.5 py-0.5 rounded bg-[#EFECE6] text-[9px] font-bold text-[#6E6B65] shrink-0 h-auto"
+                            className="px-1.5 py-0.5 rounded bg-muted text-[9px] font-bold text-muted-foreground shrink-0 h-auto"
                           >
                             Premium
                           </Badge>
@@ -1020,7 +1023,7 @@ export default function LessonPlayerPage() {
                 <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
                   LEÇON {currentIndex + 1} · CHAPITRE {currentLesson.chapterOrder}
                 </p>
-                <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-[#141413]">
+                <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-foreground">
                   {currentLesson.title}
                 </h1>
 
@@ -1037,7 +1040,7 @@ export default function LessonPlayerPage() {
                     className={`group px-4 h-10 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-colors ${
                       isCompleted
                         ? 'bg-[#EAF7EF] border-[#28A766] text-[#1D9A56] hover:bg-[#FEECEE] hover:border-[#D9383A] hover:text-[#D9383A]'
-                        : 'bg-white border-[#D8D4CC] text-[#141413] hover:border-[#141413] hover:bg-white'
+                        : 'bg-white border-input text-foreground hover:border-[#141413] hover:bg-white'
                     }`}
                   >
                     {isCompleted && <Check className="w-4 h-4" />}
@@ -1068,13 +1071,13 @@ export default function LessonPlayerPage() {
                       render={
                         <Link
                           href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
-                          className="px-4 h-10 rounded-xl border-[#D8D4CC] bg-white hover:border-[#FF5218] text-xs sm:text-sm font-bold text-[#141413] inline-flex items-center gap-1.5"
+                          className="px-4 h-10 rounded-xl border-input bg-white hover:border-[#FF5218] text-xs sm:text-sm font-bold text-foreground inline-flex items-center gap-1.5"
                         />
                       }
                     >
                       <Code2 className="w-4 h-4 text-[#FF5218]" />
                       <span>Pratiquer dans le Lab</span>
-                      <ExternalLink className="w-3.5 h-3.5 text-[#6E6B65]" />
+                      <ExternalLink className="w-3.5 h-3.5 text-muted-foreground" />
                     </Button>
                   )}
 
@@ -1086,7 +1089,7 @@ export default function LessonPlayerPage() {
                         href={`/tuteur-ia?courseId=${encodeURIComponent(
                           course.id
                         )}&lessonId=${encodeURIComponent(currentLesson.id)}`}
-                        className="px-4 h-10 rounded-xl border-[#D8D4CC] bg-white hover:border-[#FF5218] text-xs sm:text-sm font-bold text-[#141413] inline-flex items-center gap-1.5"
+                        className="px-4 h-10 rounded-xl border-input bg-white hover:border-[#FF5218] text-xs sm:text-sm font-bold text-foreground inline-flex items-center gap-1.5"
                       />
                     }
                   >
@@ -1116,29 +1119,29 @@ export default function LessonPlayerPage() {
               >
                 <TabsList
                   variant="line"
-                  className="w-full max-w-full justify-start border-b border-[#E8E5DE] rounded-none bg-transparent p-0 gap-4 sm:gap-6 h-auto overflow-x-auto no-scrollbar"
+                  className="w-full max-w-full justify-start border-b border-border rounded-none bg-transparent p-0 gap-4 sm:gap-6 h-auto overflow-x-auto no-scrollbar"
                 >
                   <TabsTrigger
                     value="resume"
-                    className="min-h-[44px] py-2.5 px-0 rounded-none text-[13px] sm:text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
+                    className="min-h-[44px] py-2.5 px-0 rounded-none text-[13px] sm:text-sm font-bold text-muted-foreground data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
                   >
                     {currentLesson.type === 'Texte' ? 'Contenu du cours' : 'Résumé'}
                   </TabsTrigger>
                   <TabsTrigger
                     value="ressources"
-                    className="min-h-[44px] py-2.5 px-0 rounded-none text-[13px] sm:text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
+                    className="min-h-[44px] py-2.5 px-0 rounded-none text-[13px] sm:text-sm font-bold text-muted-foreground data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
                   >
                     Ressources
                   </TabsTrigger>
                   <TabsTrigger
                     value="questions"
-                    className="min-h-[44px] py-2.5 px-0 rounded-none text-[13px] sm:text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
+                    className="min-h-[44px] py-2.5 px-0 rounded-none text-[13px] sm:text-sm font-bold text-muted-foreground data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
                   >
                     Questions
                   </TabsTrigger>
                   <TabsTrigger
                     value="programme"
-                    className="lg:hidden min-h-[44px] py-2.5 px-0 rounded-none text-[13px] sm:text-sm font-bold text-[#6E6B65] data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
+                    className="lg:hidden min-h-[44px] py-2.5 px-0 rounded-none text-[13px] sm:text-sm font-bold text-muted-foreground data-active:text-[#141413] after:bg-[#FF5218] flex-none shrink-0 whitespace-nowrap cursor-pointer"
                   >
                     Programme
                   </TabsTrigger>
@@ -1163,7 +1166,7 @@ export default function LessonPlayerPage() {
                     />
                   ) : (
                     currentLesson.contentMarkdown && (
-                      <div className="rounded-2xl bg-white border border-[#E8E5DE] p-5 sm:p-7">
+                      <div className="rounded-2xl bg-white border border-border p-5 sm:p-7">
                         <AiRichResponse content={currentLesson.contentMarkdown} />
                       </div>
                     )
@@ -1175,7 +1178,7 @@ export default function LessonPlayerPage() {
                         <div className="flex items-center justify-end gap-1.5">
                           <Link
                             href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-white text-[11px] font-bold transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-background hover:bg-[#141413] border border-border hover:border-[#141413] text-foreground hover:text-white text-[11px] font-bold transition-colors"
                           >
                             <Code2 className="w-3.5 h-3.5 text-[#FF5218]" />
                             <span>Essayer dans le Lab</span>
@@ -1191,12 +1194,12 @@ export default function LessonPlayerPage() {
                   )}
 
                   {currentLesson.keyTakeaway && (
-                    <Card className="rounded-2xl bg-[#F1EFEA] border border-[#E8E5DE] ring-0 py-0 shadow-none">
+                    <Card className="rounded-2xl bg-muted border border-border ring-0 py-0 shadow-none">
                       <CardContent className="p-5 space-y-1.5">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
                           À RETENIR
                         </p>
-                        <p className="text-sm text-[#141413] leading-relaxed">
+                        <p className="text-sm text-foreground leading-relaxed">
                           {currentLesson.keyTakeaway}
                         </p>
                       </CardContent>
@@ -1221,7 +1224,7 @@ export default function LessonPlayerPage() {
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
                           <div className="md:col-span-7 space-y-3">
-                            <p className="text-sm text-[#141413] font-medium leading-relaxed">
+                            <p className="text-sm text-foreground font-medium leading-relaxed">
                               {currentLesson.exercise.prompt}
                             </p>
                             {showCodingLab && (
@@ -1272,7 +1275,7 @@ export default function LessonPlayerPage() {
                               variant="link"
                               disabled={aiExerciseLoading}
                               onClick={() => handleExerciseAi('hint')}
-                              className="h-auto p-0 text-xs font-bold text-[#141413] hover:text-[#FF5218] inline-flex items-center gap-1 cursor-pointer"
+                              className="h-auto p-0 text-xs font-bold text-foreground hover:text-[#FF5218] inline-flex items-center gap-1 cursor-pointer"
                             >
                               {aiExerciseLoading ? (
                                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -1284,14 +1287,14 @@ export default function LessonPlayerPage() {
                           </div>
 
                           {showHint && (
-                            <p className="text-xs text-[#5C5953] bg-[#FAF8F5] p-3 rounded-xl border border-[#E8E5DE]">
+                            <p className="text-xs text-[#5C5953] bg-background p-3 rounded-xl border border-border">
                               {currentLesson.exercise.hint}
                             </p>
                           )}
 
                           {aiExerciseFeedback && (
                             <div className="bg-[#FFF9F0] p-4 rounded-2xl border border-[#F3D7B6] space-y-2.5">
-                              <p className="text-xs font-extrabold text-[#141413] flex items-center gap-1.5 pb-1.5 border-b border-[#F3D7B6]/70">
+                              <p className="text-xs font-extrabold text-foreground flex items-center gap-1.5 pb-1.5 border-b border-[#F3D7B6]/70">
                                 <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
                                 <span>Tuteur IA sur cette leçon</span>
                               </p>
@@ -1329,7 +1332,7 @@ export default function LessonPlayerPage() {
                                     variant="outline"
                                     disabled={aiExerciseLoading}
                                     onClick={() => handleExerciseAi('explain')}
-                                    className="px-3.5 h-9 rounded-xl border-[#D8D4CC] text-xs font-bold text-[#141413] gap-1.5 cursor-pointer"
+                                    className="px-3.5 h-9 rounded-xl border-input text-xs font-bold text-foreground gap-1.5 cursor-pointer"
                                   >
                                     <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
                                     <span>Expliquer la solution (IA)</span>
@@ -1344,14 +1347,14 @@ export default function LessonPlayerPage() {
                   )}
 
                   {(contextualExercises.length > 0 || unlockedProjects.length > 0) ? (
-                    <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 py-0 shadow-none">
+                    <Card className="rounded-2xl bg-white border border-border ring-0 py-0 shadow-none">
                       <CardContent className="p-5 sm:p-6 space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
                               Mise en pratique
                             </p>
-                            <h3 className="text-base font-extrabold text-[#141413]">
+                            <h3 className="text-base font-extrabold text-foreground">
                               {contextualExercises.length > 0 && unlockedProjects.length > 0
                                 ? 'Exercices de cette leçon & Projets débloqués'
                                 : contextualExercises.length > 0
@@ -1365,7 +1368,7 @@ export default function LessonPlayerPage() {
                           </div>
                           <Link
                             href={`/cours/${course.slug}`}
-                            className="text-xs font-semibold text-[#6E6B65] hover:text-[#141413]"
+                            className="text-xs font-semibold text-muted-foreground hover:text-foreground"
                           >
                             Voir la fiche du cours →
                           </Link>
@@ -1382,18 +1385,18 @@ export default function LessonPlayerPage() {
                             <Link
                               key={ex.id}
                               href={`/pratique/${ex.slug}`}
-                              className="group rounded-xl border border-[#E8E5DE] hover:border-[#FF5218] bg-[#FAF8F5] px-3.5 py-3 flex items-center justify-between gap-3 transition-colors"
+                              className="group rounded-xl border border-border hover:border-[#FF5218] bg-background px-3.5 py-3 flex items-center justify-between gap-3 transition-colors"
                             >
                               <div className="min-w-0">
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218] inline-flex items-center gap-1">
                                   <Code2 className="w-3 h-3" />
                                   Exercice · +{ex.xpReward} XP
                                 </p>
-                                <p className="text-xs font-bold text-[#141413] truncate group-hover:text-[#FF5218]">
+                                <p className="text-xs font-bold text-foreground truncate group-hover:text-[#FF5218]">
                                   {ex.title}
                                 </p>
                               </div>
-                              <ArrowRight className="w-3.5 h-3.5 text-[#6E6B65] group-hover:text-[#FF5218] shrink-0" />
+                              <ArrowRight className="w-3.5 h-3.5 text-muted-foreground group-hover:text-[#FF5218] shrink-0" />
                             </Link>
                           ))}
 
@@ -1401,24 +1404,24 @@ export default function LessonPlayerPage() {
                             <Link
                               key={proj.id}
                               href={`/projets/${proj.slug}`}
-                              className="group rounded-xl border border-[#E8E5DE] hover:border-[#141413] bg-white px-3.5 py-3 flex items-center justify-between gap-3 transition-colors"
+                              className="group rounded-xl border border-border hover:border-[#141413] bg-white px-3.5 py-3 flex items-center justify-between gap-3 transition-colors"
                             >
                               <div className="min-w-0">
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#141413] inline-flex items-center gap-1">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-foreground inline-flex items-center gap-1">
                                   <FolderGit2 className="w-3 h-3 text-[#FF5218]" />
                                   Projet · +{proj.xpReward} XP
                                 </p>
-                                <p className="text-xs font-bold text-[#141413] truncate group-hover:text-[#FF5218]">
+                                <p className="text-xs font-bold text-foreground truncate group-hover:text-[#FF5218]">
                                   {proj.title}
                                 </p>
                               </div>
-                              <ArrowRight className="w-3.5 h-3.5 text-[#6E6B65] group-hover:text-[#141413] shrink-0" />
+                              <ArrowRight className="w-3.5 h-3.5 text-muted-foreground group-hover:text-[#141413] shrink-0" />
                             </Link>
                           ))}
                         </div>
 
                         {upcomingParts.length > 0 && (
-                          <p className="text-xs text-[#6E6B65]">
+                          <p className="text-xs text-muted-foreground">
                             La suite ({upcomingParts.join(' et ')}) se débloquera progressivement au fil du cours.
                           </p>
                         )}
@@ -1426,16 +1429,16 @@ export default function LessonPlayerPage() {
                     </Card>
                   ) : (
                     (linkedExercises.length > 0 || linkedProjects.length > 0) && (
-                      <div className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-xs text-[#6E6B65]">
-                          <span className="font-semibold text-[#141413]">
+                      <div className="rounded-xl border border-border bg-background px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs text-muted-foreground">
+                          <span className="font-semibold text-foreground">
                             Mise en pratique progressive :
                           </span>{' '}
                           {upcomingParts.join(' et ')} se débloqueront au fil de ta progression.
                         </p>
                         <Link
                           href={`/cours/${course.slug}`}
-                          className="text-xs font-semibold text-[#6E6B65] hover:text-[#141413] shrink-0"
+                          className="text-xs font-semibold text-muted-foreground hover:text-foreground shrink-0"
                         >
                           Voir le programme →
                         </Link>
@@ -1473,7 +1476,7 @@ export default function LessonPlayerPage() {
                       </CardContent>
                     </Card>
                   ) : (currentLesson.resources ?? []).length === 0 ? (
-                    <p className="text-sm text-[#6E6B65]">
+                    <p className="text-sm text-muted-foreground">
                       Aucun fichier complémentaire pour cette leçon.
                     </p>
                   ) : (
@@ -1481,16 +1484,16 @@ export default function LessonPlayerPage() {
                       {(currentLesson.resources ?? []).map((res) => (
                         <Card
                           key={res.id}
-                          className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none"
+                          className="rounded-2xl border border-border ring-0 py-0 shadow-none"
                         >
                           <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                             <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-                              <span className="w-10 h-10 rounded-xl bg-[#F1EFEA] flex items-center justify-center text-[#141413] shrink-0">
+                              <span className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center text-foreground shrink-0">
                                 <FileText className="w-4 h-4" />
                               </span>
                               <div className="min-w-0 space-y-0.5">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <p className="text-sm font-bold text-[#141413] break-words">
+                                  <p className="text-sm font-bold text-foreground break-words">
                                     {res.title}
                                   </p>
                                   <Badge
@@ -1500,7 +1503,7 @@ export default function LessonPlayerPage() {
                                     {res.type === 'code' ? 'CODE' : res.type}
                                   </Badge>
                                 </div>
-                                <p className="text-xs text-[#6E6B65] break-words">
+                                <p className="text-xs text-muted-foreground break-words">
                                   {res.fileName} · {res.size}
                                 </p>
                               </div>
@@ -1515,7 +1518,7 @@ export default function LessonPlayerPage() {
                                   )}&lessonId=${encodeURIComponent(
                                     currentLesson.id
                                   )}&resourceId=${encodeURIComponent(res.id)}`}
-                                  className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-xl border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413]"
+                                  className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-xl border-input hover:border-[#141413] hover:bg-white text-xs font-bold text-foreground"
                                 />
                               }
                             >
@@ -1530,10 +1533,10 @@ export default function LessonPlayerPage() {
                 </TabsContent>
 
                 <TabsContent value="questions" className="space-y-5 mt-0">
-                  <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+                  <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
                     <CardContent className="p-5">
                       <form onSubmit={handleAskQuestion} className="space-y-3">
-                        <Label htmlFor="lesson-q" className="text-sm font-bold text-[#141413]">
+                        <Label htmlFor="lesson-q" className="text-sm font-bold text-foreground">
                           Poser une question sur cette leçon
                         </Label>
                         <Textarea
@@ -1542,7 +1545,7 @@ export default function LessonPlayerPage() {
                           value={questionText}
                           onChange={(e) => setQuestionText(e.target.value)}
                           placeholder="Décris ce qui te bloque..."
-                          className="p-3 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                          className="p-3 rounded-xl border-input bg-white text-sm"
                         />
                         <Button
                           type="submit"
@@ -1556,25 +1559,25 @@ export default function LessonPlayerPage() {
 
                   <div className="space-y-3">
                     {lessonQuestions.length === 0 ? (
-                      <p className="text-sm text-[#6E6B65]">
+                      <p className="text-sm text-muted-foreground">
                         Aucune question pour le moment sur cette leçon.
                       </p>
                     ) : (
                       lessonQuestions.map((q) => (
                         <Card
                           key={q.id}
-                          className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none"
+                          className="rounded-2xl border border-border ring-0 py-0 shadow-none"
                         >
                           <CardContent className="p-5 space-y-3">
-                            <div className="flex items-center justify-between text-xs text-[#6E6B65]">
-                              <span className="font-bold text-[#141413]">{q.author}</span>
+                            <div className="flex items-center justify-between text-xs text-muted-foreground">
+                              <span className="font-bold text-foreground">{q.author}</span>
                               <span>{q.date}</span>
                             </div>
-                            <p className="text-sm text-[#141413]">{q.content}</p>
+                            <p className="text-sm text-foreground">{q.content}</p>
                             {q.replies.map((rep) => (
                               <div
                                 key={rep.id}
-                                className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-3.5 space-y-1"
+                                className="rounded-xl bg-background border border-border p-3.5 space-y-1"
                               >
                                 <p className="text-xs font-bold text-[#FF5218]">{rep.author}</p>
                                 <p className="text-xs text-[#3D3B37]">{rep.content}</p>
@@ -1605,8 +1608,8 @@ export default function LessonPlayerPage() {
                         href={href}
                         className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border text-xs transition-colors ${
                           active
-                            ? 'bg-[#FFEFE8] border-[#FF5218] text-[#141413] font-bold'
-                            : 'bg-white border-[#E8E5DE] font-semibold hover:border-[#141413]'
+                            ? 'bg-[#FFEFE8] border-[#FF5218] text-foreground font-bold'
+                            : 'bg-white border-border font-semibold hover:border-[#141413]'
                         }`}
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
@@ -1617,10 +1620,10 @@ export default function LessonPlayerPage() {
                                 : active
                                   ? 'bg-[#FF5218] text-white'
                                   : isQuiz
-                                    ? 'border border-[#D8D4CC] text-[#6E6B65]'
+                                    ? 'border border-input text-muted-foreground'
                                     : !unlocked
-                                      ? 'bg-[#EFECE6] text-[#8D8982]'
-                                      : 'border border-[#BDB8AF] text-[#6E6B65]'
+                                      ? 'bg-muted text-[#8D8982]'
+                                      : 'border border-[#BDB8AF] text-muted-foreground'
                             }`}
                           >
                             {done ? (
@@ -1637,7 +1640,7 @@ export default function LessonPlayerPage() {
                           </span>
                           <span className="truncate">{l.title}</span>
                         </span>
-                        <span className="text-[#6E6B65] shrink-0">{l.duration}</span>
+                        <span className="text-muted-foreground shrink-0">{l.duration}</span>
                       </Link>
                     );
                   })}
@@ -1650,7 +1653,7 @@ export default function LessonPlayerPage() {
 
       {/* Mobile Sticky Bottom Action Bar */}
       {isUnlocked && (
-        <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF8F5]/95 backdrop-blur-md border-t border-[#E8E5DE] px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center gap-2">
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-background/95 backdrop-blur-md border-t border-border px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -1658,7 +1661,7 @@ export default function LessonPlayerPage() {
             className={`h-10 px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
               isCompleted
                 ? 'bg-[#EAF7EF] border-[#28A766] text-[#1D9A56]'
-                : 'bg-white border-[#D8D4CC] text-[#141413]'
+                : 'bg-white border-input text-foreground'
             }`}
           >
             <Check className="w-4 h-4" />
@@ -1672,7 +1675,7 @@ export default function LessonPlayerPage() {
               render={
                 <Link
                   href={`/cours/${course.slug}/lecons/${currentLesson.id}/exercice`}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs font-bold text-[#141413] inline-flex items-center gap-1.5 shrink-0"
+                  className="h-10 px-3 rounded-xl border-input bg-white text-xs font-bold text-foreground inline-flex items-center gap-1.5 shrink-0"
                 />
               }
             >

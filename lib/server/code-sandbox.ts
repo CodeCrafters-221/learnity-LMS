@@ -13,6 +13,9 @@ const MAX_FILE_CHARS = 48_000;
 const DEFAULT_WALL_TIMEOUT_MS = 1_500;
 const DEFAULT_VM_TIMEOUT_MS = 750;
 const MAX_CONSOLE_LINES = 80;
+const MAX_CONCURRENT_WORKERS = 6;
+
+let activeWorkers = 0;
 
 export interface SandboxExecutionRequest {
   language: CodeLanguage;
@@ -117,92 +120,69 @@ function evaluateStaticPatternTests(
 }
 
 /**
- * Script exécuté dans un Worker Node isolé (zéro accès env, mémoire plafonnée, VM sans eval/Function/require/fetch/process).
+ * Script exécuté dans un Worker Node isolé (zéro accès env, mémoire plafonnée,
+ * zéro objet/fonction du realm hôte injecté dans le contexte VM, codeGeneration désactivé).
  */
 const ISOLATED_WORKER_CODE = `
 'use strict';
 const { parentPort, workerData } = require('node:worker_threads');
 const vm = require('node:vm');
 
-function formatArg(val) {
-  if (typeof val === 'string') return val;
-  if (typeof val === 'number' || typeof val === 'boolean' || val === null || val === undefined) {
-    return String(val);
-  }
-  try {
-    return JSON.stringify(val);
-  } catch {
-    return Object.prototype.toString.call(val);
-  }
-}
-
 (function run() {
   const startedAt = Date.now();
-  const consoleLines = [];
-  const maxLines = workerData.maxConsoleLines || 80;
+  const maxLines = Number(workerData.maxConsoleLines) || 80;
 
-  const pushLog = (level, args) => {
-    if (consoleLines.length >= maxLines) return;
-    const text = Array.from(args).map(formatArg).join(' ').slice(0, 400);
-    consoleLines.push({ level, text });
-  };
-
-  const safeConsole = Object.freeze({
-    log: (...args) => pushLog('log', args),
-    info: (...args) => pushLog('info', args),
-    warn: (...args) => pushLog('warn', args),
-    error: (...args) => pushLog('error', args),
-  });
-
-  const sandbox = Object.create(null);
-  Object.assign(sandbox, {
-    console: safeConsole,
-    Math,
-    Date,
-    JSON,
-    Array,
-    Object,
-    String,
-    Number,
-    Boolean,
-    RegExp,
-    Map,
-    Set,
-    Error,
-    TypeError,
-    RangeError,
-    SyntaxError,
-    parseInt,
-    parseFloat,
-    isNaN,
-    isFinite,
-    encodeURIComponent,
-    decodeURIComponent,
-    // Blocage explicite de toute primitive système, réseau ou évasion
-    process: undefined,
-    require: undefined,
-    module: undefined,
-    exports: undefined,
-    __dirname: undefined,
-    __filename: undefined,
-    Buffer: undefined,
-    global: undefined,
-    globalThis: undefined,
-    fetch: undefined,
-    XMLHttpRequest: undefined,
-    WebSocket: undefined,
-    Worker: undefined,
-    setTimeout: undefined,
-    setInterval: undefined,
-    setImmediate: undefined,
-    Function: undefined,
-    eval: undefined,
-    importScripts: undefined,
-  });
-
-  const context = vm.createContext(sandbox, {
+  // IMPORTANT SECURITY INVARIANT:
+  // Never pass any host-realm object or function into vm.createContext().
+  // A fresh V8 realm already provides its own Math, Date, JSON, Array, Object,
+  // String, Number, Boolean, RegExp, Map, Set, Error, etc. Keeping zero host
+  // references inside the context prevents prototype-chain escapes to the host Function.
+  const context = vm.createContext(Object.create(null), {
     name: 'learnity-isolated-vm',
     codeGeneration: { strings: false, wasm: false },
+  });
+
+  // Bootstrap console purely inside the VM realm; logs are extracted as a primitive JSON string.
+  const bootstrapCode = \`
+    (function () {
+      const __logs = [];
+      const __max = \${Math.max(1, Math.min(200, maxLines))};
+      function __fmt(val) {
+        if (typeof val === 'string') return val;
+        if (typeof val === 'number' || typeof val === 'boolean' || val === null || val === undefined) {
+          return String(val);
+        }
+        try { return JSON.stringify(val); } catch { return Object.prototype.toString.call(val); }
+      }
+      function __push(level, args) {
+        if (__logs.length >= __max) return;
+        const parts = [];
+        for (let i = 0; i < args.length; i++) parts.push(__fmt(args[i]));
+        __logs.push({ level, text: parts.join(' ').slice(0, 400) });
+      }
+      Object.defineProperty(globalThis, 'console', {
+        value: Object.freeze({
+          log: function (...args) { __push('log', args); },
+          info: function (...args) { __push('info', args); },
+          warn: function (...args) { __push('warn', args); },
+          error: function (...args) { __push('error', args); },
+        }),
+        writable: false,
+        configurable: false,
+        enumerable: true,
+      });
+      Object.defineProperty(globalThis, '__learnityDrainLogs', {
+        value: function () { return JSON.stringify(__logs); },
+        writable: false,
+        configurable: false,
+        enumerable: false,
+      });
+    })();
+  \`;
+
+  vm.runInContext(bootstrapCode, context, {
+    filename: 'sandbox-bootstrap.js',
+    timeout: 150,
   });
 
   let timedOut = false;
@@ -224,6 +204,20 @@ function formatArg(val) {
     } else {
       errorMessage = msg;
     }
+  }
+
+  let consoleLines = [];
+  try {
+    const rawLogs = vm.runInContext('__learnityDrainLogs()', context, {
+      filename: 'sandbox-drain.js',
+      timeout: 150,
+    });
+    if (typeof rawLogs === 'string') {
+      const parsed = JSON.parse(rawLogs);
+      if (Array.isArray(parsed)) consoleLines = parsed;
+    }
+  } catch {
+    consoleLines = [];
   }
 
   const jsTestResults = [];
@@ -362,7 +356,33 @@ export async function executeInIsolatedSandbox(
   const wallTimeoutMs = request.wallTimeoutMs ?? DEFAULT_WALL_TIMEOUT_MS;
   const vmTimeoutMs = request.vmTimeoutMs ?? DEFAULT_VM_TIMEOUT_MS;
 
+  if (activeWorkers >= MAX_CONCURRENT_WORKERS) {
+    return {
+      ok: false,
+      timedOut: false,
+      memoryLimitExceeded: false,
+      durationMs: Date.now() - startedAt,
+      consoleLines: [
+        {
+          level: 'error',
+          text: 'Serveur d’exécution temporairement saturé. Réessaie dans quelques secondes.',
+        },
+      ],
+      testResults: tests.map((t) => ({
+        id: t.id,
+        label: t.label,
+        passed: false,
+        message: 'Exécution différée : capacité maximale atteinte.',
+      })),
+      allPassed: false,
+      passedCount: 0,
+      totalTests: tests.length,
+      errorMessage: 'Serveur d’exécution temporairement saturé. Réessaie dans un instant.',
+    };
+  }
+
   // 3. Exécution dans Worker isolé avec limites mémoire & réseau désactivé
+  activeWorkers += 1;
   const workerOutput = await new Promise<{
     ok: boolean;
     timedOut: boolean;
@@ -400,6 +420,7 @@ export async function executeInIsolatedSandbox(
     }) => {
       if (settled) return;
       settled = true;
+      activeWorkers = Math.max(0, activeWorkers - 1);
       clearTimeout(timer);
       void worker.terminate();
       resolve(payload);

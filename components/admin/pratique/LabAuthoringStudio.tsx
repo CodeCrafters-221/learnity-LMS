@@ -1016,7 +1016,7 @@ function LabAuthoringStudioInner({
           <button
             type="button"
             onClick={() => setMode('edit')}
-            className="ml-1 px-2 py-0.5 rounded-full bg-white text-[#141413] text-[11px] font-bold cursor-pointer hover:bg-[#FAF8F5]"
+            className="ml-1 px-2 py-0.5 rounded-full bg-white text-foreground text-[11px] font-bold cursor-pointer hover:bg-background"
           >
             Revenir à l’édition
           </button>

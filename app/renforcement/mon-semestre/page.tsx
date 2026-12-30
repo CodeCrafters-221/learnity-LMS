@@ -109,12 +109,12 @@ function MonSemestreContent() {
 
   return (
     <div className="max-w-[1140px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
-      <div className="text-xs text-[#6E6B65] flex items-center gap-1.5">
-        <Link href="/renforcement" className="hover:text-[#141413]">
+      <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+        <Link href="/renforcement" className="hover:text-foreground">
           Renforcement
         </Link>
         <span>›</span>
-        <span className="text-[#141413] font-medium">Mon semestre</span>
+        <span className="text-foreground font-medium">Mon semestre</span>
       </div>
 
       {/* Header Row */}
@@ -123,7 +123,7 @@ function MonSemestreContent() {
           <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
             {filiereLabel}
           </p>
-          <h1 className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-[#141413]">
+          <h1 className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-foreground">
             {level} · Semestre {semester.replace('S', '')}
           </h1>
         </div>
@@ -139,7 +139,7 @@ function MonSemestreContent() {
             type="button"
             variant="outline"
             onClick={() => setChanging((c) => !c)}
-            className="px-4 h-10 rounded-xl bg-white border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413] cursor-pointer"
+            className="px-4 h-10 rounded-xl bg-white border-input hover:border-[#141413] hover:bg-white text-xs font-bold text-foreground cursor-pointer"
           >
             Changer de semestre
           </Button>
@@ -160,7 +160,7 @@ function MonSemestreContent() {
                   className={`px-3.5 h-8 rounded-full text-xs font-bold cursor-pointer ${
                     level === lvl
                       ? 'bg-[#141413] text-white hover:bg-[#2A2926]'
-                      : 'bg-[#F1EFEA] text-[#141413] hover:bg-[#E8E5DE]'
+                      : 'bg-muted text-foreground hover:bg-secondary'
                   }`}
                 >
                   {lvl}
@@ -177,7 +177,7 @@ function MonSemestreContent() {
                   className={`px-3.5 h-8 rounded-full text-xs font-bold cursor-pointer ${
                     semester === sem
                       ? 'bg-[#FF5218] text-white hover:bg-[#E0430F]'
-                      : 'bg-[#F1EFEA] text-[#141413] hover:bg-[#E8E5DE]'
+                      : 'bg-muted text-foreground hover:bg-secondary'
                   }`}
                 >
                   {sem}
@@ -189,7 +189,7 @@ function MonSemestreContent() {
               variant="ghost"
               size="sm"
               onClick={() => setChanging(false)}
-              className="ml-auto text-xs font-bold text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+              className="ml-auto text-xs font-bold text-muted-foreground hover:text-foreground cursor-pointer"
             >
               Fermer
             </Button>
@@ -204,12 +204,12 @@ function MonSemestreContent() {
           return (
             <Card
               key={ue.code}
-              className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none"
+              className="rounded-2xl border border-border ring-0 py-0 shadow-none"
             >
               <CardContent className="p-5 h-full flex flex-col justify-between space-y-5">
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-[11px] font-mono text-[#6E6B65]">
+                    <span className="text-[11px] font-mono text-muted-foreground">
                       {ue.code} · {ue.credits} CRÉDITS
                     </span>
                     <Badge
@@ -217,13 +217,13 @@ function MonSemestreContent() {
                       className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap h-auto ${
                         ue.examPrepReady
                           ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                          : 'bg-[#F1EFEA] text-[#6E6B65]'
+                          : 'bg-muted text-muted-foreground'
                       }`}
                     >
                       {ue.examPrepReady ? 'Prépa examen prête' : 'Prépa en cours'}
                     </Badge>
                   </div>
-                  <h2 className="text-lg font-extrabold text-[#141413] leading-snug">
+                  <h2 className="text-lg font-extrabold text-foreground leading-snug">
                     {ue.title}
                   </h2>
                 </div>
@@ -231,14 +231,14 @@ function MonSemestreContent() {
                 <div className="space-y-3">
                   <Progress
                     value={pct}
-                    trackClassName="h-1.5 bg-[#EFECE6]"
+                    trackClassName="h-1.5 bg-muted"
                     indicatorClassName="bg-[#FF5218]"
                   />
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#6E6B65] tabular-nums">{pct} % du cours</span>
+                    <span className="text-muted-foreground tabular-nums">{pct} % du cours</span>
                     <Link
                       href={`/renforcement/ue/${ue.code}`}
-                      className="font-bold text-[#141413] hover:text-[#FF5218]"
+                      className="font-bold text-foreground hover:text-[#FF5218]"
                     >
                       Ouvrir l&apos;UE →
                     </Link>
@@ -252,10 +252,10 @@ function MonSemestreContent() {
 
       {/* Bottom Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <Card className="lg:col-span-8 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="lg:col-span-8 rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-6 space-y-4">
-            <h2 className="text-lg font-extrabold text-[#141413]">Séances live à venir</h2>
-            <div className="divide-y divide-[#F1EFEA]">
+            <h2 className="text-lg font-extrabold text-foreground">Séances live à venir</h2>
+            <div className="divide-y divide-border">
               {liveSessions.map((session) => (
                 <div
                   key={session.id}
@@ -266,8 +266,8 @@ function MonSemestreContent() {
                       {session.dateLabel} · {session.timeLabel}
                     </span>
                     <div>
-                      <p className="text-sm font-bold text-[#141413]">{session.title}</p>
-                      <p className="text-xs text-[#6E6B65]">
+                      <p className="text-sm font-bold text-foreground">{session.title}</p>
+                      <p className="text-xs text-muted-foreground">
                         {session.ueTitle} · {session.platform}
                       </p>
                     </div>
@@ -278,7 +278,7 @@ function MonSemestreContent() {
                     render={
                       <Link
                         href={`/renforcement/ue/${session.ueCode}?tab=live`}
-                        className="self-start sm:self-center px-4 h-9 rounded-xl border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413] whitespace-nowrap"
+                        className="self-start sm:self-center px-4 h-9 rounded-xl border-input hover:border-[#141413] hover:bg-white text-xs font-bold text-foreground whitespace-nowrap"
                       />
                     }
                   >
@@ -311,7 +311,7 @@ function MonSemestreContent() {
         </Card>
       </div>
 
-      <p className="text-xs text-[#6E6B65]">
+      <p className="text-xs text-muted-foreground">
         Learnity est indépendant de l&apos;UNCHK. Cours conçus par l&apos;équipe Learnity en
         suivant le programme.
       </p>
@@ -321,7 +321,7 @@ function MonSemestreContent() {
 
 export default function MonSemestrePage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+    <div className="min-h-screen flex flex-col bg-background">
       <Navbar />
       <main className="flex-1">
         <Suspense fallback={<div className="p-8 text-sm">Chargement du semestre…</div>}>

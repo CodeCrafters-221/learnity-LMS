@@ -93,7 +93,7 @@ function getRoleBadgeClass(role: PlatformRole): string {
     case 'Instructor':
       return 'bg-[#EEF2FF] text-[#4338CA]';
     default:
-      return 'bg-[#F4F2EC] text-[#5C5953]';
+      return 'bg-muted text-[#5C5953]';
   }
 }
 
@@ -215,32 +215,32 @@ export function LearnersPanel({
     <div className="space-y-5">
       {/* Soft Summary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
           <CardContent className="p-4 sm:p-5 flex items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Utilisateurs
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums mt-0.5">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums mt-0.5">
                 {stats.total}
               </p>
               <p className="text-[11px] text-[#8E8A82]">
                 dont {stats.staffCount} membre{stats.staffCount > 1 ? 's' : ''} équipe
               </p>
             </div>
-            <span className="w-10 h-10 rounded-2xl bg-[#F4F2EC] text-[#141413] flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-2xl bg-muted text-foreground flex items-center justify-center shrink-0">
               <Users className="w-4.5 h-4.5" />
             </span>
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
           <CardContent className="p-4 sm:p-5 flex items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Abonnés actifs
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums mt-0.5">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums mt-0.5">
                 {stats.activeSubscribers}
               </p>
               <p className="text-[11px] text-[#8E8A82]">Premium ou Renforcement</p>
@@ -251,13 +251,13 @@ export function LearnersPanel({
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
           <CardContent className="p-4 sm:p-5 flex items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Étudiants UNCHK
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums mt-0.5">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums mt-0.5">
                 {stats.unchkStudents}
               </p>
               <p className="text-[11px] text-[#8E8A82]">Parcours académique lié</p>
@@ -270,9 +270,9 @@ export function LearnersPanel({
       </div>
 
       {/* Main Table Card */}
-      <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] overflow-hidden">
+      <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] overflow-hidden">
         {/* Soft Toolbar */}
-        <div className="p-4 sm:p-5 border-b border-[#F0EDE6] space-y-3 bg-[#FCFBFA]">
+        <div className="p-4 sm:p-5 border-b border-border space-y-3 bg-[#FCFBFA]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-sm">
               <Search className="w-3.5 h-3.5 text-[#8E8A82] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -285,7 +285,7 @@ export function LearnersPanel({
                 }}
                 placeholder="Rechercher nom, e-mail, filière…"
                 aria-label="Rechercher un apprenant"
-                className="h-9 pl-8 pr-3 rounded-xl border-[#E2DFD8] bg-white text-xs"
+                className="h-9 pl-8 pr-3 rounded-xl border-border bg-white text-xs"
               />
             </div>
 
@@ -299,7 +299,7 @@ export function LearnersPanel({
                   }
                 }}
               >
-                <SelectTrigger className="!h-9 w-[156px] px-3 rounded-xl border-[#E2DFD8] bg-white text-xs font-medium">
+                <SelectTrigger className="!h-9 w-[156px] px-3 rounded-xl border-border bg-white text-xs font-medium">
                   <SelectValue>
                     {accessFilter === 'all'
                       ? 'Tous les accès'
@@ -310,7 +310,7 @@ export function LearnersPanel({
                           : 'Comptes gratuits'}
                   </SelectValue>
                 </SelectTrigger>
-                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                <SelectContent className="rounded-xl border-border bg-white">
                   <SelectItem value="all" className="text-xs">Tous les accès</SelectItem>
                   <SelectItem value="active" className="text-xs">Abonnés actifs</SelectItem>
                   <SelectItem value="grace" className="text-xs">En période de grâce</SelectItem>
@@ -324,7 +324,7 @@ export function LearnersPanel({
                   variant="ghost"
                   size="sm"
                   onClick={resetFilters}
-                  className="h-9 px-3 rounded-xl text-xs font-semibold text-[#6E6B65] hover:text-[#141413] hover:bg-[#F0EDE6] gap-1.5 cursor-pointer"
+                  className="h-9 px-3 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>Réinitialiser</span>
@@ -345,7 +345,7 @@ export function LearnersPanel({
                 className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
                   roleFilter === r
                     ? 'bg-[#141413] text-white'
-                    : 'bg-[#F0EDE6] text-[#6E6B65] hover:text-[#141413]'
+                    : 'bg-muted text-muted-foreground hover:text-foreground'
                 }`}
               >
                 {r === 'all' ? 'Tous les rôles' : r}
@@ -358,7 +358,7 @@ export function LearnersPanel({
         <div className="overflow-x-auto">
           <Table className="min-w-[680px]">
             <TableHeader>
-              <TableRow className="border-b border-[#F0EDE6] hover:bg-transparent text-[10px] font-semibold uppercase tracking-wider text-[#8E8A82]">
+              <TableRow className="border-b border-border hover:bg-transparent text-[10px] font-semibold uppercase tracking-wider text-[#8E8A82]">
                 <TableHead className="py-3 px-5 h-auto text-[#8E8A82]">APPRENANT</TableHead>
                 <TableHead className="py-3 px-4 h-auto text-[#8E8A82]">RÔLE</TableHead>
                 <TableHead className="py-3 px-4 h-auto text-[#8E8A82]">ACCÈS</TableHead>
@@ -372,7 +372,7 @@ export function LearnersPanel({
                   <TableCell colSpan={5} className="py-12 text-center">
                     <div className="space-y-2">
                       <Users className="w-7 h-7 text-[#B5B0A8] mx-auto" />
-                      <p className="text-xs font-medium text-[#6E6B65]">
+                      <p className="text-xs font-medium text-muted-foreground">
                         Aucun apprenant ne correspond à vos filtres.
                       </p>
                       {hasActiveFilters && (
@@ -381,7 +381,7 @@ export function LearnersPanel({
                           variant="outline"
                           size="sm"
                           onClick={resetFilters}
-                          className="rounded-xl border-[#E2DFD8] text-xs font-semibold cursor-pointer mt-1"
+                          className="rounded-xl border-border text-xs font-semibold cursor-pointer mt-1"
                         >
                           Afficher tout le monde
                         </Button>
@@ -397,7 +397,7 @@ export function LearnersPanel({
                   const avatarTone = getAvatarTone(u.id);
 
                   return (
-                    <TableRow key={u.id} className="hover:bg-[#FAF8F5]/80 transition-colors">
+                    <TableRow key={u.id} className="hover:bg-background/80 transition-colors">
                       <TableCell className="py-3.5 px-5">
                         <div className="flex items-center gap-3 min-w-0">
                           <Avatar className="w-9 h-9 shrink-0 after:border-0">
@@ -413,7 +413,7 @@ export function LearnersPanel({
                             </AvatarFallback>
                           </Avatar>
                           <div className="min-w-0">
-                            <p className="font-semibold text-[#141413] text-sm truncate">
+                            <p className="font-semibold text-foreground text-sm truncate">
                               {u.name}
                             </p>
                             <p className="text-xs text-[#8E8A82] truncate">{u.email}</p>
@@ -435,10 +435,10 @@ export function LearnersPanel({
                             }
                           }}
                         >
-                          <SelectTrigger className="w-[126px] !h-8 px-2.5 rounded-xl border-[#E2DFD8] bg-white text-xs font-semibold">
+                          <SelectTrigger className="w-[126px] !h-8 px-2.5 rounded-xl border-border bg-white text-xs font-semibold">
                             <SelectValue>{currentRole}</SelectValue>
                           </SelectTrigger>
-                          <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                          <SelectContent className="rounded-xl border-border bg-white">
                             <SelectItem value="Student" className="text-xs">Student</SelectItem>
                             <SelectItem value="Instructor" className="text-xs">Instructor</SelectItem>
                             <SelectItem value="Admin" className="text-xs">Admin</SelectItem>
@@ -467,7 +467,7 @@ export function LearnersPanel({
                           {!access?.isActive && (
                             <Badge
                               variant="secondary"
-                              className="rounded-full px-2.5 py-0.5 text-[10px] font-semibold bg-[#F4F2EC] text-[#6E6B65] h-auto"
+                              className="rounded-full px-2.5 py-0.5 text-[10px] font-semibold bg-muted text-muted-foreground h-auto"
                             >
                               Gratuit
                             </Badge>
@@ -496,7 +496,7 @@ export function LearnersPanel({
                             size="xs"
                             onClick={() => onGrant(u.id, 'all_courses')}
                             title="Accorder 30 jours Premium"
-                            className="px-2.5 h-8 rounded-xl border-[#E2DFD8] bg-white hover:bg-[#EAF7EF] hover:border-[#BFE5CE] hover:text-[#15803D] text-[11px] font-semibold cursor-pointer"
+                            className="px-2.5 h-8 rounded-xl border-border bg-white hover:bg-[#EAF7EF] hover:border-[#BFE5CE] hover:text-[#15803D] text-[11px] font-semibold cursor-pointer"
                           >
                             +30j
                           </Button>
@@ -546,7 +546,7 @@ export function LearnersPanel({
 
       {/* Redesigned Learner Details Dialog */}
       <Dialog open={Boolean(detailUser)} onOpenChange={(o) => !o && setDetailUserId(null)}>
-        <DialogContent className="sm:max-w-lg rounded-2xl border border-[#EBE8E1] bg-white p-0 overflow-hidden">
+        <DialogContent className="sm:max-w-lg rounded-2xl border border-border bg-white p-0 overflow-hidden">
           {detailUser && (() => {
             const role = normalizeRole(detailUser.role);
             const userEntitlements = userAccessMap.get(detailUser.id)?.entitlements ?? [];
@@ -554,7 +554,7 @@ export function LearnersPanel({
 
             return (
               <>
-                <div className="px-6 pt-6 pb-5 bg-[#FAF8F5] border-b border-[#F0EDE6]">
+                <div className="px-6 pt-6 pb-5 bg-background border-b border-border">
                   <DialogHeader className="space-y-0 text-left">
                     <div className="flex items-start gap-4">
                       <Avatar className="w-12 h-12 rounded-2xl shrink-0 after:rounded-2xl after:border-0">
@@ -572,7 +572,7 @@ export function LearnersPanel({
                       </Avatar>
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <DialogTitle className="text-lg font-extrabold text-[#141413] truncate">
+                          <DialogTitle className="text-lg font-extrabold text-foreground truncate">
                             {detailUser.name}
                           </DialogTitle>
                           <Badge
@@ -581,7 +581,7 @@ export function LearnersPanel({
                             {role}
                           </Badge>
                         </div>
-                        <DialogDescription className="text-xs text-[#6E6B65] truncate">
+                        <DialogDescription className="text-xs text-muted-foreground truncate">
                           {detailUser.email}
                         </DialogDescription>
                       </div>
@@ -589,11 +589,11 @@ export function LearnersPanel({
                   </DialogHeader>
 
                   <div className="mt-4 flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#EBE8E1] text-[11px] font-semibold text-[#141413]">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-border text-[11px] font-semibold text-foreground">
                       <Flame className="w-3.5 h-3.5 text-[#FF5218]" />
                       Série {detailUser.streakDays ?? 0} j
                     </span>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#EBE8E1] text-[11px] font-semibold text-[#4A4741]">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-border text-[11px] font-semibold text-[#4A4741]">
                       <Sparkles className="w-3.5 h-3.5 text-[#B45309]" />
                       Niveau : {detailUser.level}
                     </span>
@@ -601,14 +601,14 @@ export function LearnersPanel({
                 </div>
 
                 <div className="p-6 space-y-5">
-                  <div className="rounded-2xl bg-[#FCFBFA] border border-[#ECE9E2] p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-2xl bg-[#FCFBFA] border border-border p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     <div>
                       <p className="text-[#8E8A82]">Objectif déclaré</p>
-                      <p className="font-semibold text-[#141413] mt-0.5">{detailUser.goal}</p>
+                      <p className="font-semibold text-foreground mt-0.5">{detailUser.goal}</p>
                     </div>
                     <div>
                       <p className="text-[#8E8A82]">Parcours académique</p>
-                      <p className="font-semibold text-[#141413] mt-0.5">
+                      <p className="font-semibold text-foreground mt-0.5">
                         {detailUser.academic.isStudent
                           ? `${detailUser.academic.filiere} · ${detailUser.academic.level} ${detailUser.academic.semester}`
                           : 'Apprenant indépendant'}
@@ -617,11 +617,11 @@ export function LearnersPanel({
                   </div>
 
                   {/* Role selector inside profile */}
-                  <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-[#ECE9E2] bg-white">
+                  <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-border bg-white">
                     <div className="flex items-center gap-2.5 text-xs">
-                      <Shield className="w-4 h-4 text-[#6E6B65]" />
+                      <Shield className="w-4 h-4 text-muted-foreground" />
                       <div>
-                        <p className="font-semibold text-[#141413]">Rôle RBAC</p>
+                        <p className="font-semibold text-foreground">Rôle RBAC</p>
                         <p className="text-[11px] text-[#8E8A82]">Définit les permissions plateforme</p>
                       </div>
                     </div>
@@ -638,10 +638,10 @@ export function LearnersPanel({
                         }
                       }}
                     >
-                      <SelectTrigger className="w-[132px] !h-8 px-2.5 rounded-xl border-[#E2DFD8] bg-[#FAF8F5] text-xs font-semibold">
+                      <SelectTrigger className="w-[132px] !h-8 px-2.5 rounded-xl border-border bg-background text-xs font-semibold">
                         <SelectValue>{role}</SelectValue>
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectContent className="rounded-xl border-border bg-white">
                         <SelectItem value="Student" className="text-xs">Student</SelectItem>
                         <SelectItem value="Instructor" className="text-xs">Instructor</SelectItem>
                         <SelectItem value="Admin" className="text-xs">Admin</SelectItem>
@@ -652,11 +652,11 @@ export function LearnersPanel({
 
                   {/* Subscriptions & Entitlements */}
                   <div className="space-y-2.5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6B65]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       Accès &amp; abonnements ({userEntitlements.length})
                     </p>
                     {userEntitlements.length === 0 ? (
-                      <div className="rounded-2xl bg-[#FAF8F5] border border-dashed border-[#E2DFD8] px-4 py-4 text-center text-xs text-[#6E6B65]">
+                      <div className="rounded-2xl bg-background border border-dashed border-border px-4 py-4 text-center text-xs text-muted-foreground">
                         Aucun abonnement actif pour le moment (compte gratuit).
                       </div>
                     ) : (
@@ -669,11 +669,11 @@ export function LearnersPanel({
                           return (
                             <div
                               key={ent.id}
-                              className="p-3.5 rounded-2xl border border-[#ECE9E2] bg-[#FCFBFA] flex items-center justify-between gap-3 text-xs"
+                              className="p-3.5 rounded-2xl border border-border bg-[#FCFBFA] flex items-center justify-between gap-3 text-xs"
                             >
                               <div className="space-y-0.5 min-w-0">
                                 <div className="flex items-center gap-2">
-                                  <p className="font-bold text-[#141413] truncate">
+                                  <p className="font-bold text-foreground truncate">
                                     {ent.scope === 'all_courses'
                                       ? 'Premium Formations'
                                       : ent.scope === 'reinforcement'
@@ -687,7 +687,7 @@ export function LearnersPanel({
                                         ? 'bg-[#FEF3C7] text-[#B45309]'
                                         : isActive
                                           ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                                          : 'bg-[#F1EFEA] text-[#6E6B65]'
+                                          : 'bg-muted text-muted-foreground'
                                     }`}
                                   >
                                     {isGrace ? 'Grâce' : isActive ? 'Actif' : 'Expiré / Révoqué'}
@@ -722,14 +722,14 @@ export function LearnersPanel({
                     )}
                   </div>
 
-                  <DialogFooter className="bg-transparent border-t border-[#F0EDE6] p-0 m-0 pt-4 flex flex-wrap sm:justify-between gap-2">
+                  <DialogFooter className="bg-transparent border-t border-border p-0 m-0 pt-4 flex flex-wrap sm:justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={() => onGrant(detailUser.id, 'all_courses')}
-                        className="rounded-xl border-[#E2DFD8] hover:border-[#1D9A56] hover:text-[#15803D] text-xs font-semibold gap-1.5 cursor-pointer"
+                        className="rounded-xl border-border hover:border-[#1D9A56] hover:text-[#15803D] text-xs font-semibold gap-1.5 cursor-pointer"
                       >
                         <UserCheck className="w-3.5 h-3.5" />
                         <span>+30j Premium</span>
@@ -739,7 +739,7 @@ export function LearnersPanel({
                         variant="outline"
                         size="sm"
                         onClick={() => onGrant(detailUser.id, 'reinforcement')}
-                        className="rounded-xl border-[#E2DFD8] hover:border-[#D94312] hover:text-[#D94312] text-xs font-semibold gap-1.5 cursor-pointer"
+                        className="rounded-xl border-border hover:border-[#D94312] hover:text-[#D94312] text-xs font-semibold gap-1.5 cursor-pointer"
                       >
                         <GraduationCap className="w-3.5 h-3.5" />
                         <span>+30j Renfo</span>
@@ -784,14 +784,14 @@ export function LearnersPanel({
         open={Boolean(deleteTarget)}
         onOpenChange={(o) => !o && !deleting && setDeleteTarget(null)}
       >
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#EBE8E1] bg-white">
+        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white">
           <DialogHeader>
             <DialogTitle className="text-base font-extrabold text-rose-900">
               Supprimer ce compte ?
             </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
+            <DialogDescription className="text-xs text-muted-foreground">
               Tu vas supprimer définitivement{' '}
-              <strong className="text-[#141413]">{deleteTarget?.name}</strong> (
+              <strong className="text-foreground">{deleteTarget?.name}</strong> (
               {deleteTarget?.email}). Toutes ses données personnelles (progression,
               quiz, IDE, IA, certificats, sessions) seront effacées ; ses paiements
               et discussions publiques seront anonymisés.
@@ -804,7 +804,7 @@ export function LearnersPanel({
               size="sm"
               disabled={deleting}
               onClick={() => setDeleteTarget(null)}
-              className="rounded-xl border-[#E2DFD8] text-xs font-semibold cursor-pointer"
+              className="rounded-xl border-border text-xs font-semibold cursor-pointer"
             >
               Annuler
             </Button>

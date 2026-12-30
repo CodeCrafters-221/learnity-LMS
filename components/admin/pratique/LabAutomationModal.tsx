@@ -86,7 +86,7 @@ const PROMPT_PRESETS: Record<LabItemKind, string[]> = {
 };
 
 const SELECT_CLASS =
-  'w-full h-10 appearance-none rounded-[10px] border border-[#E2DFD7] bg-white pl-3 pr-9 text-xs font-semibold text-[#141413] transition-colors hover:border-[#C9C4B8] focus:border-[#141413] focus:outline-none focus:ring-2 focus:ring-[#141413]/10 cursor-pointer';
+  'w-full h-10 appearance-none rounded-[10px] border border-border bg-white pl-3 pr-9 text-xs font-semibold text-foreground transition-colors hover:border-[#C9C4B8] focus:border-[#141413] focus:outline-none focus:ring-2 focus:ring-[#141413]/10 cursor-pointer';
 
 export function LabAutomationModal({
   open,
@@ -333,32 +333,32 @@ export function LabAutomationModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[740px] max-h-[90vh] flex flex-col gap-0 p-0 overflow-hidden rounded-2xl bg-white border border-[#E5E1D8] shadow-2xl">
+      <DialogContent className="sm:max-w-[740px] max-h-[90vh] flex flex-col gap-0 p-0 overflow-hidden rounded-2xl bg-white border border-border shadow-2xl">
         {/* Header */}
-        <div className="shrink-0 px-6 pt-5 pb-4 pr-12 border-b border-[#EFECE5] bg-gradient-to-b from-[#FCFBF8] to-white">
+        <div className="shrink-0 px-6 pt-5 pb-4 pr-12 border-b border-border bg-gradient-to-b from-[#FCFBF8] to-white">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-[12px] bg-[#FFF1EB] border border-[#FFD8C7] flex items-center justify-center shrink-0">
               <Sparkles className="w-5 h-5 text-[#FF5218]" />
             </div>
             <div className="space-y-0.5 min-w-0">
-              <DialogTitle className="text-[17px] font-extrabold tracking-tight text-[#141413]">
+              <DialogTitle className="text-[17px] font-extrabold tracking-tight text-foreground">
                 Automatiser la création pratique
               </DialogTitle>
-              <DialogDescription className="text-xs text-[#6E6B65] leading-relaxed">
+              <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
                 Génère des exercices, défis ou projets complets pré-certifiés Red/Green ou importe un lot JSON. Tout est créé en brouillon.
               </DialogDescription>
             </div>
           </div>
 
           {/* Segmented Mode Switcher */}
-          <div className="mt-4 grid grid-cols-2 gap-1 p-1 rounded-[12px] bg-[#F3F0E9] border border-[#E8E4DC]">
+          <div className="mt-4 grid grid-cols-2 gap-1 p-1 rounded-[12px] bg-muted border border-border">
             <button
               type="button"
               onClick={() => onActiveTabChange('ai')}
               className={`h-9 rounded-[9px] text-xs font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 activeTab === 'ai'
-                  ? 'bg-white text-[#141413] shadow-xs ring-1 ring-black/5'
-                  : 'text-[#6E6B65] hover:text-[#141413]'
+                  ? 'bg-white text-foreground shadow-xs ring-1 ring-black/5'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               <Sparkles
@@ -373,8 +373,8 @@ export function LabAutomationModal({
               onClick={() => onActiveTabChange('json')}
               className={`h-9 rounded-[9px] text-xs font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 activeTab === 'json'
-                  ? 'bg-white text-[#141413] shadow-xs ring-1 ring-black/5'
-                  : 'text-[#6E6B65] hover:text-[#141413]'
+                  ? 'bg-white text-foreground shadow-xs ring-1 ring-black/5'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               <FileJson
@@ -408,12 +408,12 @@ export function LabAutomationModal({
                         className={`flex items-center gap-3 p-3 rounded-[12px] border text-left transition-all cursor-pointer ${
                           active
                             ? 'bg-[#141413] text-white border-[#141413] shadow-sm'
-                            : 'bg-white text-[#141413] border-[#E5E1D8] hover:border-[#BDB8AD] hover:bg-[#FCFBF8]'
+                            : 'bg-white text-foreground border-border hover:border-[#BDB8AD] hover:bg-[#FCFBF8]'
                         }`}
                       >
                         <div
                           className={`w-8 h-8 rounded-[9px] flex items-center justify-center shrink-0 ${
-                            active ? 'bg-white/10 text-[#FF5218]' : 'bg-[#F5F2EC] text-[#6E6B65]'
+                            active ? 'bg-white/10 text-[#FF5218]' : 'bg-muted text-muted-foreground'
                           }`}
                         >
                           <Icon className="w-4 h-4" />
@@ -566,7 +566,7 @@ export function LabAutomationModal({
                         ? 'Ex : Construire une grille de tarifs responsive avec badge populaire et boutons CTA...'
                         : 'Ex : Manipuler les tableaux d’objets et valider un formulaire d’inscription...'
                   }
-                  className="rounded-[10px] border-[#E2DFD7] bg-white text-xs leading-relaxed resize-none focus-visible:border-[#141413] focus-visible:ring-[#141413]/10"
+                  className="rounded-[10px] border-border bg-white text-xs leading-relaxed resize-none focus-visible:border-[#141413] focus-visible:ring-[#141413]/10"
                 />
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[10px] font-semibold text-[#8E8A83] mr-0.5">
@@ -577,7 +577,7 @@ export function LabAutomationModal({
                       key={preset}
                       type="button"
                       onClick={() => setPrompt(preset)}
-                      className="text-[10px] font-semibold text-[#5C5953] bg-[#F5F2EC] hover:bg-[#EBE6DC] hover:text-[#141413] px-2.5 py-1 rounded-[8px] transition-colors cursor-pointer"
+                      className="text-[10px] font-semibold text-[#5C5953] bg-muted hover:bg-[#EBE6DC] hover:text-foreground px-2.5 py-1 rounded-[8px] transition-colors cursor-pointer"
                     >
                       {preset}
                     </button>
@@ -586,12 +586,12 @@ export function LabAutomationModal({
               </div>
 
               {/* Generate Action Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[12px] border border-[#EFECE5] bg-[#FAF8F5] px-4 py-3">
-                <div className="flex items-center gap-2 text-[11px] text-[#6E6B65]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[12px] border border-border bg-background px-4 py-3">
+                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                   <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>
                     Chaque brouillon est testé automatiquement dans le sandbox{' '}
-                    <strong className="text-[#141413]">Red/Green</strong>.
+                    <strong className="text-foreground">Red/Green</strong>.
                   </span>
                 </div>
                 <Button
@@ -618,10 +618,10 @@ export function LabAutomationModal({
               {candidates.length > 0 && (
                 <div className="space-y-2.5 pt-1">
                   <div className="flex items-center justify-between">
-                    <p className="text-xs font-extrabold text-[#141413]">
+                    <p className="text-xs font-extrabold text-foreground">
                       Brouillons générés ({candidates.length})
                     </p>
-                    <span className="text-[11px] font-semibold text-[#6E6B65]">
+                    <span className="text-[11px] font-semibold text-muted-foreground">
                       {selectedIds.size} sélectionné{selectedIds.size > 1 ? 's' : ''}
                     </span>
                   </div>
@@ -637,8 +637,8 @@ export function LabAutomationModal({
                         key={cand.tempId}
                         className={`rounded-[12px] border p-3.5 space-y-2 transition-colors ${
                           checked
-                            ? 'border-[#D9D4C9] bg-[#FAF8F5]'
-                            : 'border-[#EFECE5] bg-white opacity-75'
+                            ? 'border-input bg-background'
+                            : 'border-border bg-white opacity-75'
                         }`}
                       >
                         <div className="flex items-start gap-3">
@@ -649,7 +649,7 @@ export function LabAutomationModal({
                           />
                           <div className="flex-1 min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-xs font-extrabold text-[#141413]">
+                              <span className="text-xs font-extrabold text-foreground">
                                 {cand.data.title}
                               </span>
                               <Badge
@@ -679,7 +679,7 @@ export function LabAutomationModal({
                                 </Badge>
                               ) : null}
                             </div>
-                            <p className="text-[11px] text-[#6E6B65] line-clamp-2 leading-relaxed">
+                            <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
                               {cand.data.description}
                             </p>
                           </div>
@@ -721,17 +721,17 @@ export function LabAutomationModal({
                         </div>
 
                         {isExpanded && (
-                          <div className="pl-7 pt-2.5 border-t border-[#E8E5DE] space-y-2.5 text-[11px]">
+                          <div className="pl-7 pt-2.5 border-t border-border space-y-2.5 text-[11px]">
                             <div>
-                              <p className="font-bold text-[#141413] mb-1">Consignes :</p>
-                              <ul className="list-disc pl-4 text-[#6E6B65] space-y-0.5">
+                              <p className="font-bold text-foreground mb-1">Consignes :</p>
+                              <ul className="list-disc pl-4 text-muted-foreground space-y-0.5">
                                 {cand.data.instructions.map((ins, idx) => (
                                   <li key={idx}>{ins}</li>
                                 ))}
                               </ul>
                             </div>
                             <div>
-                              <p className="font-bold text-[#141413] mb-1">
+                              <p className="font-bold text-foreground mb-1">
                                 Tests automatisés :
                               </p>
                               <ul className="space-y-1">
@@ -742,17 +742,17 @@ export function LabAutomationModal({
                                   return (
                                     <li
                                       key={t.id}
-                                      className="flex items-center gap-1.5 text-[#6E6B65]"
+                                      className="flex items-center gap-1.5 text-muted-foreground"
                                     >
                                       <span
                                         className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                           solRes?.passed ? 'bg-emerald-500' : 'bg-amber-500'
                                         }`}
                                       />
-                                      <span className="font-semibold text-[#141413]">
+                                      <span className="font-semibold text-foreground">
                                         {t.label}
                                       </span>
-                                      <code className="text-[10px] bg-white px-1.5 py-0.5 rounded border border-[#E8E5DE]">
+                                      <code className="text-[10px] bg-white px-1.5 py-0.5 rounded border border-border">
                                         {t.kind}
                                       </code>
                                     </li>
@@ -771,7 +771,7 @@ export function LabAutomationModal({
           ) : (
             /* ── TAB 2: BULK JSON IMPORT ── */
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#EFECE5] bg-[#FAF8F5] px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-border bg-background px-3.5 py-2.5">
                 <div className="flex items-center gap-2">
                   <Label className="text-[11px] font-bold text-[#5C5953] whitespace-nowrap">
                     Type par défaut
@@ -780,7 +780,7 @@ export function LabAutomationModal({
                     <select
                       value={kind}
                       onChange={(e) => handleKindChange(e.target.value as LabItemKind)}
-                      className="h-8 appearance-none rounded-[8px] border border-[#E2DFD7] bg-white pl-2.5 pr-7 text-xs font-semibold text-[#141413] cursor-pointer"
+                      className="h-8 appearance-none rounded-[8px] border border-border bg-white pl-2.5 pr-7 text-xs font-semibold text-foreground cursor-pointer"
                     >
                       <option value="exercise">Exercice</option>
                       <option value="challenge">Défi</option>
@@ -844,7 +844,7 @@ export function LabAutomationModal({
                 }}
                 rows={10}
                 placeholder='Colle ici un objet JSON, un tableau [...] ou { "items": [...] } / { "exercises": [...], "challenges": [...], "projects": [...] }'
-                className="rounded-[10px] border-[#E2DFD7] bg-[#FCFBF8] font-mono text-[11px] leading-relaxed focus-visible:border-[#141413] focus-visible:ring-[#141413]/10"
+                className="rounded-[10px] border-border bg-[#FCFBF8] font-mono text-[11px] leading-relaxed focus-visible:border-[#141413] focus-visible:ring-[#141413]/10"
               />
 
               {parsedJson.errors.length > 0 && (
@@ -861,7 +861,7 @@ export function LabAutomationModal({
               {parsedJson.drafts.length > 0 && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <p className="text-xs font-extrabold text-[#141413]">
+                    <p className="text-xs font-extrabold text-foreground">
                       {parsedJson.drafts.length} élément(s) prêt(s) à importer
                     </p>
                     <Button
@@ -887,11 +887,11 @@ export function LabAutomationModal({
                       return (
                         <div
                           key={d.data.slug}
-                          className="flex items-center justify-between gap-2 rounded-[10px] border border-[#E8E5DE] bg-[#FAF8F5] px-3 py-2 text-xs"
+                          className="flex items-center justify-between gap-2 rounded-[10px] border border-border bg-background px-3 py-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <p className="font-bold text-[#141413] truncate">{d.data.title}</p>
-                            <p className="text-[10px] text-[#6E6B65]">
+                            <p className="font-bold text-foreground truncate">{d.data.title}</p>
+                            <p className="text-[10px] text-muted-foreground">
                               {d.kind} · {d.data.difficulty} · {d.data.tests.length} test(s) · /
                               {d.data.slug}
                             </p>
@@ -920,12 +920,12 @@ export function LabAutomationModal({
         </div>
 
         {/* Sticky Solid Footer (no negative margins) */}
-        <div className="shrink-0 px-6 py-3.5 border-t border-[#EFECE5] bg-[#FAF8F5] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="shrink-0 px-6 py-3.5 border-t border-border bg-background flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <Button
             type="button"
             variant="ghost"
             onClick={() => onOpenChange(false)}
-            className="h-9 px-3 rounded-[10px] text-xs font-bold text-[#5C5953] hover:text-[#141413] hover:bg-[#EFECE5] cursor-pointer"
+            className="h-9 px-3 rounded-[10px] text-xs font-bold text-[#5C5953] hover:text-foreground hover:bg-muted cursor-pointer"
           >
             Fermer
           </Button>
@@ -936,7 +936,7 @@ export function LabAutomationModal({
                 variant="outline"
                 disabled={saving}
                 onClick={() => void handleSaveSelected(true)}
-                className="h-9 px-3.5 rounded-[10px] bg-white border-[#141413] text-[#141413] hover:bg-[#F5F2EC] text-xs font-bold cursor-pointer"
+                className="h-9 px-3.5 rounded-[10px] bg-white border-[#141413] text-foreground hover:bg-muted text-xs font-bold cursor-pointer"
               >
                 Enregistrer &amp; ouvrir dans le Studio
               </Button>

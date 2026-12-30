@@ -9,6 +9,7 @@ import type { AiCodeAction } from '@/lib/core/ai-types';
 import type { CodeLanguage } from '@/lib/core/lab-types';
 import { runAiCodeAssistant } from '@/lib/server/gemini-ai';
 import { GeminiConfigError } from '@/lib/server/gemini-quiz';
+import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
@@ -30,6 +31,17 @@ export async function POST(req: NextRequest) {
   const actor = await getSessionUser(store);
   if (!actor) {
     return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
+  const rl = checkRateLimit(`ai-code:${actor.id}:${getClientIp(req)}`, {
+    max: 20,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de requêtes à l’assistant code. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
   }
 
   const action: AiCodeAction =
@@ -71,9 +83,10 @@ export async function POST(req: NextRequest) {
     entitlements: store.entitlements,
     usageEntries: store.aiUsageQuotas,
   });
+  // Decouple code file size from free-tier promptChars cap so a ~60-line file is never rejected
   const allowance = checkAiQuotaAllowance({
     summary: quota,
-    promptChars: Math.min(code.length, 4500) + (errorMessage?.length ?? 0),
+    promptChars: Math.min(code.length, 1400) + Math.min(errorMessage?.length ?? 0, 500),
   });
   if (!allowance.allowed) {
     return NextResponse.json(

@@ -49,12 +49,12 @@ export function BlogLivePreview({
   return (
     <div className="space-y-6">
       {/* Live Article Preview Card (mirrors app/blog/[slug]/page.tsx) */}
-      <article className="rounded-3xl bg-[#FAF8F5] border border-[#E8E5DE] p-6 sm:p-8 space-y-6">
+      <article className="rounded-3xl bg-background border border-border p-6 sm:p-8 space-y-6">
         <div className="flex items-center justify-between gap-2">
-          <div className="text-xs text-[#6E6B65] flex items-center gap-1.5">
+          <div className="text-xs text-muted-foreground flex items-center gap-1.5">
             <span>Blog</span>
             <span>›</span>
-            <span className="text-[#141413] font-medium">
+            <span className="text-foreground font-medium">
               {draft.category || 'Tutoriels'}
             </span>
           </div>
@@ -66,19 +66,19 @@ export function BlogLivePreview({
           )}
         </div>
 
-        <h1 className="text-2xl sm:text-[32px] font-extrabold tracking-tight leading-[1.15] text-[#141413]">
+        <h1 className="text-2xl sm:text-[32px] font-extrabold tracking-tight leading-[1.15] text-foreground">
           {draft.title.trim() || (
             <span className="text-[#B8B4AC]">Titre de ton article…</span>
           )}
         </h1>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[#6E6B65]">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Avatar className="size-6 rounded-md">
             <AvatarFallback className="rounded-md bg-[#141413] text-white font-bold text-[11px]">
               {(authorName.trim()[0] || 'L').toUpperCase()}
             </AvatarFallback>
           </Avatar>
-          <span className="font-semibold text-[#141413]">{authorName}</span>
+          <span className="font-semibold text-foreground">{authorName}</span>
           <span>·</span>
           <span>Aujourd’hui</span>
           <span>·</span>
@@ -113,7 +113,7 @@ export function BlogLivePreview({
             {draft.sections.map((sec, idx) => (
               <div key={idx} className="space-y-3">
                 {sec.heading?.trim() && (
-                  <h2 className="text-lg sm:text-xl font-extrabold text-[#141413] pt-2">
+                  <h2 className="text-lg sm:text-xl font-extrabold text-foreground pt-2">
                     {sec.heading}
                   </h2>
                 )}
@@ -129,7 +129,7 @@ export function BlogLivePreview({
                   />
                 )}
                 {sec.calloutBody?.trim() && (
-                  <Card className="rounded-2xl bg-[#F1EFEA] border border-[#E8E5DE] ring-0 p-4 gap-1 shadow-none">
+                  <Card className="rounded-2xl bg-muted border border-border ring-0 p-4 gap-1 shadow-none">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
                       {sec.calloutTitle?.trim() || 'MÉTHODE'}
                     </p>
@@ -142,8 +142,8 @@ export function BlogLivePreview({
             ))}
           </div>
         ) : (
-          <div className="rounded-2xl border border-dashed border-[#D8D4CC] bg-white/60 p-8 text-center space-y-1.5">
-            <p className="text-xs font-bold text-[#6E6B65]">
+          <div className="rounded-2xl border border-dashed border-input bg-white/60 p-8 text-center space-y-1.5">
+            <p className="text-xs font-bold text-muted-foreground">
               Aperçu vide pour l’instant
             </p>
             <p className="text-[11px] text-[#8E8A83]">
@@ -154,13 +154,13 @@ export function BlogLivePreview({
 
         {draft.tags.length > 0 && (
           <>
-            <Separator className="bg-[#E8E5DE]" />
+            <Separator className="bg-secondary" />
             <div className="flex flex-wrap gap-2">
               {draft.tags.map((tag) => (
                 <Badge
                   key={tag}
                   variant="secondary"
-                  className="h-auto px-3 py-1 rounded-lg bg-[#F1EFEA] text-xs font-medium text-[#5C5953]"
+                  className="h-auto px-3 py-1 rounded-lg bg-muted text-xs font-medium text-[#5C5953]"
                 >
                   {tag}
                 </Badge>
@@ -192,8 +192,8 @@ export function BlogLivePreview({
       </article>
 
       {/* Google SERP SEO Preview */}
-      <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-5 gap-2 shadow-none">
-        <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+      <Card className="rounded-2xl bg-white border border-border ring-0 p-5 gap-2 shadow-none">
+        <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
           <Globe className="w-3.5 h-3.5 text-[#FF5218]" />
           <span>Aperçu Google (SEO)</span>
         </div>
@@ -212,7 +212,7 @@ export function BlogLivePreview({
               {draft.seo.keywords.map((kw) => (
                 <span
                   key={kw}
-                  className="text-[10px] font-medium px-2 py-0.5 rounded bg-[#F5F2EC] text-[#5C5953]"
+                  className="text-[10px] font-medium px-2 py-0.5 rounded bg-muted text-[#5C5953]"
                 >
                   {kw}
                 </span>

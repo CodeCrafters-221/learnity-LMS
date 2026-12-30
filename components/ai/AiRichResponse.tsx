@@ -39,7 +39,7 @@ function renderInline(
       nodes.push(
         <strong
           key={key}
-          className={isDark ? 'font-bold text-[#FAF8F5]' : 'font-bold text-[#141413]'}
+          className={isDark ? 'font-bold text-[#FAF8F5]' : 'font-bold text-foreground'}
         >
           {token.slice(2, -2)}
         </strong>
@@ -51,7 +51,7 @@ function renderInline(
           className={
             isDark
               ? 'px-1.5 py-0.5 mx-0.5 rounded-md bg-[#2A2824] border border-[#3B3832] text-[#FFAD8E] font-mono text-[11px] sm:text-[12px] font-semibold'
-              : 'px-1.5 py-0.5 mx-0.5 rounded-md bg-[#EFECE6] border border-[#E2DDD3] text-[#141413] font-mono text-[11px] sm:text-[12px] font-semibold'
+              : 'px-1.5 py-0.5 mx-0.5 rounded-md bg-muted border border-border text-foreground font-mono text-[11px] sm:text-[12px] font-semibold'
           }
         >
           {token.slice(1, -1)}
@@ -245,13 +245,13 @@ export function AiRichResponse({
                 className={`my-2 rounded-2xl border p-2.5 sm:p-3 space-y-2 ${
                   isDark
                     ? 'bg-[#1C1B19] border-[#2E2C27]'
-                    : 'bg-white border-[#E8E5DE]'
+                    : 'bg-white border-border'
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => setZoomedImage({ url: block.url, alt: block.alt })}
-                  className="group relative block w-full overflow-hidden rounded-xl border border-[#E8E5DE]/60 bg-[#FAF8F5] cursor-zoom-in text-left"
+                  className="group relative block w-full overflow-hidden rounded-xl border border-[#E8E5DE]/60 bg-background cursor-zoom-in text-left"
                   aria-label="Agrandir l'illustration"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -268,7 +268,7 @@ export function AiRichResponse({
                 {block.alt && block.alt !== 'Illustration de la leçon' && (
                   <figcaption
                     className={`text-[11px] leading-relaxed px-1 ${
-                      isDark ? 'text-[#A8A39B]' : 'text-[#6E6B65]'
+                      isDark ? 'text-[#A8A39B]' : 'text-muted-foreground'
                     }`}
                   >
                     {block.alt}
@@ -285,7 +285,7 @@ export function AiRichResponse({
                   className={`text-sm sm:text-base font-extrabold pt-1 pb-0.5 border-b ${
                     isDark
                       ? 'text-[#FAF8F5] border-[#2E2C27]'
-                      : 'text-[#141413] border-[#E8E5DE]'
+                      : 'text-foreground border-border'
                   }`}
                 >
                   {renderInline(block.text, `h1-${idx}`, isDark)}
@@ -297,7 +297,7 @@ export function AiRichResponse({
                 <h4
                   key={idx}
                   className={`text-[13px] sm:text-sm font-extrabold flex items-center gap-2 pt-1 ${
-                    isDark ? 'text-[#FAF8F5]' : 'text-[#141413]'
+                    isDark ? 'text-[#FAF8F5]' : 'text-foreground'
                   }`}
                 >
                   <span className="w-1.5 h-4 rounded-full bg-[#FF5218] shrink-0" aria-hidden="true" />
@@ -309,7 +309,7 @@ export function AiRichResponse({
               <h5
                 key={idx}
                 className={`text-xs sm:text-[13px] font-bold pt-0.5 ${
-                  isDark ? 'text-[#FAF8F5]' : 'text-[#141413]'
+                  isDark ? 'text-[#FAF8F5]' : 'text-foreground'
                 }`}
               >
                 {renderInline(block.text, `h3-${idx}`, isDark)}
@@ -358,7 +358,7 @@ export function AiRichResponse({
                       className={`w-5 h-5 rounded-md font-mono text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums ${
                         isDark
                           ? 'bg-[#2A2824] text-[#FAF8F5]'
-                          : 'bg-[#EFECE6] text-[#141413]'
+                          : 'bg-muted text-foreground'
                       }`}
                     >
                       {itemIdx + 1}
@@ -375,7 +375,7 @@ export function AiRichResponse({
             return (
               <hr
                 key={idx}
-                className={isDark ? 'border-[#2E2C27] my-2' : 'border-[#E8E5DE] my-2'}
+                className={isDark ? 'border-[#2E2C27] my-2' : 'border-border my-2'}
               />
             );
 
@@ -415,7 +415,7 @@ export function AiRichResponse({
             className="max-w-full max-h-[80vh] object-contain rounded-xl mx-auto"
           />
           {zoomedImage.alt && zoomedImage.alt !== 'Illustration de la leçon' && (
-            <p className="text-xs text-[#6E6B65] text-center">{zoomedImage.alt}</p>
+            <p className="text-xs text-muted-foreground text-center">{zoomedImage.alt}</p>
           )}
         </div>
       </div>

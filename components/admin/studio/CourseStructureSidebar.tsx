@@ -96,10 +96,10 @@ export function CourseStructureSidebar({
 
   return (
     <>
-      <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+      <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
         <CardContent className="p-4 space-y-5">
           <div className="flex items-center justify-between">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               PROGRAMME ({course.chapters.length} ch.)
             </p>
             <Button
@@ -108,7 +108,7 @@ export function CourseStructureSidebar({
               size="xs"
               disabled={busyKey === 'add-chapter'}
               onClick={handleQuickAddChapter}
-              className="h-7 px-2.5 rounded-lg border-[#D8D4CC] text-[11px] font-bold text-[#141413] hover:bg-[#FAF8F5] gap-1 cursor-pointer"
+              className="h-7 px-2.5 rounded-lg border-input text-[11px] font-bold text-foreground hover:bg-background gap-1 cursor-pointer"
             >
               <Plus className="w-3 h-3" />
               <span>Chapitre</span>
@@ -116,8 +116,8 @@ export function CourseStructureSidebar({
           </div>
 
           {course.chapters.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#D8D4CC] p-4 text-center space-y-2">
-              <p className="text-xs text-[#6E6B65]">
+            <div className="rounded-xl border border-dashed border-input p-4 text-center space-y-2">
+              <p className="text-xs text-muted-foreground">
                 Aucun chapitre pour le moment.
               </p>
               <Button
@@ -169,13 +169,13 @@ export function CourseStructureSidebar({
                           size="icon-xs"
                           onClick={() => setEditingChapterId(null)}
                           aria-label="Annuler"
-                          className="h-7 w-7 rounded-lg text-[#6E6B65] hover:bg-[#F1EFEA] cursor-pointer"
+                          className="h-7 w-7 rounded-lg text-muted-foreground hover:bg-muted cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </Button>
                       </form>
                     ) : (
-                      <div className="group flex items-center justify-between gap-1 text-xs font-extrabold text-[#141413]">
+                      <div className="group flex items-center justify-between gap-1 text-xs font-extrabold text-foreground">
                         <button
                           type="button"
                           onDoubleClick={() => {
@@ -197,7 +197,7 @@ export function CourseStructureSidebar({
                                 disabled={chIdx === 0}
                                 onClick={() => void onReorderChapter(ch.id, 'up')}
                                 aria-label={`Monter ${ch.title}`}
-                                className="h-6 w-6 rounded text-[#6E6B65] hover:text-[#141413] disabled:opacity-30 cursor-pointer"
+                                className="h-6 w-6 rounded text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
                               >
                                 <ArrowUp className="w-3 h-3" />
                               </Button>
@@ -208,7 +208,7 @@ export function CourseStructureSidebar({
                                 disabled={chIdx === course.chapters.length - 1}
                                 onClick={() => void onReorderChapter(ch.id, 'down')}
                                 aria-label={`Descendre ${ch.title}`}
-                                className="h-6 w-6 rounded text-[#6E6B65] hover:text-[#141413] disabled:opacity-30 cursor-pointer"
+                                className="h-6 w-6 rounded text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
                               >
                                 <ArrowDown className="w-3 h-3" />
                               </Button>
@@ -223,7 +223,7 @@ export function CourseStructureSidebar({
                               setEditingChapterTitle(ch.title);
                             }}
                             aria-label={`Renommer ${ch.title}`}
-                            className="h-6 w-6 rounded text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+                            className="h-6 w-6 rounded text-muted-foreground hover:text-foreground cursor-pointer"
                           >
                             <Pencil className="w-3 h-3" />
                           </Button>
@@ -251,14 +251,14 @@ export function CourseStructureSidebar({
                             className={`group flex items-center gap-1 rounded-xl border transition-colors ${
                               active
                                 ? 'bg-[#FFEFE8] border-[#FF5218]'
-                                : 'bg-white border-transparent hover:bg-[#FAF8F5]'
+                                : 'bg-white border-transparent hover:bg-background'
                             }`}
                           >
                             <button
                               type="button"
                               onClick={() => onSelectLesson(l)}
                               className={`flex-1 min-w-0 px-2.5 py-2 text-left flex items-center justify-between gap-2 text-xs cursor-pointer ${
-                                active ? 'font-bold text-[#141413]' : 'text-[#3D3B37]'
+                                active ? 'font-bold text-foreground' : 'text-[#3D3B37]'
                               }`}
                             >
                               <span className="flex items-center gap-2 min-w-0">
@@ -268,7 +268,7 @@ export function CourseStructureSidebar({
                                       ? 'bg-[#EEF2FF] text-[#4338CA]'
                                       : l.type === 'Texte'
                                         ? 'bg-[#FEF3C7] text-[#B45309]'
-                                        : 'bg-[#F1EFEA] text-[#6E6B65]'
+                                        : 'bg-muted text-muted-foreground'
                                   }`}
                                 >
                                   {l.type}
@@ -294,7 +294,7 @@ export function CourseStructureSidebar({
                                   disabled={lIdx === 0}
                                   onClick={() => void onReorderLesson(ch.id, l.id, 'up')}
                                   aria-label={`Monter ${l.title}`}
-                                  className="p-1 rounded text-[#6E6B65] hover:text-[#141413] disabled:opacity-25 cursor-pointer"
+                                  className="p-1 rounded text-muted-foreground hover:text-foreground disabled:opacity-25 cursor-pointer"
                                 >
                                   <ArrowUp className="w-3 h-3" />
                                 </button>
@@ -303,7 +303,7 @@ export function CourseStructureSidebar({
                                   disabled={lIdx === ch.lessons.length - 1}
                                   onClick={() => void onReorderLesson(ch.id, l.id, 'down')}
                                   aria-label={`Descendre ${l.title}`}
-                                  className="p-1 rounded text-[#6E6B65] hover:text-[#141413] disabled:opacity-25 cursor-pointer"
+                                  className="p-1 rounded text-muted-foreground hover:text-foreground disabled:opacity-25 cursor-pointer"
                                 >
                                   <ArrowDown className="w-3 h-3" />
                                 </button>
@@ -319,7 +319,7 @@ export function CourseStructureSidebar({
                           type="button"
                           disabled={busyKey === `${ch.id}:Vidéo`}
                           onClick={() => void handleQuickAdd(ch.id, 'Vidéo')}
-                          className="flex-1 h-7 px-2 rounded-lg border border-dashed border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-[11px] font-semibold text-[#6E6B65] hover:text-[#141413] flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                          className="flex-1 h-7 px-2 rounded-lg border border-dashed border-input hover:border-[#141413] hover:bg-white text-[11px] font-semibold text-muted-foreground hover:text-foreground flex items-center justify-center gap-1 transition-colors cursor-pointer"
                         >
                           <Play className="w-2.5 h-2.5" />
                           <span>+ Vidéo</span>
@@ -328,7 +328,7 @@ export function CourseStructureSidebar({
                           type="button"
                           disabled={busyKey === `${ch.id}:Texte`}
                           onClick={() => void handleQuickAdd(ch.id, 'Texte')}
-                          className="flex-1 h-7 px-2 rounded-lg border border-dashed border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-[11px] font-semibold text-[#6E6B65] hover:text-[#141413] flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                          className="flex-1 h-7 px-2 rounded-lg border border-dashed border-input hover:border-[#141413] hover:bg-white text-[11px] font-semibold text-muted-foreground hover:text-foreground flex items-center justify-center gap-1 transition-colors cursor-pointer"
                         >
                           <FileText className="w-2.5 h-2.5" />
                           <span>+ Texte</span>
@@ -337,7 +337,7 @@ export function CourseStructureSidebar({
                           type="button"
                           disabled={busyKey === `${ch.id}:Quiz`}
                           onClick={() => void handleQuickAdd(ch.id, 'Quiz')}
-                          className="flex-1 h-7 px-2 rounded-lg border border-dashed border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-[11px] font-semibold text-[#6E6B65] hover:text-[#141413] flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                          className="flex-1 h-7 px-2 rounded-lg border border-dashed border-input hover:border-[#141413] hover:bg-white text-[11px] font-semibold text-muted-foreground hover:text-foreground flex items-center justify-center gap-1 transition-colors cursor-pointer"
                         >
                           <HelpCircle className="w-2.5 h-2.5" />
                           <span>+ Quiz</span>
@@ -357,12 +357,12 @@ export function CourseStructureSidebar({
         open={Boolean(deleteChapterTarget)}
         onOpenChange={(o) => !o && setDeleteChapterTarget(null)}
       >
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Supprimer ce chapitre ?
             </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
+            <DialogDescription className="text-xs text-muted-foreground">
               Le chapitre « {deleteChapterTarget?.title} » et toutes ses leçons seront retirés.
             </DialogDescription>
           </DialogHeader>
@@ -371,7 +371,7 @@ export function CourseStructureSidebar({
               type="button"
               variant="outline"
               onClick={() => setDeleteChapterTarget(null)}
-              className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+              className="rounded-xl border-input text-xs font-bold cursor-pointer"
             >
               Annuler
             </Button>

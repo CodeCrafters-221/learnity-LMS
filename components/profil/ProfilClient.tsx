@@ -87,9 +87,9 @@ function ProfilWithPreloaded({
           role="status"
           aria-label="Chargement du profil"
         >
-          <div className="h-20 rounded-2xl bg-white border border-[#E8E5DE]" />
-          <div className="h-10 w-72 rounded-xl bg-[#E8E5DE]" />
-          <div className="h-64 rounded-2xl bg-white border border-[#E8E5DE]" />
+          <div className="h-20 rounded-2xl bg-white border border-border" />
+          <div className="h-10 w-72 rounded-xl bg-secondary" />
+          <div className="h-64 rounded-2xl bg-white border border-border" />
         </div>
       </LearnerShell>
     );
@@ -128,9 +128,9 @@ export function ProfilClient({
           role="status"
           aria-label="Chargement du profil"
         >
-          <div className="h-20 rounded-2xl bg-white border border-[#E8E5DE]" />
-          <div className="h-10 w-72 rounded-xl bg-[#E8E5DE]" />
-          <div className="h-64 rounded-2xl bg-white border border-[#E8E5DE]" />
+          <div className="h-20 rounded-2xl bg-white border border-border" />
+          <div className="h-10 w-72 rounded-xl bg-secondary" />
+          <div className="h-64 rounded-2xl bg-white border border-border" />
         </div>
       </LearnerShell>
     );
@@ -422,7 +422,7 @@ function ProfilInner({
   return (
     <LearnerShell>
       <div className="space-y-6 max-w-3xl">
-        <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">
+        <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
           Profil et paramètres
         </h1>
 
@@ -442,29 +442,29 @@ function ProfilInner({
           }}
           className="flex flex-col w-full gap-6"
         >
-          <TabsList className="inline-flex w-fit !h-10 items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+          <TabsList className="inline-flex w-fit !h-10 items-center gap-1 p-1 rounded-xl bg-muted">
             <TabsTrigger
               value="profil"
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
             >
               Profil
             </TabsTrigger>
             <TabsTrigger
               value="notifications"
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
             >
               Notifications
             </TabsTrigger>
             <TabsTrigger
               value="securite"
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
             >
               Compte et sécurité
             </TabsTrigger>
           </TabsList>
 
           <TabsContent value="profil" className="w-full space-y-6 mt-0">
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
               <CardContent className="p-6">
                 <form onSubmit={handleSaveProfile} className="space-y-5">
                   <div className="flex flex-wrap items-center gap-4">
@@ -490,7 +490,7 @@ function ProfilInner({
                       type="button"
                       variant="outline"
                       onClick={() => setShowColorPicker((v) => !v)}
-                      className="rounded-xl border-[#D8D4CC] text-xs font-bold text-[#141413] hover:border-[#141413] hover:bg-white cursor-pointer"
+                      className="rounded-xl border-input text-xs font-bold text-foreground hover:border-[#141413] hover:bg-white cursor-pointer"
                     >
                       Personnaliser l&apos;avatar
                     </Button>
@@ -514,7 +514,7 @@ function ProfilInner({
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="space-y-1.5">
-                      <Label htmlFor="prof-name" className="text-xs font-semibold text-[#6E6B65]">
+                      <Label htmlFor="prof-name" className="text-xs font-semibold text-muted-foreground">
                         Prénom et nom
                       </Label>
                       <Input
@@ -522,11 +522,11 @@ function ProfilInner({
                         type="text"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                        className="h-10 px-3 rounded-xl border-input text-sm"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="prof-email" className="text-xs font-semibold text-[#6E6B65]">
+                      <Label htmlFor="prof-email" className="text-xs font-semibold text-muted-foreground">
                         E-mail
                       </Label>
                       <Input
@@ -534,11 +534,11 @@ function ProfilInner({
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                        className="h-10 px-3 rounded-xl border-input text-sm"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="prof-goal" className="text-xs font-semibold text-[#6E6B65]">
+                      <Label htmlFor="prof-goal" className="text-xs font-semibold text-muted-foreground">
                         Objectif
                       </Label>
                       <Select
@@ -549,11 +549,11 @@ function ProfilInner({
                       >
                         <SelectTrigger
                           id="prof-goal"
-                          className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                          className="w-full !h-10 px-3 rounded-xl border-input bg-white text-sm"
                         >
                           <SelectValue>{goal}</SelectValue>
                         </SelectTrigger>
-                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                        <SelectContent className="rounded-xl border-border bg-white">
                           <SelectItem value="Devenir développeur front-end" className="text-sm">
                             Devenir développeur front-end
                           </SelectItem>
@@ -569,7 +569,7 @@ function ProfilInner({
                   </div>
 
                   <div className="max-w-xs space-y-1.5">
-                    <Label htmlFor="prof-level" className="text-xs font-semibold text-[#6E6B65]">
+                    <Label htmlFor="prof-level" className="text-xs font-semibold text-muted-foreground">
                       Niveau
                     </Label>
                     <Select
@@ -582,11 +582,11 @@ function ProfilInner({
                     >
                       <SelectTrigger
                         id="prof-level"
-                        className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                        className="w-full !h-10 px-3 rounded-xl border-input bg-white text-sm"
                       >
                         <SelectValue>{level}</SelectValue>
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectContent className="rounded-xl border-border bg-white">
                         <SelectItem value="Débutant" className="text-sm">
                           Débutant
                         </SelectItem>
@@ -601,7 +601,7 @@ function ProfilInner({
                   </div>
 
                   <div className="space-y-2">
-                    <p className="text-xs font-semibold text-[#6E6B65]">
+                    <p className="text-xs font-semibold text-muted-foreground">
                       Technologies qui t&apos;intéressent
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -617,7 +617,7 @@ function ProfilInner({
                             className={`px-3.5 h-8 rounded-full text-xs font-semibold cursor-pointer ${
                               active
                                 ? 'bg-[#141413] border-[#141413] text-white hover:bg-[#2A2926]'
-                                : 'bg-white border-[#D8D4CC] text-[#3D3B37] hover:border-[#141413]'
+                                : 'bg-white border-input text-[#3D3B37] hover:border-[#141413]'
                             }`}
                           >
                             {active ? '✓ ' : ''}
@@ -640,13 +640,13 @@ function ProfilInner({
             </Card>
 
             {/* Profil académique UNCHK */}
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
               <CardHeader className="px-6 pt-6 pb-2 flex flex-row items-center justify-between">
                 <div>
-                  <CardTitle className="text-base font-extrabold text-[#141413]">
+                  <CardTitle className="text-base font-extrabold text-foreground">
                     Profil académique
                   </CardTitle>
-                  <CardDescription className="text-xs text-[#6E6B65] mt-0.5">
+                  <CardDescription className="text-xs text-muted-foreground mt-0.5">
                     Sert à t&apos;afficher les UE de ton semestre dans Renforcement.
                   </CardDescription>
                 </div>
@@ -658,7 +658,7 @@ function ProfilInner({
                 <form onSubmit={handleSaveAcademic} className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="space-y-1.5">
-                      <Label htmlFor="acad-univ" className="text-xs font-semibold text-[#6E6B65]">
+                      <Label htmlFor="acad-univ" className="text-xs font-semibold text-muted-foreground">
                         Université
                       </Label>
                       <Select
@@ -669,11 +669,11 @@ function ProfilInner({
                       >
                         <SelectTrigger
                           id="acad-univ"
-                          className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                          className="w-full !h-10 px-3 rounded-xl border-input bg-white text-sm"
                         >
                           <SelectValue>{acadUniv}</SelectValue>
                         </SelectTrigger>
-                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                        <SelectContent className="rounded-xl border-border bg-white">
                           {UNIVERSITIES.map((u) => (
                             <SelectItem key={u} value={u} className="text-sm">
                               {u}
@@ -683,7 +683,7 @@ function ProfilInner({
                       </Select>
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="acad-fil" className="text-xs font-semibold text-[#6E6B65]">
+                      <Label htmlFor="acad-fil" className="text-xs font-semibold text-muted-foreground">
                         Filière
                       </Label>
                       <Select
@@ -694,11 +694,11 @@ function ProfilInner({
                       >
                         <SelectTrigger
                           id="acad-fil"
-                          className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                          className="w-full !h-10 px-3 rounded-xl border-input bg-white text-sm"
                         >
                           <SelectValue>{acadFiliere}</SelectValue>
                         </SelectTrigger>
-                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                        <SelectContent className="rounded-xl border-border bg-white">
                           {availableFilieres.map((fil) => (
                             <SelectItem key={fil} value={fil} className="text-sm">
                               {fil}
@@ -708,7 +708,7 @@ function ProfilInner({
                       </Select>
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="acad-lvl" className="text-xs font-semibold text-[#6E6B65]">
+                      <Label htmlFor="acad-lvl" className="text-xs font-semibold text-muted-foreground">
                         Niveau
                       </Label>
                       <Select
@@ -722,11 +722,11 @@ function ProfilInner({
                       >
                         <SelectTrigger
                           id="acad-lvl"
-                          className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                          className="w-full !h-10 px-3 rounded-xl border-input bg-white text-sm"
                         >
                           <SelectValue>{acadLevel}</SelectValue>
                         </SelectTrigger>
-                        <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                        <SelectContent className="rounded-xl border-border bg-white">
                           <SelectItem value="L1" className="text-sm">
                             L1
                           </SelectItem>
@@ -742,7 +742,7 @@ function ProfilInner({
                   </div>
 
                   <div className="max-w-[180px] space-y-1.5">
-                    <Label htmlFor="acad-sem" className="text-xs font-semibold text-[#6E6B65]">
+                    <Label htmlFor="acad-sem" className="text-xs font-semibold text-muted-foreground">
                       Semestre
                     </Label>
                     <Select
@@ -761,11 +761,11 @@ function ProfilInner({
                     >
                       <SelectTrigger
                         id="acad-sem"
-                        className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                        className="w-full !h-10 px-3 rounded-xl border-input bg-white text-sm"
                       >
                         <SelectValue>{acadSemester}</SelectValue>
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectContent className="rounded-xl border-border bg-white">
                         {SEMESTERS_BY_LEVEL[acadLevel].map((s) => (
                           <SelectItem key={s} value={s} className="text-sm">
                             {s}
@@ -779,7 +779,7 @@ function ProfilInner({
                     type="submit"
                     variant="outline"
                     loading={savingAction === 'academic'}
-                    className="px-5 h-10 rounded-xl border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413] cursor-pointer"
+                    className="px-5 h-10 rounded-xl border-input hover:border-[#141413] hover:bg-white text-xs font-bold text-foreground cursor-pointer"
                   >
                     Changer de semestre
                   </Button>
@@ -789,9 +789,9 @@ function ProfilInner({
           </TabsContent>
 
           <TabsContent value="notifications" className="mt-0">
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
               <CardHeader className="px-6 pt-6 pb-2">
-                <CardTitle className="text-base font-extrabold text-[#141413]">
+                <CardTitle className="text-base font-extrabold text-foreground">
                   Préférences de notifications
                 </CardTitle>
               </CardHeader>
@@ -800,7 +800,7 @@ function ProfilInner({
                   <div className="flex items-center justify-between gap-4 py-2">
                     <Label
                       htmlFor="notif-reminders"
-                      className="text-sm font-normal text-[#141413] cursor-pointer"
+                      className="text-sm font-normal text-foreground cursor-pointer"
                     >
                       Rappels d&apos;échéance d&apos;abonnement (J‑3 et grâce)
                     </Label>
@@ -814,7 +814,7 @@ function ProfilInner({
                   <div className="flex items-center justify-between gap-4 py-2">
                     <Label
                       htmlFor="notif-lives"
-                      className="text-sm font-normal text-[#141413] cursor-pointer"
+                      className="text-sm font-normal text-foreground cursor-pointer"
                     >
                       Rappels des séances live Google Meet (la veille)
                     </Label>
@@ -828,7 +828,7 @@ function ProfilInner({
                   <div className="flex items-center justify-between gap-4 py-2">
                     <Label
                       htmlFor="notif-replies"
-                      className="text-sm font-normal text-[#141413] cursor-pointer"
+                      className="text-sm font-normal text-foreground cursor-pointer"
                     >
                       Réponses à mes questions sur les leçons
                     </Label>
@@ -842,7 +842,7 @@ function ProfilInner({
                   <div className="flex items-center justify-between gap-4 py-2">
                     <Label
                       htmlFor="notif-weekly"
-                      className="text-sm font-normal text-[#141413] cursor-pointer"
+                      className="text-sm font-normal text-foreground cursor-pointer"
                     >
                       Conseil tech de la semaine (dimanche soir)
                     </Label>
@@ -866,9 +866,9 @@ function ProfilInner({
           </TabsContent>
 
           <TabsContent value="securite" className="mt-0 space-y-6">
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
               <CardHeader className="px-6 pt-6 pb-2">
-                <CardTitle className="text-base font-extrabold text-[#141413]">
+                <CardTitle className="text-base font-extrabold text-foreground">
                   Mot de passe
                 </CardTitle>
               </CardHeader>
@@ -878,7 +878,7 @@ function ProfilInner({
                   className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end"
                 >
                   <div className="space-y-1.5">
-                    <Label htmlFor="cur-pw" className="text-xs font-semibold text-[#6E6B65]">
+                    <Label htmlFor="cur-pw" className="text-xs font-semibold text-muted-foreground">
                       Mot de passe actuel
                     </Label>
                     <Input
@@ -888,11 +888,11 @@ function ProfilInner({
                       onChange={(e) => setCurrentPassword(e.target.value)}
                       required
                       placeholder="••••••••"
-                      className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                      className="h-10 px-3 rounded-xl border-input text-sm"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="nxt-pw" className="text-xs font-semibold text-[#6E6B65]">
+                    <Label htmlFor="nxt-pw" className="text-xs font-semibold text-muted-foreground">
                       Nouveau mot de passe (min. 8 caractères)
                     </Label>
                     <Input
@@ -903,7 +903,7 @@ function ProfilInner({
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                      className="h-10 px-3 rounded-xl border-input text-sm"
                     />
                   </div>
                   <div>
@@ -919,9 +919,9 @@ function ProfilInner({
               </CardContent>
             </Card>
 
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
               <CardHeader className="px-6 pt-6 pb-2">
-                <CardTitle className="text-base font-extrabold text-[#141413]">
+                <CardTitle className="text-base font-extrabold text-foreground">
                   Compte et sécurité
                 </CardTitle>
               </CardHeader>
@@ -931,7 +931,7 @@ function ProfilInner({
                     type="button"
                     variant="outline"
                     onClick={handleExportData}
-                    className="px-4 h-10 rounded-xl border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413] cursor-pointer"
+                    className="px-4 h-10 rounded-xl border-input hover:border-[#141413] hover:bg-white text-xs font-bold text-foreground cursor-pointer"
                   >
                     Exporter mes données (JSON · Loi CDP 2008-12)
                   </Button>
@@ -1005,7 +1005,7 @@ function ProfilInner({
                           setDeleteDialogOpen(false);
                           setDeleteConfirmText('');
                         }}
-                        className="px-4 h-9 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                        className="px-4 h-9 rounded-xl border-input text-xs font-bold cursor-pointer"
                       >
                         Annuler
                       </Button>

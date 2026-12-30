@@ -29,15 +29,15 @@ import {
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import dynamic from 'next/dynamic';
 import { CheckpointTimeline } from '@/components/lab/CheckpointTimeline';
 import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
-
-// Panneau tuteur IA : chunk chargé seulement à la première ouverture (clic).
-const LabAiTutorPanel = dynamic(
-  () => import('@/components/lab/LabAiTutorPanel').then((mod) => mod.LabAiTutorPanel),
-  { ssr: false }
-);
+import {
+  DynamicLabAiTutorPanel as LabAiTutorPanel,
+  DynamicReactSandpackRunner as ReactSandpackRunner,
+  LabViewportToggle,
+  isReactPracticeWorkspace,
+  workspaceFilesToSandpackFiles,
+} from '@/components/lab/studio-shared';
 import {
   LabLayoutSwitcher,
   readStoredLabLayout,
@@ -1356,7 +1356,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
 
         {/* Right Pane: Single Unified Output Panel (Aperçu / Console / Tests) */}
         <section
-          className={`flex-1 min-w-0 flex-col bg-[#FAF8F5] text-[#141413] ${
+          className={`flex-1 min-w-0 flex-col bg-background text-foreground ${
             layoutPreset === 'result' ? 'lg:max-w-none' : 'lg:max-w-[46%]'
           } ${
             mobilePane === 'code' ? 'hidden' : 'flex'
@@ -1365,7 +1365,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
           }`}
         >
           {/* Output Tabs */}
-          <div className="shrink-0 h-10 bg-white border-b border-[#E8E5DE] px-3 flex items-center justify-between gap-2">
+          <div className="shrink-0 h-10 bg-white border-b border-border px-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -1373,7 +1373,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
                 className={`h-7 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                   outputTab === 'preview'
                     ? 'bg-[#141413] text-white'
-                    : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
+                    : 'text-muted-foreground hover:bg-muted'
                 }`}
               >
                 <Eye className="w-3.5 h-3.5" />
@@ -1385,7 +1385,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
                 className={`h-7 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                   outputTab === 'console'
                     ? 'bg-[#141413] text-white'
-                    : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
+                    : 'text-muted-foreground hover:bg-muted'
                 }`}
               >
                 <Terminal className="w-3.5 h-3.5" />
@@ -1402,7 +1402,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
                 className={`h-7 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                   outputTab === 'tests'
                     ? 'bg-[#141413] text-white'
-                    : 'text-[#6E6B65] hover:bg-[#F3F0EA]'
+                    : 'text-muted-foreground hover:bg-muted'
                 }`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1411,7 +1411,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
                   className={`text-[10px] font-mono px-1 rounded ${
                     execution?.allPassed
                       ? 'bg-emerald-500/20 text-emerald-700'
-                      : 'bg-[#F3F0EA] text-[#6E6B65]'
+                      : 'bg-muted text-muted-foreground'
                   }`}
                 >
                   {passedCount}/{totalTests}
@@ -1420,50 +1420,40 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
             </div>
 
             {outputTab === 'preview' && (
-              <div className="flex items-center gap-1 bg-[#F3F0EA] p-0.5 rounded-lg">
-                <button
-                  type="button"
-                  onClick={() => setPreviewViewport('desktop')}
-                  className={`w-6 h-6 rounded-md inline-flex items-center justify-center cursor-pointer ${
-                    previewViewport === 'desktop'
-                      ? 'bg-white text-[#141413] shadow-xs'
-                      : 'text-[#6E6B65]'
-                  }`}
-                  title="Vue bureau"
-                  aria-label="Vue bureau"
-                >
-                  <Monitor className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewViewport('mobile')}
-                  className={`w-6 h-6 rounded-md inline-flex items-center justify-center cursor-pointer ${
-                    previewViewport === 'mobile'
-                      ? 'bg-white text-[#141413] shadow-xs'
-                      : 'text-[#6E6B65]'
-                  }`}
-                  title="Vue mobile"
-                  aria-label="Vue mobile"
-                >
-                  <Smartphone className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <LabViewportToggle
+                viewport={previewViewport}
+                onChange={setPreviewViewport}
+              />
             )}
           </div>
 
           {/* Output Content */}
           <div className="flex-1 min-h-0 overflow-auto">
             {outputTab === 'preview' && (
-              <div className="w-full h-full flex items-stretch justify-center p-3 bg-[#F3F0EA]">
-                <iframe
-                  title="Aperçu en direct"
-                  sandbox="allow-scripts"
-                  srcDoc={previewDoc}
-                  className={`h-full bg-white rounded-xl border border-[#E8E5DE] transition-all duration-200 ${
-                    previewViewport === 'mobile' ? 'w-[375px] max-w-full' : 'w-full'
-                  }`}
+              isReactPracticeWorkspace({
+                category: props.category,
+                tags: props.tags,
+                files,
+              }) ? (
+                <ReactSandpackRunner
+                  files={workspaceFilesToSandpackFiles(files, props.primaryLanguage)}
+                  useTailwind={true}
+                  outputTab="preview"
+                  viewportMode={previewViewport}
+                  runNonce={0}
                 />
-              </div>
+              ) : (
+                <div className="w-full h-full flex items-stretch justify-center p-3 bg-muted">
+                  <iframe
+                    title="Aperçu en direct"
+                    sandbox="allow-scripts"
+                    srcDoc={previewDoc}
+                    className={`h-full bg-white rounded-xl border border-border transition-all duration-200 ${
+                      previewViewport === 'mobile' ? 'w-[375px] max-w-full' : 'w-full'
+                    }`}
+                  />
+                </div>
+              )
             )}
 
             {outputTab === 'console' && (
@@ -1527,8 +1517,8 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
             {outputTab === 'tests' && (
               <div className="p-4 space-y-3">
                 {!execution ? (
-                  <div className="rounded-xl bg-white border border-[#E8E5DE] p-4 space-y-2 text-xs text-[#6E6B65]">
-                    <p className="font-semibold text-[#141413]">
+                  <div className="rounded-xl bg-white border border-border p-4 space-y-2 text-xs text-muted-foreground">
+                    <p className="font-semibold text-foreground">
                       {props.tests.length} test(s) prêt(s) à vérifier
                     </p>
                     <p>
@@ -1564,7 +1554,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
                       {execution.testResults.map((tr) => (
                         <li
                           key={tr.id}
-                          className="rounded-xl bg-white border border-[#E8E5DE] p-3 flex items-start gap-2.5 text-xs"
+                          className="rounded-xl bg-white border border-border p-3 flex items-start gap-2.5 text-xs"
                         >
                           {tr.passed ? (
                             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -1572,8 +1562,8 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
                             <XCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
                           )}
                           <div className="min-w-0 space-y-0.5">
-                            <p className="font-semibold text-[#141413]">{tr.label}</p>
-                            <p className="text-[#6E6B65]">{tr.message}</p>
+                            <p className="font-semibold text-foreground">{tr.label}</p>
+                            <p className="text-muted-foreground">{tr.message}</p>
                             {!tr.passed && tr.hint && (
                               <p className="text-[#FF5218] pt-0.5">
                                 Indice : {tr.hint}

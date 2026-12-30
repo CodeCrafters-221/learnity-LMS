@@ -66,7 +66,7 @@ export function SidebarAccountMenu({
               'w-56 rounded-2xl p-2 shadow-xl outline-none border space-y-1',
               isDark
                 ? 'bg-[#1B1A18] border-[#2F2D29] text-white'
-                : 'bg-white border-[#E5E0D7] text-[#141413]'
+                : 'bg-white border-[#E5E0D7] text-foreground'
             )}
           >
             {links.length > 0 && (
@@ -85,7 +85,7 @@ export function SidebarAccountMenu({
                         'flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors',
                         isDark
                           ? 'text-[#B5B0A8] hover:text-white hover:bg-[#262421]'
-                          : 'text-[#4A4741] hover:text-[#141413] hover:bg-[#F5F2EC]'
+                          : 'text-[#4A4741] hover:text-foreground hover:bg-muted'
                       )}
                     >
                       <Icon className="w-3.5 h-3.5 shrink-0 opacity-80" />
@@ -99,7 +99,7 @@ export function SidebarAccountMenu({
             {showThemeToggle && (
               <>
                 {links.length > 0 && (
-                  <Separator className={isDark ? 'bg-[#2C2A27]' : 'bg-[#ECE8E0]'} />
+                  <Separator className={isDark ? 'bg-[#2C2A27]' : 'bg-secondary'} />
                 )}
                 <ThemeToggle variant="row" surface={isDark ? 'dark' : 'default'} />
               </>
@@ -107,7 +107,7 @@ export function SidebarAccountMenu({
 
             {onLogout && (
               <>
-                <Separator className={isDark ? 'bg-[#2C2A27]' : 'bg-[#ECE8E0]'} />
+                <Separator className={isDark ? 'bg-[#2C2A27]' : 'bg-secondary'} />
                 <button
                   type="button"
                   disabled={loggingOut}

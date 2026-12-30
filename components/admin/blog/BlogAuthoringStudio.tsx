@@ -135,7 +135,7 @@ export function BlogAuthoringStudio({
 
   if (initialPostId && existingPost === undefined) {
     return (
-      <div className="min-h-[60vh] flex items-center justify-center text-xs text-[#6E6B65] gap-2">
+      <div className="min-h-[60vh] flex items-center justify-center text-xs text-muted-foreground gap-2">
         <Loader2 className="w-4 h-4 animate-spin text-[#FF5218]" />
         Chargement de l’article…
       </div>
@@ -145,8 +145,8 @@ export function BlogAuthoringStudio({
   if (initialPostId && existingPost === null) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-center">
-        <h1 className="text-lg font-extrabold text-[#141413]">Article introuvable</h1>
-        <p className="text-xs text-[#6E6B65]">
+        <h1 className="text-lg font-extrabold text-foreground">Article introuvable</h1>
+        <p className="text-xs text-muted-foreground">
           Cet article n’existe plus ou a été supprimé.
         </p>
         <Button
@@ -742,32 +742,32 @@ function BlogAuthoringStudioEditor({
   return (
     <div className="space-y-4">
       {/* Top Sticky Studio Toolbar */}
-      <div className="sticky top-0 z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-[#FAF8F5]/95 backdrop-blur border-b border-[#E8E5DE]">
+      <div className="sticky top-0 z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-background/95 backdrop-blur border-b border-border">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href="/admin/gestion?tab=blog"
-              className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#E2DFD7] text-[#3D3B37] hover:border-[#141413] shrink-0 transition-colors"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-border text-[#3D3B37] hover:border-[#141413] shrink-0 transition-colors"
               title="Retour à la liste des articles"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-extrabold text-[#141413] truncate">
+                <span className="text-sm font-extrabold text-foreground truncate">
                   Studio Blog IA
                 </span>
                 <Badge
                   className={
                     draft.status === 'published'
                       ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-[10px] font-bold'
-                      : 'bg-[#F1EFEA] text-[#5C5953] border border-[#D8D4CC] text-[10px] font-bold'
+                      : 'bg-muted text-[#5C5953] border border-input text-[10px] font-bold'
                   }
                 >
                   {draft.status === 'published' ? 'Publié' : 'Brouillon'}
                 </Badge>
               </div>
-              <div className="flex items-center gap-2 text-[11px] text-[#6E6B65]">
+              <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                 <span className="tabular-nums">{wordCount} mots</span>
                 <span>·</span>
                 <span>{draft.readTime}</span>
@@ -802,7 +802,7 @@ function BlogAuthoringStudioEditor({
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Ghost-text toggle */}
-            <label className="hidden sm:inline-flex items-center gap-2 h-8 px-2.5 rounded-xl bg-white border border-[#E2DFD7] text-[11px] font-semibold text-[#3D3B37] cursor-pointer">
+            <label className="hidden sm:inline-flex items-center gap-2 h-8 px-2.5 rounded-xl bg-white border border-border text-[11px] font-semibold text-[#3D3B37] cursor-pointer">
               <Switch
                 checked={ghostEnabled}
                 onCheckedChange={setGhostEnabled}
@@ -817,7 +817,7 @@ function BlogAuthoringStudioEditor({
                 variant="outline"
                 size="sm"
                 onClick={handleRestoreArticleSnapshot}
-                className="h-8 rounded-xl border-[#D8D4CC] bg-white text-[11px] font-bold cursor-pointer"
+                className="h-8 rounded-xl border-input bg-white text-[11px] font-bold cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3 mr-1" />
                 Restaurer avant IA
@@ -842,7 +842,7 @@ function BlogAuthoringStudioEditor({
                   size="sm"
                   disabled={metaLoading}
                   onClick={() => void handleAutoFillMetadata()}
-                  className="h-8 px-3 rounded-xl border-[#D8D4CC] bg-white hover:border-[#141413] text-[11px] font-bold cursor-pointer"
+                  className="h-8 px-3 rounded-xl border-input bg-white hover:border-[#141413] text-[11px] font-bold cursor-pointer"
                 >
                   {metaLoading ? (
                     <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
@@ -870,7 +870,7 @@ function BlogAuthoringStudioEditor({
               size="sm"
               disabled={isStreaming || saveState === 'saving'}
               onClick={() => void persistToConvex('draft', true)}
-              className="h-8 px-3 rounded-xl border-[#D8D4CC] bg-white text-[11px] font-bold cursor-pointer"
+              className="h-8 px-3 rounded-xl border-input bg-white text-[11px] font-bold cursor-pointer"
             >
               <Save className="w-3.5 h-3.5 mr-1" />
               Brouillon
@@ -889,12 +889,12 @@ function BlogAuthoringStudioEditor({
         </div>
 
         {/* Mobile/Tablet View Switcher */}
-        <div className="mt-3 grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#EFECE6] lg:hidden">
+        <div className="mt-3 grid grid-cols-2 gap-1 p-1 rounded-xl bg-muted lg:hidden">
           <button
             type="button"
             onClick={() => setMobileView('editor')}
             className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-              mobileView === 'editor' ? 'bg-white text-[#141413] shadow-xs' : 'text-[#6E6B65]'
+              mobileView === 'editor' ? 'bg-white text-foreground shadow-xs' : 'text-muted-foreground'
             }`}
           >
             <PenLine className="w-3.5 h-3.5" />
@@ -904,7 +904,7 @@ function BlogAuthoringStudioEditor({
             type="button"
             onClick={() => setMobileView('preview')}
             className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-              mobileView === 'preview' ? 'bg-white text-[#141413] shadow-xs' : 'text-[#6E6B65]'
+              mobileView === 'preview' ? 'bg-white text-foreground shadow-xs' : 'text-muted-foreground'
             }`}
           >
             <Eye className="w-3.5 h-3.5" />
@@ -922,7 +922,7 @@ function BlogAuthoringStudioEditor({
           }`}
         >
           {/* Main Article Header Card */}
-          <div className="rounded-2xl bg-white border border-[#E8E5DE] p-5 space-y-4">
+          <div className="rounded-2xl bg-white border border-border p-5 space-y-4">
             <div className="space-y-1.5">
               <Label className="text-[11px] font-bold uppercase tracking-wider text-[#7A766F]">
                 Titre de l’article
@@ -932,7 +932,7 @@ function BlogAuthoringStudioEditor({
                 disabled={articleStreaming}
                 onChange={(e) => applyDraftUpdate((p) => ({ ...p, title: e.target.value }))}
                 placeholder="Ex. Comprendre async/await avec un exemple concret en JS"
-                className="h-11 bg-[#FAF8F5] border-[#D8D4CC] rounded-xl text-base font-extrabold text-[#141413]"
+                className="h-11 bg-background border-input rounded-xl text-base font-extrabold text-foreground"
               />
             </div>
 
@@ -948,7 +948,7 @@ function BlogAuthoringStudioEditor({
                   applyDraftUpdate((p) => ({ ...p, excerpt: e.target.value }))
                 }
                 placeholder="1 à 2 phrases qui donnent envie de lire l’article…"
-                className="bg-[#FAF8F5] border-[#D8D4CC] rounded-xl text-xs leading-relaxed"
+                className="bg-background border-input rounded-xl text-xs leading-relaxed"
               />
             </div>
 
@@ -962,7 +962,7 @@ function BlogAuthoringStudioEditor({
                     onChange={(e) =>
                       applyDraftUpdate((p) => ({ ...p, category: e.target.value }))
                     }
-                    className="w-full h-9 appearance-none rounded-xl border border-[#D8D4CC] bg-white pl-3 pr-8 text-xs font-semibold text-[#141413] cursor-pointer"
+                    className="w-full h-9 appearance-none rounded-xl border border-input bg-white pl-3 pr-8 text-xs font-semibold text-foreground cursor-pointer"
                   >
                     {BLOG_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -986,7 +986,7 @@ function BlogAuthoringStudioEditor({
                         associatedCourseSlug: e.target.value,
                       }))
                     }
-                    className="w-full h-9 appearance-none rounded-xl border border-[#D8D4CC] bg-white pl-3 pr-8 text-xs font-semibold text-[#141413] cursor-pointer"
+                    className="w-full h-9 appearance-none rounded-xl border border-input bg-white pl-3 pr-8 text-xs font-semibold text-foreground cursor-pointer"
                   >
                     <option value="">Aucun cours associé</option>
                     {courses.map((c) => (
@@ -1001,11 +1001,11 @@ function BlogAuthoringStudioEditor({
             </div>
 
             {/* Collapsible Appearance & Slug */}
-            <div className="border-t border-[#F1EFEA] pt-3">
+            <div className="border-t border-border pt-3">
               <button
                 type="button"
                 onClick={() => setSettingsOpen((prev) => !prev)}
-                className="w-full flex items-center justify-between text-xs font-bold text-[#5C5953] hover:text-[#141413] cursor-pointer"
+                className="w-full flex items-center justify-between text-xs font-bold text-[#5C5953] hover:text-foreground cursor-pointer"
               >
                 <span>Apparence, slug, tags &amp; lecture</span>
                 {settingsOpen ? (
@@ -1025,7 +1025,7 @@ function BlogAuthoringStudioEditor({
                         applyDraftUpdate((p) => ({ ...p, slug: e.target.value }))
                       }
                       placeholder="auto-généré depuis le titre"
-                      className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs font-mono"
+                      className="h-9 bg-white border-input rounded-xl text-xs font-mono"
                     />
                   </div>
 
@@ -1037,7 +1037,7 @@ function BlogAuthoringStudioEditor({
                         applyDraftUpdate((p) => ({ ...p, iconText: e.target.value }))
                       }
                       placeholder="</>"
-                      className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs font-mono"
+                      className="h-9 bg-white border-input rounded-xl text-xs font-mono"
                     />
                   </div>
 
@@ -1056,8 +1056,8 @@ function BlogAuthoringStudioEditor({
                             }
                             className={`inline-flex items-center gap-2 h-8 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
                               active
-                                ? 'border-[#141413] bg-[#FAF8F5] text-[#141413]'
-                                : 'border-[#E2DFD7] bg-white text-[#5C5953] hover:border-[#BDB8AD]'
+                                ? 'border-[#141413] bg-background text-foreground'
+                                : 'border-border bg-white text-[#5C5953] hover:border-[#BDB8AD]'
                             }`}
                           >
                             <span
@@ -1089,7 +1089,7 @@ function BlogAuthoringStudioEditor({
                         }));
                       }}
                       placeholder="JavaScript, React, Débutant"
-                      className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs"
+                      className="h-9 bg-white border-input rounded-xl text-xs"
                     />
                   </div>
 
@@ -1101,7 +1101,7 @@ function BlogAuthoringStudioEditor({
                       onChange={(e) =>
                         applyDraftUpdate((p) => ({ ...p, readTime: e.target.value }))
                       }
-                      className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs"
+                      className="h-9 bg-white border-input rounded-xl text-xs"
                     />
                   </div>
 
@@ -1128,11 +1128,11 @@ function BlogAuthoringStudioEditor({
             </div>
 
             {/* Collapsible SEO Drawer */}
-            <div className="border-t border-[#F1EFEA] pt-3">
+            <div className="border-t border-border pt-3">
               <button
                 type="button"
                 onClick={() => setSeoOpen((prev) => !prev)}
-                className="w-full flex items-center justify-between text-xs font-bold text-[#5C5953] hover:text-[#141413] cursor-pointer"
+                className="w-full flex items-center justify-between text-xs font-bold text-[#5C5953] hover:text-foreground cursor-pointer"
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Globe className="w-3.5 h-3.5 text-[#FF5218]" />
@@ -1168,7 +1168,7 @@ function BlogAuthoringStudioEditor({
                         }))
                       }
                       placeholder="Titre optimisé pour Google"
-                      className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs"
+                      className="h-9 bg-white border-input rounded-xl text-xs"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1188,7 +1188,7 @@ function BlogAuthoringStudioEditor({
                         }))
                       }
                       placeholder="Description affichée dans les résultats de recherche…"
-                      className="bg-white border-[#D8D4CC] rounded-xl text-xs"
+                      className="bg-white border-input rounded-xl text-xs"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1212,7 +1212,7 @@ function BlogAuthoringStudioEditor({
                         }));
                       }}
                       placeholder="tutoriel javascript, apprendre code sénégal…"
-                      className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs"
+                      className="h-9 bg-white border-input rounded-xl text-xs"
                     />
                   </div>
                 </div>
@@ -1223,7 +1223,7 @@ function BlogAuthoringStudioEditor({
           {/* Sections Editor */}
           <div className="space-y-3">
             <div className="flex items-center justify-between px-1">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
                 Sections ({draft.sections.length})
               </p>
               <Button
@@ -1237,7 +1237,7 @@ function BlogAuthoringStudioEditor({
                     sections: [...prev.sections, { heading: '', body: '' }],
                   }))
                 }
-                className="h-8 rounded-xl border-[#D8D4CC] bg-white text-xs font-bold cursor-pointer"
+                className="h-8 rounded-xl border-input bg-white text-xs font-bold cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5 mr-1" />
                 Ajouter une section

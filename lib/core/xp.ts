@@ -1,11 +1,12 @@
+import { XP_REWARD_AMOUNTS } from './gamification-engine';
 import type { XpEvent } from './types';
 
 export const XP_REWARDS = {
-  lesson_complete: 10,
-  quiz_pass: 50,
-  quiz_perfect: 20,
+  lesson_complete: XP_REWARD_AMOUNTS.lesson_complete,
+  quiz_pass: XP_REWARD_AMOUNTS.quiz_pass,
+  quiz_perfect: XP_REWARD_AMOUNTS.quiz_perfect,
   final_test: 100,
-  exercise_done: 20,
+  exercise_done: XP_REWARD_AMOUNTS.exercise_done,
   course_complete: 200,
   mock_exam: 50,
 } as const;

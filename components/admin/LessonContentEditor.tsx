@@ -493,12 +493,12 @@ export function LessonContentEditor({
     <div className="space-y-2.5 pt-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
-          <Label htmlFor="ed-markdown" className="text-xs font-bold text-[#141413]">
+          <Label htmlFor="ed-markdown" className="text-xs font-bold text-foreground">
             {isTextLesson
               ? 'Contenu complet de la leçon (sections, explications, code & illustrations)'
               : 'Contenu écrit détaillé, blocs de code & illustrations (optionnel)'}
           </Label>
-          <p className="text-[11px] text-[#6E6B65]">
+          <p className="text-[11px] text-muted-foreground">
             {isBlocksMode
               ? 'Mode blocs actif : glisse les poignées ou utilise ↑ ↓ pour déplacer tes illustrations où tu veux.'
               : (
@@ -518,7 +518,7 @@ export function LessonContentEditor({
               variant="outline"
               size="sm"
               onClick={() => onChange(LESSON_TEMPLATE)}
-              className="h-8 px-2.5 rounded-lg border-[#D8D4CC] text-[11px] font-semibold text-[#141413] hover:border-[#FF5218] cursor-pointer gap-1.5"
+              className="h-8 px-2.5 rounded-lg border-input text-[11px] font-semibold text-foreground hover:border-[#FF5218] cursor-pointer gap-1.5"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
               <span>Modèle de leçon</span>
@@ -530,19 +530,19 @@ export function LessonContentEditor({
               variant="outline"
               size="sm"
               onClick={collapseToPlainMarkdown}
-              className="h-8 px-2.5 rounded-lg border-[#D8D4CC] text-[11px] font-semibold text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+              className="h-8 px-2.5 rounded-lg border-input text-[11px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
             >
               Mode texte simple
             </Button>
           )}
-          <div className="inline-flex rounded-lg border border-[#E8E5DE] bg-[#FAF8F5] p-0.5">
+          <div className="inline-flex rounded-lg border border-border bg-background p-0.5">
             <button
               type="button"
               onClick={() => setViewMode('edit')}
               className={`px-2.5 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                 viewMode === 'edit'
-                  ? 'bg-white text-[#141413] shadow-xs'
-                  : 'text-[#6E6B65] hover:text-[#141413]'
+                  ? 'bg-white text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               <Pencil className="w-3 h-3" />
@@ -553,8 +553,8 @@ export function LessonContentEditor({
               onClick={() => setViewMode('preview')}
               className={`px-2.5 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                 viewMode === 'preview'
-                  ? 'bg-white text-[#141413] shadow-xs'
-                  : 'text-[#6E6B65] hover:text-[#141413]'
+                  ? 'bg-white text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               <Eye className="w-3 h-3" />
@@ -565,8 +565,8 @@ export function LessonContentEditor({
               onClick={() => setViewMode('split')}
               className={`hidden md:inline-flex px-2.5 py-1 rounded-md text-[11px] font-semibold items-center gap-1 cursor-pointer transition-colors ${
                 viewMode === 'split'
-                  ? 'bg-white text-[#141413] shadow-xs'
-                  : 'text-[#6E6B65] hover:text-[#141413]'
+                  ? 'bg-white text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               <Columns2 className="w-3 h-3" />
@@ -578,14 +578,14 @@ export function LessonContentEditor({
 
       {/* Classic Formatting Toolbar (when not in blocks mode) */}
       {!isBlocksMode && viewMode !== 'preview' && (
-        <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5]">
+        <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl border border-border bg-background">
           <Button
             type="button"
             variant="ghost"
             size="sm"
             title="Titre de section (H2)"
             onClick={() => insertLinePrefix('## ', 'Titre de section')}
-            className="h-7 px-2 rounded-lg text-xs font-semibold text-[#141413] hover:bg-white cursor-pointer"
+            className="h-7 px-2 rounded-lg text-xs font-semibold text-foreground hover:bg-white cursor-pointer"
           >
             <Heading2 className="w-3.5 h-3.5" />
           </Button>
@@ -595,12 +595,12 @@ export function LessonContentEditor({
             size="sm"
             title="Sous-titre (H3)"
             onClick={() => insertLinePrefix('### ', 'Sous-section')}
-            className="h-7 px-2 rounded-lg text-xs font-semibold text-[#141413] hover:bg-white cursor-pointer"
+            className="h-7 px-2 rounded-lg text-xs font-semibold text-foreground hover:bg-white cursor-pointer"
           >
             <Heading3 className="w-3.5 h-3.5" />
           </Button>
 
-          <span className="w-px h-4 bg-[#E0DCD3] mx-0.5" />
+          <span className="w-px h-4 bg-secondary mx-0.5" />
 
           <Button
             type="button"
@@ -608,7 +608,7 @@ export function LessonContentEditor({
             size="sm"
             title="Gras"
             onClick={() => applySnippet('**', '**', 'texte important')}
-            className="h-7 px-2 rounded-lg text-xs font-semibold text-[#141413] hover:bg-white cursor-pointer"
+            className="h-7 px-2 rounded-lg text-xs font-semibold text-foreground hover:bg-white cursor-pointer"
           >
             <Bold className="w-3.5 h-3.5" />
           </Button>
@@ -618,7 +618,7 @@ export function LessonContentEditor({
             size="sm"
             title="Italique"
             onClick={() => applySnippet('*', '*', 'texte en italique')}
-            className="h-7 px-2 rounded-lg text-xs font-semibold text-[#141413] hover:bg-white cursor-pointer"
+            className="h-7 px-2 rounded-lg text-xs font-semibold text-foreground hover:bg-white cursor-pointer"
           >
             <Italic className="w-3.5 h-3.5" />
           </Button>
@@ -628,12 +628,12 @@ export function LessonContentEditor({
             size="sm"
             title="Code en ligne"
             onClick={() => applySnippet('`', '`', 'maVariable')}
-            className="h-7 px-2 rounded-lg text-xs font-semibold text-[#141413] hover:bg-white cursor-pointer"
+            className="h-7 px-2 rounded-lg text-xs font-semibold text-foreground hover:bg-white cursor-pointer"
           >
             <Code className="w-3.5 h-3.5" />
           </Button>
 
-          <span className="w-px h-4 bg-[#E0DCD3] mx-0.5" />
+          <span className="w-px h-4 bg-secondary mx-0.5" />
 
           <Button
             type="button"
@@ -641,7 +641,7 @@ export function LessonContentEditor({
             size="sm"
             title="Liste à puces"
             onClick={() => insertLinePrefix('- ', 'Élément de liste')}
-            className="h-7 px-2 rounded-lg text-xs font-semibold text-[#141413] hover:bg-white cursor-pointer"
+            className="h-7 px-2 rounded-lg text-xs font-semibold text-foreground hover:bg-white cursor-pointer"
           >
             <List className="w-3.5 h-3.5" />
           </Button>
@@ -651,7 +651,7 @@ export function LessonContentEditor({
             size="sm"
             title="Liste numérotée"
             onClick={() => insertLinePrefix('1. ', 'Première étape')}
-            className="h-7 px-2 rounded-lg text-xs font-semibold text-[#141413] hover:bg-white cursor-pointer"
+            className="h-7 px-2 rounded-lg text-xs font-semibold text-foreground hover:bg-white cursor-pointer"
           >
             <ListOrdered className="w-3.5 h-3.5" />
           </Button>
@@ -661,16 +661,16 @@ export function LessonContentEditor({
             size="sm"
             title="Encadré / Astuce"
             onClick={() => insertLinePrefix('> ', 'Astuce ou remarque clé pour les étudiants.')}
-            className="h-7 px-2 rounded-lg text-xs font-semibold text-[#141413] hover:bg-white cursor-pointer"
+            className="h-7 px-2 rounded-lg text-xs font-semibold text-foreground hover:bg-white cursor-pointer"
           >
             <Quote className="w-3.5 h-3.5" />
           </Button>
 
-          <span className="w-px h-4 bg-[#E0DCD3] mx-0.5" />
+          <span className="w-px h-4 bg-secondary mx-0.5" />
 
           <div className="flex flex-wrap items-center gap-1.5 ml-auto">
             <Select value={codeLang} onValueChange={(v) => v && setCodeLang(v)}>
-              <SelectTrigger className="h-7 w-[108px] px-2 rounded-lg border-[#D8D4CC] bg-white text-[11px] font-mono">
+              <SelectTrigger className="h-7 w-[108px] px-2 rounded-lg border-input bg-white text-[11px] font-mono">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -686,7 +686,7 @@ export function LessonContentEditor({
               variant="outline"
               size="sm"
               onClick={openAddImageFromMarkdown}
-              className="h-7 px-2.5 rounded-lg border-[#D8D4CC] bg-white text-[#141413] hover:border-[#FF5218] hover:text-[#D94312] text-[11px] font-bold cursor-pointer gap-1"
+              className="h-7 px-2.5 rounded-lg border-input bg-white text-foreground hover:border-[#FF5218] hover:text-[#D94312] text-[11px] font-bold cursor-pointer gap-1"
               title="Ajouter une illustration avec découpage manuel (sans IA)"
             >
               <ImagePlus className="w-3.5 h-3.5 text-[#FF5218]" />
@@ -725,17 +725,17 @@ export function LessonContentEditor({
         <div className="rounded-xl border border-[#FF5218]/35 bg-[#FFF8F5] p-3.5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-extrabold text-[#141413]">
+              <p className="text-xs font-extrabold text-foreground">
                 Nouvelle étape de coding (Timeline du Lab)
               </p>
-              <p className="text-[11px] text-[#6E6B65]">
+              <p className="text-[11px] text-muted-foreground">
                 Ce bloc apparaît automatiquement comme étape cliquable dans le Lab étudiant.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setStepBuilderOpen(false)}
-              className="w-7 h-7 rounded-lg text-[#6E6B65] hover:bg-white inline-flex items-center justify-center cursor-pointer"
+              className="w-7 h-7 rounded-lg text-muted-foreground hover:bg-white inline-flex items-center justify-center cursor-pointer"
               aria-label="Fermer"
             >
               <X className="w-3.5 h-3.5" />
@@ -748,14 +748,14 @@ export function LessonContentEditor({
               value={stepTitle}
               onChange={(e) => setStepTitle(e.target.value)}
               placeholder="Titre (ex: 1. Structure de la carte)"
-              className="h-9 px-3 rounded-lg border border-[#D8D4CC] bg-white text-xs text-[#141413] focus:outline-none focus:border-[#FF5218]"
+              className="h-9 px-3 rounded-lg border border-input bg-white text-xs text-foreground focus:outline-none focus:border-[#FF5218]"
             />
             <input
               type="text"
               value={stepNote}
               onChange={(e) => setStepNote(e.target.value)}
               placeholder="Consigne courte (optionnel)"
-              className="h-9 px-3 rounded-lg border border-[#D8D4CC] bg-white text-xs text-[#141413] focus:outline-none focus:border-[#FF5218]"
+              className="h-9 px-3 rounded-lg border border-input bg-white text-xs text-foreground focus:outline-none focus:border-[#FF5218]"
             />
           </div>
 
@@ -764,11 +764,11 @@ export function LessonContentEditor({
             value={stepCode}
             onChange={(e) => setStepCode(e.target.value)}
             placeholder={`Code ${codeLang} de cette étape...`}
-            className="w-full p-2.5 rounded-lg border-[#D8D4CC] bg-white text-xs font-mono text-[#141413]"
+            className="w-full p-2.5 rounded-lg border-input bg-white text-xs font-mono text-foreground"
           />
 
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-mono text-[#6E6B65]">
+            <span className="text-[11px] font-mono text-muted-foreground">
               Langage sélectionné : <strong>{codeLang}</strong>
             </span>
             <Button
@@ -803,7 +803,7 @@ export function LessonContentEditor({
                 ? 'Rédige le cours complet ici...\n\n## Introduction\nExplique la notion avec du texte clair et des blocs de code :\n\n```js\nconst message = "Bonjour Learnity";\n```'
                 : 'Ajoute des explications détaillées, étapes ou blocs de code supplémentaires pour accompagner la vidéo...'
             }
-            className="w-full p-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm text-[#141413] font-mono leading-relaxed min-h-[220px]"
+            className="w-full p-3.5 rounded-xl border-input bg-white text-sm text-foreground font-mono leading-relaxed min-h-[220px]"
           />
         )}
 
@@ -824,25 +824,25 @@ export function LessonContentEditor({
                   className={`rounded-xl border bg-white transition-all ${
                     isDropTarget
                       ? 'border-[#FF5218] ring-2 ring-[#FF5218]/25'
-                      : 'border-[#E8E5DE]'
+                      : 'border-border'
                   } ${isDragging ? 'opacity-50' : ''}`}
                 >
                   {/* Block Header */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[#F1EFEA] bg-[#FAF8F5] rounded-t-xl">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-border bg-background rounded-t-xl">
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="text-[#8D8982] hover:text-[#141413] cursor-grab active:cursor-grabbing"
+                        className="text-[#8D8982] hover:text-foreground cursor-grab active:cursor-grabbing"
                         title="Glisser pour déplacer ce bloc"
                       >
                         <GripVertical className="w-4 h-4" />
                       </span>
-                      <span className="text-[11px] font-extrabold text-[#141413] inline-flex items-center gap-1.5">
+                      <span className="text-[11px] font-extrabold text-foreground inline-flex items-center gap-1.5">
                         {block.type === 'image' ? (
                           <ImagePlus className="w-3.5 h-3.5 text-[#FF5218]" />
                         ) : block.type === 'markdown' ? (
-                          <Type className="w-3.5 h-3.5 text-[#6E6B65]" />
+                          <Type className="w-3.5 h-3.5 text-muted-foreground" />
                         ) : (
-                          <FileCode2 className="w-3.5 h-3.5 text-[#6E6B65]" />
+                          <FileCode2 className="w-3.5 h-3.5 text-muted-foreground" />
                         )}
                         <span>{BLOCK_TYPE_LABELS[block.type]}</span>
                       </span>
@@ -855,7 +855,7 @@ export function LessonContentEditor({
                           <button
                             type="button"
                             onClick={() => splitMarkdownBlock(idx)}
-                            className="h-6 px-2 rounded-md border border-[#E8E5DE] bg-white hover:border-[#FF5218] text-[10px] font-bold text-[#6E6B65] hover:text-[#D94312] inline-flex items-center gap-1 cursor-pointer"
+                            className="h-6 px-2 rounded-md border border-border bg-white hover:border-[#FF5218] text-[10px] font-bold text-muted-foreground hover:text-[#D94312] inline-flex items-center gap-1 cursor-pointer"
                             title="Scinder ce bloc de texte au curseur pour glisser une illustration au milieu"
                           >
                             <Scissors className="w-3 h-3" />
@@ -864,7 +864,7 @@ export function LessonContentEditor({
                           <button
                             type="button"
                             onClick={() => openAddImageAfterBlock(idx)}
-                            className="h-6 px-2 rounded-md border border-[#E8E5DE] bg-white hover:border-[#FF5218] text-[10px] font-bold text-[#6E6B65] hover:text-[#D94312] inline-flex items-center gap-1 cursor-pointer"
+                            className="h-6 px-2 rounded-md border border-border bg-white hover:border-[#FF5218] text-[10px] font-bold text-muted-foreground hover:text-[#D94312] inline-flex items-center gap-1 cursor-pointer"
                             title="Insérer une illustration juste après ce bloc"
                           >
                             <ImagePlus className="w-3 h-3 text-[#FF5218]" />
@@ -877,7 +877,7 @@ export function LessonContentEditor({
                         type="button"
                         disabled={idx === 0}
                         onClick={() => moveBlock(idx, idx - 1)}
-                        className="w-6 h-6 rounded-md border border-[#E8E5DE] bg-white text-[#6E6B65] hover:text-[#141413] disabled:opacity-35 inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                        className="w-6 h-6 rounded-md border border-border bg-white text-muted-foreground hover:text-foreground disabled:opacity-35 inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
                         title="Monter ce bloc"
                         aria-label="Monter ce bloc"
                       >
@@ -887,7 +887,7 @@ export function LessonContentEditor({
                         type="button"
                         disabled={idx === blocks.length - 1}
                         onClick={() => moveBlock(idx, idx + 1)}
-                        className="w-6 h-6 rounded-md border border-[#E8E5DE] bg-white text-[#6E6B65] hover:text-[#141413] disabled:opacity-35 inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                        className="w-6 h-6 rounded-md border border-border bg-white text-muted-foreground hover:text-foreground disabled:opacity-35 inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
                         title="Descendre ce bloc"
                         aria-label="Descendre ce bloc"
                       >
@@ -896,7 +896,7 @@ export function LessonContentEditor({
                       <button
                         type="button"
                         onClick={() => deleteBlock(idx)}
-                        className="w-6 h-6 rounded-md border border-[#E8E5DE] bg-white text-[#6E6B65] hover:text-[#D9383A] hover:border-[#D9383A]/40 inline-flex items-center justify-center cursor-pointer"
+                        className="w-6 h-6 rounded-md border border-border bg-white text-muted-foreground hover:text-[#D9383A] hover:border-[#D9383A]/40 inline-flex items-center justify-center cursor-pointer"
                         title="Supprimer ce bloc"
                         aria-label="Supprimer ce bloc"
                       >
@@ -920,7 +920,7 @@ export function LessonContentEditor({
                               'Titre'
                             )
                           }
-                          className="h-6 px-1.5 rounded hover:bg-[#FAF8F5] text-[#141413] cursor-pointer"
+                          className="h-6 px-1.5 rounded hover:bg-background text-foreground cursor-pointer"
                           title="Titre (H2)"
                         >
                           <Heading2 className="w-3.5 h-3.5" />
@@ -936,7 +936,7 @@ export function LessonContentEditor({
                               'Sous-titre'
                             )
                           }
-                          className="h-6 px-1.5 rounded hover:bg-[#FAF8F5] text-[#141413] cursor-pointer"
+                          className="h-6 px-1.5 rounded hover:bg-background text-foreground cursor-pointer"
                           title="Sous-titre (H3)"
                         >
                           <Heading3 className="w-3.5 h-3.5" />
@@ -953,7 +953,7 @@ export function LessonContentEditor({
                               'gras'
                             )
                           }
-                          className="h-6 px-1.5 rounded hover:bg-[#FAF8F5] text-[#141413] cursor-pointer"
+                          className="h-6 px-1.5 rounded hover:bg-background text-foreground cursor-pointer"
                           title="Gras"
                         >
                           <Bold className="w-3.5 h-3.5" />
@@ -970,7 +970,7 @@ export function LessonContentEditor({
                               'italique'
                             )
                           }
-                          className="h-6 px-1.5 rounded hover:bg-[#FAF8F5] text-[#141413] cursor-pointer"
+                          className="h-6 px-1.5 rounded hover:bg-background text-foreground cursor-pointer"
                           title="Italique"
                         >
                           <Italic className="w-3.5 h-3.5" />
@@ -987,7 +987,7 @@ export function LessonContentEditor({
                               'code'
                             )
                           }
-                          className="h-6 px-1.5 rounded hover:bg-[#FAF8F5] text-[#141413] cursor-pointer"
+                          className="h-6 px-1.5 rounded hover:bg-background text-foreground cursor-pointer"
                           title="Code inline"
                         >
                           <Code className="w-3.5 h-3.5" />
@@ -1003,7 +1003,7 @@ export function LessonContentEditor({
                               'Élément'
                             )
                           }
-                          className="h-6 px-1.5 rounded hover:bg-[#FAF8F5] text-[#141413] cursor-pointer"
+                          className="h-6 px-1.5 rounded hover:bg-background text-foreground cursor-pointer"
                           title="Liste"
                         >
                           <List className="w-3.5 h-3.5" />
@@ -1019,7 +1019,7 @@ export function LessonContentEditor({
                               'Astuce'
                             )
                           }
-                          className="h-6 px-1.5 rounded hover:bg-[#FAF8F5] text-[#141413] cursor-pointer"
+                          className="h-6 px-1.5 rounded hover:bg-background text-foreground cursor-pointer"
                           title="Citation / Astuce"
                         >
                           <Quote className="w-3.5 h-3.5" />
@@ -1058,12 +1058,12 @@ export function LessonContentEditor({
                         value={block.content}
                         onChange={(e) => updateMarkdownBlock(idx, e.target.value)}
                         placeholder="Écris le texte de cette section…"
-                        className="w-full p-2.5 rounded-lg border-[#D8D4CC] bg-white text-xs text-[#141413] font-mono leading-relaxed"
+                        className="w-full p-2.5 rounded-lg border-input bg-white text-xs text-foreground font-mono leading-relaxed"
                       />
                     </div>
                   ) : block.type === 'image' ? (
                     <div className="p-3 flex flex-col sm:flex-row gap-3 items-start">
-                      <div className="relative w-full sm:w-44 h-28 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] overflow-hidden shrink-0 flex items-center justify-center">
+                      <div className="relative w-full sm:w-44 h-28 rounded-xl border border-border bg-background overflow-hidden shrink-0 flex items-center justify-center">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={block.url}
@@ -1079,7 +1079,7 @@ export function LessonContentEditor({
                             updateImageBlockMeta(idx, { caption: e.target.value || undefined })
                           }
                           placeholder="Légende affichée sous l’illustration (optionnel)"
-                          className="h-8 px-2.5 rounded-lg border-[#D8D4CC] text-xs"
+                          className="h-8 px-2.5 rounded-lg border-input text-xs"
                         />
                         <div className="flex flex-wrap items-center gap-2">
                           <Input
@@ -1089,9 +1089,9 @@ export function LessonContentEditor({
                               updateImageBlockMeta(idx, { alt: e.target.value || undefined })
                             }
                             placeholder="Texte alternatif (alt)"
-                            className="h-8 px-2.5 rounded-lg border-[#D8D4CC] text-xs flex-1 min-w-[140px]"
+                            className="h-8 px-2.5 rounded-lg border-input text-xs flex-1 min-w-[140px]"
                           />
-                          <div className="inline-flex rounded-lg border border-[#E8E5DE] bg-[#FAF8F5] p-0.5">
+                          <div className="inline-flex rounded-lg border border-border bg-background p-0.5">
                             {([
                               { id: 'full', label: 'Pleine' },
                               { id: 'centered', label: 'Centré' },
@@ -1104,7 +1104,7 @@ export function LessonContentEditor({
                                 className={`px-2 py-1 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
                                   (block.layout ?? 'full') === opt.id
                                     ? 'bg-[#141413] text-white'
-                                    : 'text-[#6E6B65] hover:text-[#141413]'
+                                    : 'text-muted-foreground hover:text-foreground'
                                 }`}
                               >
                                 {opt.label}
@@ -1116,7 +1116,7 @@ export function LessonContentEditor({
                             variant="outline"
                             size="xs"
                             onClick={() => openEditImageBlock(idx)}
-                            className="h-8 px-2.5 rounded-lg border-[#D8D4CC] text-[11px] font-bold cursor-pointer gap-1"
+                            className="h-8 px-2.5 rounded-lg border-input text-[11px] font-bold cursor-pointer gap-1"
                           >
                             <Crop className="w-3 h-3 text-[#FF5218]" />
                             <span>Recadrer / Remplacer</span>
@@ -1125,11 +1125,11 @@ export function LessonContentEditor({
                       </div>
                     </div>
                   ) : (
-                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-[#6E6B65]">
+                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span className="truncate font-medium">
                         {getRichBlockSummary(block)}
                       </span>
-                      <span className="text-[10px] font-mono bg-[#FAF8F5] border border-[#E8E5DE] px-2 py-0.5 rounded shrink-0">
+                      <span className="text-[10px] font-mono bg-background border border-border px-2 py-0.5 rounded shrink-0">
                         Bloc importé
                       </span>
                     </div>
@@ -1145,7 +1145,7 @@ export function LessonContentEditor({
                 variant="outline"
                 size="sm"
                 onClick={() => addMarkdownBlockAfter(blocks.length - 1)}
-                className="h-8 px-3 rounded-xl border-dashed border-[#D8D4CC] text-xs font-bold text-[#141413] hover:border-[#141413] cursor-pointer gap-1.5"
+                className="h-8 px-3 rounded-xl border-dashed border-input text-xs font-bold text-foreground hover:border-[#141413] cursor-pointer gap-1.5"
               >
                 <Type className="w-3.5 h-3.5" />
                 <span>+ Bloc de texte</span>
@@ -1165,7 +1165,7 @@ export function LessonContentEditor({
         )}
 
         {viewMode !== 'edit' && (
-          <div className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-4 sm:p-5 min-h-[220px] max-h-[540px] overflow-y-auto">
+          <div className="rounded-xl border border-border bg-background p-4 sm:p-5 min-h-[220px] max-h-[540px] overflow-y-auto">
             {isBlocksMode ? (
               <LessonBlocksRenderer lessonId={lessonId} blocks={blocks} />
             ) : value.trim() ? (

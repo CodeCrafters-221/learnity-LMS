@@ -4,12 +4,25 @@ import { v } from 'convex/values';
 import { action, internalAction, type ActionCtx } from '../_generated/server';
 import { internal } from '../_generated/api';
 import { paymentProviderValidator } from '../schema';
+import { generatePaymentReference } from '../../lib/core/payment';
 import { throwAppError } from '../lib/errors';
 
 function generateReference(): string {
-  const ts = Date.now().toString(36).toUpperCase();
-  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
-  return `LRN-${ts}-${rand}`;
+  return generatePaymentReference();
+}
+
+function resolveSafeReturnUrl(returnUrl: string | undefined, baseSiteUrl: string, fallback: string): string {
+  if (!returnUrl) return fallback;
+  try {
+    const base = new URL(baseSiteUrl);
+    const parsed = new URL(returnUrl, base);
+    if (parsed.origin === base.origin) {
+      return parsed.toString();
+    }
+  } catch {
+    // Ignore malformed returnUrl and fall back to default
+  }
+  return fallback;
 }
 
 export const initiateCheckout = action({
@@ -79,8 +92,8 @@ export const initiateCheckout = action({
       process.env.SITE_URL ?? process.env.APP_URL ?? 'http://localhost:3000';
     const callbackBase =
       process.env.CONVEX_SITE_URL ?? process.env.NEXT_PUBLIC_CONVEX_SITE_URL;
-    const successUrl =
-      args.returnUrl ?? `${baseSiteUrl}/paiement?reference=${reference}&status=return`;
+    const defaultSuccessUrl = `${baseSiteUrl}/paiement?reference=${reference}&status=return`;
+    const successUrl = resolveSafeReturnUrl(args.returnUrl, baseSiteUrl, defaultSuccessUrl);
     const cancelUrl = `${baseSiteUrl}/paiement?reference=${reference}&status=cancelled`;
 
     let checkoutUrl: string | null = null;

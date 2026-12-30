@@ -56,14 +56,14 @@ export function AdminPagination({
   const pluralLabel = totalItems > 1 ? `${itemLabel}s` : itemLabel;
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-[#F0EDE6]">
-      <div className="flex flex-wrap items-center gap-3 text-xs text-[#6E6B65]">
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-border">
+      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <span className="tabular-nums">
-          <strong className="font-semibold text-[#141413]">
+          <strong className="font-semibold text-foreground">
             {startIdx}–{endIdx}
           </strong>{' '}
           sur{' '}
-          <strong className="font-semibold text-[#141413]">{totalItems}</strong>{' '}
+          <strong className="font-semibold text-foreground">{totalItems}</strong>{' '}
           {pluralLabel}
         </span>
 
@@ -79,10 +79,10 @@ export function AdminPagination({
                 }
               }}
             >
-              <SelectTrigger className="!h-7 w-[68px] px-2 rounded-lg border-[#E2DFD8] bg-[#FAF8F5] text-xs font-medium text-[#141413]">
+              <SelectTrigger className="!h-7 w-[68px] px-2 rounded-lg border-border bg-background text-xs font-medium text-foreground">
                 <SelectValue>{pageSize}</SelectValue>
               </SelectTrigger>
-              <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+              <SelectContent className="rounded-xl border-border bg-white">
                 {pageSizeOptions.map((opt) => (
                   <SelectItem key={opt} value={String(opt)} className="text-xs">
                     {opt}
@@ -106,7 +106,7 @@ export function AdminPagination({
             disabled={safePage <= 1}
             onClick={() => onPageChange(safePage - 1)}
             aria-label="Page précédente"
-            className="h-8 px-2.5 rounded-xl text-xs font-semibold text-[#4A4741] hover:bg-[#F3F0EA] hover:text-[#141413] disabled:opacity-40 cursor-pointer"
+            className="h-8 px-2.5 rounded-xl text-xs font-semibold text-[#4A4741] hover:bg-muted hover:text-foreground disabled:opacity-40 cursor-pointer"
           >
             <ChevronLeft className="w-3.5 h-3.5 mr-1" />
             <span className="hidden sm:inline">Précédent</span>
@@ -130,7 +130,7 @@ export function AdminPagination({
                   className={`min-w-8 h-8 px-2 rounded-xl text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
                     p === safePage
                       ? 'bg-[#141413] text-white shadow-xs'
-                      : 'text-[#6E6B65] hover:bg-[#F3F0EA] hover:text-[#141413]'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                   }`}
                 >
                   {p}
@@ -146,7 +146,7 @@ export function AdminPagination({
             disabled={safePage >= totalPages}
             onClick={() => onPageChange(safePage + 1)}
             aria-label="Page suivante"
-            className="h-8 px-2.5 rounded-xl text-xs font-semibold text-[#4A4741] hover:bg-[#F3F0EA] hover:text-[#141413] disabled:opacity-40 cursor-pointer"
+            className="h-8 px-2.5 rounded-xl text-xs font-semibold text-[#4A4741] hover:bg-muted hover:text-foreground disabled:opacity-40 cursor-pointer"
           >
             <span className="hidden sm:inline">Suivant</span>
             <ChevronRight className="w-3.5 h-3.5 ml-1" />

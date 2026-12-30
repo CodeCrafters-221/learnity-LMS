@@ -64,18 +64,18 @@ export default function ContactPage() {
         <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
           CONTACT
         </p>
-        <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">
+        <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
           Écris à l&apos;équipe Learnity
         </h1>
-        <p className="text-sm text-[#6E6B65]">
+        <p className="text-sm text-muted-foreground">
           Une question sur un cours, un paiement Wave / Orange Money ou le renforcement UNCHK ?
           Nous répondons sous 24 heures depuis Dakar.
         </p>
 
-        <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-6 shadow-none">
+        <Card className="rounded-2xl bg-white border border-border ring-0 p-6 shadow-none">
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="contact-name" className="text-xs font-semibold text-[#6E6B65]">
+              <Label htmlFor="contact-name" className="text-xs font-semibold text-muted-foreground">
                 Nom complet
               </Label>
               <Input
@@ -85,11 +85,11 @@ export default function ContactPage() {
                 value={name}
                 onChange={(e) => setNameInput(e.target.value)}
                 placeholder="Aminata Diallo"
-                className="h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                className="h-11 px-3.5 rounded-xl border-input bg-white text-sm"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="contact-email" className="text-xs font-semibold text-[#6E6B65]">
+              <Label htmlFor="contact-email" className="text-xs font-semibold text-muted-foreground">
                 E-mail
               </Label>
               <Input
@@ -99,11 +99,11 @@ export default function ContactPage() {
                 value={email}
                 onChange={(e) => setEmailInput(e.target.value)}
                 placeholder="toi@exemple.com"
-                className="h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                className="h-11 px-3.5 rounded-xl border-input bg-white text-sm"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="contact-subject" className="text-xs font-semibold text-[#6E6B65]">
+              <Label htmlFor="contact-subject" className="text-xs font-semibold text-muted-foreground">
                 Sujet
               </Label>
               <Select
@@ -114,7 +114,7 @@ export default function ContactPage() {
               >
                 <SelectTrigger
                   id="contact-subject"
-                  className="w-full !h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                  className="w-full !h-11 px-3.5 rounded-xl border-input bg-white text-sm"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -129,7 +129,7 @@ export default function ContactPage() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="contact-message" className="text-xs font-semibold text-[#6E6B65]">
+              <Label htmlFor="contact-message" className="text-xs font-semibold text-muted-foreground">
                 Message
               </Label>
               <Textarea
@@ -139,7 +139,7 @@ export default function ContactPage() {
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Explique-nous comment nous pouvons t'aider..."
-                className="p-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                className="p-3.5 rounded-xl border-input bg-white text-sm"
               />
             </div>
             <Button

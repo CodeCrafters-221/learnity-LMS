@@ -787,20 +787,20 @@ export function PdfCourseImportWorkspace({
         <div className="space-y-1.5">
           <Link
             href={backHref}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6E6B65] hover:text-[#141413] transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Retour
           </Link>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-extrabold tracking-tight text-[#141413]">
+            <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
               Importer ou découper un cours
             </h1>
             <Badge className="bg-[#FFF2EC] text-[#C2410C] border border-[#FFD6C4] text-[10px] font-bold uppercase tracking-wider rounded-md">
               Gemini · Secours Groq · Convex
             </Badge>
           </div>
-          <p className="text-sm text-[#6E6B65]">
+          <p className="text-sm text-muted-foreground">
             Importe un PDF avec l&apos;IA, relance l&apos;IA sur un PDF déjà stocké dans Convex, ou
             découpe tes leçons manuellement avec tes propres illustrations.
           </p>
@@ -808,7 +808,7 @@ export function PdfCourseImportWorkspace({
 
         {/* Course kind switcher */}
         {!defaultTargetCourseId && (
-          <div className="flex items-center gap-1.5 rounded-xl bg-white border border-[#E8E5DE] p-1">
+          <div className="flex items-center gap-1.5 rounded-xl bg-white border border-border p-1">
             <button
               type="button"
               onClick={() => {
@@ -818,7 +818,7 @@ export function PdfCourseImportWorkspace({
               className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                 kind === 'training'
                   ? 'bg-[#141413] text-white'
-                  : 'text-[#6E6B65] hover:text-[#141413]'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               Formation
@@ -832,7 +832,7 @@ export function PdfCourseImportWorkspace({
               className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                 kind === 'reinforcement'
                   ? 'bg-[#141413] text-white'
-                  : 'text-[#6E6B65] hover:text-[#141413]'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               Renforcement UE
@@ -843,7 +843,7 @@ export function PdfCourseImportWorkspace({
 
       {/* Mode Switcher */}
       {step !== 'importing' && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] p-1.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-2xl bg-background border border-border p-1.5">
           <button
             type="button"
             onClick={() => {
@@ -852,8 +852,8 @@ export function PdfCourseImportWorkspace({
             }}
             className={`h-11 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
               importMode === 'ai'
-                ? 'bg-white text-[#141413] shadow-xs border border-[#E8E5DE]'
-                : 'text-[#6E6B65] hover:text-[#141413]'
+                ? 'bg-white text-foreground shadow-xs border border-border'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             <Sparkles className="w-4 h-4 text-[#FF5218]" />
@@ -867,8 +867,8 @@ export function PdfCourseImportWorkspace({
             }}
             className={`h-11 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
               importMode === 'stored'
-                ? 'bg-white text-[#141413] shadow-xs border border-[#E8E5DE]'
-                : 'text-[#6E6B65] hover:text-[#141413]'
+                ? 'bg-white text-foreground shadow-xs border border-border'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             <Cloud className="w-4 h-4 text-[#1D9A56]" />
@@ -879,11 +879,11 @@ export function PdfCourseImportWorkspace({
             onClick={switchToManualFallback}
             className={`h-11 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
               importMode === 'manual'
-                ? 'bg-white text-[#141413] shadow-xs border border-[#E8E5DE]'
-                : 'text-[#6E6B65] hover:text-[#141413]'
+                ? 'bg-white text-foreground shadow-xs border border-border'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Scissors className="w-4 h-4 text-[#141413]" />
+            <Scissors className="w-4 h-4 text-foreground" />
             Découpage manuel (sans IA)
           </button>
         </div>
@@ -898,7 +898,7 @@ export function PdfCourseImportWorkspace({
               variant="outline"
               size="sm"
               onClick={switchToManualFallback}
-              className="h-8 rounded-lg border-red-300 bg-white text-[11px] font-bold text-[#141413] hover:bg-red-50 gap-1.5 cursor-pointer"
+              className="h-8 rounded-lg border-red-300 bg-white text-[11px] font-bold text-foreground hover:bg-red-50 gap-1.5 cursor-pointer"
             >
               <Scissors className="w-3.5 h-3.5 text-[#FF5218]" />
               Passer en découpage manuel
@@ -909,30 +909,30 @@ export function PdfCourseImportWorkspace({
 
       {/* ================== STORED CONVEX PDFS TAB ================== */}
       {importMode === 'stored' && step !== 'importing' && (
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white shadow-none ring-0 py-0">
+        <Card className="rounded-2xl border border-border bg-white shadow-none ring-0 py-0">
           <CardContent className="p-6 space-y-4">
             <div className="space-y-1">
-              <h2 className="text-base font-extrabold text-[#141413]">
+              <h2 className="text-base font-extrabold text-foreground">
                 Relancer l&apos;IA depuis un PDF déjà enregistré
               </h2>
-              <p className="text-xs text-[#6E6B65]">
+              <p className="text-xs text-muted-foreground">
                 Sélectionne un PDF déjà présent dans tes cours (Convex `_storage`) pour
                 analyser son sommaire et régénérer ou enrichir des chapitres sans le ré-uploader.
               </p>
             </div>
 
             {convexPdfs === undefined && rawStoragePdfs === undefined ? (
-              <div className="rounded-2xl border border-dashed border-[#D8D4CC] bg-[#FAF8F5] p-10 text-center space-y-2">
+              <div className="rounded-2xl border border-dashed border-input bg-background p-10 text-center space-y-2">
                 <Loader2 className="w-8 h-8 text-[#B5B0A6] mx-auto animate-spin" />
-                <p className="text-sm font-bold text-[#141413]">Synchronisation avec Convex…</p>
+                <p className="text-sm font-bold text-foreground">Synchronisation avec Convex…</p>
               </div>
             ) : storedPdfs.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#D8D4CC] bg-[#FAF8F5] p-10 text-center space-y-2">
+              <div className="rounded-2xl border border-dashed border-input bg-background p-10 text-center space-y-2">
                 <Cloud className="w-8 h-8 text-[#B5B0A6] mx-auto" />
-                <p className="text-sm font-bold text-[#141413]">
+                <p className="text-sm font-bold text-foreground">
                   Aucun PDF enregistré pour le moment
                 </p>
-                <p className="text-xs text-[#6E6B65]">
+                <p className="text-xs text-muted-foreground">
                   Importe d&apos;abord un PDF dans l&apos;onglet « Import IA (nouveau PDF) » : il
                   sera sauvegardé dans Convex et apparaîtra automatiquement ici.
                 </p>
@@ -944,15 +944,15 @@ export function PdfCourseImportWorkspace({
                   return (
                     <div
                       key={entry.fileUrl}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-4"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background p-4"
                     >
                       <div className="flex items-start gap-3 min-w-0 flex-1">
-                        <div className="w-10 h-10 rounded-xl bg-white border border-[#E8E5DE] flex items-center justify-center shrink-0">
+                        <div className="w-10 h-10 rounded-xl bg-white border border-border flex items-center justify-center shrink-0">
                           <FileText className="w-5 h-5 text-[#FF5218]" />
                         </div>
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-sm font-bold text-[#141413] truncate">
+                            <p className="text-sm font-bold text-foreground truncate">
                               {entry.fileName}
                             </p>
                             {entry.isConvex && (
@@ -962,7 +962,7 @@ export function PdfCourseImportWorkspace({
                               </Badge>
                             )}
                           </div>
-                          <p className="text-xs text-[#6E6B65] truncate">
+                          <p className="text-xs text-muted-foreground truncate">
                             {entry.size} · Associé à « {entry.courseTitle} »
                           </p>
                         </div>
@@ -973,7 +973,7 @@ export function PdfCourseImportWorkspace({
                           href={entry.fileUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="px-3 h-9 rounded-xl border border-[#D8D4CC] bg-white hover:bg-[#FAF8F5] text-xs font-bold text-[#141413] inline-flex items-center"
+                          className="px-3 h-9 rounded-xl border border-input bg-white hover:bg-background text-xs font-bold text-foreground inline-flex items-center"
                         >
                           Ouvrir
                         </a>
@@ -1007,7 +1007,7 @@ export function PdfCourseImportWorkspace({
 
       {/* ================== AI MODE: STEP 1 UPLOAD ================== */}
       {importMode === 'ai' && step === 'upload' && (
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white shadow-none ring-0 py-0">
+        <Card className="rounded-2xl border border-border bg-white shadow-none ring-0 py-0">
           <CardContent className="p-6 space-y-5">
             <input
               ref={fileInputRef}
@@ -1034,7 +1034,7 @@ export function PdfCourseImportWorkspace({
                   ? 'border-[#FF5218] bg-[#FFF6F2]'
                   : selectedFile
                     ? 'border-[#28A766] bg-[#F2FBF6]'
-                    : 'border-[#D8D4CC] bg-[#FAF8F5] hover:border-[#141413]'
+                    : 'border-input bg-background hover:border-[#141413]'
               }`}
             >
               {selectedFile ? (
@@ -1042,20 +1042,20 @@ export function PdfCourseImportWorkspace({
                   <div className="w-12 h-12 rounded-2xl bg-[#EAF7EF] text-[#1D9A56] flex items-center justify-center mx-auto">
                     <FileText className="w-6 h-6" />
                   </div>
-                  <p className="text-base font-bold text-[#141413]">{selectedFile.name}</p>
-                  <p className="text-xs text-[#6E6B65]">
+                  <p className="text-base font-bold text-foreground">{selectedFile.name}</p>
+                  <p className="text-xs text-muted-foreground">
                     {(selectedFile.size / (1024 * 1024)).toFixed(2)} Mo · Cliquer pour remplacer
                   </p>
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  <div className="w-12 h-12 rounded-2xl bg-white border border-[#E8E5DE] text-[#FF5218] flex items-center justify-center mx-auto">
+                  <div className="w-12 h-12 rounded-2xl bg-white border border-border text-[#FF5218] flex items-center justify-center mx-auto">
                     <Upload className="w-6 h-6" />
                   </div>
-                  <p className="text-base font-bold text-[#141413]">
+                  <p className="text-base font-bold text-foreground">
                     Dépose ton PDF de cours ici ou clique pour parcourir
                   </p>
-                  <p className="text-xs text-[#6E6B65]">
+                  <p className="text-xs text-muted-foreground">
                     PDF jusqu&apos;à 25 Mo · Stocké automatiquement dans Convex `_storage`
                   </p>
                 </div>
@@ -1063,30 +1063,30 @@ export function PdfCourseImportWorkspace({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <div className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-4 space-y-1">
-                <p className="font-bold text-[#141413] flex items-center gap-1.5">
+              <div className="rounded-xl bg-background border border-border p-4 space-y-1">
+                <p className="font-bold text-foreground flex items-center gap-1.5">
                   <Layers className="w-4 h-4 text-[#FF5218]" />
                   Double moteur IA
                 </p>
-                <p className="text-[#6E6B65] leading-relaxed">
+                <p className="text-muted-foreground leading-relaxed">
                   Gemini multimodal en priorité, puis `unpdf` + Groq automatiquement en secours.
                 </p>
               </div>
-              <div className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-4 space-y-1">
-                <p className="font-bold text-[#141413] flex items-center gap-1.5">
+              <div className="rounded-xl bg-background border border-border p-4 space-y-1">
+                <p className="font-bold text-foreground flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-[#1D9A56]" />
                   Stocké dans Convex
                 </p>
-                <p className="text-[#6E6B65] leading-relaxed">
+                <p className="text-muted-foreground leading-relaxed">
                   Le cours, les quiz, les illustrations et le PDF brut sont synchronisés en BDD.
                 </p>
               </div>
-              <div className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-4 space-y-1">
-                <p className="font-bold text-[#141413] flex items-center gap-1.5">
-                  <BookOpen className="w-4 h-4 text-[#141413]" />
+              <div className="rounded-xl bg-background border border-border p-4 space-y-1">
+                <p className="font-bold text-foreground flex items-center gap-1.5">
+                  <BookOpen className="w-4 h-4 text-foreground" />
                   Créé en Brouillon
                 </p>
-                <p className="text-[#6E6B65] leading-relaxed">
+                <p className="text-muted-foreground leading-relaxed">
                   Tu relis, ajoutes tes illustrations et publies quand le rendu te convient.
                 </p>
               </div>
@@ -1098,7 +1098,7 @@ export function PdfCourseImportWorkspace({
                 variant="outline"
                 onClick={() => router.push(backHref)}
                 disabled={analyzing}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>
@@ -1127,13 +1127,13 @@ export function PdfCourseImportWorkspace({
 
       {/* ================== AI MODE: STEP 2 REVIEW ================== */}
       {importMode === 'ai' && step === 'review' && plan && (
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white shadow-none ring-0 py-0">
+        <Card className="rounded-2xl border border-border bg-white shadow-none ring-0 py-0">
           <CardContent className="p-6 space-y-5">
-            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] px-4 py-3 text-xs">
-              <Badge variant="secondary" className="bg-white border border-[#E8E5DE] text-[#141413] font-bold">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-background border border-border px-4 py-3 text-xs">
+              <Badge variant="secondary" className="bg-white border border-border text-foreground font-bold">
                 {plan.totalPages} pages
               </Badge>
-              <Badge variant="secondary" className="bg-white border border-[#E8E5DE] text-[#141413] font-bold">
+              <Badge variant="secondary" className="bg-white border border-border text-foreground font-bold">
                 {plan.chapters.length} chapitres
               </Badge>
               {storedPdfSource && (
@@ -1160,8 +1160,8 @@ export function PdfCourseImportWorkspace({
             </div>
 
             {existingCourses.length > 0 && (
-              <div className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-4 space-y-3">
-                <Label className="text-xs font-extrabold text-[#141413]">
+              <div className="rounded-xl border border-border bg-background p-4 space-y-3">
+                <Label className="text-xs font-extrabold text-foreground">
                   Destination de l&apos;import
                 </Label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1170,8 +1170,8 @@ export function PdfCourseImportWorkspace({
                     onClick={() => setDestinationMode('new')}
                     className={`text-left px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
                       destinationMode === 'new'
-                        ? 'bg-white border-[#141413] text-[#141413]'
-                        : 'bg-transparent border-[#E8E5DE] text-[#6E6B65]'
+                        ? 'bg-white border-[#141413] text-foreground'
+                        : 'bg-transparent border-border text-muted-foreground'
                     }`}
                   >
                     Créer un nouveau cours
@@ -1186,8 +1186,8 @@ export function PdfCourseImportWorkspace({
                     }}
                     className={`text-left px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
                       destinationMode === 'existing'
-                        ? 'bg-white border-[#FF5218] text-[#141413]'
-                        : 'bg-transparent border-[#E8E5DE] text-[#6E6B65]'
+                        ? 'bg-white border-[#FF5218] text-foreground'
+                        : 'bg-transparent border-border text-muted-foreground'
                     }`}
                   >
                     Ajouter à un cours existant
@@ -1201,14 +1201,14 @@ export function PdfCourseImportWorkspace({
                       if (v) setTargetCourseId(v);
                     }}
                   >
-                    <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs font-semibold">
+                    <SelectTrigger className="w-full !h-9 rounded-xl border-input bg-white text-xs font-semibold">
                       <SelectValue>
                         {selectedTargetCourse
                           ? `${selectedTargetCourse.title} (${selectedTargetCourse.chapters.length} ch.)`
                           : 'Sélectionner un cours'}
                       </SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectContent className="rounded-xl border-border bg-white">
                       {existingCourses.map((c) => (
                         <SelectItem key={c.id} value={c.id} className="text-xs">
                           {c.title} ({c.chapters.length} chapitres)
@@ -1223,35 +1223,35 @@ export function PdfCourseImportWorkspace({
             {destinationMode === 'new' && (
               <div className="space-y-3">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Titre du cours</Label>
+                  <Label className="text-xs font-semibold text-foreground">Titre du cours</Label>
                   <Input
                     value={plan.title}
                     onChange={(e) => setPlan({ ...plan, title: e.target.value })}
-                    className="h-10 rounded-xl border-[#D8D4CC] text-sm font-semibold"
+                    className="h-10 rounded-xl border-input text-sm font-semibold"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Sous-titre</Label>
+                  <Label className="text-xs font-semibold text-foreground">Sous-titre</Label>
                   <Textarea
                     value={plan.subtitle}
                     onChange={(e) => setPlan({ ...plan, subtitle: e.target.value })}
                     rows={2}
-                    className="rounded-xl border-[#D8D4CC] text-xs"
+                    className="rounded-xl border-input text-xs"
                   />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">Domaine</Label>
+                    <Label className="text-xs font-semibold text-foreground">Domaine</Label>
                     <Select
                       value={plan.domain}
                       onValueChange={(v) => {
                         if (v) setPlan({ ...plan, domain: v });
                       }}
                     >
-                      <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectTrigger className="w-full !h-9 rounded-xl border-input bg-white text-xs">
                         <SelectValue>{plan.domain}</SelectValue>
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectContent className="rounded-xl border-border bg-white">
                         {Array.from(
                           new Set([plan.domain, ...categories.map((c) => c.domain)])
                         ).map((dom) => (
@@ -1263,25 +1263,25 @@ export function PdfCourseImportWorkspace({
                     </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">Technologie</Label>
+                    <Label className="text-xs font-semibold text-foreground">Technologie</Label>
                     <Input
                       value={plan.technology}
                       onChange={(e) => setPlan({ ...plan, technology: e.target.value })}
-                      className="h-9 rounded-xl border-[#D8D4CC] text-xs"
+                      className="h-9 rounded-xl border-input text-xs"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">Niveau</Label>
+                    <Label className="text-xs font-semibold text-foreground">Niveau</Label>
                     <Select
                       value={plan.level}
                       onValueChange={(v) => {
                         if (v) setPlan({ ...plan, level: v as CourseLevel });
                       }}
                     >
-                      <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectTrigger className="w-full !h-9 rounded-xl border-input bg-white text-xs">
                         <SelectValue>{plan.level}</SelectValue>
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectContent className="rounded-xl border-border bg-white">
                         <SelectItem value="Débutant" className="text-xs">Débutant</SelectItem>
                         <SelectItem value="Intermédiaire" className="text-xs">Intermédiaire</SelectItem>
                         <SelectItem value="Avancé" className="text-xs">Avancé</SelectItem>
@@ -1294,7 +1294,7 @@ export function PdfCourseImportWorkspace({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-[#141413]">
+                <Label className="text-xs font-semibold text-foreground">
                   Découpage des chapitres
                 </Label>
                 <Select
@@ -1303,14 +1303,14 @@ export function PdfCourseImportWorkspace({
                     if (v === 'two_lessons' || v === 'one_lesson') setSplitMode(v);
                   }}
                 >
-                  <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectTrigger className="w-full !h-9 rounded-xl border-input bg-white text-xs">
                     <SelectValue>
                       {splitMode === 'two_lessons'
                         ? '2 leçons / chapitre (Cours + Atelier & Audit)'
                         : '1 leçon complète / chapitre'}
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     <SelectItem value="two_lessons" className="text-xs">
                       2 leçons / chapitre (Cours + Atelier &amp; Audit)
                     </SelectItem>
@@ -1325,25 +1325,25 @@ export function PdfCourseImportWorkspace({
                 (kind === 'reinforcement' ? (
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold text-[#141413]">Code UE</Label>
+                      <Label className="text-xs font-semibold text-foreground">Code UE</Label>
                       <Input
                         value={ueCode}
                         onChange={(e) => setUeCode(e.target.value)}
-                        className="h-9 rounded-xl border-[#D8D4CC] text-xs"
+                        className="h-9 rounded-xl border-input text-xs"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold text-[#141413]">Semestre</Label>
+                      <Label className="text-xs font-semibold text-foreground">Semestre</Label>
                       <Input
                         value={semester}
                         onChange={(e) => setSemester(e.target.value)}
-                        className="h-9 rounded-xl border-[#D8D4CC] text-xs"
+                        className="h-9 rounded-xl border-input text-xs"
                       />
                     </div>
                   </div>
                 ) : (
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">
+                    <Label className="text-xs font-semibold text-foreground">
                       Prix accès à vie (FCFA)
                     </Label>
                     <Input
@@ -1352,21 +1352,21 @@ export function PdfCourseImportWorkspace({
                       step={500}
                       value={priceFcfa}
                       onChange={(e) => setPriceFcfa(Math.max(0, Number(e.target.value) || 0))}
-                      className="h-9 rounded-xl border-[#D8D4CC] text-xs"
+                      className="h-9 rounded-xl border-input text-xs"
                     />
                   </div>
                 ))}
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs font-semibold text-[#141413]">
+              <Label className="text-xs font-semibold text-foreground">
                 Chapitres détectés ({plan.chapters.length})
               </Label>
               <div className="space-y-2">
                 {plan.chapters.map((ch, idx) => (
                   <div
                     key={`${ch.code}-${idx}`}
-                    className="flex items-center gap-2 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-2.5"
+                    className="flex items-center gap-2 rounded-xl border border-border bg-background p-2.5"
                   >
                     <span className="px-2 py-0.5 rounded-md bg-[#141413] text-white text-[10px] font-bold shrink-0">
                       {ch.code}
@@ -1374,9 +1374,9 @@ export function PdfCourseImportWorkspace({
                     <Input
                       value={ch.title}
                       onChange={(e) => updateChapterTitle(idx, e.target.value)}
-                      className="h-8 bg-white border-[#E8E5DE] rounded-lg text-xs font-semibold flex-1"
+                      className="h-8 bg-white border-border rounded-lg text-xs font-semibold flex-1"
                     />
-                    <span className="text-[10px] font-semibold text-[#6E6B65] shrink-0">
+                    <span className="text-[10px] font-semibold text-muted-foreground shrink-0">
                       p.{ch.pageStart}
                       {ch.pageEnd > ch.pageStart ? `–${ch.pageEnd}` : ''}
                     </span>
@@ -1386,7 +1386,7 @@ export function PdfCourseImportWorkspace({
                         variant="ghost"
                         size="icon"
                         onClick={() => removeChapter(idx)}
-                        className="h-7 w-7 text-[#6E6B65] hover:text-red-600 cursor-pointer shrink-0"
+                        className="h-7 w-7 text-muted-foreground hover:text-red-600 cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>
@@ -1397,26 +1397,26 @@ export function PdfCourseImportWorkspace({
             </div>
 
             {/* Optional: Auto-generate Practice Exercises & Final Project */}
-            <div className="rounded-2xl border border-[#E8E5DE] bg-[#FAF8F5] p-4 space-y-3">
+            <div className="rounded-2xl border border-border bg-background p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="space-y-0.5">
-                  <p className="text-xs font-extrabold text-[#141413] flex items-center gap-1.5">
+                  <p className="text-xs font-extrabold text-foreground flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
                     Automatisation Pratique (optionnel)
                   </p>
-                  <p className="text-[11px] text-[#6E6B65]">
+                  <p className="text-[11px] text-muted-foreground">
                     Génère automatiquement des exercices et/ou un projet guidé en brouillon, liés à ce cours et pré-certifiés Red/Green.
                   </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="flex items-center justify-between gap-3 rounded-xl border border-[#E8E5DE] bg-white px-3 py-2.5 cursor-pointer">
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-white px-3 py-2.5 cursor-pointer">
                   <div className="flex items-center gap-2 min-w-0">
                     <Code2 className="w-4 h-4 text-[#FF5218] shrink-0" />
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#141413]">Exercices pratiques</p>
-                      <p className="text-[10px] text-[#6E6B65]">Code + tests auto-certifiés</p>
+                      <p className="text-xs font-bold text-foreground">Exercices pratiques</p>
+                      <p className="text-[10px] text-muted-foreground">Code + tests auto-certifiés</p>
                     </div>
                   </div>
                   <Switch
@@ -1425,12 +1425,12 @@ export function PdfCourseImportWorkspace({
                   />
                 </label>
 
-                <label className="flex items-center justify-between gap-3 rounded-xl border border-[#E8E5DE] bg-white px-3 py-2.5 cursor-pointer">
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-white px-3 py-2.5 cursor-pointer">
                   <div className="flex items-center gap-2 min-w-0">
                     <FolderGit2 className="w-4 h-4 text-[#FF5218] shrink-0" />
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#141413]">1 Projet guidé final</p>
-                      <p className="text-[10px] text-[#6E6B65]">Projet complet lié au cours</p>
+                      <p className="text-xs font-bold text-foreground">1 Projet guidé final</p>
+                      <p className="text-[10px] text-muted-foreground">Projet complet lié au cours</p>
                     </div>
                   </div>
                   <Switch
@@ -1443,13 +1443,13 @@ export function PdfCourseImportWorkspace({
               {(autoGenExercises || autoGenProject) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div className="space-y-1">
-                    <Label className="text-[11px] font-semibold text-[#6E6B65]">
+                    <Label className="text-[11px] font-semibold text-muted-foreground">
                       Langage principal des exercices
                     </Label>
                     <select
                       value={autoGenLang}
                       onChange={(e) => setAutoGenLang(e.target.value as CodeLanguage)}
-                      className="w-full h-8 rounded-lg border border-[#D8D4CC] bg-white px-2.5 text-xs font-semibold text-[#141413]"
+                      className="w-full h-8 rounded-lg border border-input bg-white px-2.5 text-xs font-semibold text-foreground"
                     >
                       <option value="javascript">JavaScript</option>
                       <option value="typescript">TypeScript</option>
@@ -1459,13 +1459,13 @@ export function PdfCourseImportWorkspace({
                   </div>
                   {autoGenExercises && (
                     <div className="space-y-1">
-                      <Label className="text-[11px] font-semibold text-[#6E6B65]">
+                      <Label className="text-[11px] font-semibold text-muted-foreground">
                         Nombre d’exercices à générer
                       </Label>
                       <select
                         value={autoGenCount}
                         onChange={(e) => setAutoGenCount(Number(e.target.value))}
-                        className="w-full h-8 rounded-lg border border-[#D8D4CC] bg-white px-2.5 text-xs font-semibold text-[#141413]"
+                        className="w-full h-8 rounded-lg border border-input bg-white px-2.5 text-xs font-semibold text-foreground"
                       >
                         {[1, 2, 3, 4, 5].map((n) => (
                           <option key={n} value={n}>
@@ -1484,7 +1484,7 @@ export function PdfCourseImportWorkspace({
                 type="button"
                 variant="outline"
                 onClick={() => setStep('upload')}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 ← Changer de source
               </Button>
@@ -1506,16 +1506,16 @@ export function PdfCourseImportWorkspace({
 
       {/* ================== AI MODE: STEP 3 IMPORTING ================== */}
       {importMode === 'ai' && step === 'importing' && (
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white shadow-none ring-0 py-0">
+        <Card className="rounded-2xl border border-border bg-white shadow-none ring-0 py-0">
           <CardContent className="py-16 text-center space-y-4">
             <div className="w-14 h-14 rounded-2xl bg-[#FFF2EC] text-[#FF5218] flex items-center justify-center mx-auto">
               <Loader2 className="w-7 h-7 animate-spin" />
             </div>
             <div className="space-y-1">
-              <p className="text-base font-extrabold text-[#141413]">
+              <p className="text-base font-extrabold text-foreground">
                 {importPhaseMessage}
               </p>
-              <p className="text-xs text-[#6E6B65] max-w-md mx-auto leading-relaxed">
+              <p className="text-xs text-muted-foreground max-w-md mx-auto leading-relaxed">
                 L&apos;IA extrait fidèlement chaque chapitre, les blocs de code, les ateliers
                 Live-Coding, les Audits IA et les quiz, puis synchronise le tout dans Convex.
               </p>
@@ -1526,19 +1526,19 @@ export function PdfCourseImportWorkspace({
 
       {/* ================== MANUAL SLICING MODE ================== */}
       {importMode === 'manual' && (
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white shadow-none ring-0 py-0">
+        <Card className="rounded-2xl border border-border bg-white shadow-none ring-0 py-0">
           <CardContent className="p-6 space-y-5">
             {existingCourses.length > 0 && (
-              <div className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-4 space-y-3">
-                <Label className="text-xs font-extrabold text-[#141413]">Destination</Label>
+              <div className="rounded-xl border border-border bg-background p-4 space-y-3">
+                <Label className="text-xs font-extrabold text-foreground">Destination</Label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => setDestinationMode('new')}
                     className={`text-left px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
                       destinationMode === 'new'
-                        ? 'bg-white border-[#141413] text-[#141413]'
-                        : 'bg-transparent border-[#E8E5DE] text-[#6E6B65]'
+                        ? 'bg-white border-[#141413] text-foreground'
+                        : 'bg-transparent border-border text-muted-foreground'
                     }`}
                   >
                     Créer un nouveau cours
@@ -1553,8 +1553,8 @@ export function PdfCourseImportWorkspace({
                     }}
                     className={`text-left px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
                       destinationMode === 'existing'
-                        ? 'bg-white border-[#FF5218] text-[#141413]'
-                        : 'bg-transparent border-[#E8E5DE] text-[#6E6B65]'
+                        ? 'bg-white border-[#FF5218] text-foreground'
+                        : 'bg-transparent border-border text-muted-foreground'
                     }`}
                   >
                     Ajouter à un cours existant
@@ -1568,14 +1568,14 @@ export function PdfCourseImportWorkspace({
                       if (v) setTargetCourseId(v);
                     }}
                   >
-                    <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs font-semibold">
+                    <SelectTrigger className="w-full !h-9 rounded-xl border-input bg-white text-xs font-semibold">
                       <SelectValue>
                         {selectedTargetCourse
                           ? `${selectedTargetCourse.title} (${selectedTargetCourse.chapters.length} ch.)`
                           : 'Sélectionner un cours'}
                       </SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectContent className="rounded-xl border-border bg-white">
                       {existingCourses.map((c) => (
                         <SelectItem key={c.id} value={c.id} className="text-xs">
                           {c.title} ({c.chapters.length} chapitres)
@@ -1590,37 +1590,37 @@ export function PdfCourseImportWorkspace({
             {destinationMode === 'new' && (
               <div className="space-y-3">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Titre du cours *</Label>
+                  <Label className="text-xs font-semibold text-foreground">Titre du cours *</Label>
                   <Input
                     value={manualTitle}
                     onChange={(e) => setManualTitle(e.target.value)}
                     placeholder="Ex: Maîtriser HTML5 & CSS3 (Standards 2026)"
-                    className="h-10 rounded-xl border-[#D8D4CC] text-sm font-semibold"
+                    className="h-10 rounded-xl border-input text-sm font-semibold"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Sous-titre</Label>
+                  <Label className="text-xs font-semibold text-foreground">Sous-titre</Label>
                   <Textarea
                     value={manualSubtitle}
                     onChange={(e) => setManualSubtitle(e.target.value)}
                     rows={2}
                     placeholder="Résumé court de ce que l'apprenant va maîtriser…"
-                    className="rounded-xl border-[#D8D4CC] text-xs"
+                    className="rounded-xl border-input text-xs"
                   />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">Domaine</Label>
+                    <Label className="text-xs font-semibold text-foreground">Domaine</Label>
                     <Select
                       value={manualDomain}
                       onValueChange={(v) => {
                         if (v) setManualDomain(v);
                       }}
                     >
-                      <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectTrigger className="w-full !h-9 rounded-xl border-input bg-white text-xs">
                         <SelectValue>{manualDomain}</SelectValue>
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectContent className="rounded-xl border-border bg-white">
                         {Array.from(
                           new Set([manualDomain, ...categories.map((c) => c.domain)])
                         ).map((dom) => (
@@ -1632,25 +1632,25 @@ export function PdfCourseImportWorkspace({
                     </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">Technologie</Label>
+                    <Label className="text-xs font-semibold text-foreground">Technologie</Label>
                     <Input
                       value={manualTechnology}
                       onChange={(e) => setManualTechnology(e.target.value)}
-                      className="h-9 rounded-xl border-[#D8D4CC] text-xs"
+                      className="h-9 rounded-xl border-input text-xs"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">Niveau</Label>
+                    <Label className="text-xs font-semibold text-foreground">Niveau</Label>
                     <Select
                       value={manualLevel}
                       onValueChange={(v) => {
                         if (v) setManualLevel(v as CourseLevel);
                       }}
                     >
-                      <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                      <SelectTrigger className="w-full !h-9 rounded-xl border-input bg-white text-xs">
                         <SelectValue>{manualLevel}</SelectValue>
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectContent className="rounded-xl border-border bg-white">
                         <SelectItem value="Débutant" className="text-xs">Débutant</SelectItem>
                         <SelectItem value="Intermédiaire" className="text-xs">Intermédiaire</SelectItem>
                         <SelectItem value="Avancé" className="text-xs">Avancé</SelectItem>
@@ -1663,21 +1663,21 @@ export function PdfCourseImportWorkspace({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-[#141413]">Découpage</Label>
+                <Label className="text-xs font-semibold text-foreground">Découpage</Label>
                 <Select
                   value={splitMode}
                   onValueChange={(v) => {
                     if (v === 'two_lessons' || v === 'one_lesson') setSplitMode(v);
                   }}
                 >
-                  <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectTrigger className="w-full !h-9 rounded-xl border-input bg-white text-xs">
                     <SelectValue>
                       {splitMode === 'two_lessons'
                         ? '2 leçons / chapitre (Cours + Atelier & Audit)'
                         : '1 leçon complète / chapitre'}
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     <SelectItem value="two_lessons" className="text-xs">
                       2 leçons / chapitre (Cours + Atelier &amp; Audit)
                     </SelectItem>
@@ -1689,7 +1689,7 @@ export function PdfCourseImportWorkspace({
               </div>
               {destinationMode === 'new' && (
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">
+                  <Label className="text-xs font-semibold text-foreground">
                     Prix accès à vie (FCFA)
                   </Label>
                   <Input
@@ -1698,7 +1698,7 @@ export function PdfCourseImportWorkspace({
                     step={500}
                     value={priceFcfa}
                     onChange={(e) => setPriceFcfa(Math.max(0, Number(e.target.value) || 0))}
-                    className="h-9 rounded-xl border-[#D8D4CC] text-xs"
+                    className="h-9 rounded-xl border-input text-xs"
                   />
                 </div>
               )}
@@ -1706,7 +1706,7 @@ export function PdfCourseImportWorkspace({
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label className="text-sm font-extrabold text-[#141413]">
+                <Label className="text-sm font-extrabold text-foreground">
                   Chapitres découpés ({manualChapters.length})
                 </Label>
                 <Button
@@ -1727,7 +1727,7 @@ export function PdfCourseImportWorkspace({
                 {manualChapters.map((ch, idx) => (
                   <div
                     key={ch.id}
-                    className="rounded-2xl border border-[#E8E5DE] bg-[#FAF8F5] p-4 space-y-3"
+                    className="rounded-2xl border border-border bg-background p-4 space-y-3"
                   >
                     <div className="flex items-center gap-2">
                       <Input
@@ -1739,13 +1739,13 @@ export function PdfCourseImportWorkspace({
                         value={ch.title}
                         onChange={(e) => updateManualChapter(idx, { title: e.target.value })}
                         placeholder="Titre du chapitre (ex: Structure HTML5)"
-                        className="h-9 bg-white border-[#D8D4CC] rounded-lg text-xs font-semibold flex-1"
+                        className="h-9 bg-white border-input rounded-lg text-xs font-semibold flex-1"
                       />
                       <Input
                         value={ch.duration}
                         onChange={(e) => updateManualChapter(idx, { duration: e.target.value })}
                         placeholder="12 min"
-                        className="w-20 h-9 bg-white border-[#D8D4CC] rounded-lg text-xs text-center"
+                        className="w-20 h-9 bg-white border-input rounded-lg text-xs text-center"
                       />
                       {manualChapters.length > 1 && (
                         <Button
@@ -1755,7 +1755,7 @@ export function PdfCourseImportWorkspace({
                           onClick={() =>
                             setManualChapters((prev) => prev.filter((_, i) => i !== idx))
                           }
-                          className="h-9 w-9 text-[#6E6B65] hover:text-red-600 cursor-pointer shrink-0"
+                          className="h-9 w-9 text-muted-foreground hover:text-red-600 cursor-pointer shrink-0"
                         >
                           <Trash2 className="w-4 h-4" />
                         </Button>
@@ -1767,16 +1767,16 @@ export function PdfCourseImportWorkspace({
                       onChange={(e) => updateManualChapter(idx, { contentMarkdown: e.target.value })}
                       rows={4}
                       placeholder="Contenu de la leçon (texte, titres ##, listes, blocs ```html ... ```)…"
-                      className="bg-white border-[#D8D4CC] rounded-xl text-xs"
+                      className="bg-white border-input rounded-xl text-xs"
                     />
 
-                    <div className="rounded-xl border border-dashed border-[#D8D4CC] bg-white p-3 space-y-2">
+                    <div className="rounded-xl border border-dashed border-input bg-white p-3 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#141413] flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
                           <ImagePlus className="w-4 h-4 text-[#FF5218]" />
                           Illustration / capture du PDF (optionnel)
                         </span>
-                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] hover:text-white border border-[#E8E5DE] text-[11px] font-bold cursor-pointer transition-colors">
+                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-background hover:bg-[#141413] hover:text-white border border-border text-[11px] font-bold cursor-pointer transition-colors">
                           <Upload className="w-3.5 h-3.5" />
                           Importer une image
                           <input
@@ -1798,7 +1798,7 @@ export function PdfCourseImportWorkspace({
                               ? 'Image locale importée ✓'
                               : 'Ou colle une URL d’image (https://...)'
                           }
-                          className="h-9 text-xs rounded-lg border-[#E8E5DE]"
+                          className="h-9 text-xs rounded-lg border-border"
                         />
                         <Input
                           value={ch.illustrationCaption}
@@ -1806,7 +1806,7 @@ export function PdfCourseImportWorkspace({
                             updateManualChapter(idx, { illustrationCaption: e.target.value })
                           }
                           placeholder="Légende (ex: Figure 1 — Arborescence DOM)"
-                          className="h-9 text-xs rounded-lg border-[#E8E5DE]"
+                          className="h-9 text-xs rounded-lg border-border"
                         />
                       </div>
                       {ch.illustrationUrl && (
@@ -1815,7 +1815,7 @@ export function PdfCourseImportWorkspace({
                           <img
                             src={ch.illustrationUrl}
                             alt="Aperçu"
-                            className="h-24 w-auto rounded-lg border border-[#E8E5DE] object-contain bg-[#FAF8F5]"
+                            className="h-24 w-auto rounded-lg border border-border object-contain bg-background"
                           />
                           <button
                             type="button"
@@ -1830,7 +1830,7 @@ export function PdfCourseImportWorkspace({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-4 text-xs">
-                      <label className="inline-flex items-center gap-1.5 font-semibold text-[#141413] cursor-pointer">
+                      <label className="inline-flex items-center gap-1.5 font-semibold text-foreground cursor-pointer">
                         <input
                           type="checkbox"
                           checked={ch.hasAtelier}
@@ -1841,7 +1841,7 @@ export function PdfCourseImportWorkspace({
                         />
                         Inclure un Atelier Live-Coding
                       </label>
-                      <label className="inline-flex items-center gap-1.5 font-semibold text-[#141413] cursor-pointer">
+                      <label className="inline-flex items-center gap-1.5 font-semibold text-foreground cursor-pointer">
                         <input
                           type="checkbox"
                           checked={ch.hasAuditIa}
@@ -1860,7 +1860,7 @@ export function PdfCourseImportWorkspace({
                           value={ch.atelierTitle}
                           onChange={(e) => updateManualChapter(idx, { atelierTitle: e.target.value })}
                           placeholder="Titre de l'atelier (ex: Créer la barre de navigation)"
-                          className="h-9 bg-white text-xs rounded-lg border-[#D8D4CC]"
+                          className="h-9 bg-white text-xs rounded-lg border-input"
                         />
                         <Textarea
                           value={ch.atelierContent}
@@ -1869,7 +1869,7 @@ export function PdfCourseImportWorkspace({
                           }
                           rows={2}
                           placeholder="Consigne détaillée de l'atelier pratique…"
-                          className="bg-white text-xs rounded-lg border-[#D8D4CC]"
+                          className="bg-white text-xs rounded-lg border-input"
                         />
                       </div>
                     )}
@@ -1881,14 +1881,14 @@ export function PdfCourseImportWorkspace({
                           onChange={(e) => updateManualChapter(idx, { auditPrompt: e.target.value })}
                           rows={2}
                           placeholder="Énoncé de l'exercice ou de l'Audit IA…"
-                          className="bg-white text-xs rounded-lg border-[#D8D4CC]"
+                          className="bg-white text-xs rounded-lg border-input"
                         />
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <Input
                             value={ch.auditHint}
                             onChange={(e) => updateManualChapter(idx, { auditHint: e.target.value })}
                             placeholder="Indice (optionnel)"
-                            className="h-9 bg-white text-xs rounded-lg border-[#D8D4CC]"
+                            className="h-9 bg-white text-xs rounded-lg border-input"
                           />
                           <Input
                             value={ch.auditSolution}
@@ -1896,7 +1896,7 @@ export function PdfCourseImportWorkspace({
                               updateManualChapter(idx, { auditSolution: e.target.value })
                             }
                             placeholder="Corrigé (optionnel)"
-                            className="h-9 bg-white text-xs rounded-lg border-[#D8D4CC]"
+                            className="h-9 bg-white text-xs rounded-lg border-input"
                           />
                         </div>
                       </div>
@@ -1912,7 +1912,7 @@ export function PdfCourseImportWorkspace({
                 variant="outline"
                 onClick={() => router.push(backHref)}
                 disabled={manualSaving}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>

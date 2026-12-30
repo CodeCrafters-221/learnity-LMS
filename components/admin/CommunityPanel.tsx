@@ -141,36 +141,36 @@ export function CommunityPanel() {
     <div className="space-y-5">
       {/* KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-4 space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               Discussions
             </p>
-            <p className="text-2xl font-extrabold text-[#141413] tabular-nums">{list.length}</p>
+            <p className="text-2xl font-extrabold text-foreground tabular-nums">{list.length}</p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-4 space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               Épinglées
             </p>
             <p className="text-2xl font-extrabold text-[#FF5218] tabular-nums">{pinnedCount}</p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-4 space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               Verrouillées
             </p>
-            <p className="text-2xl font-extrabold text-[#141413] tabular-nums">{lockedCount}</p>
+            <p className="text-2xl font-extrabold text-foreground tabular-nums">{lockedCount}</p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-4 space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               Réponses totales
             </p>
-            <p className="text-2xl font-extrabold text-[#141413] tabular-nums">{totalReplies}</p>
+            <p className="text-2xl font-extrabold text-foreground tabular-nums">{totalReplies}</p>
           </CardContent>
         </Card>
       </div>
@@ -178,12 +178,12 @@ export function CommunityPanel() {
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-4 h-4 text-[#6E6B65] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher par titre, contenu ou auteur..."
-            className="h-9 pl-9 bg-white border-[#D8D4CC] rounded-xl text-xs"
+            className="h-9 pl-9 bg-white border-input rounded-xl text-xs"
           />
         </div>
 
@@ -191,10 +191,10 @@ export function CommunityPanel() {
           value={categoryFilter}
           onValueChange={(val) => setCategoryFilter((val ?? 'Tous') as 'Tous' | Category)}
         >
-          <SelectTrigger className="w-40 !h-9 bg-white border-[#D8D4CC] rounded-xl text-xs">
+          <SelectTrigger className="w-40 !h-9 bg-white border-input rounded-xl text-xs">
             <SelectValue>{categoryFilter}</SelectValue>
           </SelectTrigger>
-          <SelectContent className="bg-white border-[#E8E5DE] rounded-xl">
+          <SelectContent className="bg-white border-border rounded-xl">
             <SelectItem value="Tous" className="text-xs">
               Toutes catégories
             </SelectItem>
@@ -212,7 +212,7 @@ export function CommunityPanel() {
             setStatusFilter((val ?? 'all') as 'all' | 'published' | 'pinned' | 'locked')
           }
         >
-          <SelectTrigger className="w-40 !h-9 bg-white border-[#D8D4CC] rounded-xl text-xs">
+          <SelectTrigger className="w-40 !h-9 bg-white border-input rounded-xl text-xs">
             <SelectValue>
               {statusFilter === 'all'
                 ? 'Tous statuts'
@@ -223,7 +223,7 @@ export function CommunityPanel() {
                     : 'Publiées'}
             </SelectValue>
           </SelectTrigger>
-          <SelectContent className="bg-white border-[#E8E5DE] rounded-xl">
+          <SelectContent className="bg-white border-border rounded-xl">
             <SelectItem value="all" className="text-xs">
               Tous statuts
             </SelectItem>
@@ -241,19 +241,19 @@ export function CommunityPanel() {
       </div>
 
       {/* Table */}
-      <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none overflow-hidden">
+      <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none overflow-hidden">
         {discussions === undefined ? (
-          <div className="p-8 text-center text-xs text-[#6E6B65]">
+          <div className="p-8 text-center text-xs text-muted-foreground">
             Chargement des discussions…
           </div>
         ) : filtered.length === 0 ? (
-          <div className="p-8 text-center text-xs text-[#6E6B65]">
+          <div className="p-8 text-center text-xs text-muted-foreground">
             Aucune discussion trouvée pour ces filtres.
           </div>
         ) : (
           <Table>
             <TableHeader>
-              <TableRow className="bg-[#FAF8F5]">
+              <TableRow className="bg-background">
                 <TableHead className="text-[11px] font-bold">Discussion</TableHead>
                 <TableHead className="text-[11px] font-bold">Catégorie</TableHead>
                 <TableHead className="text-[11px] font-bold">Auteur</TableHead>
@@ -265,27 +265,27 @@ export function CommunityPanel() {
             </TableHeader>
             <TableBody>
               {filtered.map((post) => (
-                <TableRow key={post._id} className="hover:bg-[#FAF8F5]">
+                <TableRow key={post._id} className="hover:bg-background">
                   <TableCell className="max-w-xs">
                     <button
                       type="button"
                       onClick={() => setActiveId(post._id)}
                       className="text-left cursor-pointer"
                     >
-                      <p className="text-xs font-bold text-[#141413] hover:text-[#FF5218] truncate">
+                      <p className="text-xs font-bold text-foreground hover:text-[#FF5218] truncate">
                         {post.title}
                       </p>
-                      <p className="text-[11px] text-[#6E6B65] truncate">{post.content}</p>
+                      <p className="text-[11px] text-muted-foreground truncate">{post.content}</p>
                     </button>
                   </TableCell>
                   <TableCell>
-                    <Badge className="bg-[#FAF8F5] text-[#3D3B37] border border-[#E8E5DE] text-[10px] font-bold">
+                    <Badge className="bg-background text-[#3D3B37] border border-border text-[10px] font-bold">
                       {post.category}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-xs text-[#3D3B37]">
                     <div className="font-semibold">{post.authorName}</div>
-                    <div className="text-[10px] text-[#6E6B65]">{post.authorRole}</div>
+                    <div className="text-[10px] text-muted-foreground">{post.authorRole}</div>
                   </TableCell>
                   <TableCell className="text-center text-xs font-bold tabular-nums">
                     <span className="inline-flex items-center gap-1">
@@ -295,7 +295,7 @@ export function CommunityPanel() {
                   </TableCell>
                   <TableCell className="text-center text-xs font-bold tabular-nums">
                     <span className="inline-flex items-center gap-1">
-                      <MessageSquare className="w-3 h-3 text-[#6E6B65]" />
+                      <MessageSquare className="w-3 h-3 text-muted-foreground" />
                       {post.repliesCount}
                     </span>
                   </TableCell>
@@ -305,7 +305,7 @@ export function CommunityPanel() {
                         Épinglée
                       </Badge>
                     ) : post.status === 'locked' ? (
-                      <Badge className="bg-[#F1EFEA] text-[#5C5953] border border-[#D8D4CC] text-[10px] font-bold">
+                      <Badge className="bg-muted text-[#5C5953] border border-input text-[10px] font-bold">
                         Verrouillée
                       </Badge>
                     ) : (
@@ -327,7 +327,7 @@ export function CommunityPanel() {
                             post.status === 'pinned' ? 'published' : 'pinned'
                           )
                         }
-                        className="h-7 w-7 text-[#6E6B65] hover:text-[#FF5218] cursor-pointer"
+                        className="h-7 w-7 text-muted-foreground hover:text-[#FF5218] cursor-pointer"
                       >
                         <Pin className="w-3.5 h-3.5" />
                       </Button>
@@ -342,7 +342,7 @@ export function CommunityPanel() {
                             post.status === 'locked' ? 'published' : 'locked'
                           )
                         }
-                        className="h-7 w-7 text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+                        className="h-7 w-7 text-muted-foreground hover:text-foreground cursor-pointer"
                       >
                         {post.status === 'locked' ? (
                           <Unlock className="w-3.5 h-3.5" />
@@ -356,7 +356,7 @@ export function CommunityPanel() {
                         size="icon"
                         title="Supprimer"
                         onClick={() => void handleDelete(post._id)}
-                        className="h-7 w-7 text-[#6E6B65] hover:text-[#C93B10] cursor-pointer"
+                        className="h-7 w-7 text-muted-foreground hover:text-[#C93B10] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>
@@ -379,16 +379,16 @@ export function CommunityPanel() {
           }
         }}
       >
-        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col rounded-2xl border border-[#E8E5DE] bg-white p-0 overflow-hidden">
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col rounded-2xl border border-border bg-white p-0 overflow-hidden">
           {!activeThread ? (
-            <div className="p-8 text-center text-xs text-[#6E6B65]">Chargement…</div>
+            <div className="p-8 text-center text-xs text-muted-foreground">Chargement…</div>
           ) : (
             <>
-              <DialogHeader className="p-6 pb-4 border-b border-[#F1EFEA] space-y-1.5">
-                <DialogTitle className="text-lg font-extrabold text-[#141413]">
+              <DialogHeader className="p-6 pb-4 border-b border-border space-y-1.5">
+                <DialogTitle className="text-lg font-extrabold text-foreground">
                   {activeThread.post.title}
                 </DialogTitle>
-                <DialogDescription className="text-xs text-[#6E6B65]">
+                <DialogDescription className="text-xs text-muted-foreground">
                   Par {activeThread.post.authorName} ({activeThread.post.authorRole}) ·{' '}
                   {activeThread.post.category} ·{' '}
                   {new Date(activeThread.post.createdAt).toLocaleDateString('fr-FR')}
@@ -400,18 +400,18 @@ export function CommunityPanel() {
                   {activeThread.post.content}
                 </p>
 
-                <div className="space-y-2.5 pt-3 border-t border-[#F1EFEA]">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#6E6B65]">
+                <div className="space-y-2.5 pt-3 border-t border-border">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
                     {activeThread.replies.length} réponse(s)
                   </p>
                   {activeThread.replies.map((reply) => (
                     <div
                       key={reply._id}
-                      className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-3.5 space-y-1"
+                      className="rounded-xl bg-background border border-border p-3.5 space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs text-[#6E6B65]">
-                          <strong className="text-[#141413]">{reply.authorName}</strong> (
+                        <span className="text-xs text-muted-foreground">
+                          <strong className="text-foreground">{reply.authorName}</strong> (
                           {reply.authorRole})
                         </span>
                         <Button
@@ -419,7 +419,7 @@ export function CommunityPanel() {
                           variant="ghost"
                           size="icon"
                           onClick={() => void handleDeleteReply(reply._id)}
-                          className="h-6 w-6 text-[#6E6B65] hover:text-[#C93B10] cursor-pointer"
+                          className="h-6 w-6 text-muted-foreground hover:text-[#C93B10] cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                         </Button>
@@ -433,13 +433,13 @@ export function CommunityPanel() {
               {activeThread.post.status !== 'locked' && (
                 <form
                   onSubmit={handleReply}
-                  className="p-4 border-t border-[#F1EFEA] bg-[#FAF8F5] flex gap-2"
+                  className="p-4 border-t border-border bg-background flex gap-2"
                 >
                   <Input
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
                     placeholder="Répondre en tant qu’administrateur..."
-                    className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs flex-1"
+                    className="h-9 bg-white border-input rounded-xl text-xs flex-1"
                     required
                   />
                   <Button

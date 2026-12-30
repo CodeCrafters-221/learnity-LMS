@@ -92,7 +92,7 @@ function AdminGestionContent() {
   if (initialTab === 'pratique') {
     return (
       <AdminShell>
-        <div className="py-12 text-center text-sm text-[#6E6B65]">
+        <div className="py-12 text-center text-sm text-muted-foreground">
           Redirection vers Pratique &amp; Projets…
         </div>
       </AdminShell>
@@ -840,10 +840,10 @@ function AdminGestionInner({
     <AdminShell activeTab={tab}>
       <div className="space-y-6">
         <div className="space-y-1">
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413]">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
             Gestion &amp; Modération
           </h1>
-          <p className="text-sm text-[#6E6B65]">
+          <p className="text-sm text-muted-foreground">
             Administre tes quiz, catégories, apprenants, paiements et la modération en un seul endroit.
           </p>
         </div>
@@ -858,7 +858,7 @@ function AdminGestionInner({
           }}
           className="flex flex-col w-full gap-6"
         >
-          <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1.5 rounded-2xl bg-[#EFECE6]">
+          <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1.5 rounded-2xl bg-muted">
             {[
               { id: 'quiz', label: 'Quiz', icon: HelpCircle },
               { id: 'categories', label: 'Catégories', icon: FolderTree },
@@ -874,7 +874,7 @@ function AdminGestionInner({
                 <TabsTrigger
                   key={t.id}
                   value={t.id}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{t.label}</span>
@@ -896,10 +896,10 @@ function AdminGestionInner({
 
           {/* TAB: Quiz */}
           <TabsContent value="quiz" className="mt-0 space-y-8">
-            <div className="flex flex-wrap items-end justify-between gap-4 pb-2 border-b border-[#E8E5DE]">
+            <div className="flex flex-wrap items-end justify-between gap-4 pb-2 border-b border-border">
               <div className="space-y-1">
-                <h2 className="text-xl font-extrabold text-[#141413]">Quiz &amp; questions</h2>
-                <p className="text-sm text-[#6E6B65]">
+                <h2 className="text-xl font-extrabold text-foreground">Quiz &amp; questions</h2>
+                <p className="text-sm text-muted-foreground">
                   Choisis un quiz à gauche pour gérer ses paramètres et ses questions avec plus d’espace.
                 </p>
               </div>
@@ -916,7 +916,7 @@ function AdminGestionInner({
             {pendingAiDrafts.length > 0 && (
               <Card className="rounded-3xl border border-[#F3D7B6] bg-[#FFF9F0] ring-0 py-0 shadow-none">
                 <CardContent className="p-6 space-y-4">
-                  <p className="text-sm font-extrabold text-[#141413] flex items-center gap-2">
+                  <p className="text-sm font-extrabold text-foreground flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-[#FF5218]" />
                     <span>Brouillons IA en attente de validation humaine</span>
                   </p>
@@ -924,14 +924,14 @@ function AdminGestionInner({
                     {pendingAiDrafts.map((draft) => (
                       <div
                         key={draft.id}
-                        className="rounded-2xl bg-white border border-[#E8E5DE] p-5 space-y-3"
+                        className="rounded-2xl bg-white border border-border p-5 space-y-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div className="space-y-0.5">
-                            <p className="text-sm font-bold text-[#141413]">
+                            <p className="text-sm font-bold text-foreground">
                               {draft.title} · {draft.courseTitle}
                             </p>
-                            <p className="text-xs text-[#6E6B65]">
+                            <p className="text-xs text-muted-foreground">
                               {draft.questions.filter((q) => q.verified).length}/{draft.questions.length} question(s) vérifiée(s)
                             </p>
                           </div>
@@ -988,12 +988,12 @@ function AdminGestionInner({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               {/* Left Column: Clean Quiz Selector Cards */}
               <aside className="lg:col-span-4 space-y-3">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65] px-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground px-1">
                   {quizzes.length} quiz au catalogue
                 </p>
                 {quizzes.length === 0 ? (
-                  <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
-                    <CardContent className="p-6 text-center text-sm text-[#6E6B65]">
+                  <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
+                    <CardContent className="p-6 text-center text-sm text-muted-foreground">
                       Aucun quiz pour le moment. Clique sur « Nouveau quiz ».
                     </CardContent>
                   </Card>
@@ -1009,14 +1009,14 @@ function AdminGestionInner({
                           className={`w-full text-left rounded-2xl border p-4 sm:p-5 transition-all cursor-pointer space-y-2.5 ${
                             isSelected
                               ? 'bg-[#FFF5F0] border-[#FF5218] ring-2 ring-[#FF5218]/12'
-                              : 'bg-white border-[#E8E5DE] hover:border-[#141413]/35'
+                              : 'bg-white border-border hover:border-[#141413]/35'
                           }`}
                         >
                           <div className="space-y-1">
-                            <p className="text-sm font-extrabold text-[#141413] leading-snug">
+                            <p className="text-sm font-extrabold text-foreground leading-snug">
                               {q.title}
                             </p>
-                            <p className="text-xs text-[#6E6B65] truncate">
+                            <p className="text-xs text-muted-foreground truncate">
                               {q.courseLabel}
                               {q.isFinalTest
                                 ? ' · Test final'
@@ -1026,10 +1026,10 @@ function AdminGestionInner({
                             </p>
                           </div>
                           <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF8F5] border border-[#E8E5DE] text-[#141413] font-semibold">
+                            <span className="px-2.5 py-0.5 rounded-full bg-background border border-border text-foreground font-semibold">
                               {q.questions.length} Q
                             </span>
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF8F5] border border-[#E8E5DE] text-[#6E6B65]">
+                            <span className="px-2.5 py-0.5 rounded-full bg-background border border-border text-muted-foreground">
                               Seuil {q.passScorePercent}%
                             </span>
                             <span className="px-2.5 py-0.5 rounded-full bg-[#FFEFE8] text-[#D94312] font-bold">
@@ -1048,7 +1048,7 @@ function AdminGestionInner({
                 {activeQuiz ? (
                   <>
                     {/* Active Quiz Header */}
-                    <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+                    <Card className="rounded-3xl border border-border bg-white ring-0 py-0 shadow-none">
                       <CardContent className="p-6 sm:p-7 space-y-5">
                         <div className="flex flex-wrap items-start justify-between gap-4">
                           <div className="space-y-1.5 min-w-0">
@@ -1058,10 +1058,10 @@ function AdminGestionInner({
                                 ? 'TEST FINAL'
                                 : activeQuiz.chapterTitle ?? 'SECTION'}
                             </p>
-                            <h3 className="text-xl sm:text-2xl font-extrabold text-[#141413] leading-snug">
+                            <h3 className="text-xl sm:text-2xl font-extrabold text-foreground leading-snug">
                               {activeQuiz.title}
                             </h3>
-                            <p className="text-xs sm:text-sm text-[#6E6B65]">
+                            <p className="text-xs sm:text-sm text-muted-foreground">
                               {activeQuiz.questions.length} question(s) · Seuil de réussite {activeQuiz.passScorePercent}% · +{activeQuiz.xpReward} XP
                             </p>
                           </div>
@@ -1098,7 +1098,7 @@ function AdminGestionInner({
                                   durationSeconds: activeQuiz.durationSeconds,
                                 })
                               }
-                              className="px-3.5 h-9 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer gap-1.5"
+                              className="px-3.5 h-9 rounded-xl border-input text-xs font-bold cursor-pointer gap-1.5"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                               <span>Paramètres</span>
@@ -1117,8 +1117,8 @@ function AdminGestionInner({
                           </div>
                         </div>
 
-                        <div className="pt-2 border-t border-[#F1EFEA] flex items-center justify-between gap-3">
-                          <span className="text-xs font-semibold text-[#6E6B65]">
+                        <div className="pt-2 border-t border-border flex items-center justify-between gap-3">
+                          <span className="text-xs font-semibold text-muted-foreground">
                             Questions du quiz
                           </span>
                           <Button
@@ -1127,7 +1127,7 @@ function AdminGestionInner({
                             onClick={() => setAddQuestionOpen((v) => !v)}
                             className={`px-4 h-9 rounded-xl text-xs font-bold cursor-pointer gap-1.5 ${
                               addQuestionOpen
-                                ? 'bg-[#EFECE6] text-[#141413] hover:bg-[#E5E1D8]'
+                                ? 'bg-muted text-foreground hover:bg-secondary'
                                 : 'bg-[#141413] hover:bg-[#2A2926] text-white'
                             }`}
                           >
@@ -1144,16 +1144,16 @@ function AdminGestionInner({
                         <CardContent className="p-6 sm:p-7">
                           <form onSubmit={handleAddQuestion} className="space-y-5">
                             <div>
-                              <h4 className="text-base font-extrabold text-[#141413]">
+                              <h4 className="text-base font-extrabold text-foreground">
                                 Nouvelle question
                               </h4>
-                              <p className="text-xs text-[#6E6B65] mt-0.5">
-                                Ajout dans : <strong className="text-[#141413]">{activeQuiz.title}</strong>
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                Ajout dans : <strong className="text-foreground">{activeQuiz.title}</strong>
                               </p>
                             </div>
 
                             <div className="space-y-1.5">
-                              <Label htmlFor="nq-prompt" className="text-xs font-bold text-[#141413]">
+                              <Label htmlFor="nq-prompt" className="text-xs font-bold text-foreground">
                                 Énoncé de la question
                               </Label>
                               <Textarea
@@ -1162,12 +1162,12 @@ function AdminGestionInner({
                                 value={prompt}
                                 onChange={(e) => setPrompt(e.target.value)}
                                 placeholder="Ex : Quelle balise HTML définit le titre principal d'une page ?"
-                                className="p-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                                className="p-3.5 rounded-xl border-input bg-white text-sm"
                               />
                             </div>
 
                             <div className="space-y-1.5">
-                              <Label htmlFor="nq-type" className="text-xs font-bold text-[#141413]">
+                              <Label htmlFor="nq-type" className="text-xs font-bold text-foreground">
                                 Type de question
                               </Label>
                               <Select
@@ -1178,11 +1178,11 @@ function AdminGestionInner({
                               >
                                 <SelectTrigger
                                   id="nq-type"
-                                  className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs sm:text-sm"
+                                  className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs sm:text-sm"
                                 >
                                   <SelectValue>{qType}</SelectValue>
                                 </SelectTrigger>
-                                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                                <SelectContent className="rounded-xl border-border bg-white">
                                   {QUESTION_TYPES.map((qt) => (
                                     <SelectItem key={qt} value={qt} className="text-xs sm:text-sm">
                                       {qt}
@@ -1193,7 +1193,7 @@ function AdminGestionInner({
                             </div>
 
                             <div className="space-y-2.5">
-                              <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                              <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                                 RÉPONSES · COCHER LA BONNE
                               </p>
                               {[
@@ -1210,7 +1210,7 @@ function AdminGestionInner({
                                     aria-label={`Bonne réponse ${opt.label}`}
                                     className="w-4 h-4 accent-[#1D9A56] cursor-pointer shrink-0"
                                   />
-                                  <span className="w-7 h-7 rounded-lg bg-white border border-[#E8E5DE] text-xs font-mono font-bold text-[#141413] inline-flex items-center justify-center shrink-0">
+                                  <span className="w-7 h-7 rounded-lg bg-white border border-border text-xs font-mono font-bold text-foreground inline-flex items-center justify-center shrink-0">
                                     {opt.label}
                                   </span>
                                   <Input
@@ -1218,7 +1218,7 @@ function AdminGestionInner({
                                     value={opt.val}
                                     onChange={(e) => opt.set(e.target.value)}
                                     placeholder={`Option ${opt.label}`}
-                                    className="flex-1 h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                                    className="flex-1 h-10 px-3.5 rounded-xl border-input bg-white text-sm"
                                   />
                                 </div>
                               ))}
@@ -1226,7 +1226,7 @@ function AdminGestionInner({
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                               <div className="space-y-1.5">
-                                <Label htmlFor="nq-hint" className="text-xs font-bold text-[#141413]">
+                                <Label htmlFor="nq-hint" className="text-xs font-bold text-foreground">
                                   Indice pédagogique (optionnel)
                                 </Label>
                                 <Input
@@ -1235,11 +1235,11 @@ function AdminGestionInner({
                                   value={newHint}
                                   onChange={(e) => setNewHint(e.target.value)}
                                   placeholder="Piste sans révéler la réponse..."
-                                  className="h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                                  className="h-10 px-3.5 rounded-xl border-input bg-white text-sm"
                                 />
                               </div>
                               <div className="space-y-1.5">
-                                <Label htmlFor="nq-exp" className="text-xs font-bold text-[#141413]">
+                                <Label htmlFor="nq-exp" className="text-xs font-bold text-foreground">
                                   Explication après réponse
                                 </Label>
                                 <Input
@@ -1248,7 +1248,7 @@ function AdminGestionInner({
                                   value={explanation}
                                   onChange={(e) => setExplanation(e.target.value)}
                                   placeholder="Pourquoi cette réponse est juste..."
-                                  className="h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                                  className="h-10 px-3.5 rounded-xl border-input bg-white text-sm"
                                 />
                               </div>
                             </div>
@@ -1258,7 +1258,7 @@ function AdminGestionInner({
                                 type="button"
                                 variant="outline"
                                 onClick={() => setAddQuestionOpen(false)}
-                                className="px-5 h-10 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                                className="px-5 h-10 rounded-xl border-input text-xs font-bold cursor-pointer"
                               >
                                 Annuler
                               </Button>
@@ -1277,12 +1277,12 @@ function AdminGestionInner({
 
                     {/* Spacious Questions List */}
                     {activeQuiz.questions.length === 0 ? (
-                      <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+                      <Card className="rounded-3xl border border-border bg-white ring-0 py-0 shadow-none">
                         <CardContent className="p-10 text-center space-y-3">
-                          <p className="text-sm font-bold text-[#141413]">
+                          <p className="text-sm font-bold text-foreground">
                             Aucune question dans ce quiz pour l’instant.
                           </p>
-                          <p className="text-xs text-[#6E6B65]">
+                          <p className="text-xs text-muted-foreground">
                             Clique sur « Ajouter une question » ou « Générer IA » ci-dessus.
                           </p>
                         </CardContent>
@@ -1292,15 +1292,15 @@ function AdminGestionInner({
                         {activeQuiz.questions.map((question, idx) => (
                           <Card
                             key={question.id}
-                            className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none"
+                            className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none"
                           >
                             <CardContent className="p-5 sm:p-6 space-y-4">
                               <div className="flex items-start justify-between gap-4">
                                 <div className="flex items-start gap-3 min-w-0">
-                                  <span className="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#E8E5DE] text-xs font-mono font-extrabold text-[#141413] shrink-0">
+                                  <span className="px-2.5 py-1 rounded-lg bg-background border border-border text-xs font-mono font-extrabold text-foreground shrink-0">
                                     Q{idx + 1}
                                   </span>
-                                  <p className="text-sm sm:text-base font-bold text-[#141413] leading-snug pt-0.5">
+                                  <p className="text-sm sm:text-base font-bold text-foreground leading-snug pt-0.5">
                                     {question.prompt}
                                   </p>
                                 </div>
@@ -1323,7 +1323,7 @@ function AdminGestionInner({
                                       })
                                     }
                                     aria-label="Modifier question"
-                                    className="h-8 w-8 rounded-lg text-[#141413] hover:bg-[#FAF8F5] cursor-pointer"
+                                    className="h-8 w-8 rounded-lg text-foreground hover:bg-background cursor-pointer"
                                   >
                                     <Pencil className="w-4 h-4" />
                                   </Button>
@@ -1345,9 +1345,9 @@ function AdminGestionInner({
                                 {question.choices.map((ch) => (
                                   <div
                                     key={ch.id}
-                                    className="px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] text-xs sm:text-sm text-[#3D3B37] flex items-center gap-2.5"
+                                    className="px-3.5 py-2.5 rounded-xl bg-background border border-border text-xs sm:text-sm text-[#3D3B37] flex items-center gap-2.5"
                                   >
-                                    <span className="w-6 h-6 rounded-md bg-white border border-[#E0DCD3] text-[11px] font-mono font-bold text-[#141413] inline-flex items-center justify-center shrink-0">
+                                    <span className="w-6 h-6 rounded-md bg-white border border-border text-[11px] font-mono font-bold text-foreground inline-flex items-center justify-center shrink-0">
                                       {ch.label}
                                     </span>
                                     <span className="truncate">{ch.text}</span>
@@ -1361,8 +1361,8 @@ function AdminGestionInner({
                     )}
                   </>
                 ) : (
-                  <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
-                    <CardContent className="p-12 text-center text-sm text-[#6E6B65]">
+                  <Card className="rounded-3xl border border-border bg-white ring-0 py-0 shadow-none">
+                    <CardContent className="p-12 text-center text-sm text-muted-foreground">
                       Sélectionne un quiz à gauche pour voir et modifier ses questions.
                     </CardContent>
                   </Card>
@@ -1395,15 +1395,15 @@ function AdminGestionInner({
               {(state?.plans ?? []).map((p) => (
                 <Card
                   key={p.id}
-                  className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none"
+                  className="rounded-2xl border border-border ring-0 py-0 shadow-none"
                 >
                   <CardContent className="p-5 flex flex-col justify-between h-full space-y-4">
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-extrabold text-[#141413]">{p.name}</span>
+                        <span className="text-sm font-extrabold text-foreground">{p.name}</span>
                         <Badge
                           variant="secondary"
-                          className="text-[10px] font-bold uppercase text-[#6E6B65] bg-[#F1EFEA] h-auto"
+                          className="text-[10px] font-bold uppercase text-muted-foreground bg-muted h-auto"
                         >
                           {p.displayOn}
                         </Badge>
@@ -1416,14 +1416,14 @@ function AdminGestionInner({
                           {p.discountBadge}
                         </Badge>
                       )}
-                      <p className="text-xs text-[#6E6B65]">{p.description}</p>
+                      <p className="text-xs text-muted-foreground">{p.description}</p>
                     </div>
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       onClick={() => setEditPlan({ ...p })}
-                      className="w-full h-9 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                      className="w-full h-9 rounded-xl border-input text-xs font-bold cursor-pointer"
                     >
                       Modifier le tarif
                     </Button>
@@ -1438,7 +1438,7 @@ function AdminGestionInner({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5 flex-1">
                 <div className="relative flex-1 min-w-[200px] max-w-xs">
-                  <Search className="w-4 h-4 text-[#6E6B65] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <Input
                     type="search"
                     value={paySearch}
@@ -1448,7 +1448,7 @@ function AdminGestionInner({
                     }}
                     placeholder="Référence, apprenant, offre..."
                     aria-label="Rechercher un paiement"
-                    className="h-10 pl-9 pr-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                    className="h-10 pl-9 pr-3 rounded-xl border-input bg-white text-xs"
                   />
                 </div>
                 <Select
@@ -1460,7 +1460,7 @@ function AdminGestionInner({
                     }
                   }}
                 >
-                  <SelectTrigger className="w-40 !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectTrigger className="w-40 !h-10 px-3 rounded-xl border-input bg-white text-xs">
                     <SelectValue>
                       {payStatusFilter === 'all'
                         ? 'Tous statuts'
@@ -1471,7 +1471,7 @@ function AdminGestionInner({
                             : 'Remboursés'}
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     <SelectItem value="all" className="text-xs">Tous statuts</SelectItem>
                     <SelectItem value="paid" className="text-xs">Payés (paid)</SelectItem>
                     <SelectItem value="pending" className="text-xs">En attente</SelectItem>
@@ -1487,7 +1487,7 @@ function AdminGestionInner({
                   <a
                     href={`/api/admin/payments/export?status=${payStatusFilter}`}
                     download="learnity-paiements.csv"
-                    className="inline-flex items-center gap-2 px-4 h-10 rounded-xl border-[#D8D4CC] bg-white hover:border-[#141413] text-xs font-bold text-[#141413]"
+                    className="inline-flex items-center gap-2 px-4 h-10 rounded-xl border-input bg-white hover:border-[#141413] text-xs font-bold text-foreground"
                   />
                 }
               >
@@ -1496,23 +1496,23 @@ function AdminGestionInner({
               </Button>
             </div>
 
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 overflow-hidden shadow-none">
+            <Card className="rounded-2xl border border-border ring-0 py-0 overflow-hidden shadow-none">
               <Table className="min-w-[640px]">
                 <TableHeader>
-                  <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                    <TableHead className="py-3.5 px-5 h-auto text-[#6E6B65]">RÉFÉRENCE</TableHead>
-                    <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">APPRENANT</TableHead>
-                    <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">OFFRE</TableHead>
-                    <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">MONTANT</TableHead>
-                    <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">STATUT</TableHead>
-                    <TableHead className="py-3.5 px-5 h-auto text-right text-[#6E6B65]">
+                  <TableRow className="border-b border-border hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <TableHead className="py-3.5 px-5 h-auto text-muted-foreground">RÉFÉRENCE</TableHead>
+                    <TableHead className="py-3.5 px-4 h-auto text-muted-foreground">APPRENANT</TableHead>
+                    <TableHead className="py-3.5 px-4 h-auto text-muted-foreground">OFFRE</TableHead>
+                    <TableHead className="py-3.5 px-4 h-auto text-muted-foreground">MONTANT</TableHead>
+                    <TableHead className="py-3.5 px-4 h-auto text-muted-foreground">STATUT</TableHead>
+                    <TableHead className="py-3.5 px-5 h-auto text-right text-muted-foreground">
                       ACTIONS
                     </TableHead>
                   </TableRow>
                 </TableHeader>
-                <TableBody className="divide-y divide-[#F1EFEA] text-sm">
+                <TableBody className="divide-y divide-border text-sm">
                   {paginatedPayments.map((p) => (
-                    <TableRow key={p.id} className="hover:bg-[#FAF8F5]/60">
+                    <TableRow key={p.id} className="hover:bg-background/60">
                       <TableCell className="py-3.5 px-5 font-mono text-xs font-bold">
                         {p.reference}
                       </TableCell>
@@ -1555,7 +1555,7 @@ function AdminGestionInner({
                               size="xs"
                               loading={busyAction === `reject_payment:${p.id}`}
                               onClick={() => handlePaymentAction('reject_payment', p.id, p.reference)}
-                              className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                              className="px-3 h-8 rounded-lg border-input text-xs font-bold cursor-pointer"
                             >
                               Rejeter
                             </Button>
@@ -1574,7 +1574,7 @@ function AdminGestionInner({
                                   () => toast.error('Impossible de générer le reçu PDF.')
                                 );
                               }}
-                              className="px-2.5 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold gap-1 cursor-pointer"
+                              className="px-2.5 h-8 rounded-lg border-input text-xs font-bold gap-1 cursor-pointer"
                             >
                               <Download className="w-3 h-3" />
                               <span>Reçu PDF</span>
@@ -1585,7 +1585,7 @@ function AdminGestionInner({
                               size="xs"
                               loading={busyAction === `refund_payment:${p.id}`}
                               onClick={() => handlePaymentAction('refund_payment', p.id, p.reference)}
-                              className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                              className="px-3 h-8 rounded-lg border-input text-xs font-bold cursor-pointer"
                             >
                               Rembourser
                             </Button>
@@ -1642,15 +1642,15 @@ function AdminGestionInner({
 
       {/* Create Quiz Dialog */}
       <Dialog open={createQuizOpen} onOpenChange={setCreateQuizOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Créer un nouveau quiz
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleCreateQuiz} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="cq-title" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="cq-title" className="text-xs font-semibold text-foreground">
                 Titre du quiz
               </Label>
               <Input
@@ -1660,11 +1660,11 @@ function AdminGestionInner({
                 value={newQuizTitle}
                 onChange={(e) => setNewQuizTitle(e.target.value)}
                 placeholder="Ex. Quiz · Paiement Mobile Money"
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                className="h-10 px-3 rounded-xl border-input text-sm"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cq-course" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="cq-course" className="text-xs font-semibold text-foreground">
                 Formation associée
               </Label>
               <Select
@@ -1677,12 +1677,12 @@ function AdminGestionInner({
                   }
                 }}
               >
-                <SelectTrigger id="cq-course" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                <SelectTrigger id="cq-course" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                   <SelectValue>
                     {allCourses.find((c) => c.id === effectiveNewQuizCourseId)?.title ?? 'Formation'}
                   </SelectValue>
                 </SelectTrigger>
-                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                <SelectContent className="rounded-xl border-border bg-white">
                   {allCourses.map((c) => (
                     <SelectItem key={c.id} value={c.id} className="text-xs">
                       {c.title}
@@ -1692,7 +1692,7 @@ function AdminGestionInner({
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cq-ch" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="cq-ch" className="text-xs font-semibold text-foreground">
                 Section / Chapitre ciblé
               </Label>
               <Select
@@ -1701,7 +1701,7 @@ function AdminGestionInner({
                   if (v !== null) setNewQuizChapterId(v);
                 }}
               >
-                <SelectTrigger id="cq-ch" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                <SelectTrigger id="cq-ch" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                   <SelectValue>
                     {newQuizChapterId === '__all__'
                       ? 'Tous les chapitres (Test final)'
@@ -1710,7 +1710,7 @@ function AdminGestionInner({
                           ?.chapters.find((ch) => ch.id === newQuizChapterId)?.title ?? 'Chapitre')}
                   </SelectValue>
                 </SelectTrigger>
-                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                <SelectContent className="rounded-xl border-border bg-white">
                   {(allCourses.find((c) => c.id === effectiveNewQuizCourseId)?.chapters ?? []).map((ch) => (
                     <SelectItem key={ch.id} value={ch.id} className="text-xs">
                       {String(ch.order).padStart(2, '0')} · {ch.title}
@@ -1724,7 +1724,7 @@ function AdminGestionInner({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="cq-pass" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="cq-pass" className="text-xs font-semibold text-foreground">
                   Seuil réussite (%)
                 </Label>
                 <Input
@@ -1734,11 +1734,11 @@ function AdminGestionInner({
                   max={100}
                   value={newQuizPass}
                   onChange={(e) => setNewQuizPass(e.target.value)}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                  className="h-10 px-3 rounded-xl border-input text-xs font-mono"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="cq-xp" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="cq-xp" className="text-xs font-semibold text-foreground">
                   Récompense XP
                 </Label>
                 <Input
@@ -1747,7 +1747,7 @@ function AdminGestionInner({
                   min={10}
                   value={newQuizXp}
                   onChange={(e) => setNewQuizXp(e.target.value)}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                  className="h-10 px-3 rounded-xl border-input text-xs font-mono"
                 />
               </div>
             </div>
@@ -1756,7 +1756,7 @@ function AdminGestionInner({
                 type="button"
                 variant="outline"
                 onClick={() => setCreateQuizOpen(false)}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>
@@ -1776,13 +1776,13 @@ function AdminGestionInner({
       <Sheet open={Boolean(editQuizMeta)} onOpenChange={(o) => !o && setEditQuizMeta(null)}>
         <SheetContent
           side="right"
-          className="w-full sm:max-w-lg bg-[#FAF8F5] border-l border-[#E8E5DE] p-0 flex flex-col"
+          className="w-full sm:max-w-lg bg-background border-l border-border p-0 flex flex-col"
         >
-          <SheetHeader className="px-6 py-5 bg-white border-b border-[#E8E5DE]">
-            <SheetTitle className="text-lg font-extrabold text-[#141413]">
+          <SheetHeader className="px-6 py-5 bg-white border-b border-border">
+            <SheetTitle className="text-lg font-extrabold text-foreground">
               Paramètres du quiz
             </SheetTitle>
-            <SheetDescription className="text-xs text-[#6E6B65]">
+            <SheetDescription className="text-xs text-muted-foreground">
               Ajuste le rattachement, le seuil de réussite, les XP et le chronomètre.
             </SheetDescription>
           </SheetHeader>
@@ -1829,12 +1829,12 @@ function AdminGestionInner({
               </div>
 
               {/* Section 1: Identity & Scope */}
-              <div className="rounded-2xl bg-white border border-[#E8E5DE] p-5 space-y-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <div className="rounded-2xl bg-white border border-border p-5 space-y-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                   Identité &amp; rattachement
                 </p>
                 <div className="space-y-1.5">
-                  <Label htmlFor="eq-title" className="text-xs font-bold text-[#141413]">
+                  <Label htmlFor="eq-title" className="text-xs font-bold text-foreground">
                     Titre du quiz
                   </Label>
                   <Input
@@ -1843,11 +1843,11 @@ function AdminGestionInner({
                     required
                     value={editQuizMeta.title}
                     onChange={(e) => setEditQuizMeta({ ...editQuizMeta, title: e.target.value })}
-                    className="h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                    className="h-11 px-3.5 rounded-xl border-input bg-white text-sm"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="eq-course" className="text-xs font-bold text-[#141413]">
+                  <Label htmlFor="eq-course" className="text-xs font-bold text-foreground">
                     Formation liée
                   </Label>
                   <Select
@@ -1865,13 +1865,13 @@ function AdminGestionInner({
                   >
                     <SelectTrigger
                       id="eq-course"
-                      className="w-full !h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                      className="w-full !h-11 px-3.5 rounded-xl border-input bg-white text-sm"
                     >
                       <SelectValue>
                         {allCourses.find((c) => c.id === editQuizMeta.courseId)?.title ?? 'Formation'}
                       </SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectContent className="rounded-xl border-border bg-white">
                       {allCourses.map((c) => (
                         <SelectItem key={c.id} value={c.id} className="text-sm">
                           {c.title}
@@ -1881,7 +1881,7 @@ function AdminGestionInner({
                   </Select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="eq-ch" className="text-xs font-bold text-[#141413]">
+                  <Label htmlFor="eq-ch" className="text-xs font-bold text-foreground">
                     Chapitre / Scope
                   </Label>
                   <Select
@@ -1892,7 +1892,7 @@ function AdminGestionInner({
                   >
                     <SelectTrigger
                       id="eq-ch"
-                      className="w-full !h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                      className="w-full !h-11 px-3.5 rounded-xl border-input bg-white text-sm"
                     >
                       <SelectValue>
                         {editQuizMeta.chapterId === '__all__'
@@ -1903,7 +1903,7 @@ function AdminGestionInner({
                             'Chapitre')}
                       </SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectContent className="rounded-xl border-border bg-white">
                       {(allCourses.find((c) => c.id === editQuizMeta.courseId)?.chapters ?? []).map(
                         (ch) => (
                           <SelectItem key={ch.id} value={ch.id} className="text-sm">
@@ -1920,13 +1920,13 @@ function AdminGestionInner({
               </div>
 
               {/* Section 2: Scoring & Timer */}
-              <div className="rounded-2xl bg-white border border-[#E8E5DE] p-5 space-y-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <div className="rounded-2xl bg-white border border-border p-5 space-y-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                   Barème &amp; chronomètre
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <Label htmlFor="eq-pass" className="text-xs font-bold text-[#141413]">
+                    <Label htmlFor="eq-pass" className="text-xs font-bold text-foreground">
                       Seuil de réussite (%)
                     </Label>
                     <Input
@@ -1941,11 +1941,11 @@ function AdminGestionInner({
                           passScorePercent: Number(e.target.value) || 60,
                         })
                       }
-                      className="h-11 px-3.5 rounded-xl border-[#D8D4CC] text-sm font-mono"
+                      className="h-11 px-3.5 rounded-xl border-input text-sm font-mono"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="eq-xp" className="text-xs font-bold text-[#141413]">
+                    <Label htmlFor="eq-xp" className="text-xs font-bold text-foreground">
                       Récompense XP
                     </Label>
                     <Input
@@ -1959,16 +1959,16 @@ function AdminGestionInner({
                           xpReward: Number(e.target.value) || 50,
                         })
                       }
-                      className="h-11 px-3.5 rounded-xl border-[#D8D4CC] text-sm font-mono"
+                      className="h-11 px-3.5 rounded-xl border-input text-sm font-mono"
                     />
                   </div>
                 </div>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor="eq-dur" className="text-xs font-bold text-[#141413]">
+                    <Label htmlFor="eq-dur" className="text-xs font-bold text-foreground">
                       Durée (en secondes)
                     </Label>
-                    <span className="text-[11px] font-mono text-[#6E6B65]">
+                    <span className="text-[11px] font-mono text-muted-foreground">
                       ≈ {Math.round(editQuizMeta.durationSeconds / 60)} min
                     </span>
                   </div>
@@ -1984,19 +1984,19 @@ function AdminGestionInner({
                         durationSeconds: Number(e.target.value) || 600,
                       })
                     }
-                    className="h-11 px-3.5 rounded-xl border-[#D8D4CC] text-sm font-mono"
+                    className="h-11 px-3.5 rounded-xl border-input text-sm font-mono"
                   />
                 </div>
               </div>
             </form>
           )}
 
-          <SheetFooter className="px-6 py-4 bg-white border-t border-[#E8E5DE] flex-row justify-end gap-2">
+          <SheetFooter className="px-6 py-4 bg-white border-t border-border flex-row justify-end gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={() => setEditQuizMeta(null)}
-              className="px-5 h-10 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+              className="px-5 h-10 rounded-xl border-input text-xs font-bold cursor-pointer"
             >
               Annuler
             </Button>
@@ -2017,16 +2017,16 @@ function AdminGestionInner({
         open={Boolean(editQuestionTarget)}
         onOpenChange={(o) => !o && setEditQuestionTarget(null)}
       >
-        <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-lg rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Modifier la question
             </DialogTitle>
           </DialogHeader>
           {editQuestionTarget && (
             <form onSubmit={handleUpdateQuestion} className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="edq-prompt" className="text-xs font-semibold text-[#141413]">Énoncé</Label>
+                <Label htmlFor="edq-prompt" className="text-xs font-semibold text-foreground">Énoncé</Label>
                 <Textarea
                   id="edq-prompt"
                   rows={2}
@@ -2035,11 +2035,11 @@ function AdminGestionInner({
                   onChange={(e) =>
                     setEditQuestionTarget({ ...editQuestionTarget, prompt: e.target.value })
                   }
-                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="p-3 rounded-xl border-input text-xs"
                 />
               </div>
               <div className="space-y-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                   OPTIONS · COCHER LA BONNE RÉPONSE
                 </p>
                 {(['opt1', 'opt2', 'opt3'] as const).map((field, idx) => (
@@ -2059,13 +2059,13 @@ function AdminGestionInner({
                       onChange={(e) =>
                         setEditQuestionTarget({ ...editQuestionTarget, [field]: e.target.value })
                       }
-                      className="flex-1 h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                      className="flex-1 h-9 px-3 rounded-xl border-input text-xs font-mono"
                     />
                   </div>
                 ))}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="edq-hint" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="edq-hint" className="text-xs font-semibold text-foreground">
                   Indice pédagogique (optionnel)
                 </Label>
                 <Input
@@ -2076,11 +2076,11 @@ function AdminGestionInner({
                     setEditQuestionTarget({ ...editQuestionTarget, hint: e.target.value })
                   }
                   placeholder="Laisser vide pour conserver l'indice existant"
-                  className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="h-9 px-3 rounded-xl border-input text-xs"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="edq-exp" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="edq-exp" className="text-xs font-semibold text-foreground">
                   Explication (optionnel)
                 </Label>
                 <Textarea
@@ -2091,7 +2091,7 @@ function AdminGestionInner({
                     setEditQuestionTarget({ ...editQuestionTarget, explanation: e.target.value })
                   }
                   placeholder="Laisser vide pour conserver l'explication existante"
-                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="p-3 rounded-xl border-input text-xs"
                 />
               </div>
               <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
@@ -2099,7 +2099,7 @@ function AdminGestionInner({
                   type="button"
                   variant="outline"
                   onClick={() => setEditQuestionTarget(null)}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                  className="rounded-xl border-input text-xs font-bold cursor-pointer"
                 >
                   Annuler
                 </Button>
@@ -2118,13 +2118,13 @@ function AdminGestionInner({
 
       {/* AI Question Generator for Active Quiz */}
       <Dialog open={aiGenOpen} onOpenChange={setAiGenOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413] flex items-center gap-2">
+            <DialogTitle className="text-lg font-extrabold text-foreground flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#FF5218]" />
               <span>Générer des questions pour « {activeQuiz?.title} »</span>
             </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
+            <DialogDescription className="text-xs text-muted-foreground">
               Basé sur le contenu du cours « {activeQuiz?.courseLabel} » (
               {activeQuiz?.isFinalTest
                 ? 'tous les chapitres'
@@ -2136,7 +2136,7 @@ function AdminGestionInner({
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
               <div className="space-y-1.5">
-                <Label htmlFor="aig-cnt" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="aig-cnt" className="text-xs font-semibold text-foreground">
                   Nombre
                 </Label>
                 <Select
@@ -2145,10 +2145,10 @@ function AdminGestionInner({
                     if (v !== null) setAiGenCount(v);
                   }}
                 >
-                  <SelectTrigger id="aig-cnt" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectTrigger id="aig-cnt" className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs">
                     <SelectValue>{aiGenCount} questions</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     {['2', '3', '4', '5'].map((n) => (
                       <SelectItem key={n} value={n} className="text-xs">
                         {n} questions
@@ -2158,7 +2158,7 @@ function AdminGestionInner({
                 </Select>
               </div>
               <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="aig-focus" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="aig-focus" className="text-xs font-semibold text-foreground">
                   Focus souhaité (optionnel)
                 </Label>
                 <div className="flex gap-2">
@@ -2168,7 +2168,7 @@ function AdminGestionInner({
                     value={aiGenFocus}
                     onChange={(e) => setAiGenFocus(e.target.value)}
                     placeholder="Ex. Cas limites, syntaxe, erreurs classiques..."
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs flex-1"
+                    className="h-10 px-3 rounded-xl border-input text-xs flex-1"
                   />
                   <Button
                     type="button"
@@ -2192,10 +2192,10 @@ function AdminGestionInner({
                 {aiGenDraft.map((q, idx) => (
                   <div
                     key={q.id}
-                    className="p-3.5 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] space-y-2"
+                    className="p-3.5 rounded-xl border border-border bg-background space-y-2"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs font-bold text-[#141413]">
+                      <p className="text-xs font-bold text-foreground">
                         {idx + 1}. {q.prompt}
                       </p>
                       <Button
@@ -2218,7 +2218,7 @@ function AdminGestionInner({
                           className={`px-2.5 py-1.5 rounded-lg text-[11px] border ${
                             q.correctChoiceIds.includes(ch.id)
                               ? 'bg-[#EAF7EF] border-[#28A766] text-[#14532D] font-bold'
-                              : 'bg-white border-[#E8E5DE] text-[#5C5953]'
+                              : 'bg-white border-border text-[#5C5953]'
                           }`}
                         >
                           {ch.label}. {ch.text}
@@ -2226,9 +2226,9 @@ function AdminGestionInner({
                       ))}
                     </div>
                     <p className="text-[11px] text-[#3D3B37]">
-                      <strong className="text-[#141413]">Explication :</strong> {q.explanation}
+                      <strong className="text-foreground">Explication :</strong> {q.explanation}
                     </p>
-                    <label className="flex items-center gap-2 pt-1 text-xs font-bold text-[#141413] cursor-pointer">
+                    <label className="flex items-center gap-2 pt-1 text-xs font-bold text-foreground cursor-pointer">
                       <input
                         type="checkbox"
                         checked={Boolean(q.verified)}
@@ -2255,7 +2255,7 @@ function AdminGestionInner({
                 type="button"
                 variant="outline"
                 onClick={() => setAiGenOpen(false)}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Fermer
               </Button>
@@ -2280,28 +2280,28 @@ function AdminGestionInner({
 
       {/* Edit Plan / Offre Dialog */}
       <Dialog open={Boolean(editPlan)} onOpenChange={(o) => !o && setEditPlan(null)}>
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Modifier l&apos;offre tarifaire
             </DialogTitle>
           </DialogHeader>
           {editPlan && (
             <form onSubmit={handleUpdatePlan} className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="ep-name" className="text-xs font-semibold text-[#141413]">Nom</Label>
+                <Label htmlFor="ep-name" className="text-xs font-semibold text-foreground">Nom</Label>
                 <Input
                   id="ep-name"
                   type="text"
                   required
                   value={editPlan.name}
                   onChange={(e) => setEditPlan({ ...editPlan, name: e.target.value })}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
+                  className="h-10 px-3 rounded-xl border-input text-sm"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="ep-price" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="ep-price" className="text-xs font-semibold text-foreground">
                     Prix (FCFA)
                   </Label>
                   <Input
@@ -2312,11 +2312,11 @@ function AdminGestionInner({
                     onChange={(e) =>
                       setEditPlan({ ...editPlan, priceFcfa: Number(e.target.value) || 0 })
                     }
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                    className="h-10 px-3 rounded-xl border-input text-xs font-mono"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="ep-period" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="ep-period" className="text-xs font-semibold text-foreground">
                     Périodicité
                   </Label>
                   <Input
@@ -2324,12 +2324,12 @@ function AdminGestionInner({
                     type="text"
                     value={editPlan.periodLabel}
                     onChange={(e) => setEditPlan({ ...editPlan, periodLabel: e.target.value })}
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                    className="h-10 px-3 rounded-xl border-input text-xs"
                   />
                 </div>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ep-badge" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="ep-badge" className="text-xs font-semibold text-foreground">
                   Badge promo (optionnel)
                 </Label>
                 <Input
@@ -2338,11 +2338,11 @@ function AdminGestionInner({
                   value={editPlan.discountBadge ?? ''}
                   onChange={(e) => setEditPlan({ ...editPlan, discountBadge: e.target.value })}
                   placeholder="Ex. 2 mois offerts"
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="h-10 px-3 rounded-xl border-input text-xs"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ep-desc" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="ep-desc" className="text-xs font-semibold text-foreground">
                   Description
                 </Label>
                 <Textarea
@@ -2350,7 +2350,7 @@ function AdminGestionInner({
                   rows={2}
                   value={editPlan.description}
                   onChange={(e) => setEditPlan({ ...editPlan, description: e.target.value })}
-                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="p-3 rounded-xl border-input text-xs"
                 />
               </div>
               <div className="flex items-center gap-2.5">
@@ -2361,7 +2361,7 @@ function AdminGestionInner({
                     setEditPlan({ ...editPlan, highlighted: Boolean(checked) })
                   }
                 />
-                <Label htmlFor="ep-hi" className="text-xs font-medium text-[#141413] cursor-pointer">
+                <Label htmlFor="ep-hi" className="text-xs font-medium text-foreground cursor-pointer">
                   Mettre en avant sur les pages tarifs
                 </Label>
               </div>
@@ -2370,7 +2370,7 @@ function AdminGestionInner({
                   type="button"
                   variant="outline"
                   onClick={() => setEditPlan(null)}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                  className="rounded-xl border-input text-xs font-bold cursor-pointer"
                 >
                   Annuler
                 </Button>

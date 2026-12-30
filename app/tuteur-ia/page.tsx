@@ -21,7 +21,7 @@ function TutorPageInner() {
 export default function TuteurIaPage() {
   return (
     <LearnerShell>
-      <Suspense fallback={<div className="p-6 text-xs text-[#6E6B65]">Chargement du Tuteur IA…</div>}>
+      <Suspense fallback={<div className="p-6 text-xs text-muted-foreground">Chargement du Tuteur IA…</div>}>
         <TutorPageInner />
       </Suspense>
     </LearnerShell>

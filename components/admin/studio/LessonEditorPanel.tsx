@@ -26,7 +26,7 @@ const LessonContentEditor = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="rounded-xl border border-[#E8E5DE] bg-white p-6 text-xs text-[#6E6B65]">
+      <div className="rounded-xl border border-border bg-white p-6 text-xs text-muted-foreground">
         Chargement de l’éditeur de contenu…
       </div>
     ),
@@ -328,15 +328,15 @@ export function LessonEditorPanel({
 
   return (
     <div className="space-y-4">
-      <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+      <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
         <CardContent className="p-6 space-y-5">
           {/* Lesson Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#F1EFEA]">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
             <div className="min-w-0 flex-1">
-              <h2 className="text-lg font-extrabold text-[#141413] truncate">
+              <h2 className="text-lg font-extrabold text-foreground truncate">
                 {title || 'Leçon sans titre'}
               </h2>
-              <div className="flex items-center gap-2 mt-0.5 text-[11px] text-[#6E6B65]">
+              <div className="flex items-center gap-2 mt-0.5 text-[11px] text-muted-foreground">
                 {saveStatus === 'saving' && (
                   <span className="inline-flex items-center gap-1 text-[#B45309] font-semibold">
                     <Loader2 className="w-3 h-3 animate-spin" />
@@ -350,7 +350,7 @@ export function LessonEditorPanel({
                   </span>
                 )}
                 {saveStatus === 'dirty' && (
-                  <span className="text-[#6E6B65]">Modifications en attente…</span>
+                  <span className="text-muted-foreground">Modifications en attente…</span>
                 )}
                 {saveStatus === 'idle' && (
                   <span>Auto-sauvegarde active</span>
@@ -364,7 +364,7 @@ export function LessonEditorPanel({
                 variant="outline"
                 size="sm"
                 onClick={() => setDeleteConfirmOpen(true)}
-                className="px-3 h-8 rounded-xl border-[#E8E5DE] text-[#D9383A] hover:bg-[#FEECEE] text-xs font-bold gap-1 cursor-pointer"
+                className="px-3 h-8 rounded-xl border-border text-[#D9383A] hover:bg-[#FEECEE] text-xs font-bold gap-1 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Supprimer</span>
@@ -384,7 +384,7 @@ export function LessonEditorPanel({
           {/* Core Metadata Row */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
             <div className="sm:col-span-6 space-y-1">
-              <Label htmlFor="ed-title" className="text-xs font-semibold text-[#6E6B65]">
+              <Label htmlFor="ed-title" className="text-xs font-semibold text-muted-foreground">
                 Titre de la leçon
               </Label>
               <Input
@@ -395,12 +395,12 @@ export function LessonEditorPanel({
                   setTitle(e.target.value);
                   scheduleAutoSave();
                 }}
-                className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-semibold"
+                className="h-9 px-3 rounded-xl border-input text-xs font-semibold"
               />
             </div>
 
             <div className="sm:col-span-3 space-y-1">
-              <Label htmlFor="ed-type" className="text-xs font-semibold text-[#6E6B65]">
+              <Label htmlFor="ed-type" className="text-xs font-semibold text-muted-foreground">
                 Type
               </Label>
               <Select
@@ -414,11 +414,11 @@ export function LessonEditorPanel({
               >
                 <SelectTrigger
                   id="ed-type"
-                  className="w-full !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                  className="w-full !h-9 px-3 rounded-xl border-input bg-white text-xs"
                 >
                   <SelectValue>{type}</SelectValue>
                 </SelectTrigger>
-                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                <SelectContent className="rounded-xl border-border bg-white">
                   <SelectItem value="Vidéo" className="text-xs">Vidéo</SelectItem>
                   <SelectItem value="Texte" className="text-xs">Texte</SelectItem>
                   <SelectItem value="Quiz" className="text-xs">Quiz</SelectItem>
@@ -427,7 +427,7 @@ export function LessonEditorPanel({
             </div>
 
             <div className="sm:col-span-3 space-y-1">
-              <Label htmlFor="ed-vis" className="text-xs font-semibold text-[#6E6B65]">
+              <Label htmlFor="ed-vis" className="text-xs font-semibold text-muted-foreground">
                 Accès
               </Label>
               <Select
@@ -441,11 +441,11 @@ export function LessonEditorPanel({
               >
                 <SelectTrigger
                   id="ed-vis"
-                  className="w-full !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                  className="w-full !h-9 px-3 rounded-xl border-input bg-white text-xs"
                 >
                   <SelectValue>{PREVIEW_LABELS[previewRank] ?? 'Premium ou achat'}</SelectValue>
                 </SelectTrigger>
-                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                <SelectContent className="rounded-xl border-border bg-white">
                   <SelectItem value="1" className="text-xs">Aperçu public (sans compte)</SelectItem>
                   <SelectItem value="2" className="text-xs">Aperçu gratuit (compte)</SelectItem>
                   <SelectItem value="null" className="text-xs">Premium ou achat</SelectItem>
@@ -456,7 +456,7 @@ export function LessonEditorPanel({
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="space-y-1">
-              <Label htmlFor="ed-dur" className="text-xs font-semibold text-[#6E6B65]">
+              <Label htmlFor="ed-dur" className="text-xs font-semibold text-muted-foreground">
                 Durée
               </Label>
               <Input
@@ -468,12 +468,12 @@ export function LessonEditorPanel({
                   scheduleAutoSave();
                 }}
                 placeholder="12:00"
-                className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                className="h-9 px-3 rounded-xl border-input text-xs font-mono"
               />
             </div>
 
             <div className="space-y-1">
-              <Label htmlFor="ed-xp" className="text-xs font-semibold text-[#6E6B65]">
+              <Label htmlFor="ed-xp" className="text-xs font-semibold text-muted-foreground">
                 Récompense XP
               </Label>
               <Input
@@ -485,16 +485,16 @@ export function LessonEditorPanel({
                   setXpReward(Number(e.target.value));
                   scheduleAutoSave();
                 }}
-                className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                className="h-9 px-3 rounded-xl border-input text-xs font-mono"
               />
             </div>
           </div>
 
           {/* QUIZ TYPE: dedicated clean view */}
           {type === 'Quiz' ? (
-            <div className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-4 space-y-3">
+            <div className="rounded-xl border border-border bg-background p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label htmlFor="ed-quiz" className="text-xs font-bold text-[#141413]">
+                <Label htmlFor="ed-quiz" className="text-xs font-bold text-foreground">
                   Quiz associé à cette étape
                 </Label>
                 <Button
@@ -520,7 +520,7 @@ export function LessonEditorPanel({
               >
                 <SelectTrigger
                   id="ed-quiz"
-                  className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
+                  className="w-full !h-10 px-3 rounded-xl border-input bg-white text-xs"
                 >
                   <SelectValue>
                     {courseQuizzes.find((q) => q.id === quizId)?.title ??
@@ -529,9 +529,9 @@ export function LessonEditorPanel({
                         : 'Choisir un quiz du cours')}
                   </SelectValue>
                 </SelectTrigger>
-                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                <SelectContent className="rounded-xl border-border bg-white">
                   {courseQuizzes.length === 0 ? (
-                    <div className="p-2 text-xs text-[#6E6B65]">
+                    <div className="p-2 text-xs text-muted-foreground">
                       Aucun quiz encore créé. Ouvre l&apos;onglet « Quiz du cours » pour en créer ou en générer un avec l&apos;IA.
                     </div>
                   ) : (
@@ -549,14 +549,14 @@ export function LessonEditorPanel({
             <>
               {/* VIDEO ASSET BOX */}
               {type === 'Vidéo' && (
-                <div className="rounded-xl border border-[#E8E5DE] p-4 space-y-3">
+                <div className="rounded-xl border border-border p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <span className="w-9 h-9 rounded-xl bg-[#141413] text-[#FF5218] flex items-center justify-center shrink-0">
                         <Play className="w-4 h-4 fill-current" />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#141413] truncate">
+                        <p className="text-xs font-bold text-foreground truncate">
                           {videoFileName || 'Aucune vidéo configurée'}
                         </p>
                         <p className="text-[11px] text-[#1D9A56]">
@@ -577,7 +577,7 @@ export function LessonEditorPanel({
                         setVideoDraftDuration(duration);
                         setVideoModalOpen(true);
                       }}
-                      className="px-3.5 h-8 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                      className="px-3.5 h-8 rounded-xl border-input text-xs font-bold cursor-pointer"
                     >
                       {videoUrl ? 'Modifier la vidéo' : 'Ajouter une vidéo'}
                     </Button>
@@ -597,7 +597,7 @@ export function LessonEditorPanel({
               {/* CONTENT (Summary + Markdown Editor + Key Takeaway) */}
               <div className="space-y-4">
                 <div className="space-y-1">
-                  <Label htmlFor="ed-sum" className="text-xs font-semibold text-[#6E6B65]">
+                  <Label htmlFor="ed-sum" className="text-xs font-semibold text-muted-foreground">
                     {type === 'Texte' ? 'Introduction / Résumé' : 'Résumé court de la leçon'}
                   </Label>
                   <Textarea
@@ -609,7 +609,7 @@ export function LessonEditorPanel({
                       scheduleAutoSave();
                     }}
                     placeholder="En 2 phrases, ce que l'élève va maîtriser dans cette leçon…"
-                    className="w-full p-3 rounded-xl border-[#D8D4CC] text-xs text-[#141413]"
+                    className="w-full p-3 rounded-xl border-input text-xs text-foreground"
                   />
                 </div>
 
@@ -630,7 +630,7 @@ export function LessonEditorPanel({
                 />
 
                 <div className="space-y-1">
-                  <Label htmlFor="ed-take" className="text-xs font-semibold text-[#6E6B65]">
+                  <Label htmlFor="ed-take" className="text-xs font-semibold text-muted-foreground">
                     À retenir (encadré en fin de leçon, optionnel)
                   </Label>
                   <Input
@@ -642,17 +642,17 @@ export function LessonEditorPanel({
                       scheduleAutoSave();
                     }}
                     placeholder="Point clé à mémoriser…"
-                    className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                    className="h-9 px-3 rounded-xl border-input text-xs"
                   />
                 </div>
 
                 {/* Legacy standalone code snippet: only visible if already populated */}
                 {codeSnippet.trim() && (
-                  <div className="rounded-xl border border-[#E8E5DE] overflow-hidden">
+                  <div className="rounded-xl border border-border overflow-hidden">
                     <button
                       type="button"
                       onClick={() => setLegacyCodeOpen((v) => !v)}
-                      className="w-full px-3.5 py-2.5 bg-[#FAF8F5] flex items-center justify-between text-xs font-semibold text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+                      className="w-full px-3.5 py-2.5 bg-background flex items-center justify-between text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
                     >
                       <span className="flex items-center gap-2">
                         {legacyCodeOpen ? (
@@ -667,7 +667,7 @@ export function LessonEditorPanel({
                       </Badge>
                     </button>
                     {legacyCodeOpen && (
-                      <div className="p-3.5 space-y-2.5 border-t border-[#E8E5DE]">
+                      <div className="p-3.5 space-y-2.5 border-t border-border">
                         <Input
                           type="text"
                           value={codeLanguage}
@@ -676,7 +676,7 @@ export function LessonEditorPanel({
                             scheduleAutoSave();
                           }}
                           placeholder="JSX, TypeScript, SQL..."
-                          className="h-8 px-3 rounded-lg border-[#D8D4CC] text-xs font-mono"
+                          className="h-8 px-3 rounded-lg border-input text-xs font-mono"
                         />
                         <Textarea
                           rows={3}
@@ -699,20 +699,20 @@ export function LessonEditorPanel({
 
       {/* Collapsible Optional Section: Practice Exercise */}
       {type !== 'Quiz' && (
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none overflow-hidden">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none overflow-hidden">
           <button
             type="button"
             onClick={() => setExerciseOpen((v) => !v)}
-            className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-[#FAF8F5]/70 transition-colors cursor-pointer"
+            className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-background/70 transition-colors cursor-pointer"
           >
             <span className="flex items-center gap-2.5">
               {exerciseOpen ? (
-                <ChevronDown className="w-4 h-4 text-[#6E6B65]" />
+                <ChevronDown className="w-4 h-4 text-muted-foreground" />
               ) : (
-                <ChevronRight className="w-4 h-4 text-[#6E6B65]" />
+                <ChevronRight className="w-4 h-4 text-muted-foreground" />
               )}
               <Code2 className="w-4 h-4 text-[#FF5218]" />
-              <span className="text-xs font-extrabold text-[#141413]">
+              <span className="text-xs font-extrabold text-foreground">
                 Exercice pratique (Bac à sable)
               </span>
             </span>
@@ -721,7 +721,7 @@ export function LessonEditorPanel({
               className={`rounded px-2 py-0.5 text-[10px] font-bold h-auto ${
                 hasExercise
                   ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                  : 'bg-[#F1EFEA] text-[#6E6B65]'
+                  : 'bg-muted text-muted-foreground'
               }`}
             >
               {hasExercise ? 'Configuré' : 'Optionnel'}
@@ -729,9 +729,9 @@ export function LessonEditorPanel({
           </button>
 
           {exerciseOpen && (
-            <CardContent className="px-5 pb-5 pt-2 border-t border-[#F1EFEA] space-y-3">
+            <CardContent className="px-5 pb-5 pt-2 border-t border-border space-y-3">
               <div className="space-y-1">
-                <Label htmlFor="ed-ex-prompt" className="text-xs font-semibold text-[#6E6B65]">
+                <Label htmlFor="ed-ex-prompt" className="text-xs font-semibold text-muted-foreground">
                   Consigne de l&apos;exercice
                 </Label>
                 <Textarea
@@ -743,12 +743,12 @@ export function LessonEditorPanel({
                     scheduleAutoSave();
                   }}
                   placeholder="Ex. Crée une carte profil centrée avec Tailwind CSS contenant un titre et un bouton…"
-                  className="w-full p-3 rounded-xl border-[#D8D4CC] text-xs text-[#141413]"
+                  className="w-full p-3 rounded-xl border-input text-xs text-foreground"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <Label htmlFor="ed-ex-hint" className="text-xs font-semibold text-[#6E6B65]">
+                  <Label htmlFor="ed-ex-hint" className="text-xs font-semibold text-muted-foreground">
                     Indice (optionnel)
                   </Label>
                   <Input
@@ -760,11 +760,11 @@ export function LessonEditorPanel({
                       scheduleAutoSave();
                     }}
                     placeholder="Ex. Utilise flex, rounded-2xl et p-6…"
-                    className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                    className="h-9 px-3 rounded-xl border-input text-xs"
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="ed-ex-sol" className="text-xs font-semibold text-[#6E6B65]">
+                  <Label htmlFor="ed-ex-sol" className="text-xs font-semibold text-muted-foreground">
                     Code de correction
                   </Label>
                   <Textarea
@@ -780,9 +780,9 @@ export function LessonEditorPanel({
                   />
                 </div>
               </div>
-              <div className="space-y-1.5 pt-2 border-t border-[#F1EFEA]">
+              <div className="space-y-1.5 pt-2 border-t border-border">
                 <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="ed-ex-sandbox" className="text-xs font-semibold text-[#6E6B65]">
+                  <Label htmlFor="ed-ex-sandbox" className="text-xs font-semibold text-muted-foreground">
                     Environnement CodeSandbox / GitHub (Next.js, Full-Stack — optionnel)
                   </Label>
                   {sandboxUrl.trim() && (
@@ -809,7 +809,7 @@ export function LessonEditorPanel({
                     scheduleAutoSave();
                   }}
                   placeholder="https://codesandbox.io/p/devbox/... ou https://github.com/org/starter-nextjs"
-                  className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                  className="h-9 px-3 rounded-xl border-input text-xs font-mono"
                 />
                 <p className="text-[11px] text-[#8C877E]">
                   Accepte un lien CodeSandbox Devbox, un dépôt GitHub starter (converti automatiquement en Devbox) ou StackBlitz.
@@ -822,20 +822,20 @@ export function LessonEditorPanel({
 
       {/* Collapsible Optional Section: PDF / ZIP / Code Resources */}
       {type !== 'Quiz' && (
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none overflow-hidden">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none overflow-hidden">
           <button
             type="button"
             onClick={() => setResourcesOpen((v) => !v)}
-            className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-[#FAF8F5]/70 transition-colors cursor-pointer"
+            className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-background/70 transition-colors cursor-pointer"
           >
             <span className="flex items-center gap-2.5">
               {resourcesOpen ? (
-                <ChevronDown className="w-4 h-4 text-[#6E6B65]" />
+                <ChevronDown className="w-4 h-4 text-muted-foreground" />
               ) : (
-                <ChevronRight className="w-4 h-4 text-[#6E6B65]" />
+                <ChevronRight className="w-4 h-4 text-muted-foreground" />
               )}
               <FolderOpen className="w-4 h-4 text-[#FF5218]" />
-              <span className="text-xs font-extrabold text-[#141413]">
+              <span className="text-xs font-extrabold text-foreground">
                 Supports PDF, archives (.zip) &amp; code source
               </span>
             </span>
@@ -844,7 +844,7 @@ export function LessonEditorPanel({
               className={`rounded px-2 py-0.5 text-[10px] font-bold h-auto tabular-nums ${
                 resourceCount > 0
                   ? 'bg-[#FFEFE8] text-[#D94312]'
-                  : 'bg-[#F1EFEA] text-[#6E6B65]'
+                  : 'bg-muted text-muted-foreground'
               }`}
             >
               {resourceCount > 0 ? `${resourceCount} fichier(s)` : 'Aucun fichier'}
@@ -852,19 +852,19 @@ export function LessonEditorPanel({
           </button>
 
           {resourcesOpen && (
-            <CardContent className="px-5 pb-5 pt-2 border-t border-[#F1EFEA] space-y-3">
+            <CardContent className="px-5 pb-5 pt-2 border-t border-border space-y-3">
               {resourceCount > 0 && (
                 <div className="space-y-2">
                   {(lesson.resources ?? []).map((res) => (
                     <div
                       key={res.id}
-                      className="rounded-xl border border-[#E8E5DE] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                      className="rounded-xl border border-border px-3.5 py-2.5 flex items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <FileText className="w-4 h-4 text-[#6E6B65] shrink-0" />
+                        <FileText className="w-4 h-4 text-muted-foreground shrink-0" />
                         <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#141413] truncate">{res.title}</p>
-                          <p className="text-[11px] font-mono text-[#6E6B65] truncate">
+                          <p className="text-xs font-bold text-foreground truncate">{res.title}</p>
+                          <p className="text-[11px] font-mono text-muted-foreground truncate">
                             {res.fileName} · {res.size}
                           </p>
                         </div>
@@ -881,7 +881,7 @@ export function LessonEditorPanel({
                           variant="outline"
                           size="xs"
                           onClick={() => void onDeleteResource(lesson.id, res.id)}
-                          className="px-2.5 h-7 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                          className="px-2.5 h-7 rounded-lg border-input text-xs font-bold cursor-pointer"
                         >
                           Retirer
                         </Button>
@@ -896,14 +896,14 @@ export function LessonEditorPanel({
                 variant="outline"
                 size="sm"
                 onClick={() => setResourceModalOpen(true)}
-                className="px-3.5 h-8 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer gap-1.5"
+                className="px-3.5 h-8 rounded-xl border-input text-xs font-bold cursor-pointer gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Ajouter un PDF, ZIP ou code source</span>
               </Button>
-              <div className="space-y-1.5 pt-2 border-t border-[#F1EFEA]">
+              <div className="space-y-1.5 pt-2 border-t border-border">
                 <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="ed-ex-sandbox" className="text-xs font-semibold text-[#6E6B65]">
+                  <Label htmlFor="ed-ex-sandbox" className="text-xs font-semibold text-muted-foreground">
                     Environnement CodeSandbox / GitHub (Next.js, Full-Stack — optionnel)
                   </Label>
                   {sandboxUrl.trim() && (
@@ -930,7 +930,7 @@ export function LessonEditorPanel({
                     scheduleAutoSave();
                   }}
                   placeholder="https://codesandbox.io/p/devbox/... ou https://github.com/org/starter-nextjs"
-                  className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                  className="h-9 px-3 rounded-xl border-input text-xs font-mono"
                 />
                 <p className="text-[11px] text-[#8C877E]">
                   Accepte un lien CodeSandbox Devbox, un dépôt GitHub starter (converti automatiquement en Devbox) ou StackBlitz.
@@ -943,12 +943,12 @@ export function LessonEditorPanel({
 
       {/* Delete Lesson Dialog */}
       <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Supprimer cette leçon ?
             </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
+            <DialogDescription className="text-xs text-muted-foreground">
               « {lesson.title} » sera retirée du chapitre.
             </DialogDescription>
           </DialogHeader>
@@ -957,7 +957,7 @@ export function LessonEditorPanel({
               type="button"
               variant="outline"
               onClick={() => setDeleteConfirmOpen(false)}
-              className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+              className="rounded-xl border-input text-xs font-bold cursor-pointer"
             >
               Annuler
             </Button>
@@ -977,12 +977,12 @@ export function LessonEditorPanel({
 
       {/* Video Config Dialog */}
       <Dialog open={videoModalOpen} onOpenChange={setVideoModalOpen}>
-        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Configurer la vidéo de la leçon
             </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
+            <DialogDescription className="text-xs text-muted-foreground">
               Importe un fichier vidéo (MP4, WebM, MOV) ou colle un lien URL (MP4, YouTube, Vimeo, Loom).
             </DialogDescription>
           </DialogHeader>
@@ -1003,7 +1003,7 @@ export function LessonEditorPanel({
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="vid-name" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="vid-name" className="text-xs font-semibold text-foreground">
                   Libellé du fichier
                 </Label>
                 <Input
@@ -1012,11 +1012,11 @@ export function LessonEditorPanel({
                   value={videoDraftName}
                   onChange={(e) => setVideoDraftName(e.target.value)}
                   placeholder="video-lecon.mp4"
-                  className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                  className="h-9 px-3 rounded-xl border-input text-xs font-mono"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="vid-dur" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="vid-dur" className="text-xs font-semibold text-foreground">
                   Durée affichée
                 </Label>
                 <Input
@@ -1025,7 +1025,7 @@ export function LessonEditorPanel({
                   value={videoDraftDuration}
                   onChange={(e) => setVideoDraftDuration(e.target.value)}
                   placeholder="14:30"
-                  className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                  className="h-9 px-3 rounded-xl border-input text-xs font-mono"
                 />
               </div>
             </div>
@@ -1034,7 +1034,7 @@ export function LessonEditorPanel({
                 type="button"
                 variant="outline"
                 onClick={() => setVideoModalOpen(false)}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>
@@ -1071,12 +1071,12 @@ export function LessonEditorPanel({
 
       {/* Add Resource Dialog */}
       <Dialog open={resourceModalOpen} onOpenChange={setResourceModalOpen}>
-        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E8E5DE] bg-white p-6">
+        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-white p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
+            <DialogTitle className="text-lg font-extrabold text-foreground">
               Ajouter un support (PDF, archive .zip ou code source)
             </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
+            <DialogDescription className="text-xs text-muted-foreground">
               Importe un fichier ou colle un lien URL pour cette leçon.
             </DialogDescription>
           </DialogHeader>
@@ -1098,7 +1098,7 @@ export function LessonEditorPanel({
               }}
             />
             <div className="space-y-1.5">
-              <Label htmlFor="res-title" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="res-title" className="text-xs font-semibold text-foreground">
                 Titre affiché
               </Label>
               <Input
@@ -1108,11 +1108,11 @@ export function LessonEditorPanel({
                 value={resTitle}
                 onChange={(e) => setResTitle(e.target.value)}
                 placeholder="Ex. Fiche mémo Hooks React"
-                className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                className="h-9 px-3 rounded-xl border-input text-xs"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="res-file" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="res-file" className="text-xs font-semibold text-foreground">
                 Nom du fichier
               </Label>
               <Input
@@ -1122,12 +1122,12 @@ export function LessonEditorPanel({
                 value={resFileName}
                 onChange={(e) => setResFileName(e.target.value)}
                 placeholder="fiche-hooks-react.pdf"
-                className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                className="h-9 px-3 rounded-xl border-input text-xs font-mono"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="res-type" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="res-type" className="text-xs font-semibold text-foreground">
                   Format
                 </Label>
                 <Select
@@ -1136,12 +1136,12 @@ export function LessonEditorPanel({
                     if (v === 'pdf' || v === 'zip' || v === 'code') setResType(v);
                   }}
                 >
-                  <SelectTrigger id="res-type" className="w-full !h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
+                  <SelectTrigger id="res-type" className="w-full !h-9 px-3 rounded-xl border-input bg-white text-xs">
                     <SelectValue>
                       {resType === 'pdf' ? 'PDF' : resType === 'zip' ? 'ZIP (archive)' : 'Code source'}
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                  <SelectContent className="rounded-xl border-border bg-white">
                     <SelectItem value="pdf" className="text-xs">PDF</SelectItem>
                     <SelectItem value="zip" className="text-xs">ZIP (archive)</SelectItem>
                     <SelectItem value="code" className="text-xs">Code source</SelectItem>
@@ -1149,7 +1149,7 @@ export function LessonEditorPanel({
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="res-size" className="text-xs font-semibold text-[#141413]">
+                <Label htmlFor="res-size" className="text-xs font-semibold text-foreground">
                   Taille
                 </Label>
                 <Input
@@ -1158,7 +1158,7 @@ export function LessonEditorPanel({
                   value={resSize}
                   onChange={(e) => setResSize(e.target.value)}
                   placeholder="420 Ko"
-                  className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                  className="h-9 px-3 rounded-xl border-input text-xs font-mono"
                 />
               </div>
             </div>
@@ -1167,7 +1167,7 @@ export function LessonEditorPanel({
                 type="button"
                 variant="outline"
                 onClick={() => setResourceModalOpen(false)}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>

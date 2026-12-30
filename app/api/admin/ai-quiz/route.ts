@@ -60,7 +60,6 @@ export async function POST(req: NextRequest) {
     );
   }
   await hydrateStoreCoursesFromConvex(store, { isStaff: true });
-  await hydrateStoreCoursesFromConvex(store, { isStaff: true });
 
   const courseId = String(body.courseId ?? '').trim();
   const rawChapterId = String(body.chapterId ?? '').trim();

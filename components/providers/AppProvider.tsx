@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type {
   BlogPost,
   CategoryNode,
@@ -260,10 +260,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => updater(prev));
   }, []);
 
+  const contextValue = useMemo(
+    () => ({ state, loading, baseVersion, refreshState, setStateDirect, updateState }),
+    [state, loading, baseVersion, refreshState, setStateDirect, updateState]
+  );
+
   return (
-    <AppContext.Provider
-      value={{ state, loading, baseVersion, refreshState, setStateDirect, updateState }}
-    >
+    <AppContext.Provider value={contextValue}>
       {children}
     </AppContext.Provider>
   );

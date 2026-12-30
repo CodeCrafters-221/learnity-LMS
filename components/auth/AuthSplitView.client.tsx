@@ -690,7 +690,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
   const previewEmail = email.trim() || 'aminata@exemple.com';
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#FAF8F5]">
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-background">
       {/* Left Dark Editorial & Live Profile Preview Panel */}
       <aside className="hidden lg:flex lg:col-span-5 bg-[#141413] text-white p-10 xl:p-12 flex-col justify-between relative overflow-hidden">
         {/* Crisp geometric brand accents */}
@@ -808,7 +808,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
           <BrandLogo />
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6E6B65] hover:text-[#141413] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Accueil</span>
@@ -827,17 +827,17 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
           >
             <TabsList
               aria-label="Mode d'authentification"
-              className="grid w-full grid-cols-2 !h-11 rounded-xl bg-[#EFECE6] p-1"
+              className="grid w-full grid-cols-2 !h-11 rounded-xl bg-muted p-1"
             >
               <TabsTrigger
                 value="register"
-                className="rounded-lg text-xs font-bold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap"
+                className="rounded-lg text-xs font-bold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap"
               >
                 Créer un compte
               </TabsTrigger>
               <TabsTrigger
                 value="login"
-                className="rounded-lg text-xs font-bold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap"
+                className="rounded-lg text-xs font-bold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap"
               >
                 Se connecter
               </TabsTrigger>
@@ -848,14 +848,14 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-[#141413] text-balance">
+                <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-foreground text-balance">
                   {mode === 'register'
                     ? registerStep === 1
                       ? 'Crée ton compte gratuit'
                       : 'Personnalise ton parcours'
                     : 'Content de te revoir'}
                 </h1>
-                <p className="text-sm text-[#6E6B65] mt-1">
+                <p className="text-sm text-muted-foreground mt-1">
                   {mode === 'register'
                     ? registerStep === 1
                       ? "Accède aux premières leçons en moins d'une minute."
@@ -864,7 +864,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                 </p>
               </div>
               {mode === 'register' && (
-                <span className="font-mono text-xs font-bold text-[#141413] bg-[#EFECE6] px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0 tabular-nums">
+                <span className="font-mono text-xs font-bold text-foreground bg-muted px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0 tabular-nums">
                   {registerStep === 1 ? '01 / 02' : '02 / 02'}
                 </span>
               )}
@@ -877,8 +877,8 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                   onClick={() => setRegisterStep(1)}
                   className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] ${
                     registerStep === 1
-                      ? 'bg-white border-[#141413] text-[#141413]'
-                      : 'bg-white/60 border-[#E8E5DE] text-[#5C5953] hover:border-[#D8D4CC]'
+                      ? 'bg-white border-[#141413] text-foreground'
+                      : 'bg-white/60 border-border text-[#5C5953] hover:border-[#D8D4CC]'
                   }`}
                 >
                   <span
@@ -900,15 +900,15 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                   }}
                   className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] ${
                     registerStep === 2
-                      ? 'bg-white border-[#141413] text-[#141413]'
-                      : 'bg-white/60 border-[#E8E5DE] text-[#6E6B65] hover:border-[#D8D4CC]'
+                      ? 'bg-white border-[#141413] text-foreground'
+                      : 'bg-white/60 border-border text-muted-foreground hover:border-[#D8D4CC]'
                   }`}
                 >
                   <span
                     className={`w-5 h-5 rounded-md text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
                       registerStep === 2
                         ? 'bg-[#FF5218] text-white'
-                        : 'bg-[#EFECE6] text-[#6E6B65]'
+                        : 'bg-muted text-muted-foreground'
                     }`}
                   >
                     2
@@ -927,7 +927,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                 variant="outline"
                 onClick={handleGoogleAuth}
                 disabled={anyBusy}
-                className="w-full h-11 rounded-xl bg-white border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-sm font-bold text-[#141413] flex items-center justify-center gap-2.5 cursor-pointer"
+                className="w-full h-11 rounded-xl bg-white border-input hover:border-[#141413] hover:bg-white text-sm font-bold text-foreground flex items-center justify-center gap-2.5 cursor-pointer"
               >
                 <GoogleMark />
                 <span className="whitespace-nowrap">
@@ -935,10 +935,10 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                 </span>
               </Button>
 
-              <div className="flex items-center gap-3 text-xs text-[#6E6B65]">
-                <Separator className="!w-auto flex-1 bg-[#E8E5DE]" />
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <Separator className="!w-auto flex-1 bg-secondary" />
                 <span className="whitespace-nowrap">ou avec ton e-mail</span>
-                <Separator className="!w-auto flex-1 bg-[#E8E5DE]" />
+                <Separator className="!w-auto flex-1 bg-secondary" />
               </div>
             </>
           )}
@@ -950,12 +950,12 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
               <div className="space-y-4">
                 {mode === 'register' && (
                   <div className="space-y-1.5">
-                    <Label htmlFor="auth-name" className="text-xs font-semibold text-[#141413]">
+                    <Label htmlFor="auth-name" className="text-xs font-semibold text-foreground">
                       Prénom et nom
                     </Label>
                     <div className="relative">
                       <UserIcon
-                        className="w-4 h-4 text-[#6E6B65] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                        className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                         aria-hidden="true"
                       />
                       <Input
@@ -973,7 +973,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                           }
                         }}
                         placeholder="Aminata Diallo"
-                        className="h-11 pl-10 pr-3.5 rounded-xl bg-white border-[#D8D4CC] text-sm"
+                        className="h-11 pl-10 pr-3.5 rounded-xl bg-white border-input text-sm"
                       />
                     </div>
                     {fieldErrors.name && (
@@ -989,12 +989,12 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                 )}
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="auth-email" className="text-xs font-semibold text-[#141413]">
+                  <Label htmlFor="auth-email" className="text-xs font-semibold text-foreground">
                     Adresse e-mail
                   </Label>
                   <div className="relative">
                     <Mail
-                      className="w-4 h-4 text-[#6E6B65] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                       aria-hidden="true"
                     />
                     <Input
@@ -1012,7 +1012,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                         }
                       }}
                       placeholder="aminata@exemple.com"
-                      className="h-11 pl-10 pr-3.5 rounded-xl bg-white border-[#D8D4CC] text-sm"
+                      className="h-11 pl-10 pr-3.5 rounded-xl bg-white border-input text-sm"
                     />
                   </div>
                   {fieldErrors.email && (
@@ -1028,7 +1028,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor="auth-password" className="text-xs font-semibold text-[#141413]">
+                    <Label htmlFor="auth-password" className="text-xs font-semibold text-foreground">
                       Mot de passe
                     </Label>
                     {mode === 'login' && (
@@ -1042,7 +1042,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                   </div>
                   <div className="relative">
                     <Lock
-                      className="w-4 h-4 text-[#6E6B65] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                       aria-hidden="true"
                     />
                     <Input
@@ -1067,13 +1067,13 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                         }
                       }}
                       placeholder={mode === 'register' ? '8 caractères minimum' : 'Ton mot de passe'}
-                      className="h-11 pl-10 pr-11 rounded-xl bg-white border-[#D8D4CC] text-sm"
+                      className="h-11 pl-10 pr-11 rounded-xl bg-white border-input text-sm"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#6E6B65] hover:text-[#141413] hover:bg-[#F1EFEA] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218]"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218]"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -1095,7 +1095,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                         <div
                           className={`h-1 rounded-full transition-colors ${
                             passwordMetrics.score === 0
-                              ? 'bg-[#E8E5DE]'
+                              ? 'bg-secondary'
                               : passwordMetrics.score === 1
                                 ? 'bg-[#D9383A]'
                                 : passwordMetrics.score === 2
@@ -1109,12 +1109,12 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                               ? passwordMetrics.score === 3
                                 ? 'bg-[#1D9A56]'
                                 : 'bg-[#FF5218]'
-                              : 'bg-[#E8E5DE]'
+                              : 'bg-secondary'
                           }`}
                         />
                         <div
                           className={`h-1 rounded-full transition-colors ${
-                            passwordMetrics.score === 3 ? 'bg-[#1D9A56]' : 'bg-[#E8E5DE]'
+                            passwordMetrics.score === 3 ? 'bg-[#1D9A56]' : 'bg-secondary'
                           }`}
                         />
                       </div>
@@ -1139,7 +1139,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                           <span>{passwordMetrics.label}</span>
                         </span>
 
-                        <span className="text-[#6E6B65] tabular-nums">
+                        <span className="text-muted-foreground tabular-nums">
                           {password.length}/8+ caractères
                         </span>
                       </div>
@@ -1153,14 +1153,14 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
             {mode === 'register' && registerStep === 2 && (
               <div className="space-y-5">
                 {/* Summary bar of Step 1 */}
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-white border border-[#E8E5DE] px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-white border border-border px-3.5 py-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="w-7 h-7 rounded-lg bg-[#141413] text-white text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums">
                       {previewInitials}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#141413] truncate">{name.trim()}</p>
-                      <p className="text-[11px] text-[#6E6B65] truncate">{email.trim()}</p>
+                      <p className="text-xs font-bold text-foreground truncate">{name.trim()}</p>
+                      <p className="text-[11px] text-muted-foreground truncate">{email.trim()}</p>
                     </div>
                   </div>
                   <button
@@ -1174,7 +1174,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
 
                 {/* Tactile Goal Cards */}
                 <div className="space-y-2">
-                  <span id="goal-label" className="block text-xs font-semibold text-[#141413]">
+                  <span id="goal-label" className="block text-xs font-semibold text-foreground">
                     Mon objectif principal
                   </span>
                   <div
@@ -1199,15 +1199,15 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                           }}
                           className={`flex items-start gap-2.5 p-3 rounded-xl border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] ${
                             selected
-                              ? 'bg-[#FFEFE8] border-[#FF5218] text-[#141413]'
-                              : 'bg-white border-[#E8E5DE] text-[#141413] hover:border-[#D8D4CC]'
+                              ? 'bg-[#FFEFE8] border-[#FF5218] text-foreground'
+                              : 'bg-white border-border text-foreground hover:border-[#D8D4CC]'
                           }`}
                         >
                           <span
                             className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
                               selected
                                 ? 'bg-[#FF5218] text-white'
-                                : 'bg-[#F1EFEA] text-[#5C5953]'
+                                : 'bg-muted text-[#5C5953]'
                             }`}
                           >
                             <Icon className="w-4 h-4" />
@@ -1216,7 +1216,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                             <span className="block text-xs font-bold leading-snug">
                               {opt.shortLabel}
                             </span>
-                            <span className="block text-[11px] text-[#6E6B65] mt-0.5 leading-snug">
+                            <span className="block text-[11px] text-muted-foreground mt-0.5 leading-snug">
                               {opt.description}
                             </span>
                           </span>
@@ -1229,7 +1229,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                 {/* Student Toggle & Academic Fields */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-4">
-                    <span className="text-xs font-semibold text-[#141413]">
+                    <span className="text-xs font-semibold text-foreground">
                       Tu es étudiant ?
                     </span>
                     <Tabs
@@ -1240,16 +1240,16 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                         }
                       }}
                     >
-                      <TabsList className="grid grid-cols-2 !h-9 w-[156px] rounded-xl bg-[#EFECE6] p-1">
+                      <TabsList className="grid grid-cols-2 !h-9 w-[156px] rounded-xl bg-muted p-1">
                         <TabsTrigger
                           value="yes"
-                          className="rounded-lg text-xs font-bold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                          className="rounded-lg text-xs font-bold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
                         >
                           Oui
                         </TabsTrigger>
                         <TabsTrigger
                           value="no"
-                          className="rounded-lg text-xs font-bold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                          className="rounded-lg text-xs font-bold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
                         >
                           Non
                         </TabsTrigger>
@@ -1258,7 +1258,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                   </div>
 
                   {isStudent && (
-                    <div className="rounded-2xl bg-white border border-[#E8E5DE] p-4 space-y-3">
+                    <div className="rounded-2xl bg-white border border-border p-4 space-y-3">
                       <div className="space-y-1">
                         <Label htmlFor="reg-univ" className="text-[11px] font-semibold text-[#5C5953]">
                           Université / établissement
@@ -1271,7 +1271,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                         >
                           <SelectTrigger
                             id="reg-univ"
-                            className="w-full !h-10 px-3 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-xs font-medium"
+                            className="w-full !h-10 px-3 rounded-xl bg-background border-input text-xs font-medium"
                           >
                             <SelectValue />
                           </SelectTrigger>
@@ -1297,7 +1297,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                         >
                           <SelectTrigger
                             id="reg-filiere"
-                            className="w-full !h-10 px-3 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-xs font-medium"
+                            className="w-full !h-10 px-3 rounded-xl bg-background border-input text-xs font-medium"
                           >
                             <SelectValue />
                           </SelectTrigger>
@@ -1327,7 +1327,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                           >
                             <SelectTrigger
                               id="reg-niveau"
-                              className="w-full !h-10 px-3 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-xs font-medium"
+                              className="w-full !h-10 px-3 rounded-xl bg-background border-input text-xs font-medium"
                             >
                               <SelectValue />
                             </SelectTrigger>
@@ -1359,7 +1359,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                           >
                             <SelectTrigger
                               id="reg-semestre"
-                              className="w-full !h-10 px-3 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-xs font-medium"
+                              className="w-full !h-10 px-3 rounded-xl bg-background border-input text-xs font-medium"
                             >
                               <SelectValue />
                             </SelectTrigger>
@@ -1374,7 +1374,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                         </div>
                       </div>
 
-                      <p className="text-[11px] text-[#6E6B65]">
+                      <p className="text-[11px] text-muted-foreground">
                         Tu pourras modifier ton semestre ou ta filière à tout moment depuis ton profil.
                       </p>
                     </div>
@@ -1440,7 +1440,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                     href={oauthFallbackUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-block underline text-[#141413] hover:text-[#FF5218] pl-6"
+                    className="inline-block underline text-foreground hover:text-[#FF5218] pl-6"
                   >
                     Ouvrir la fenêtre Google directement →
                   </a>
@@ -1465,7 +1465,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                   variant="outline"
                   disabled={anyBusy}
                   onClick={() => setRegisterStep(1)}
-                  className="h-12 px-4 rounded-xl bg-white border-[#D8D4CC] hover:border-[#141413] hover:bg-white text-xs font-bold text-[#141413] cursor-pointer whitespace-nowrap shrink-0"
+                  className="h-12 px-4 rounded-xl bg-white border-input hover:border-[#141413] hover:bg-white text-xs font-bold text-foreground cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>Retour</span>
@@ -1493,7 +1493,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
         </div>
 
         {/* Bottom mobile-safe spacer */}
-        <div className="pt-6 lg:hidden text-center text-xs text-[#6E6B65]">
+        <div className="pt-6 lg:hidden text-center text-xs text-muted-foreground">
           HTML · JS · React · Flutter · Renforcement UNCHK
         </div>
       </main>

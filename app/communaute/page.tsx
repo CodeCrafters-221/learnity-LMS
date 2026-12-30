@@ -237,10 +237,10 @@ export default function CommunityPage() {
               <Users className="w-3.5 h-3.5" />
               <span>COMMUNAUTÉ LEARNITY &amp; UNCHK</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413]">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
               Espace d’Entraide &amp; Discussions
             </h1>
-            <p className="text-xs sm:text-sm text-[#6E6B65]">
+            <p className="text-xs sm:text-sm text-muted-foreground">
               Pose tes questions, partage tes projets et collabore avec la communauté étudiante.
             </p>
           </div>
@@ -257,28 +257,28 @@ export default function CommunityPage() {
               <PlusCircle className="w-4 h-4 mr-1.5" />
               Nouvelle discussion
             </DialogTrigger>
-            <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
+            <DialogContent className="sm:max-w-lg rounded-2xl border border-border bg-white p-6">
               <DialogHeader>
-                <DialogTitle className="text-lg font-extrabold text-[#141413]">
+                <DialogTitle className="text-lg font-extrabold text-foreground">
                   Créer une discussion
                 </DialogTitle>
-                <DialogDescription className="text-xs text-[#6E6B65]">
+                <DialogDescription className="text-xs text-muted-foreground">
                   Partage une question ou un projet avec les autres apprenants.
                 </DialogDescription>
               </DialogHeader>
               <form onSubmit={handleCreatePost} className="space-y-4 pt-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Catégorie</Label>
+                  <Label className="text-xs font-semibold text-foreground">Catégorie</Label>
                   <Select
                     value={newCat}
                     onValueChange={(val) => {
                       if (val) setNewCat(val as Category);
                     }}
                   >
-                    <SelectTrigger className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm">
+                    <SelectTrigger className="w-full !h-10 px-3 rounded-xl border-input bg-white text-sm">
                       <SelectValue>{newCat}</SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                    <SelectContent className="rounded-xl border-border bg-white">
                       {CATEGORIES.map((cat) => (
                         <SelectItem key={cat} value={cat} className="text-sm">
                           {cat}
@@ -288,24 +288,24 @@ export default function CommunityPage() {
                   </Select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Titre</Label>
+                  <Label className="text-xs font-semibold text-foreground">Titre</Label>
                   <Input
                     required
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
                     placeholder="Ex. Comment configurer une route API avec Convex ?"
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                    className="h-10 px-3 rounded-xl border-input bg-white text-sm"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Contenu</Label>
+                  <Label className="text-xs font-semibold text-foreground">Contenu</Label>
                   <Textarea
                     required
                     rows={4}
                     value={newContent}
                     onChange={(e) => setNewContent(e.target.value)}
                     placeholder="Décris ta question ou ton projet en détail..."
-                    className="w-full rounded-xl border border-[#D8D4CC] bg-white p-3 text-sm text-[#141413] resize-none"
+                    className="w-full rounded-xl border border-input bg-white p-3 text-sm text-foreground resize-none"
                   />
                 </div>
                 <DialogFooter className="pt-2">
@@ -313,7 +313,7 @@ export default function CommunityPage() {
                     type="button"
                     variant="outline"
                     onClick={() => setCreatingPost(false)}
-                    className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                    className="rounded-xl border-input text-xs font-bold cursor-pointer"
                   >
                     Annuler
                   </Button>
@@ -336,12 +336,12 @@ export default function CommunityPage() {
           value={selectedCategory}
           onValueChange={(val) => setSelectedCategory(val as 'Tous' | Category)}
         >
-          <TabsList className="inline-flex justify-start !h-10 sm:!h-9 items-center gap-1 p-1 rounded-xl bg-[#EFECE6] overflow-x-auto no-scrollbar max-w-full">
+          <TabsList className="inline-flex justify-start !h-10 sm:!h-9 items-center gap-1 p-1 rounded-xl bg-muted overflow-x-auto no-scrollbar max-w-full">
             {(['Tous', ...CATEGORIES] as const).map((cat) => (
               <TabsTrigger
                 key={cat}
                 value={cat}
-                className="px-3 py-1.5 sm:py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
+                className="px-3 py-1.5 sm:py-1 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer whitespace-nowrap shrink-0"
               >
                 {cat}
               </TabsTrigger>
@@ -352,19 +352,19 @@ export default function CommunityPage() {
         {/* Discussions List */}
         <div className="space-y-3">
           {discussions === undefined ? (
-            <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
-              <CardContent className="p-8 text-center text-xs text-[#6E6B65]">
+            <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
+              <CardContent className="p-8 text-center text-xs text-muted-foreground">
                 Chargement des discussions…
               </CardContent>
             </Card>
           ) : list.length === 0 ? (
-            <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
               <CardContent className="p-8 text-center space-y-2">
-                <MessageSquare className="w-10 h-10 text-[#6E6B65] mx-auto opacity-50" />
-                <p className="text-sm font-bold text-[#141413]">
+                <MessageSquare className="w-10 h-10 text-muted-foreground mx-auto opacity-50" />
+                <p className="text-sm font-bold text-foreground">
                   Aucune discussion dans cette catégorie
                 </p>
-                <p className="text-xs text-[#6E6B65]">
+                <p className="text-xs text-muted-foreground">
                   Sois le premier à lancer une discussion !
                 </p>
               </CardContent>
@@ -380,7 +380,7 @@ export default function CommunityPage() {
                   className={`rounded-2xl border bg-white ring-0 py-0 shadow-none transition-colors ${
                     post.status === 'pinned'
                       ? 'border-[#F3D7B6] bg-[#FFFDF9]'
-                      : 'border-[#E8E5DE] hover:border-[#D8D4CC]'
+                      : 'border-border hover:border-[#D8D4CC]'
                   }`}
                 >
                   <CardContent className="p-5 flex items-start justify-between gap-4">
@@ -397,32 +397,32 @@ export default function CommunityPage() {
                           </Badge>
                         )}
                         {post.status === 'locked' && (
-                          <Badge className="bg-[#F1EFEA] text-[#5C5953] border border-[#D8D4CC] text-[10px] font-bold px-2 py-0.5 h-auto inline-flex items-center gap-1">
+                          <Badge className="bg-muted text-[#5C5953] border border-input text-[10px] font-bold px-2 py-0.5 h-auto inline-flex items-center gap-1">
                             <Lock className="w-3 h-3" />
                             Verrouillée
                           </Badge>
                         )}
-                        <Badge className="bg-[#FAF8F5] text-[#3D3B37] border border-[#E8E5DE] text-[10px] font-bold px-2 py-0.5 h-auto">
+                        <Badge className="bg-background text-[#3D3B37] border border-border text-[10px] font-bold px-2 py-0.5 h-auto">
                           {post.category}
                         </Badge>
-                        <span className="text-xs text-[#6E6B65]">
-                          Par <strong className="text-[#141413]">{post.authorName}</strong> (
+                        <span className="text-xs text-muted-foreground">
+                          Par <strong className="text-foreground">{post.authorName}</strong> (
                           {post.authorRole})
                         </span>
-                        <span className="text-xs text-[#6E6B65]">·</span>
-                        <span className="text-xs text-[#6E6B65]">
+                        <span className="text-xs text-muted-foreground">·</span>
+                        <span className="text-xs text-muted-foreground">
                           {new Date(post.createdAt).toLocaleDateString('fr-FR')}
                         </span>
                       </div>
 
-                      <h2 className="text-sm sm:text-base font-extrabold text-[#141413] hover:text-[#FF5218] transition-colors">
+                      <h2 className="text-sm sm:text-base font-extrabold text-foreground hover:text-[#FF5218] transition-colors">
                         {post.title}
                       </h2>
                       <p className="text-xs sm:text-sm text-[#4D4A44] line-clamp-2 leading-relaxed">
                         {post.content}
                       </p>
 
-                      <div className="flex items-center gap-4 pt-1 text-xs font-semibold text-[#6E6B65]">
+                      <div className="flex items-center gap-4 pt-1 text-xs font-semibold text-muted-foreground">
                         <span className="flex items-center gap-1.5">
                           <MessageSquare className="w-3.5 h-3.5" />
                           {post.repliesCount} réponse(s)
@@ -439,7 +439,7 @@ export default function CommunityPage() {
                         className={`h-9 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
                           hasUpvoted
                             ? 'border-[#FF5218] bg-[#FFF4EE] text-[#D94312]'
-                            : 'border-[#E8E5DE] bg-[#FAF8F5] hover:bg-white text-[#141413]'
+                            : 'border-border bg-background hover:bg-white text-foreground'
                         }`}
                       >
                         <ThumbsUp
@@ -460,7 +460,7 @@ export default function CommunityPage() {
                                 size="icon"
                                 title={post.status === 'pinned' ? 'Désépingler' : 'Épingler'}
                                 onClick={() => void handleTogglePin(post._id, post.status)}
-                                className="h-7 w-7 text-[#6E6B65] hover:text-[#FF5218] cursor-pointer"
+                                className="h-7 w-7 text-muted-foreground hover:text-[#FF5218] cursor-pointer"
                               >
                                 <Pin className="w-3.5 h-3.5" />
                               </Button>
@@ -472,7 +472,7 @@ export default function CommunityPage() {
                                   post.status === 'locked' ? 'Déverrouiller' : 'Verrouiller'
                                 }
                                 onClick={() => void handleToggleLock(post._id, post.status)}
-                                className="h-7 w-7 text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+                                className="h-7 w-7 text-muted-foreground hover:text-foreground cursor-pointer"
                               >
                                 {post.status === 'locked' ? (
                                   <Unlock className="w-3.5 h-3.5" />
@@ -488,7 +488,7 @@ export default function CommunityPage() {
                             size="icon"
                             title="Supprimer"
                             onClick={() => void handleDeleteDiscussion(post._id)}
-                            className="h-7 w-7 text-[#6E6B65] hover:text-[#C93B10] cursor-pointer"
+                            className="h-7 w-7 text-muted-foreground hover:text-[#C93B10] cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
@@ -512,14 +512,14 @@ export default function CommunityPage() {
             }
           }}
         >
-          <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col rounded-2xl border border-[#E8E5DE] bg-white p-0 overflow-hidden">
+          <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col rounded-2xl border border-border bg-white p-0 overflow-hidden">
             {!activeThread ? (
-              <div className="p-8 text-center text-xs text-[#6E6B65]">
+              <div className="p-8 text-center text-xs text-muted-foreground">
                 Chargement de la discussion…
               </div>
             ) : (
               <>
-                <DialogHeader className="p-6 pb-4 border-b border-[#F1EFEA] space-y-2">
+                <DialogHeader className="p-6 pb-4 border-b border-border space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     {activeThread.post.status === 'pinned' && (
                       <Badge className="bg-[#FFF4EE] text-[#D94312] border border-[#F9C6B3] text-[10px] font-bold">
@@ -527,19 +527,19 @@ export default function CommunityPage() {
                       </Badge>
                     )}
                     {activeThread.post.status === 'locked' && (
-                      <Badge className="bg-[#F1EFEA] text-[#5C5953] border border-[#D8D4CC] text-[10px] font-bold">
+                      <Badge className="bg-muted text-[#5C5953] border border-input text-[10px] font-bold">
                         Verrouillée
                       </Badge>
                     )}
-                    <Badge className="bg-[#FAF8F5] text-[#3D3B37] border border-[#E8E5DE] text-[10px] font-bold">
+                    <Badge className="bg-background text-[#3D3B37] border border-border text-[10px] font-bold">
                       {activeThread.post.category}
                     </Badge>
                   </div>
-                  <DialogTitle className="text-lg font-extrabold text-[#141413]">
+                  <DialogTitle className="text-lg font-extrabold text-foreground">
                     {activeThread.post.title}
                   </DialogTitle>
-                  <DialogDescription className="text-xs text-[#6E6B65]">
-                    Par <strong className="text-[#141413]">{activeThread.post.authorName}</strong> (
+                  <DialogDescription className="text-xs text-muted-foreground">
+                    Par <strong className="text-foreground">{activeThread.post.authorName}</strong> (
                     {activeThread.post.authorRole}) ·{' '}
                     {new Date(activeThread.post.createdAt).toLocaleDateString('fr-FR')}
                   </DialogDescription>
@@ -550,12 +550,12 @@ export default function CommunityPage() {
                     {activeThread.post.content}
                   </p>
 
-                  <div className="space-y-3 pt-2 border-t border-[#F1EFEA]">
-                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#6E6B65]">
+                  <div className="space-y-3 pt-2 border-t border-border">
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
                       {activeThread.replies.length} réponse(s)
                     </p>
                     {activeThread.replies.length === 0 ? (
-                      <p className="text-xs text-[#6E6B65]">
+                      <p className="text-xs text-muted-foreground">
                         Aucune réponse pour le moment. Lance l’entraide !
                       </p>
                     ) : (
@@ -566,11 +566,11 @@ export default function CommunityPage() {
                         return (
                           <div
                             key={reply._id}
-                            className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-4 space-y-1.5"
+                            className="rounded-xl bg-background border border-border p-4 space-y-1.5"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs text-[#6E6B65]">
-                                <strong className="text-[#141413]">{reply.authorName}</strong> (
+                              <span className="text-xs text-muted-foreground">
+                                <strong className="text-foreground">{reply.authorName}</strong> (
                                 {reply.authorRole}) ·{' '}
                                 {new Date(reply.createdAt).toLocaleDateString('fr-FR')}
                               </span>
@@ -581,7 +581,7 @@ export default function CommunityPage() {
                                   size="icon"
                                   title="Supprimer la réponse"
                                   onClick={() => void handleDeleteReply(reply._id)}
-                                  className="h-6 w-6 text-[#6E6B65] hover:text-[#C93B10] cursor-pointer"
+                                  className="h-6 w-6 text-muted-foreground hover:text-[#C93B10] cursor-pointer"
                                 >
                                   <Trash2 className="w-3 h-3" />
                                 </Button>
@@ -597,9 +597,9 @@ export default function CommunityPage() {
                   </div>
                 </div>
 
-                <div className="p-4 border-t border-[#F1EFEA] bg-[#FAF8F5]">
+                <div className="p-4 border-t border-border bg-background">
                   {activeThread.post.status === 'locked' ? (
-                    <p className="text-xs font-semibold text-[#6E6B65] text-center flex items-center justify-center gap-1.5">
+                    <p className="text-xs font-semibold text-muted-foreground text-center flex items-center justify-center gap-1.5">
                       <Lock className="w-3.5 h-3.5" />
                       Cette discussion est verrouillée. Les nouvelles réponses sont désactivées.
                     </p>
@@ -609,7 +609,7 @@ export default function CommunityPage() {
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
                         placeholder="Écris ta réponse..."
-                        className="h-10 bg-white border-[#D8D4CC] rounded-xl text-sm flex-1"
+                        className="h-10 bg-white border-input rounded-xl text-sm flex-1"
                         required
                       />
                       <Button

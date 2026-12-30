@@ -3,7 +3,7 @@ import { mutation, query } from './_generated/server';
 import { internal } from './_generated/api';
 import { throwAppError } from './lib/errors';
 import { getOptionalAuthUser, requireAuthUser } from './lib/rbac';
-import { generateCertificateNumber, verifyCertificateHash } from '../lib/core/gamification-engine';
+import { computeCertificateHash, generateCertificateNumber } from '../lib/core/gamification-engine';
 
 export const issueCertificate = mutation({
   args: {
@@ -64,7 +64,12 @@ export const issueCertificate = mutation({
 
     const finalScorePercent = bestAttempt ? bestAttempt.scorePercent : 85;
     const certNumber = generateCertificateNumber();
-    const verificationHash = verifyCertificateHash(certNumber, String(user._id), String(course._id));
+    const verificationHash = await computeCertificateHash(
+      certNumber,
+      String(user._id),
+      String(course._id),
+      process.env.CERTIFICATE_HMAC_SECRET || process.env.AUTH_SESSION_SECRET
+    );
     const now = Date.now();
 
     const certId = await ctx.db.insert('certificates', {
