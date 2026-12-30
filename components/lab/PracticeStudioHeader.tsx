@@ -38,6 +38,7 @@ interface PracticeStudioHeaderProps {
   guideModalOpen: boolean;
   onOpenGuideModal: () => void;
   drawerOpen: boolean;
+  voiceActive?: boolean;
   onToggleAiPanel: () => void;
   passedCount: number;
   totalTests: number;
@@ -68,6 +69,7 @@ export function PracticeStudioHeader({
   guideModalOpen,
   onOpenGuideModal,
   drawerOpen,
+  voiceActive = false,
   onToggleAiPanel,
   passedCount,
   totalTests,
@@ -148,14 +150,22 @@ export function PracticeStudioHeader({
           type="button"
           onClick={onToggleAiPanel}
           className={`px-2.5 h-8 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
-            drawerOpen
+            drawerOpen || voiceActive
               ? 'bg-[#FF5218]/20 text-[#FF9B76] border-[#FF5218]/50'
               : 'bg-[#1F1E1B] text-[#C7C2B8] border-[#2F2D28] hover:text-white'
           }`}
-          title="Ouvrir le Tuteur IA"
+          title={voiceActive ? 'Coach Vocal Live actif — ouvrir le panneau' : 'Ouvrir le Tuteur IA'}
         >
           <Bot className="w-3.5 h-3.5" />
-          <span className="hidden xl:inline">Tuteur IA</span>
+          {voiceActive && (
+            <span
+              className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"
+              aria-label="Mode vocal actif"
+            />
+          )}
+          <span className="hidden xl:inline">
+            {voiceActive && !drawerOpen ? 'Vocal actif' : 'Tuteur IA'}
+          </span>
         </button>
 
         <button

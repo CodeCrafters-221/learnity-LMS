@@ -35,6 +35,7 @@ interface PracticeStudioMissionModalProps {
   totalTests: number;
   onClose: () => void;
   onOpenAiTutor: () => void;
+  onDockToSidebar?: () => void;
   onOpenConsole: () => void;
 }
 
@@ -62,6 +63,7 @@ export function PracticeStudioMissionModal({
   totalTests,
   onClose,
   onOpenAiTutor,
+  onDockToSidebar,
   onOpenConsole,
 }: PracticeStudioMissionModalProps) {
   return (
@@ -69,6 +71,7 @@ export function PracticeStudioMissionModal({
       open={open}
       onClose={onClose}
       onOpenAiTutor={onOpenAiTutor}
+      onDockToSidebar={onDockToSidebar}
       badgeLabel={modeLabel}
       subtitle={`${difficulty} · ${durationLabel} · +${xpReward} XP`}
       title={title}

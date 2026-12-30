@@ -27,6 +27,7 @@ interface CoursePracticeMissionModalProps {
   onToggleStep: (stepNumber: number) => void;
   onClose: () => void;
   onOpenAiTutor: () => void;
+  onDockToSidebar?: () => void;
   onOpenConsole: () => void;
 }
 
@@ -46,6 +47,7 @@ export function CoursePracticeMissionModal({
   onToggleStep,
   onClose,
   onOpenAiTutor,
+  onDockToSidebar,
   onOpenConsole,
 }: CoursePracticeMissionModalProps) {
   const totalSteps = steps?.length ?? 0;
@@ -60,6 +62,7 @@ export function CoursePracticeMissionModal({
       open={open}
       onClose={onClose}
       onOpenAiTutor={onOpenAiTutor}
+      onDockToSidebar={onDockToSidebar}
       subtitle={courseTitle}
       title={lessonTitle}
       progressLabel={

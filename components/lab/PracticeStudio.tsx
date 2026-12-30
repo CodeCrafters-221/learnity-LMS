@@ -1,12 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Code2, Eye, Plus, RotateCcw, Sparkles } from 'lucide-react';
+import { CheckCircle2, Code2, Eye, Plus, RotateCcw, Sparkles, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { CheckpointTimeline } from '@/components/lab/CheckpointTimeline';
 import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
 import { DynamicLabAiTutorPanel as LabAiTutorPanel } from '@/components/lab/studio-shared';
+import type { LabDrawerTab } from '@/components/lab/LabAiTutorPanel';
+import { LabFloatingVoicePill } from '@/components/lab/LabFloatingVoicePill';
+import type {
+  LiveSessionControls,
+  LiveSessionStatusSnapshot,
+} from '@/components/live-coach';
 import {
   readStoredLabLayout,
   writeStoredLabLayout,
@@ -160,8 +166,18 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
 
   const [guideModalOpen, setGuideModalOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMounted, setDrawerMounted] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<LabDrawerTab>('tutor');
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [liveStatus, setLiveStatus] = useState<LiveSessionStatusSnapshot | null>(null);
+  const voiceControlsRef = useRef<LiveSessionControls | null>(null);
+  const [formatSignal, setFormatSignal] = useState(0);
   const [showSolutionInModal, setShowSolutionInModal] = useState(false);
   const [layoutPreset, setLayoutPreset] = useState<LabLayoutPreset>('guided');
+
+  useEffect(() => {
+    if (drawerOpen) setDrawerMounted(true);
+  }, [drawerOpen]);
 
   useEffect(() => {
     const saved = readStoredLabLayout();
@@ -464,6 +480,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
       const effectiveHintLevel: 1 | 2 | 3 = requestedHintLevel ?? aiHintLevel;
       setAiActionLoading(true);
       setGuideModalOpen(false);
+      setDrawerTab('tutor');
       setDrawerOpen(true);
       if (layoutPreset === 'result') setLayoutPreset('guided');
       try {
@@ -615,11 +632,32 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
 
   const toggleAiPanel = () => {
     setDrawerOpen((prev) => {
+      if (prev && drawerTab !== 'tutor') {
+        setDrawerTab('tutor');
+        return true;
+      }
       const next = !prev;
-      if (next && layoutPreset === 'result') setLayoutPreset('guided');
+      if (next) {
+        setDrawerTab('tutor');
+        if (layoutPreset === 'result') setLayoutPreset('guided');
+      }
       return next;
     });
   };
+
+  const handleShareCodeWithVoice = useCallback(() => {
+    const failedTests = execution?.testResults
+      ?.filter((t) => !t.passed)
+      .map((t) => `${t.label}: ${t.message}`)
+      .join(' | ');
+    const errCtx = [execution?.errorMessage, failedTests].filter(Boolean).join('\n');
+    voiceControlsRef.current?.sendCodeContext({
+      fileName: activeFileMeta.fileName,
+      language: activeFileMeta.monacoLang,
+      code: files[activeTab] ?? '',
+      errorMessage: errCtx || undefined,
+    });
+  }, [activeFileMeta.fileName, activeFileMeta.monacoLang, files, activeTab, execution]);
 
   const missionSummaryLine = useMemo(() => {
     const raw = props.instructions[0] || props.description || props.title;
@@ -658,6 +696,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         guideModalOpen={guideModalOpen}
         onOpenGuideModal={() => setGuideModalOpen(true)}
         drawerOpen={drawerOpen}
+        voiceActive={voiceActive}
         onToggleAiPanel={toggleAiPanel}
         passedCount={passedCount}
         totalTests={totalTests}
@@ -733,6 +772,12 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
             totalTests={totalTests}
             onClose={() => setGuideModalOpen(false)}
             onOpenAiTutor={() => {
+              setDrawerTab('tutor');
+              setDrawerOpen(true);
+              if (layoutPreset === 'result') setLayoutPreset('guided');
+            }}
+            onDockToSidebar={() => {
+              setDrawerTab('mission');
               setDrawerOpen(true);
               if (layoutPreset === 'result') setLayoutPreset('guided');
             }}
@@ -744,7 +789,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
           />
         )}
 
-        {drawerOpen && (
+        {drawerMounted && (
           <LabAiTutorPanel
             open={drawerOpen}
             onClose={() => setDrawerOpen(false)}
@@ -753,6 +798,77 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
             onSelectHintLevel={setAiHintLevel}
             unlockedHints={unlockedHints}
             feedback={aiFeedback}
+            liveContext={{
+              surface: 'lab',
+              title: props.title,
+            }}
+            onVoiceActiveChange={setVoiceActive}
+            voiceControlsRef={voiceControlsRef}
+            onLiveStatusChange={setLiveStatus}
+            voiceActive={voiceActive}
+            onShareCodeWithVoice={handleShareCodeWithVoice}
+            activeTab={drawerTab}
+            onTabChange={setDrawerTab}
+            missionContent={
+              <div className="space-y-3.5">
+                <div className="p-3.5 rounded-xl bg-[#201F1C] border border-[#2F2D28] space-y-2.5">
+                  <p className="text-xs leading-relaxed text-[#EAE5DC]">{props.description}</p>
+                  {props.objectives.length > 0 && (
+                    <div className="space-y-1.5 pt-2 border-t border-[#2F2D28]">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#9C968B]">
+                        Objectifs
+                      </p>
+                      <ul className="space-y-1 text-[11px]">
+                        {props.objectives.map((obj, idx) => (
+                          <li key={idx} className="flex items-start gap-1.5 text-[#EAE5DC]">
+                            <CheckCircle2 className="w-3 h-3 text-[#FF5218] shrink-0 mt-0.5" />
+                            <span>{obj}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+                {props.instructions.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#9C968B]">
+                      Étapes à suivre
+                    </p>
+                    <ol className="space-y-1.5">
+                      {props.instructions.map((step, idx) => (
+                        <li
+                          key={idx}
+                          className="rounded-xl bg-[#201F1C] border border-[#2F2D28] p-2.5 flex items-start gap-2 text-[11px] text-[#EAE5DC]"
+                        >
+                          <span className="mt-0.5 w-4 h-4 rounded bg-[#181715] border border-[#3B3832] text-[#9C968B] text-[10px] font-mono font-bold inline-flex items-center justify-center shrink-0">
+                            {idx + 1}
+                          </span>
+                          <span className="leading-relaxed">{step}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+                {props.validationCriteria.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#9C968B]">
+                      Critères de réussite
+                    </p>
+                    <ul className="space-y-1.5">
+                      {props.validationCriteria.map((c, idx) => (
+                        <li
+                          key={idx}
+                          className="rounded-xl bg-[#201F1C] border border-[#2F2D28] p-2.5 flex items-start gap-1.5 text-[11px] text-[#D8D3C9]"
+                        >
+                          <span className="text-[#FF5218] shrink-0">•</span>
+                          <span>{c}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            }
             onRequestHint={(lvl) => void handleAskCodeAssistant('hint', undefined, lvl)}
             onExplainError={() =>
               void handleAskCodeAssistant(
@@ -841,6 +957,15 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
+                onClick={() => setFormatSignal((n) => n + 1)}
+                className="h-7 px-2 rounded-lg text-[11px] font-semibold text-[#C7C2B8] hover:text-white hover:bg-[#262522] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                title="Formater le fichier (Shift+Alt+F)"
+              >
+                <Wand2 className="w-3 h-3" />
+                <span className="hidden md:inline">Formater</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => void handleAskCodeAssistant('hint')}
                 className="h-7 px-2 rounded-lg text-[11px] font-semibold text-[#FF9B76] hover:bg-[#FF5218]/15 inline-flex items-center gap-1 cursor-pointer transition-colors"
                 title="Demander un indice au Tuteur IA"
@@ -866,6 +991,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
               language={activeFileMeta.monacoLang}
               value={files[activeTab] ?? ''}
               changedLines={changedLines}
+              formatSignal={formatSignal}
               onChange={handleFileChange}
             />
           </div>
@@ -889,8 +1015,26 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
           totalTests={totalTests}
           aiActionLoading={aiActionLoading}
           onExplainError={(err) => void handleAskCodeAssistant('explain_error', err)}
+          onClearConsole={() =>
+            setExecution((prev) =>
+              prev ? { ...prev, consoleLines: [], errorMessage: undefined } : prev
+            )
+          }
         />
       </div>
+
+      <LabFloatingVoicePill
+        visible={voiceActive && !drawerOpen}
+        status={liveStatus}
+        onToggleMic={() => voiceControlsRef.current?.toggleMic()}
+        onShareCode={handleShareCodeWithVoice}
+        onExpand={() => {
+          setDrawerTab('tutor');
+          setDrawerOpen(true);
+          if (layoutPreset === 'result') setLayoutPreset('guided');
+        }}
+        onEndSession={() => voiceControlsRef.current?.endSession()}
+      />
 
       <CheckpointTimeline
         checkpoints={checkpoints}

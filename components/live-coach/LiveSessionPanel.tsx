@@ -36,12 +36,33 @@ import {
   type LiveSessionGranted,
 } from '@/lib/live/types';
 
+export interface LiveSessionControls {
+  toggleMic: () => void;
+  endSession: () => void;
+  sendCodeContext: (params: {
+    fileName: string;
+    language: string;
+    code: string;
+    errorMessage?: string;
+  }) => void;
+}
+
+export interface LiveSessionStatusSnapshot {
+  micEnabled: boolean;
+  hasMicStream: boolean;
+  aiSpeaking: boolean;
+  remainingSec: number;
+  connected: boolean;
+}
+
 export interface LiveSessionPanelProps {
   session: LiveSessionGranted;
   context?: LiveSessionContext;
   variant?: 'default' | 'compact';
   onSessionReplace: (next: LiveSessionGranted) => void;
   onSessionEnd: (reason?: string) => void;
+  controlsRef?: React.MutableRefObject<LiveSessionControls | null>;
+  onLiveStatusChange?: (status: LiveSessionStatusSnapshot | null) => void;
 }
 
 type ConnectionState = 'connecting' | 'connected' | 'local_preview' | 'error';
@@ -74,6 +95,8 @@ export function LiveSessionPanel({
   variant = 'default',
   onSessionReplace,
   onSessionEnd,
+  controlsRef,
+  onLiveStatusChange,
 }: LiveSessionPanelProps) {
   const [remainingSec, setRemainingSec] = useState<number>(() =>
     Math.max(
@@ -728,6 +751,84 @@ export function LiveSessionPanel({
     });
     toast.info('Contexte de la page envoyé au Coach Live.');
   };
+
+  const sendCodeContext = useCallback(
+    (params: {
+      fileName: string;
+      language: string;
+      code: string;
+      errorMessage?: string;
+    }) => {
+      const liveSession = liveClientSessionRef.current;
+      if (!liveSession) {
+        toast.error('Connectez d’abord le Coach Live pour partager votre code.');
+        return;
+      }
+      void audioPlayerRef.current?.unlock();
+      const snippet = params.code.slice(0, 4500);
+      const errBlock = params.errorMessage
+        ? `\n\nDernière erreur console :\n${params.errorMessage}`
+        : '';
+      liveSession.sendClientContent?.({
+        turns: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `[Code actuel de l'apprenant — ${params.fileName} (${params.language})]\n\`\`\`${params.language}\n${snippet}\n\`\`\`${errBlock}\n\nAnalyse brièvement mon code à l'oral et guide-moi sans donner toute la solution d'un coup.`,
+              },
+            ],
+          },
+        ],
+        turnComplete: true,
+      });
+      toast.success(`Code de ${params.fileName} envoyé au Coach Vocal.`);
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!controlsRef) return;
+    controlsRef.current = {
+      toggleMic: () => {
+        const stream = micStreamRef.current;
+        if (!stream) return;
+        const next = !micMutedRef.current;
+        // micMutedRef is true when muted; toggle it
+        const nextEnabled = !next;
+        for (const track of stream.getAudioTracks()) {
+          track.enabled = nextEnabled;
+        }
+        setMicEnabled(nextEnabled);
+        if (!nextEnabled) {
+          liveClientSessionRef.current?.sendRealtimeInput?.({ audioStreamEnd: true });
+        }
+      },
+      endSession: () => {
+        void handleEndSession('user_ended');
+      },
+      sendCodeContext,
+    };
+    return () => {
+      controlsRef.current = null;
+    };
+  }, [controlsRef, handleEndSession, sendCodeContext]);
+
+  useEffect(() => {
+    onLiveStatusChange?.({
+      micEnabled,
+      hasMicStream,
+      aiSpeaking,
+      remainingSec,
+      connected: connectionState === 'connected',
+    });
+  }, [micEnabled, hasMicStream, aiSpeaking, remainingSec, connectionState, onLiveStatusChange]);
+
+  useEffect(() => {
+    return () => {
+      onLiveStatusChange?.(null);
+    };
+  }, [onLiveStatusChange]);
 
   const progressPct = Math.min(
     100,
