@@ -102,7 +102,7 @@
 @theme inline {
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
-  --font-brand: var(--font-bricolage), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-brand: var(--font-outfit), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --color-cream: #FAF8F5;
   --color-cream-muted: #F1EFEA;
   --color-ink: #141413;

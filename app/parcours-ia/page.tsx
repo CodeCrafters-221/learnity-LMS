@@ -25,15 +25,15 @@ import { Progress } from '@/components/ui/progress';
 const RISK_COPY = {
   low: {
     label: 'Risque faible',
-    badgeClass: 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]',
+    badgeClass: 'bg-success-subtle text-success-foreground border-success-border',
   },
   medium: {
     label: 'Vigilance modérée',
-    badgeClass: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]',
+    badgeClass: 'bg-warning-subtle text-warning-foreground border-warning-border',
   },
   high: {
     label: 'Risque élevé d’abandon',
-    badgeClass: 'bg-[#FEE2E2] text-[#991B1B] border-[#FCA5A5]',
+    badgeClass: 'bg-danger-subtle text-danger-foreground border-danger-border',
   },
 } as const;
 

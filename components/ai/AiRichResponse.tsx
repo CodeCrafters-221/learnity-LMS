@@ -251,7 +251,7 @@ export function AiRichResponse({
                 <button
                   type="button"
                   onClick={() => setZoomedImage({ url: block.url, alt: block.alt })}
-                  className="group relative block w-full overflow-hidden rounded-xl border border-[#E8E5DE]/60 bg-background cursor-zoom-in text-left"
+                  className="group relative block w-full overflow-hidden rounded-xl border border-border/70 bg-background cursor-zoom-in text-left"
                   aria-label="Agrandir l'illustration"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}

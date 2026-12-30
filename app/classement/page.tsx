@@ -99,8 +99,8 @@ export default function LeaderboardPage() {
                   key={peer.userId}
                   className={`rounded-2xl border ring-0 py-0 shadow-none relative overflow-hidden ${orderClass} ${
                     isFirst
-                      ? 'border-[#F3D7B6] bg-gradient-to-b from-[#FFF9F0] to-white sm:-translate-y-2'
-                      : 'border-border bg-white'
+                      ? 'border-warning-border bg-card bg-gradient-to-b from-warning-subtle/55 to-card sm:-translate-y-2'
+                      : 'border-border bg-card'
                   }`}
                 >
                   <CardContent className="p-5 text-center space-y-3">
@@ -111,7 +111,7 @@ export default function LeaderboardPage() {
                             ? 'text-amber-500'
                             : rank === 2
                               ? 'text-slate-400'
-                              : 'text-amber-700'
+                              : 'text-warning-foreground'
                         }`}
                       />
                     </div>
@@ -180,7 +180,7 @@ export default function LeaderboardPage() {
                           : peer.rank === 2
                             ? 'text-slate-500'
                             : peer.rank === 3
-                              ? 'text-amber-800'
+                              ? 'text-warning-foreground'
                               : 'text-muted-foreground'
                       }`}
                     >

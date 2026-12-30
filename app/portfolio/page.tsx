@@ -196,7 +196,7 @@ export default function PortfolioPage() {
                     {user?.name ?? 'Étudiant'}
                   </h1>
                   {profile?.availableForWork && (
-                    <Badge className="bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-[11px] font-bold h-auto py-0.5 px-2.5">
+                    <Badge className="bg-success-subtle text-success-foreground border border-success-border text-[11px] font-bold h-auto py-0.5 px-2.5">
                       Disponible · Stage / Junior
                     </Badge>
                   )}

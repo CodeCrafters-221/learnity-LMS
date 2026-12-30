@@ -582,7 +582,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                   className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] ${
                     registerStep === 1
                       ? 'bg-white border-[#141413] text-foreground'
-                      : 'bg-white/60 border-border text-[#5C5953] hover:border-[#D8D4CC]'
+                      : 'bg-card/60 border-border text-muted-foreground hover:border-input'
                   }`}
                 >
                   <span
@@ -603,7 +603,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
                   className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] ${
                     registerStep === 2
                       ? 'bg-white border-[#141413] text-foreground'
-                      : 'bg-white/60 border-border text-muted-foreground hover:border-[#D8D4CC]'
+                      : 'bg-card/60 border-border text-muted-foreground hover:border-input'
                   }`}
                 >
                   <span

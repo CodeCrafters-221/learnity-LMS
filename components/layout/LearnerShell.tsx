@@ -216,7 +216,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        <div className="pt-3 border-t border-[#E8E5DE]/80">
+        <div className="pt-3 border-t border-border/80">
           {renderAccountMenu(collapsed)}
         </div>
       </aside>

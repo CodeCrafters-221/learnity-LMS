@@ -65,7 +65,7 @@ const AVATAR_TONES = [
   'bg-[#EAF7EF] text-[#15803D]',
   'bg-[#EEF2FF] text-[#4338CA]',
   'bg-[#FEF3C7] text-[#B45309]',
-  'bg-[#F3E8FF] text-[#7E22CE]',
+  'bg-[#F3E8FF] text-[#7E22CE] dark:text-[#D8B4FE]',
   'bg-[#E0F2FE] text-[#0369A1]',
 ];
 
@@ -366,7 +366,7 @@ export function LearnersPanel({
                 <TableHead className="py-3 px-5 h-auto text-right text-[#8E8A82]">ACTIONS</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody className="divide-y divide-[#F3F0EA] text-sm">
+            <TableBody className="divide-y divide-border text-sm">
               {paginatedUsers.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="py-12 text-center">
@@ -496,7 +496,7 @@ export function LearnersPanel({
                             size="xs"
                             onClick={() => onGrant(u.id, 'all_courses')}
                             title="Accorder 30 jours Premium"
-                            className="px-2.5 h-8 rounded-xl border-border bg-white hover:bg-[#EAF7EF] hover:border-[#BFE5CE] hover:text-[#15803D] text-[11px] font-semibold cursor-pointer"
+                            className="px-2.5 h-8 rounded-xl border-border bg-card hover:bg-success-subtle hover:border-success-border hover:text-success-foreground text-[11px] font-semibold cursor-pointer"
                           >
                             +30j
                           </Button>
@@ -516,7 +516,7 @@ export function LearnersPanel({
                               onClick={() => setDeleteTarget(u)}
                               title="Supprimer ce compte"
                               aria-label={`Supprimer ${u.name}`}
-                              className="h-8 w-8 rounded-xl text-[#D9383A] hover:bg-[#FEECEE] hover:text-[#B91C1C] cursor-pointer"
+                              className="h-8 w-8 rounded-xl text-danger-foreground hover:bg-danger-subtle cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </Button>
@@ -786,7 +786,7 @@ export function LearnersPanel({
       >
         <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white">
           <DialogHeader>
-            <DialogTitle className="text-base font-extrabold text-rose-900">
+            <DialogTitle className="text-base font-extrabold text-danger-foreground">
               Supprimer ce compte ?
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">

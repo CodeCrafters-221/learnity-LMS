@@ -301,8 +301,8 @@ export function FlashcardStage({
             onClick={() => void onRate('review')}
             className={`h-10 px-4 rounded-xl text-xs font-bold gap-1.5 cursor-pointer transition-colors ${
               activeStatus === 'review'
-                ? 'bg-[#FDE68A] text-[#92400E] ring-1 ring-[#D97706]'
-                : 'bg-[#FEF3C7] hover:bg-[#FDE68A] text-[#B45309]'
+                ? 'bg-warning-subtle text-warning-foreground ring-1 ring-warning-border'
+                : 'bg-warning-subtle/70 hover:bg-warning-subtle text-warning-foreground'
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -314,8 +314,8 @@ export function FlashcardStage({
             onClick={() => void onRate('known')}
             className={`h-10 px-4 rounded-xl text-xs font-bold gap-1.5 cursor-pointer transition-colors ${
               activeStatus === 'known'
-                ? 'bg-[#CBEAD6] text-[#166534] ring-1 ring-[#1D9A56]'
-                : 'bg-[#EAF7EF] hover:bg-[#D9F2E2] text-[#1D9A56]'
+                ? 'bg-success-subtle text-success-foreground ring-1 ring-success-border'
+                : 'bg-success-subtle/70 hover:bg-success-subtle text-success-foreground'
             }`}
           >
             <Check className="w-3.5 h-3.5" />

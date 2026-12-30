@@ -199,7 +199,7 @@ export function ModerationPanel({
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-semibold transition-all duration-150 cursor-pointer border ${
                 active
                   ? 'bg-[#141413] text-white border-[#141413] shadow-xs'
-                  : 'bg-white text-[#5C5953] border-border hover:border-[#D3CFC6] hover:text-foreground'
+                  : 'bg-card text-muted-foreground border-border hover:border-input hover:text-foreground'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -695,7 +695,7 @@ export function ModerationPanel({
                 </p>
               </div>
             ) : (
-              <div className="rounded-2xl border border-border overflow-hidden divide-y divide-[#F2EFE9]">
+              <div className="rounded-2xl border border-border overflow-hidden divide-y divide-border">
                 {paginatedAuditLogs.map((log) => (
                   <div
                     key={log.id}

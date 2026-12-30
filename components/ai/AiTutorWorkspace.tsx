@@ -480,7 +480,7 @@ export function AiTutorWorkspace({
                         className={`rounded-xl border p-2.5 flex items-start justify-between gap-2 transition-colors ${
                           isActive
                             ? 'bg-[#FFEFE8] border-[#FF5218]'
-                            : 'bg-background border-transparent hover:border-[#E8E5DE]'
+                            : 'bg-background border-transparent hover:border-border'
                         }`}
                       >
                         <button
@@ -590,7 +590,7 @@ export function AiTutorWorkspace({
                         key={msg.id}
                         className="rounded-2xl bg-background border border-border p-4 sm:p-5 mr-2 sm:mr-6 space-y-3"
                       >
-                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E8E5DE]/80">
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-border/80">
                           <div className="flex items-center gap-2">
                             <span className="w-6 h-6 rounded-lg bg-[#FFEFE8] text-[#FF5218] flex items-center justify-center shrink-0">
                               <Sparkles className="w-3.5 h-3.5" />
@@ -606,7 +606,7 @@ export function AiTutorWorkspace({
                             type="button"
                             onClick={() => void handleCopyMessage(msg.id, msg.content)}
                             title="Copier la réponse"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-white border border-transparent hover:border-[#E8E5DE] transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-card border border-transparent hover:border-border transition-colors cursor-pointer"
                           >
                             {copiedMsgId === msg.id ? (
                               <>
@@ -635,7 +635,7 @@ export function AiTutorWorkspace({
                   )}
                   {sending && streamingReply ? (
                     <div className="rounded-2xl bg-background border border-[#FF5218]/40 p-4 sm:p-5 mr-2 sm:mr-6 space-y-3">
-                      <div className="flex items-center gap-2 pb-2 border-b border-[#E8E5DE]/80">
+                      <div className="flex items-center gap-2 pb-2 border-b border-border/80">
                         <span className="w-6 h-6 rounded-lg bg-[#FFEFE8] text-[#FF5218] flex items-center justify-center shrink-0">
                           <Sparkles className="w-3.5 h-3.5 animate-pulse" />
                         </span>

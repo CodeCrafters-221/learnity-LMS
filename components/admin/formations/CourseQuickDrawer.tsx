@@ -468,7 +468,7 @@ export function CourseQuickDrawer({
                   <Switch
                     checked={isAvailable}
                     onCheckedChange={() => onToggleVisibility(course.id, 'isAvailable')}
-                    className="data-checked:bg-[#1D9A56] data-unchecked:bg-[#D8D4CC]"
+                    className="data-checked:bg-[#1D9A56] data-unchecked:bg-input"
                   />
                 </label>
 
@@ -486,7 +486,7 @@ export function CourseQuickDrawer({
                   <Switch
                     checked={onLanding}
                     onCheckedChange={() => onToggleVisibility(course.id, 'showOnLanding')}
-                    className="data-checked:bg-[#FF5218] data-unchecked:bg-[#D8D4CC]"
+                    className="data-checked:bg-[#FF5218] data-unchecked:bg-input"
                   />
                 </label>
               </section>

@@ -708,7 +708,7 @@ export default function AdminDashboardPage() {
                   <TableHead className="py-3 px-6 h-auto text-right text-[#8E8A82]" />
                 </TableRow>
               </TableHeader>
-              <TableBody className="divide-y divide-[#F3F0EA] text-sm">
+              <TableBody className="divide-y divide-border text-sm">
                 {paginatedCourses.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="py-10 text-center text-xs text-muted-foreground">
@@ -801,7 +801,7 @@ export default function AdminDashboardPage() {
                 <span>Aucune activité récente enregistrée pour le moment.</span>
               </div>
             ) : (
-              <div className="rounded-2xl border border-border overflow-hidden divide-y divide-[#F2EFE9]">
+              <div className="rounded-2xl border border-border overflow-hidden divide-y divide-border">
                 {recentActivity.map((log) => {
                   const isPayment = log.action.toLowerCase().includes('paiement');
                   const isSignup = log.action.toLowerCase().includes('inscription');

@@ -292,7 +292,7 @@ export default function PratiquePage() {
               return (
                 <Card
                   key={ex.id}
-                  className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none hover:border-[#D4CFC4] transition-colors"
+                  className="rounded-2xl border border-border bg-card ring-0 py-0 shadow-none hover:border-input transition-colors"
                 >
                   <CardContent className="p-5 flex flex-col justify-between h-full gap-4">
                     <div className="space-y-2.5">
@@ -301,7 +301,7 @@ export default function PratiquePage() {
                           {ex.category} · {ex.difficulty}
                         </span>
                         {done ? (
-                          <Badge className="bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-[11px] font-bold h-auto py-0.5 px-2">
+                          <Badge className="bg-success-subtle text-success-foreground border border-success-border text-[11px] font-bold h-auto py-0.5 px-2">
                             <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                             Réussi
                           </Badge>
@@ -360,7 +360,7 @@ export default function PratiquePage() {
               return (
                 <Card
                   key={ch.id}
-                  className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none hover:border-[#D4CFC4] transition-colors"
+                  className="rounded-2xl border border-border bg-card ring-0 py-0 shadow-none hover:border-input transition-colors"
                 >
                   <CardContent className="p-5 flex flex-col justify-between h-full gap-4">
                     <div className="space-y-2.5">
@@ -370,7 +370,7 @@ export default function PratiquePage() {
                           {ch.primaryLanguage.toUpperCase()} · {ch.difficulty}
                         </span>
                         {done ? (
-                          <Badge className="bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-[11px] font-bold h-auto py-0.5 px-2">
+                          <Badge className="bg-success-subtle text-success-foreground border border-success-border text-[11px] font-bold h-auto py-0.5 px-2">
                             <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                             Résolu
                           </Badge>

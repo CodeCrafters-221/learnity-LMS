@@ -269,7 +269,7 @@ function PaiementInner({
                       href={request.whatsappUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-5 h-11 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-foreground text-sm font-bold inline-flex items-center gap-2"
+                      className="px-5 h-11 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-[#141413] text-sm font-bold inline-flex items-center gap-2"
                     />
                   }
                 >
@@ -318,7 +318,7 @@ function PaiementInner({
                             className={`relative text-left p-5 rounded-2xl border-2 transition-colors cursor-pointer ${
                               selected
                                 ? 'border-[#141413] bg-white'
-                                : 'border-border bg-white hover:border-[#BDB8AF]'
+                                : 'border-border bg-card hover:border-input'
                             }`}
                           >
                             {discount !== null && (

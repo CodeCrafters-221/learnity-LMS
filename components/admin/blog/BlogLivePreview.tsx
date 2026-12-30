@@ -198,13 +198,13 @@ export function BlogLivePreview({
           <span>Aperçu Google (SEO)</span>
         </div>
         <div className="space-y-1 pt-1">
-          <p className="text-[11px] text-[#065F46] truncate">
+          <p className="text-[11px] text-success-foreground truncate">
             {absoluteUrl(`/blog/${previewSlug}`)}
           </p>
-          <p className="text-[16px] font-semibold text-[#1A0DAB] leading-snug line-clamp-1">
+          <p className="text-[16px] font-semibold text-info-foreground leading-snug line-clamp-1">
             {seoTitle}
           </p>
-          <p className="text-xs text-[#4D5156] leading-relaxed line-clamp-2">
+          <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
             {seoDescription}
           </p>
           {draft.seo.keywords.length > 0 && (

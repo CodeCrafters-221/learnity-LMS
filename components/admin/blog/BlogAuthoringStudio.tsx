@@ -765,7 +765,7 @@ function BlogAuthoringStudioEditor({
                 <Badge
                   className={
                     draft.status === 'published'
-                      ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-[10px] font-bold'
+                      ? 'bg-success-subtle text-success-foreground border border-success-border text-[10px] font-bold'
                       : 'bg-muted text-[#5C5953] border border-input text-[10px] font-bold'
                   }
                 >

@@ -99,13 +99,13 @@ export default function ProjetsPage() {
                       </h2>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {isCompleted && (
-                          <Badge className="bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-[11px] font-bold h-auto py-0.5 px-2 shrink-0">
+                          <Badge className="bg-success-subtle text-success-foreground border border-success-border text-[11px] font-bold h-auto py-0.5 px-2 shrink-0">
                             <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                             Validé
                           </Badge>
                         )}
                         {published && (
-                          <Badge className="bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE] text-[11px] font-bold h-auto py-0.5 px-2 shrink-0">
+                          <Badge className="bg-info-subtle text-info-foreground border border-info-border text-[11px] font-bold h-auto py-0.5 px-2 shrink-0">
                             <Globe className="w-3 h-3 mr-1" />
                             Publié
                           </Badge>

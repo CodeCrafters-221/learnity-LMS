@@ -126,7 +126,7 @@ function CertificatesPageContent({
     <LearnerShell>
       <div className="space-y-6 max-w-5xl mx-auto">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#FFF9F0] px-3 py-1 text-xs font-bold text-[#D94312]">
+          <div className="inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-foreground">
             <Award className="w-3.5 h-3.5" />
             <span>CERTIFICATION OFFICIELLE UNCHK · LEARNITY</span>
           </div>
@@ -145,7 +145,7 @@ function CertificatesPageContent({
           </h2>
 
           {certificates.length === 0 ? (
-            <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border bg-card ring-0 py-0 shadow-none">
               <CardContent className="p-8 text-center space-y-3">
                 <ShieldCheck className="w-10 h-10 text-muted-foreground mx-auto opacity-50" />
                 <p className="text-sm font-bold text-foreground">Aucun certificat pour le moment</p>
@@ -159,19 +159,19 @@ function CertificatesPageContent({
               {certificates.map((cert) => (
                 <Card
                   key={cert.id}
-                  className="rounded-2xl border border-[#F3D7B6] bg-gradient-to-br from-[#FFF9F0] to-white ring-0 py-0 shadow-none overflow-hidden relative"
+                  className="rounded-2xl border border-warning-border bg-card bg-gradient-to-br from-warning-subtle/55 to-card ring-0 py-0 shadow-none overflow-hidden relative"
                 >
                   <CardContent className="p-6 space-y-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <span className="text-[10px] font-bold font-mono tracking-widest text-[#D94312] uppercase">
+                        <span className="text-[10px] font-bold font-mono tracking-widest text-accent-foreground uppercase">
                           {cert.certificateNumber}
                         </span>
                         <h3 className="text-base font-extrabold text-foreground mt-0.5">
                           {cert.courseTitle}
                         </h3>
                       </div>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[11px] font-bold text-[#1D9A56]">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-success-subtle px-2.5 py-1 text-[11px] font-bold text-success-foreground">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         Vérifié
                       </span>
@@ -188,7 +188,7 @@ function CertificatesPageContent({
                       <Link
                         href={`/verifier/${cert.certificateNumber}`}
                         target="_blank"
-                        className="inline-flex items-center gap-1 text-xs font-bold text-[#D94312] hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-accent-foreground hover:underline"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         Lien de vérification publique
@@ -198,7 +198,7 @@ function CertificatesPageContent({
                         size="sm"
                         disabled={downloadingId === cert.id}
                         onClick={() => void handleDownloadPdf(cert)}
-                        className="h-8 px-3 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
+                        className="h-8 px-3 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5 mr-1.5" />
                         {downloadingId === cert.id ? 'Export PDF…' : 'Télécharger PDF'}
@@ -220,7 +220,7 @@ function CertificatesPageContent({
             {courseEligibility.map(({ course, doneLessons, totalLessons, progressPct, eligible, alreadyHas }) => (
               <Card
                 key={course.id}
-                className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none"
+                className="rounded-2xl border border-border bg-card ring-0 py-0 shadow-none"
               >
                 <CardContent className="p-5 flex items-center justify-between gap-4">
                   <div className="space-y-1.5 min-w-0 flex-1">
@@ -238,7 +238,7 @@ function CertificatesPageContent({
                     )}
                   </div>
                   {alreadyHas ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1D9A56] shrink-0">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-success-foreground shrink-0">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Obtenu
                     </span>
