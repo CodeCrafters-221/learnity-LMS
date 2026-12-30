@@ -5,9 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation } from 'convex/react';
 import {
-  ArrowDown,
   ArrowLeft,
-  ArrowUp,
   CheckCircle2,
   Eye,
   FlaskConical,
@@ -18,9 +16,9 @@ import {
   Save,
   ShieldCheck,
   Sparkles,
-  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import dynamic from 'next/dynamic';
 import { api } from '@/convex/_generated/api';
 import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
 import {
@@ -28,12 +26,24 @@ import {
   buildSandboxedSrcDoc,
   type LabOutputTab,
 } from '@/components/lab/LabPreviewConsole';
-import { PracticeStudio } from '@/components/lab/PracticeStudio';
-import { ScrimTimelineEditor } from '@/components/lab/ScrimTimelineEditor';
-import {
-  TestBuilderPanel,
-  type CertificationReport,
-} from '@/components/lab/TestBuilderPanel';
+import type { CertificationReport } from '@/components/lab/TestBuilderPanel';
+
+const PracticeStudio = dynamic(
+  () => import('@/components/lab/PracticeStudio').then((m) => m.PracticeStudio),
+  { ssr: false }
+);
+const ScrimTimelineEditor = dynamic(
+  () => import('@/components/lab/ScrimTimelineEditor').then((m) => m.ScrimTimelineEditor),
+  { ssr: false }
+);
+const TestBuilderPanel = dynamic(
+  () => import('@/components/lab/TestBuilderPanel').then((m) => m.TestBuilderPanel),
+  { ssr: false }
+);
+const LabPedagogyPanel = dynamic(
+  () => import('./LabPedagogyPanel').then((m) => m.LabPedagogyPanel),
+  { ssr: false }
+);
 import {
   ALL_FILE_TABS,
   computeChangedLines,
@@ -44,416 +54,31 @@ import {
 import { useAppState } from '@/components/providers/AppProvider';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { slugifyCourseTitle } from '@/lib/core/admin';
-import { normalizeExternalSandboxUrl } from '@/lib/core/codesandbox-embed';
 import type { LabItemKind } from '@/lib/core/lab-health';
 import type {
   AutomatedTestCase,
-  CodeLanguage,
   CodingChallenge,
   CodingExercise,
   ExecutionResult,
   GuidedProject,
-  LabDifficulty,
   ScrimCheckpoint,
   WorkspaceFiles,
   WorkspaceTabKey,
 } from '@/lib/core/lab-types';
-import { buildFunctionCallAssertion } from '@/lib/core/test-builder';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
+import {
+  EMPTY_FILES,
+  createInitialDraft,
+  ensureStartAndSolutionSteps,
+  type StudioDraft,
+} from './lab-studio-draft';
 
 interface ConvexHandlers {
   upsertExercise?: (args: Omit<CodingExercise, 'id'>) => Promise<unknown>;
   upsertChallenge?: (args: Omit<CodingChallenge, 'id'>) => Promise<unknown>;
   upsertProject?: (args: Omit<GuidedProject, 'id'>) => Promise<unknown>;
-}
-
-interface StudioDraft {
-  originalSlug?: string;
-  slug: string;
-  title: string;
-  tagline: string;
-  description: string;
-  category: CodingExercise['category'];
-  primaryLanguage: CodeLanguage;
-  difficulty: LabDifficulty;
-  durationMinutes: number;
-  estimatedHours: string;
-  xpReward: number;
-  courseSlug: string;
-  sandboxUrl: string;
-  tags: string[];
-  skills: string[];
-  accentVariant: GuidedProject['accentVariant'];
-  objectives: string[];
-  instructions: string[];
-  validationCriteria: string[];
-  solutionExplanation: string;
-  tests: AutomatedTestCase[];
-  scrimSteps: ScrimCheckpoint[];
-  isPublished: boolean;
-}
-
-const EMPTY_FILES: WorkspaceFiles = {
-  html: '',
-  css: '',
-  js: '',
-  ts: '',
-};
-
-function ensureStartAndSolutionSteps(
-  starterFiles: WorkspaceFiles,
-  solutionFiles: WorkspaceFiles,
-  instructions: string[],
-  solutionExplanation: string,
-  existing?: ScrimCheckpoint[]
-): ScrimCheckpoint[] {
-  if (existing && existing.length >= 2) {
-    return [...existing]
-      .sort((a, b) => a.order - b.order)
-      .map((s, idx) => ({ ...s, order: idx, files: { ...s.files } }));
-  }
-
-  return [
-    {
-      id: 'start',
-      order: 0,
-      label: 'Départ',
-      note:
-        instructions[0] ??
-        'Point de départ : explore le code existant et modifie-le directement.',
-      kind: 'start',
-      files: { ...starterFiles },
-    },
-    {
-      id: 'solution',
-      order: 1,
-      label: 'Solution',
-      note:
-        solutionExplanation.trim().split('\n')[0]?.slice(0, 180) ||
-        'Solution finale vérifiée.',
-      kind: 'solution',
-      files: { ...solutionFiles },
-    },
-  ];
-}
-
-function createInitialDraft(
-  kind: LabItemKind,
-  initial?: CodingExercise | CodingChallenge | GuidedProject
-): StudioDraft {
-  if (!initial) {
-    const defaultJsStarter =
-      kind === 'project'
-        ? ''
-        : `// Complète la fonction ci-dessous\nfunction solution(x) {\n  return 0;\n}\n`;
-    const defaultJsSolution =
-      kind === 'project'
-        ? ''
-        : `// Solution complète\nfunction solution(x) {\n  return x * 2;\n}\n`;
-    const starterFiles: WorkspaceFiles =
-      kind === 'project'
-        ? {
-            ...EMPTY_FILES,
-            html: `<main class="card">\n  <h1>Mon projet</h1>\n</main>`,
-            css: `.card {\n  padding: 24px;\n  font-family: system-ui, sans-serif;\n}`,
-          }
-        : { ...EMPTY_FILES, js: defaultJsStarter };
-    const solutionFiles: WorkspaceFiles =
-      kind === 'project'
-        ? {
-            ...EMPTY_FILES,
-            html: `<main class="card">\n  <h1>Mon projet terminé</h1>\n  <p>Bravo !</p>\n</main>`,
-            css: `.card {\n  padding: 24px;\n  border-radius: 12px;\n  background: #FAF8F5;\n  font-family: system-ui, sans-serif;\n}`,
-          }
-        : { ...EMPTY_FILES, js: defaultJsSolution };
-
-    const defaultTests: AutomatedTestCase[] =
-      kind === 'project'
-        ? [
-            {
-              id: 't_html_1',
-              kind: 'html_contains',
-              label: 'Le HTML contient <main',
-              expectedPattern: '<main',
-              hint: 'Utilise une balise sémantique <main>.',
-            },
-          ]
-        : [
-            {
-              id: 't_js_1',
-              kind: 'js_eval',
-              ...buildFunctionCallAssertion({
-                fnName: 'solution',
-                argsJson: '4',
-                expectedJson: '8',
-              }),
-              hint: 'Multiplie la valeur reçue par 2.',
-            },
-          ];
-
-    return {
-      slug: '',
-      title:
-        kind === 'exercise'
-          ? 'Nouvel exercice'
-          : kind === 'challenge'
-            ? 'Nouveau défi'
-            : 'Nouveau projet guidé',
-      tagline: '',
-      description: '',
-      category: 'JavaScript',
-      primaryLanguage: kind === 'project' ? 'html' : 'javascript',
-      difficulty: 'Débutant',
-      durationMinutes: kind === 'challenge' ? 20 : 15,
-      estimatedHours: '2h',
-      xpReward: kind === 'project' ? 150 : kind === 'challenge' ? 60 : 40,
-      courseSlug: '',
-      sandboxUrl: '',
-      tags: kind === 'challenge' ? ['Algorithme'] : [],
-      skills: kind === 'project' ? ['HTML5', 'CSS3'] : [],
-      accentVariant: 'dark',
-      objectives: [],
-      instructions: [
-        kind === 'project'
-          ? 'Construis la structure HTML et le style CSS demandés.'
-          : 'Complète la fonction solution pour retourner la valeur attendue.',
-      ],
-      validationCriteria: [],
-      solutionExplanation: '',
-      tests: defaultTests,
-      scrimSteps: ensureStartAndSolutionSteps(
-        starterFiles,
-        solutionFiles,
-        [
-          kind === 'project'
-            ? 'Construis la structure HTML et le style CSS demandés.'
-            : 'Complète la fonction solution pour retourner la valeur attendue.',
-        ],
-        ''
-      ),
-      isPublished: false,
-    };
-  }
-
-  if (kind === 'exercise') {
-    const ex = initial as CodingExercise;
-    return {
-      originalSlug: ex.slug,
-      slug: ex.slug,
-      title: ex.title,
-      tagline: '',
-      description: ex.description,
-      category: ex.category,
-      primaryLanguage: ex.primaryLanguage,
-      difficulty: ex.difficulty,
-      durationMinutes: ex.durationMinutes,
-      estimatedHours: '2h',
-      xpReward: ex.xpReward,
-      courseSlug: ex.courseSlug ?? '',
-      sandboxUrl: ex.sandboxUrl ?? '',
-      tags: [],
-      skills: [],
-      accentVariant: 'dark',
-      objectives: [...ex.objectives],
-      instructions: [...ex.instructions],
-      validationCriteria: [...ex.validationCriteria],
-      solutionExplanation: ex.solutionExplanation,
-      tests: ex.tests.map((t) => ({ ...t })),
-      scrimSteps: ensureStartAndSolutionSteps(
-        ex.starterFiles,
-        ex.solutionFiles,
-        ex.instructions,
-        ex.solutionExplanation,
-        ex.scrimSteps
-      ),
-      isPublished: ex.isPublished,
-    };
-  }
-
-  if (kind === 'challenge') {
-    const ch = initial as CodingChallenge;
-    return {
-      originalSlug: ch.slug,
-      slug: ch.slug,
-      title: ch.title,
-      tagline: '',
-      description: ch.description,
-      category: ch.primaryLanguage === 'typescript' ? 'TypeScript' : 'JavaScript',
-      primaryLanguage: ch.primaryLanguage,
-      difficulty: ch.difficulty,
-      durationMinutes: ch.estimatedMinutes,
-      estimatedHours: '2h',
-      xpReward: ch.xpReward,
-      courseSlug: '',
-      sandboxUrl: ch.sandboxUrl ?? '',
-      tags: [...ch.tags],
-      skills: [],
-      accentVariant: 'dark',
-      objectives: [...ch.objectives],
-      instructions: [...ch.instructions],
-      validationCriteria: [...ch.validationCriteria],
-      solutionExplanation: ch.solutionExplanation,
-      tests: ch.tests.map((t) => ({ ...t })),
-      scrimSteps: ensureStartAndSolutionSteps(
-        ch.starterFiles,
-        ch.solutionFiles,
-        ch.instructions,
-        ch.solutionExplanation,
-        ch.scrimSteps
-      ),
-      isPublished: ch.isPublished,
-    };
-  }
-
-  const proj = initial as GuidedProject;
-  const primaryLang: CodeLanguage = proj.starterFiles.ts.trim()
-    ? 'typescript'
-    : proj.starterFiles.js.trim()
-      ? 'javascript'
-      : 'html';
-
-  return {
-    originalSlug: proj.slug,
-    slug: proj.slug,
-    title: proj.title,
-    tagline: proj.tagline,
-    description: proj.description,
-    category: 'HTML/CSS',
-    primaryLanguage: primaryLang,
-    difficulty: proj.difficulty,
-    durationMinutes: 120,
-    estimatedHours: proj.estimatedHours,
-    xpReward: proj.xpReward,
-    courseSlug: proj.courseSlug ?? '',
-    sandboxUrl: '',
-    tags: [],
-    skills: [...proj.skills],
-    accentVariant: proj.accentVariant,
-    objectives: [...proj.objectives],
-    instructions: [...proj.instructions],
-    validationCriteria: [...proj.validationCriteria],
-    solutionExplanation: proj.solutionExplanation,
-    tests: proj.tests.map((t) => ({ ...t })),
-    scrimSteps: ensureStartAndSolutionSteps(
-      proj.starterFiles,
-      proj.solutionFiles,
-      proj.instructions,
-      proj.solutionExplanation,
-      proj.scrimSteps
-    ),
-    isPublished: proj.isPublished,
-  };
-}
-
-function DynamicListEditor({
-  label,
-  placeholder,
-  items,
-  onChange,
-}: {
-  label: string;
-  placeholder: string;
-  items: string[];
-  onChange: (next: string[]) => void;
-}) {
-  const [draft, setDraft] = useState('');
-
-  const addItem = () => {
-    const trimmed = draft.trim();
-    if (!trimmed) return;
-    onChange([...items, trimmed]);
-    setDraft('');
-  };
-
-  const moveItem = (idx: number, dir: -1 | 1) => {
-    const target = idx + dir;
-    if (target < 0 || target >= items.length) return;
-    const copy = [...items];
-    const [moved] = copy.splice(idx, 1);
-    copy.splice(target, 0, moved);
-    onChange(copy);
-  };
-
-  return (
-    <div className="space-y-2">
-      <Label className="text-[11px] font-bold text-[#E5E0D7]">{label}</Label>
-      <div className="space-y-1.5">
-        {items.map((item, idx) => (
-          <div
-            key={`${label}-${idx}`}
-            className="flex items-center gap-1.5 bg-[#1B1A17] border border-[#2C2A25] rounded-lg px-2 py-1"
-          >
-            <span className="text-[10px] font-mono text-[#8C877E] w-5 shrink-0">
-              {idx + 1}.
-            </span>
-            <input
-              type="text"
-              value={item}
-              onChange={(e) => {
-                const next = [...items];
-                next[idx] = e.target.value;
-                onChange(next);
-              }}
-              className="flex-1 bg-transparent text-xs text-[#FAF8F5] focus:outline-none min-w-0"
-            />
-            <button
-              type="button"
-              onClick={() => moveItem(idx, -1)}
-              disabled={idx === 0}
-              className="text-[#8C877E] hover:text-white disabled:opacity-25 cursor-pointer"
-              aria-label="Monter"
-            >
-              <ArrowUp className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => moveItem(idx, 1)}
-              disabled={idx === items.length - 1}
-              className="text-[#8C877E] hover:text-white disabled:opacity-25 cursor-pointer"
-              aria-label="Descendre"
-            >
-              <ArrowDown className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onChange(items.filter((_, i) => i !== idx))}
-              className="text-red-400 hover:text-red-300 cursor-pointer"
-              aria-label="Supprimer"
-            >
-              <Trash2 className="w-3 h-3" />
-            </button>
-          </div>
-        ))}
-      </div>
-      <div className="flex items-center gap-1.5">
-        <Input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              addItem();
-            }
-          }}
-          placeholder={placeholder}
-          className="h-8 rounded-lg bg-[#1B1A17] border-[#32302B] text-xs text-white placeholder:text-[#6E6B65]"
-        />
-        <Button
-          type="button"
-          size="sm"
-          onClick={addItem}
-          className="h-8 px-2.5 rounded-lg bg-[#262522] hover:bg-[#35332E] text-white border border-[#3B3932] cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" />
-        </Button>
-      </div>
-    </div>
-  );
 }
 
 export function LabAuthoringStudio({
@@ -1346,295 +971,12 @@ function LabAuthoringStudioInner({
             )}
 
             {rightPaneTab === 'meta' && (
-              <div className="h-full overflow-y-auto p-4 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                      Slug (URL)
-                    </Label>
-                    <Input
-                      value={draft.slug}
-                      onChange={(e) => patchDraft({ slug: e.target.value })}
-                      placeholder="calculateur-remise"
-                      className="h-8 rounded-lg bg-[#1B1A17] border-[#32302B] text-xs font-mono text-white"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                      Langage principal
-                    </Label>
-                    <select
-                      value={draft.primaryLanguage}
-                      onChange={(e) =>
-                        patchDraft({ primaryLanguage: e.target.value as CodeLanguage })
-                      }
-                      className="w-full h-8 px-2.5 rounded-lg bg-[#1B1A17] border border-[#32302B] text-xs text-white"
-                    >
-                      {kind !== 'challenge' && <option value="html">HTML5</option>}
-                      {kind !== 'challenge' && <option value="css">CSS3</option>}
-                      <option value="javascript">JavaScript</option>
-                      <option value="typescript">TypeScript</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {kind === 'exercise' && (
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                        Catégorie
-                      </Label>
-                      <select
-                        value={draft.category}
-                        onChange={(e) =>
-                          patchDraft({
-                            category: e.target.value as CodingExercise['category'],
-                          })
-                        }
-                        className="w-full h-8 px-2 rounded-lg bg-[#1B1A17] border border-[#32302B] text-xs text-white"
-                      >
-                        <option value="HTML/CSS">HTML/CSS</option>
-                        <option value="JavaScript">JavaScript</option>
-                        <option value="TypeScript">TypeScript</option>
-                        <option value="DOM">DOM</option>
-                        <option value="React">React</option>
-                        <option value="Next.js">Next.js</option>
-                      </select>
-                    </div>
-                  )}
-
-                  <div className="space-y-1">
-                    <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                      Difficulté
-                    </Label>
-                    <select
-                      value={draft.difficulty}
-                      onChange={(e) =>
-                        patchDraft({ difficulty: e.target.value as LabDifficulty })
-                      }
-                      className="w-full h-8 px-2 rounded-lg bg-[#1B1A17] border border-[#32302B] text-xs text-white"
-                    >
-                      <option value="Débutant">Débutant</option>
-                      <option value="Intermédiaire">Intermédiaire</option>
-                      <option value="Avancé">Avancé</option>
-                    </select>
-                  </div>
-
-                  {kind === 'project' ? (
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                        Durée
-                      </Label>
-                      <Input
-                        value={draft.estimatedHours}
-                        onChange={(e) => patchDraft({ estimatedHours: e.target.value })}
-                        placeholder="2h 30"
-                        className="h-8 rounded-lg bg-[#1B1A17] border-[#32302B] text-xs text-white"
-                      />
-                    </div>
-                  ) : (
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                        Durée (min)
-                      </Label>
-                      <Input
-                        type="number"
-                        min={5}
-                        max={240}
-                        value={draft.durationMinutes}
-                        onChange={(e) =>
-                          patchDraft({ durationMinutes: Number(e.target.value) || 15 })
-                        }
-                        className="h-8 rounded-lg bg-[#1B1A17] border-[#32302B] text-xs text-white"
-                      />
-                    </div>
-                  )}
-
-                  <div className="space-y-1">
-                    <Label className="text-[11px] font-bold text-[#E5E0D7]">XP</Label>
-                    <Input
-                      type="number"
-                      min={10}
-                      max={1000}
-                      value={draft.xpReward}
-                      onChange={(e) =>
-                        patchDraft({ xpReward: Number(e.target.value) || 40 })
-                      }
-                      className="h-8 rounded-lg bg-[#1B1A17] border-[#32302B] text-xs text-white"
-                    />
-                  </div>
-                </div>
-
-                {kind !== 'project' && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                        URL CodeSandbox / GitHub (optionnel — surcharge l’export auto)
-                      </Label>
-                      {draft.sandboxUrl.trim() && (
-                        <Badge
-                          className={`text-[10px] font-bold px-2 py-0.5 ${
-                            normalizeExternalSandboxUrl(draft.sandboxUrl)
-                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35'
-                              : 'bg-red-500/20 text-red-300 border border-red-500/35'
-                          }`}
-                        >
-                          {normalizeExternalSandboxUrl(draft.sandboxUrl)
-                            ? `✓ ${normalizeExternalSandboxUrl(draft.sandboxUrl)?.label}`
-                            : 'URL non reconnue'}
-                        </Badge>
-                      )}
-                    </div>
-                    <Input
-                      type="url"
-                      value={draft.sandboxUrl}
-                      onChange={(e) => patchDraft({ sandboxUrl: e.target.value })}
-                      placeholder="https://codesandbox.io/p/devbox/... ou https://github.com/org/starter-nextjs"
-                      className="h-8 rounded-lg bg-[#1B1A17] border-[#32302B] text-xs font-mono text-white"
-                    />
-                  </div>
-                )}
-
-                {kind === 'project' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                        Accroche (Tagline)
-                      </Label>
-                      <Input
-                        value={draft.tagline}
-                        onChange={(e) => patchDraft({ tagline: e.target.value })}
-                        className="h-8 rounded-lg bg-[#1B1A17] border-[#32302B] text-xs text-white"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                        Couleur de bannière
-                      </Label>
-                      <select
-                        value={draft.accentVariant}
-                        onChange={(e) =>
-                          patchDraft({
-                            accentVariant: e.target.value as GuidedProject['accentVariant'],
-                          })
-                        }
-                        className="w-full h-8 px-2 rounded-lg bg-[#1B1A17] border border-[#32302B] text-xs text-white"
-                      >
-                        <option value="dark">Sombre</option>
-                        <option value="orange">Orange Learnity</option>
-                        <option value="yellow">Jaune</option>
-                        <option value="cream">Crème</option>
-                        <option value="peach">Pêche</option>
-                      </select>
-                    </div>
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                    Description
-                  </Label>
-                  <Textarea
-                    rows={3}
-                    value={draft.description}
-                    onChange={(e) => patchDraft({ description: e.target.value })}
-                    placeholder="Contexte et objectif général de cet exercice..."
-                    className="rounded-lg bg-[#1B1A17] border-[#32302B] text-xs text-white"
-                  />
-                </div>
-
-                {kind !== 'challenge' ? (
-                  <div className="space-y-1">
-                    <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                      Cours associé
-                    </Label>
-                    <select
-                      value={draft.courseSlug}
-                      onChange={(e) => patchDraft({ courseSlug: e.target.value })}
-                      className="w-full h-8 px-2.5 rounded-lg bg-[#1B1A17] border border-[#32302B] text-xs text-white"
-                    >
-                      <option value="">— Aucun cours associé —</option>
-                      {allCourses.map((c) => (
-                        <option key={c.slug} value={c.slug}>
-                          {c.title} ({c.technology})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                      Tags (séparés par des virgules)
-                    </Label>
-                    <Input
-                      value={draft.tags.join(', ')}
-                      onChange={(e) =>
-                        patchDraft({
-                          tags: e.target.value
-                            .split(',')
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        })
-                      }
-                      className="h-8 rounded-lg bg-[#1B1A17] border-[#32302B] text-xs text-white"
-                    />
-                  </div>
-                )}
-
-                {kind === 'project' && (
-                  <div className="space-y-1">
-                    <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                      Compétences (séparées par des virgules)
-                    </Label>
-                    <Input
-                      value={draft.skills.join(', ')}
-                      onChange={(e) =>
-                        patchDraft({
-                          skills: e.target.value
-                            .split(',')
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        })
-                      }
-                      className="h-8 rounded-lg bg-[#1B1A17] border-[#32302B] text-xs text-white"
-                    />
-                  </div>
-                )}
-
-                <DynamicListEditor
-                  label="Objectifs pédagogiques"
-                  placeholder="Ajouter un objectif puis Entrée..."
-                  items={draft.objectives}
-                  onChange={(objectives) => patchDraft({ objectives })}
-                />
-
-                <DynamicListEditor
-                  label="Consignes"
-                  placeholder="Ajouter une consigne puis Entrée..."
-                  items={draft.instructions}
-                  onChange={(instructions) => patchDraft({ instructions })}
-                />
-
-                <DynamicListEditor
-                  label="Critères de validation"
-                  placeholder="Ajouter un critère puis Entrée..."
-                  items={draft.validationCriteria}
-                  onChange={(validationCriteria) => patchDraft({ validationCriteria })}
-                />
-
-                <div className="space-y-1">
-                  <Label className="text-[11px] font-bold text-[#E5E0D7]">
-                    Explication pédagogique de la solution
-                  </Label>
-                  <Textarea
-                    rows={3}
-                    value={draft.solutionExplanation}
-                    onChange={(e) => patchDraft({ solutionExplanation: e.target.value })}
-                    placeholder="Explique pourquoi cette solution fonctionne et les pièges à éviter..."
-                    className="rounded-lg bg-[#1B1A17] border-[#32302B] text-xs text-white"
-                  />
-                </div>
-              </div>
+              <LabPedagogyPanel
+                kind={kind}
+                draft={draft}
+                allCourses={allCourses}
+                patchDraft={patchDraft}
+              />
             )}
           </div>
         </section>

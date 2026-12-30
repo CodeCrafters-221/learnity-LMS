@@ -17,10 +17,18 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { AdminShell } from '@/components/layout/AdminShell';
-import { PdfCourseImportModal } from '@/components/admin/PdfCourseImportModal';
 import { CourseCard } from '@/components/admin/formations/CourseCard';
-import { CourseQuickDrawer } from '@/components/admin/formations/CourseQuickDrawer';
+
+const PdfCourseImportModal = dynamic(
+  () => import('@/components/admin/PdfCourseImportModal').then((m) => m.PdfCourseImportModal),
+  { ssr: false }
+);
+const CourseQuickDrawer = dynamic(
+  () => import('@/components/admin/formations/CourseQuickDrawer').then((m) => m.CourseQuickDrawer),
+  { ssr: false }
+);
 import {
   getCourseHealth,
   getStatusBadgeClass,

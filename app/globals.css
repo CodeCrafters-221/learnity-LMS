@@ -37,6 +37,18 @@
   --sidebar-accent-foreground: #141413;
   --sidebar-border: #DFDACE;
   --sidebar-ring: #FF5218;
+  --success-subtle: #EAF7EF;
+  --success-border: #C9EBD5;
+  --success-foreground: #15803D;
+  --warning-subtle: #FEF3C7;
+  --warning-border: #FDE293;
+  --warning-foreground: #B45309;
+  --danger-subtle: #FEF2F2;
+  --danger-border: #FECACA;
+  --danger-foreground: #B91C1C;
+  --info-subtle: #EFF6FF;
+  --info-border: #BFDBFE;
+  --info-foreground: #1D4ED8;
 }
 
 .dark {
@@ -73,6 +85,18 @@
   --sidebar-accent-foreground: #EFEAE2;
   --sidebar-border: #3A3631;
   --sidebar-ring: #FF5218;
+  --success-subtle: rgba(52, 211, 153, 0.14);
+  --success-border: rgba(52, 211, 153, 0.32);
+  --success-foreground: #86EFAC;
+  --warning-subtle: rgba(245, 220, 112, 0.14);
+  --warning-border: rgba(245, 220, 112, 0.32);
+  --warning-foreground: #E8D27C;
+  --danger-subtle: rgba(229, 83, 83, 0.15);
+  --danger-border: rgba(229, 83, 83, 0.36);
+  --danger-foreground: #FCA5A5;
+  --info-subtle: rgba(96, 165, 250, 0.14);
+  --info-border: rgba(96, 165, 250, 0.32);
+  --info-foreground: #93C5FD;
 }
 
 @theme inline {
@@ -116,6 +140,18 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-success-subtle: var(--success-subtle);
+  --color-success-border: var(--success-border);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-border: var(--warning-border);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-danger-subtle: var(--danger-subtle);
+  --color-danger-border: var(--danger-border);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-info-subtle: var(--info-subtle);
+  --color-info-border: var(--info-border);
+  --color-info-foreground: var(--info-foreground);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

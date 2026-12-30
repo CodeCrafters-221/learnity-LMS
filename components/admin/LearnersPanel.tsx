@@ -756,7 +756,7 @@ export function LearnersPanel({
                             setDetailUserId(null);
                             setDeleteTarget(target);
                           }}
-                          className="rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800 text-xs font-semibold gap-1.5 cursor-pointer"
+                          className="rounded-xl border-danger-border text-danger-foreground hover:bg-danger-subtle text-xs font-semibold gap-1.5 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Supprimer</span>

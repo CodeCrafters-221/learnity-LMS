@@ -16,9 +16,15 @@ import {
   Trash2,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { VideoSourceInput } from '@/components/admin/VideoSourceInput';
-import { ResourceSourceInput } from '@/components/admin/ResourceSourceInput';
-import { VideoPlayer } from '@/components/shared/VideoPlayer';
+
+const VideoPlayer = dynamic(
+  () => import('@/components/shared/VideoPlayer').then((m) => m.VideoPlayer),
+  { ssr: false }
+);
+const LessonEditorDialogs = dynamic(
+  () => import('./LessonEditorDialogs').then((m) => m.LessonEditorDialogs),
+  { ssr: false }
+);
 
 // Éditeur de contenu (gros chunk) : chargé seulement quand une leçon est sélectionnée.
 const LessonContentEditor = dynamic(
@@ -40,14 +46,6 @@ import type { Course, Lesson } from '@/lib/core/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -941,246 +939,65 @@ export function LessonEditorPanel({
         </Card>
       )}
 
-      {/* Delete Lesson Dialog */}
-      <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-foreground">
-              Supprimer cette leçon ?
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
-              « {lesson.title} » sera retirée du chapitre.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setDeleteConfirmOpen(false)}
-              className="rounded-xl border-input text-xs font-bold cursor-pointer"
-            >
-              Annuler
-            </Button>
-            <Button
-              type="button"
-              onClick={async () => {
-                setDeleteConfirmOpen(false);
-                await onDeleteLesson(lesson.id);
-              }}
-              className="rounded-xl bg-[#D9383A] hover:bg-[#b82b2d] text-white text-xs font-bold cursor-pointer"
-            >
-              Supprimer
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Video Config Dialog */}
-      <Dialog open={videoModalOpen} onOpenChange={setVideoModalOpen}>
-        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-white p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-foreground">
-              Configurer la vidéo de la leçon
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Importe un fichier vidéo (MP4, WebM, MOV) ou colle un lien URL (MP4, YouTube, Vimeo, Loom).
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <VideoSourceInput
-              videoUrl={videoDraftUrl}
-              fileName={videoDraftName}
-              sourceType={videoDraftSourceType}
-              duration={videoDraftDuration || duration}
-              previewTitle={title || 'Aperçu de la leçon'}
-              onChange={(next) => {
-                setVideoDraftUrl(next.videoUrl);
-                setVideoDraftSourceType(next.sourceType);
-                if (next.fileName) setVideoDraftName(next.fileName);
-                if (next.detectedDuration) setVideoDraftDuration(next.detectedDuration);
-              }}
-              onDurationChange={(dur) => setVideoDraftDuration(dur)}
-            />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="vid-name" className="text-xs font-semibold text-foreground">
-                  Libellé du fichier
-                </Label>
-                <Input
-                  id="vid-name"
-                  type="text"
-                  value={videoDraftName}
-                  onChange={(e) => setVideoDraftName(e.target.value)}
-                  placeholder="video-lecon.mp4"
-                  className="h-9 px-3 rounded-xl border-input text-xs font-mono"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="vid-dur" className="text-xs font-semibold text-foreground">
-                  Durée affichée
-                </Label>
-                <Input
-                  id="vid-dur"
-                  type="text"
-                  value={videoDraftDuration}
-                  onChange={(e) => setVideoDraftDuration(e.target.value)}
-                  placeholder="14:30"
-                  className="h-9 px-3 rounded-xl border-input text-xs font-mono"
-                />
-              </div>
-            </div>
-            <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setVideoModalOpen(false)}
-                className="rounded-xl border-input text-xs font-bold cursor-pointer"
-              >
-                Annuler
-              </Button>
-              <Button
-                type="button"
-                onClick={async () => {
-                  const trimmedDraftUrl = videoDraftUrl.trim();
-                  if (trimmedDraftUrl && !validateVideoUrl(trimmedDraftUrl)) {
-                    toast.error('URL vidéo invalide (HTTP ou HTTPS requis).');
-                    return;
-                  }
-                  const nextFileName = videoDraftName.trim() || videoFileName;
-                  const nextDuration = videoDraftDuration.trim() || duration;
-                  setVideoUrl(trimmedDraftUrl);
-                  setVideoSourceType(videoDraftSourceType);
-                  setVideoFileName(nextFileName);
-                  setDuration(nextDuration);
-                  const saved = await executeSave(false, {
-                    lessonVideoUrl: trimmedDraftUrl,
-                    lessonVideoSourceType: videoDraftSourceType,
-                    lessonVideoFileName: nextFileName,
-                    lessonDuration: nextDuration,
-                  });
-                  if (saved) setVideoModalOpen(false);
-                }}
-                className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-              >
-                Appliquer et enregistrer
-              </Button>
-            </DialogFooter>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Add Resource Dialog */}
-      <Dialog open={resourceModalOpen} onOpenChange={setResourceModalOpen}>
-        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-white p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-foreground">
-              Ajouter un support (PDF, archive .zip ou code source)
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Importe un fichier ou colle un lien URL pour cette leçon.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleResourceSubmit} className="space-y-4">
-            <ResourceSourceInput
-              fileUrl={resFileUrl}
-              fileName={resFileName}
-              sourceType={resSourceType}
-              onChange={(next) => {
-                setResFileUrl(next.fileUrl);
-                setResStorageId(next.storageId);
-                setResSourceType(next.sourceType);
-                if (next.fileName) setResFileName(next.fileName);
-                setResType(next.type);
-                if (next.sizeLabel) setResSize(next.sizeLabel);
-                if (next.suggestedTitle && !resTitle.trim()) {
-                  setResTitle(next.suggestedTitle);
-                }
-              }}
-            />
-            <div className="space-y-1.5">
-              <Label htmlFor="res-title" className="text-xs font-semibold text-foreground">
-                Titre affiché
-              </Label>
-              <Input
-                id="res-title"
-                type="text"
-                required
-                value={resTitle}
-                onChange={(e) => setResTitle(e.target.value)}
-                placeholder="Ex. Fiche mémo Hooks React"
-                className="h-9 px-3 rounded-xl border-input text-xs"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="res-file" className="text-xs font-semibold text-foreground">
-                Nom du fichier
-              </Label>
-              <Input
-                id="res-file"
-                type="text"
-                required
-                value={resFileName}
-                onChange={(e) => setResFileName(e.target.value)}
-                placeholder="fiche-hooks-react.pdf"
-                className="h-9 px-3 rounded-xl border-input text-xs font-mono"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="res-type" className="text-xs font-semibold text-foreground">
-                  Format
-                </Label>
-                <Select
-                  value={resType}
-                  onValueChange={(v) => {
-                    if (v === 'pdf' || v === 'zip' || v === 'code') setResType(v);
-                  }}
-                >
-                  <SelectTrigger id="res-type" className="w-full !h-9 px-3 rounded-xl border-input bg-white text-xs">
-                    <SelectValue>
-                      {resType === 'pdf' ? 'PDF' : resType === 'zip' ? 'ZIP (archive)' : 'Code source'}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-border bg-white">
-                    <SelectItem value="pdf" className="text-xs">PDF</SelectItem>
-                    <SelectItem value="zip" className="text-xs">ZIP (archive)</SelectItem>
-                    <SelectItem value="code" className="text-xs">Code source</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="res-size" className="text-xs font-semibold text-foreground">
-                  Taille
-                </Label>
-                <Input
-                  id="res-size"
-                  type="text"
-                  value={resSize}
-                  onChange={(e) => setResSize(e.target.value)}
-                  placeholder="420 Ko"
-                  className="h-9 px-3 rounded-xl border-input text-xs font-mono"
-                />
-              </div>
-            </div>
-            <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setResourceModalOpen(false)}
-                className="rounded-xl border-input text-xs font-bold cursor-pointer"
-              >
-                Annuler
-              </Button>
-              <Button
-                type="submit"
-                className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-              >
-                Ajouter le support
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {(deleteConfirmOpen || videoModalOpen || resourceModalOpen) && (
+        <LessonEditorDialogs
+          lessonTitle={lesson.title}
+          currentTitle={title}
+          duration={duration}
+          deleteConfirmOpen={deleteConfirmOpen}
+          setDeleteConfirmOpen={setDeleteConfirmOpen}
+          onConfirmDelete={async () => {
+            setDeleteConfirmOpen(false);
+            await onDeleteLesson(lesson.id);
+          }}
+          videoModalOpen={videoModalOpen}
+          setVideoModalOpen={setVideoModalOpen}
+          videoDraftUrl={videoDraftUrl}
+          setVideoDraftUrl={setVideoDraftUrl}
+          videoDraftSourceType={videoDraftSourceType}
+          setVideoDraftSourceType={setVideoDraftSourceType}
+          videoDraftName={videoDraftName}
+          setVideoDraftName={setVideoDraftName}
+          videoDraftDuration={videoDraftDuration}
+          setVideoDraftDuration={setVideoDraftDuration}
+          onApplyVideo={async () => {
+            const trimmedDraftUrl = videoDraftUrl.trim();
+            if (trimmedDraftUrl && !validateVideoUrl(trimmedDraftUrl)) {
+              toast.error('URL vidéo invalide (HTTP ou HTTPS requis).');
+              return;
+            }
+            const nextFileName = videoDraftName.trim() || videoFileName;
+            const nextDuration = videoDraftDuration.trim() || duration;
+            setVideoUrl(trimmedDraftUrl);
+            setVideoSourceType(videoDraftSourceType);
+            setVideoFileName(nextFileName);
+            setDuration(nextDuration);
+            const saved = await executeSave(false, {
+              lessonVideoUrl: trimmedDraftUrl,
+              lessonVideoSourceType: videoDraftSourceType,
+              lessonVideoFileName: nextFileName,
+              lessonDuration: nextDuration,
+            });
+            if (saved) setVideoModalOpen(false);
+          }}
+          resourceModalOpen={resourceModalOpen}
+          setResourceModalOpen={setResourceModalOpen}
+          resTitle={resTitle}
+          setResTitle={setResTitle}
+          resFileName={resFileName}
+          setResFileName={setResFileName}
+          resFileUrl={resFileUrl}
+          setResFileUrl={setResFileUrl}
+          setResStorageId={setResStorageId}
+          resSourceType={resSourceType}
+          setResSourceType={setResSourceType}
+          resType={resType}
+          setResType={setResType}
+          resSize={resSize}
+          setResSize={setResSize}
+          onResourceSubmit={handleResourceSubmit}
+        />
+      )}
     </div>
   );
 }
