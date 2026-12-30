@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   Bold,
+  Bug,
   Code,
   Crop,
   FileCode2,
@@ -13,13 +14,24 @@ import {
   Heading3,
   ImagePlus,
   Italic,
+  Layers,
   List,
+  MessageSquareQuote,
   Quote,
   Scissors,
   Trash2,
   Type,
+  Zap,
 } from 'lucide-react';
-import type { ImageContentBlock, LessonContentBlock } from '@/lib/core/lesson-blocks';
+import type {
+  ImageContentBlock,
+  InteractiveBlockType,
+  LessonContentBlock,
+} from '@/lib/core/lesson-blocks';
+import {
+  InteractiveBlockEditor,
+  isInteractiveBlock,
+} from './InteractiveBlockEditor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -44,6 +56,8 @@ interface LessonBlocksListEditorProps {
   updateImageBlockMeta: (index: number, patch: Partial<ImageContentBlock>) => void;
   openEditImageBlock: (index: number) => void;
   addMarkdownBlockAfter: (index: number) => void;
+  addInteractiveBlock: (type: InteractiveBlockType) => void;
+  updateInteractiveBlock: (index: number, nextBlock: LessonContentBlock) => void;
   applySnippetToElement: (
     el: HTMLTextAreaElement | null,
     current: string,
@@ -81,6 +95,8 @@ export function LessonBlocksListEditor({
   updateImageBlockMeta,
   openEditImageBlock,
   addMarkdownBlockAfter,
+  addInteractiveBlock,
+  updateInteractiveBlock,
   applySnippetToElement,
   insertLinePrefixToElement,
 }: LessonBlocksListEditorProps) {
@@ -113,6 +129,14 @@ export function LessonBlocksListEditor({
                 <span className="text-[11px] font-extrabold text-foreground inline-flex items-center gap-1.5">
                   {block.type === 'image' ? (
                     <ImagePlus className="w-3.5 h-3.5 text-[#FF5218]" />
+                  ) : block.type === 'story_scenario' ? (
+                    <MessageSquareQuote className="w-3.5 h-3.5 text-[#FF5218]" />
+                  ) : block.type === 'flashcards_deck' ? (
+                    <Layers className="w-3.5 h-3.5 text-[#FF5218]" />
+                  ) : block.type === 'spot_the_bug' ? (
+                    <Bug className="w-3.5 h-3.5 text-[#FF5218]" />
+                  ) : block.type === 'micro_check' ? (
+                    <Zap className="w-3.5 h-3.5 text-[#FF5218]" />
                   ) : block.type === 'markdown' ? (
                     <Type className="w-3.5 h-3.5 text-muted-foreground" />
                   ) : (
@@ -400,6 +424,11 @@ export function LessonBlocksListEditor({
                   </div>
                 </div>
               </div>
+            ) : isInteractiveBlock(block) ? (
+              <InteractiveBlockEditor
+                block={block}
+                onChange={(nextBlock) => updateInteractiveBlock(idx, nextBlock)}
+              />
             ) : (
               <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span className="truncate font-medium">{getRichBlockSummary(block)}</span>
@@ -433,6 +462,46 @@ export function LessonBlocksListEditor({
         >
           <ImagePlus className="w-3.5 h-3.5" />
           <span>+ Illustration (découpage manuel)</span>
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => addInteractiveBlock('story_scenario')}
+          className="h-8 px-3 rounded-xl border-border bg-card text-xs font-bold text-foreground hover:border-[#FF5218] cursor-pointer gap-1.5"
+        >
+          <MessageSquareQuote className="w-3.5 h-3.5 text-[#FF5218]" />
+          <span>+ Scénario</span>
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => addInteractiveBlock('flashcards_deck')}
+          className="h-8 px-3 rounded-xl border-border bg-card text-xs font-bold text-foreground hover:border-[#FF5218] cursor-pointer gap-1.5"
+        >
+          <Layers className="w-3.5 h-3.5 text-[#FF5218]" />
+          <span>+ Flashcards</span>
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => addInteractiveBlock('spot_the_bug')}
+          className="h-8 px-3 rounded-xl border-border bg-card text-xs font-bold text-foreground hover:border-[#FF5218] cursor-pointer gap-1.5"
+        >
+          <Bug className="w-3.5 h-3.5 text-[#FF5218]" />
+          <span>+ Trouve le bug</span>
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => addInteractiveBlock('micro_check')}
+          className="h-8 px-3 rounded-xl border-border bg-card text-xs font-bold text-foreground hover:border-[#FF5218] cursor-pointer gap-1.5"
+        >
+          <Zap className="w-3.5 h-3.5 text-[#FF5218]" />
+          <span>+ Check-in</span>
         </Button>
       </div>
     </div>

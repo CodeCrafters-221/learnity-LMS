@@ -628,6 +628,103 @@ function sanitizeContentBlocks(rawBlocks: unknown): LessonContentBlock[] {
         caption: typeof b.caption === 'string' && b.caption.trim() ? b.caption.trim() : undefined,
         layout,
       });
+    } else if (type === 'story_scenario') {
+      const title = String(b.title ?? 'Mise en situation').trim();
+      const context = String(b.context ?? '').trim();
+      const question = String(b.question ?? '').trim();
+      const choices = Array.isArray(b.choices)
+        ? b.choices
+            .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+            .map((c, idx) => ({
+              id: String(c.id ?? `sc_${idx + 1}`).trim() || `sc_${idx + 1}`,
+              label: String(c.label ?? '').trim(),
+              outcome: String(c.outcome ?? '').trim(),
+              isRecommended: Boolean(c.isRecommended),
+            }))
+            .filter((c) => c.label && c.outcome)
+        : [];
+      if (!context || !question || choices.length < 2) continue;
+      result.push({
+        type: 'story_scenario',
+        title,
+        character:
+          typeof b.character === 'string' && b.character.trim()
+            ? b.character.trim()
+            : undefined,
+        context,
+        question,
+        choices,
+      });
+    } else if (type === 'flashcards_deck') {
+      const title = String(b.title ?? 'Flashcards éclair').trim();
+      const cards = Array.isArray(b.cards)
+        ? b.cards
+            .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+            .map((c, idx) => ({
+              id: String(c.id ?? `fc_${idx + 1}`).trim() || `fc_${idx + 1}`,
+              front: String(c.front ?? '').trim(),
+              back: String(c.back ?? '').trim(),
+              example:
+                typeof c.example === 'string' && c.example.trim()
+                  ? c.example.trim()
+                  : undefined,
+            }))
+            .filter((c) => c.front && c.back)
+        : [];
+      if (cards.length === 0) continue;
+      result.push({
+        type: 'flashcards_deck',
+        title,
+        cards,
+      });
+    } else if (type === 'spot_the_bug') {
+      const code = String(b.code ?? '').trim();
+      const explanation = String(b.explanation ?? '').trim();
+      if (!code || !explanation) continue;
+      const lineCount = Math.max(1, code.split('\n').length);
+      const rawBugLine = Number(b.bugLine);
+      const bugLine = Number.isFinite(rawBugLine)
+        ? Math.min(lineCount, Math.max(1, Math.round(rawBugLine)))
+        : 1;
+      result.push({
+        type: 'spot_the_bug',
+        title: String(b.title ?? 'Trouve le bug').trim(),
+        language: String(b.language ?? 'Code').trim(),
+        prompt: String(b.prompt ?? 'Clique sur la ligne qui contient une erreur.').trim(),
+        code,
+        bugLine,
+        hint: typeof b.hint === 'string' && b.hint.trim() ? b.hint.trim() : undefined,
+        explanation,
+        fixedLine:
+          typeof b.fixedLine === 'string' && b.fixedLine.trim()
+            ? b.fixedLine.trim()
+            : undefined,
+      });
+    } else if (type === 'micro_check') {
+      const question = String(b.question ?? '').trim();
+      const explanation = String(b.explanation ?? '').trim();
+      const options = Array.isArray(b.options)
+        ? b.options
+            .filter((o): o is Record<string, unknown> => Boolean(o && typeof o === 'object'))
+            .map((o, idx) => ({
+              id: String(o.id ?? `opt_${idx + 1}`).trim() || `opt_${idx + 1}`,
+              text: String(o.text ?? '').trim(),
+            }))
+            .filter((o) => o.text)
+        : [];
+      if (!question || !explanation || options.length < 2) continue;
+      const rawCorrectId = String(b.correctOptionId ?? '').trim();
+      const correctOptionId = options.some((o) => o.id === rawCorrectId)
+        ? rawCorrectId
+        : options[0].id;
+      result.push({
+        type: 'micro_check',
+        title: typeof b.title === 'string' && b.title.trim() ? b.title.trim() : undefined,
+        question,
+        options,
+        correctOptionId,
+        explanation,
+      });
     }
   }
 
@@ -690,6 +787,30 @@ function blocksToFallbackMarkdown(blocks: LessonContentBlock[]): string {
       case 'image':
         parts.push(
           `![${b.alt || b.title || 'Illustration'}](${b.url})${b.caption ? `\n*${b.caption}*` : ''}`
+        );
+        break;
+      case 'story_scenario':
+        parts.push(
+          `### ${b.title}\n> ${b.context}\n\n**${b.question}**\n` +
+            b.choices.map((c) => `- **${c.label}** : ${c.outcome}`).join('\n')
+        );
+        break;
+      case 'flashcards_deck':
+        parts.push(
+          `### ${b.title}\n` +
+            b.cards.map((c) => `- **${c.front}** → ${c.back}`).join('\n')
+        );
+        break;
+      case 'spot_the_bug':
+        parts.push(
+          `### ${b.title}\n${b.prompt}\n\`\`\`${b.language.toLowerCase()}\n${b.code}\n\`\`\`\n> Ligne ${b.bugLine} : ${b.explanation}`
+        );
+        break;
+      case 'micro_check':
+        parts.push(
+          `### ${b.title || 'Check-in express'}\n**${b.question}**\n` +
+            b.options.map((o) => `- ${o.text}`).join('\n') +
+            `\n\n> ${b.explanation}`
         );
         break;
     }
@@ -834,7 +955,16 @@ RÈGLES DE FIDÉLITÉ STRICTES :
    - { "type": "live_coding_atelier", "title": "ATELIER LIVE-CODING 01 · ...", "duration": "10 min", "fileTarget": "index.html", "steps": [{ "number": 1, "label": "EXPLIQUER À L'ORAL", "tone": "dark", "content": "..." }, { "number": 2, "label": "DIRECTION VS CODE", "tone": "orange", "content": "..." }, { "number": 3, "label": "PAUSE ÉTUDIANT", "tone": "green", "content": "..." }, { "number": 4, "label": "BRIQUE PROJET", "tone": "amber", "content": "..." }] }
    - { "type": "checklist", "title": "...", "columns": [{ "title": "Contrôle HTML5", "items": ["..."] }] }
    - { "type": "spaced_repetition", "title": "...", "rows": [{ "due": "J+1", "challenge": "...", "duration": "5 min" }] }
-4. DÉCOUPAGE DES LEÇONS (${params.splitMode === 'two_lessons' ? '2 LEÇONS PAR CHAPITRE QUAND UN ATELIER OU AUDIT EXISTE' : '1 LEÇON COMPLÈTE PAR CHAPITRE'}) :
+   - { "type": "story_scenario", "title": "Mission terrain : ...", "character"?: "Prénom · Rôle", "context": "Scénario réel court (2-3 phrases) ancré dans le sujet du chapitre", "question": "Question de décision", "choices": [{ "id": "c1", "label": "Choix 1", "outcome": "Conséquence pédagogique", "isRecommended": true }, { "id": "c2", "label": "Choix 2", "outcome": "Pourquoi c'est risqué", "isRecommended": false }] }
+   - { "type": "micro_check", "title": "Check-in express", "question": "Question rapide de compréhension", "options": [{ "id": "o1", "text": "Option 1" }, { "id": "o2", "text": "Option 2" }, { "id": "o3", "text": "Option 3" }], "correctOptionId": "o1", "explanation": "Explication courte" }
+   - { "type": "spot_the_bug", "title": "Trouve le bug", "language": "HTML|CSS|JavaScript|TypeScript|Python|SQL", "prompt": "Consigne courte", "code": "5 à 8 lignes de code dont 1 ligne buggée", "bugLine": 3, "hint": "Indice progressif", "explanation": "Explication du bug", "fixedLine": "Ligne corrigée" }
+   - { "type": "flashcards_deck", "title": "Flashcards éclair", "cards": [{ "id": "fc1", "front": "Question ou notion clé", "back": "Réponse courte", "example"?: "Exemple bref" }] }
+4. STORYTELLING & FORMATS INTERACTIFS AUTOMATIQUES (sans jamais supprimer le contenu original du PDF) :
+   - Sur chaque leçon théorique principale, enrichis la pédagogie autour du contenu fidèle du PDF en ajoutant :
+     * En ouverture : 1 bloc "story_scenario" réaliste (problème concret, mission ou situation terrain liée exactement aux notions du chapitre).
+     * Au milieu : 1 bloc "spot_the_bug" (si le chapitre contient du code) OU 1 bloc "micro_check" (sinon) pour réveiller l'attention.
+     * En fin de leçon : 1 bloc "flashcards_deck" de 3 cartes synthétisant les définitions ou réflexes clés du chapitre.
+5. DÉCOUPAGE DES LEÇONS (${params.splitMode === 'two_lessons' ? '2 LEÇONS PAR CHAPITRE QUAND UN ATELIER OU AUDIT EXISTE' : '1 LEÇON COMPLÈTE PAR CHAPITRE'}) :
    ${
      params.splitMode === 'two_lessons'
        ? `- Si le chapitre a du cours théorique ET un Atelier Live-Coding / Audit IA : crée 2 leçons dans ce chapitre :

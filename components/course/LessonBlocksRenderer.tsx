@@ -4,6 +4,10 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { Check, Clock, Code2, FileCode2, Maximize2, Sparkles, X, ZoomIn } from 'lucide-react';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
+import { FlashcardsDeckBlock } from '@/components/course/blocks/FlashcardsDeckBlock';
+import { MicroCheckBlock } from '@/components/course/blocks/MicroCheckBlock';
+import { SpotTheBugBlock } from '@/components/course/blocks/SpotTheBugBlock';
+import { StoryScenarioBlock } from '@/components/course/blocks/StoryScenarioBlock';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import type {
   AtelierSignalTone,
@@ -633,6 +637,22 @@ export function LessonBlocksRenderer({
               )}
             </figure>
           );
+        }
+
+        if (block.type === 'story_scenario') {
+          return <StoryScenarioBlock key={blockKey} block={block} />;
+        }
+
+        if (block.type === 'flashcards_deck') {
+          return <FlashcardsDeckBlock key={blockKey} block={block} />;
+        }
+
+        if (block.type === 'spot_the_bug') {
+          return <SpotTheBugBlock key={blockKey} block={block} />;
+        }
+
+        if (block.type === 'micro_check') {
+          return <MicroCheckBlock key={blockKey} block={block} />;
         }
 
         return null;
