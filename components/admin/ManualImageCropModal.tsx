@@ -485,17 +485,17 @@ export function ManualImageCropModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[#E8E5DE] bg-white p-5 sm:p-6">
+      <DialogContent className="sm:max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-border bg-white p-5 sm:p-6">
         <DialogHeader>
-          <DialogTitle className="text-lg font-extrabold text-[#141413] flex items-center gap-2">
+          <DialogTitle className="text-lg font-extrabold text-foreground flex items-center gap-2">
             <span className="w-8 h-8 rounded-xl bg-[#FFEFE8] text-[#FF5218] inline-flex items-center justify-center">
               <Crop className="w-4 h-4" />
             </span>
             <span>{isEditing ? 'Modifier / Recadrer l’illustration' : 'Ajouter une illustration (découpage manuel)'}</span>
           </DialogTitle>
-          <DialogDescription className="text-xs text-[#6E6B65]">
+          <DialogDescription className="text-xs text-muted-foreground">
             Importe une image, glisse un fichier ou colle une capture avec{' '}
-            <kbd className="px-1.5 py-0.5 rounded bg-[#EFECE6] border border-[#D8D4CC] font-mono text-[10px]">
+            <kbd className="px-1.5 py-0.5 rounded bg-muted border border-input font-mono text-[10px]">
               Ctrl+V
             </kbd>{' '}
             puis trace le rectangle à découper. Aucune IA n’est utilisée.
@@ -503,14 +503,14 @@ export function ManualImageCropModal({
         </DialogHeader>
 
         {/* Source mode tabs */}
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#EFECE6] w-fit">
+        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-muted w-fit">
           <button
             type="button"
             onClick={() => setMode('crop')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               mode === 'crop'
-                ? 'bg-white text-[#141413] shadow-xs'
-                : 'text-[#6E6B65] hover:text-[#141413]'
+                ? 'bg-white text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             <Crop className="w-3.5 h-3.5" />
@@ -521,8 +521,8 @@ export function ManualImageCropModal({
             onClick={() => setMode('url')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               mode === 'url'
-                ? 'bg-white text-[#141413] shadow-xs'
-                : 'text-[#6E6B65] hover:text-[#141413]'
+                ? 'bg-white text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             <Link2 className="w-3.5 h-3.5" />
@@ -533,7 +533,7 @@ export function ManualImageCropModal({
         {mode === 'url' ? (
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label htmlFor="img-ext-url" className="text-xs font-semibold text-[#141413]">
+              <Label htmlFor="img-ext-url" className="text-xs font-semibold text-foreground">
                 URL de l’image (HTTPS)
               </Label>
               <Input
@@ -542,11 +542,11 @@ export function ManualImageCropModal({
                 value={externalUrl}
                 onChange={(e) => setExternalUrl(e.target.value)}
                 placeholder="https://.../schema-architecture.png"
-                className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                className="h-9 px-3 rounded-xl border-input text-xs font-mono"
               />
             </div>
             {isValidImageUrl(externalUrl) && (
-              <div className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-3 flex items-center justify-center">
+              <div className="rounded-xl border border-border bg-background p-3 flex items-center justify-center">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={externalUrl.trim()}
@@ -593,17 +593,17 @@ export function ManualImageCropModal({
                 className={`rounded-2xl border-2 border-dashed p-10 text-center transition-colors cursor-pointer ${
                   fileDragging
                     ? 'border-[#FF5218] bg-[#FFEFE8]'
-                    : 'border-[#D8D4CC] bg-[#FAF8F5] hover:border-[#141413]'
+                    : 'border-input bg-background hover:border-[#141413]'
                 }`}
               >
                 <div className="flex flex-col items-center gap-2.5">
-                  <span className="w-12 h-12 rounded-2xl bg-white border border-[#E8E5DE] flex items-center justify-center">
+                  <span className="w-12 h-12 rounded-2xl bg-white border border-border flex items-center justify-center">
                     <Upload className="w-5 h-5 text-[#FF5218]" />
                   </span>
-                  <p className="text-sm font-bold text-[#141413]">
+                  <p className="text-sm font-bold text-foreground">
                     Clique, glisse une image ou colle une capture (Ctrl+V)
                   </p>
-                  <p className="text-xs text-[#6E6B65]">
+                  <p className="text-xs text-muted-foreground">
                     PNG, JPG, WebP · 15 Mo max · Tu pourras découper une ou plusieurs zones.
                   </p>
                 </div>
@@ -611,11 +611,11 @@ export function ManualImageCropModal({
             ) : (
               <div className="space-y-2.5">
                 {/* Crop toolbar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] px-3 py-2">
-                  <div className="flex items-center gap-2 text-[11px] font-semibold text-[#6E6B65]">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2">
+                  <div className="flex items-center gap-2 text-[11px] font-semibold text-muted-foreground">
                     <Crop className="w-3.5 h-3.5 text-[#FF5218]" />
                     {cropPixelDims ? (
-                      <span className="text-[#141413] font-mono">
+                      <span className="text-foreground font-mono">
                         Zone : {cropPixelDims.w} × {cropPixelDims.h} px
                       </span>
                     ) : (
@@ -628,7 +628,7 @@ export function ManualImageCropModal({
                       variant="outline"
                       size="xs"
                       onClick={() => setCropRect({ x: 0, y: 0, w: 1, h: 1 })}
-                      className="h-7 px-2.5 rounded-lg border-[#D8D4CC] bg-white text-[11px] font-semibold cursor-pointer gap-1"
+                      className="h-7 px-2.5 rounded-lg border-input bg-white text-[11px] font-semibold cursor-pointer gap-1"
                     >
                       <Maximize2 className="w-3 h-3" />
                       <span>Tout</span>
@@ -639,7 +639,7 @@ export function ManualImageCropModal({
                         variant="outline"
                         size="xs"
                         onClick={() => setCropRect(null)}
-                        className="h-7 px-2.5 rounded-lg border-[#D8D4CC] bg-white text-[11px] font-semibold cursor-pointer gap-1"
+                        className="h-7 px-2.5 rounded-lg border-input bg-white text-[11px] font-semibold cursor-pointer gap-1"
                       >
                         <RotateCcw className="w-3 h-3" />
                         <span>Effacer</span>
@@ -650,7 +650,7 @@ export function ManualImageCropModal({
                       variant="outline"
                       size="xs"
                       onClick={() => fileInputRef.current?.click()}
-                      className="h-7 px-2.5 rounded-lg border-[#D8D4CC] bg-white text-[11px] font-semibold cursor-pointer gap-1"
+                      className="h-7 px-2.5 rounded-lg border-input bg-white text-[11px] font-semibold cursor-pointer gap-1"
                     >
                       <ImagePlus className="w-3 h-3" />
                       <span>Changer d’image</span>
@@ -659,7 +659,7 @@ export function ManualImageCropModal({
                 </div>
 
                 {/* Interactive Crop Stage */}
-                <div className="rounded-xl border border-[#E8E5DE] bg-[#141413]/95 p-3 flex items-center justify-center overflow-hidden select-none">
+                <div className="rounded-xl border border-border bg-[#141413]/95 p-3 flex items-center justify-center overflow-hidden select-none">
                   <div
                     ref={stageRef}
                     onPointerDown={handlePointerDown}
@@ -706,7 +706,7 @@ export function ManualImageCropModal({
         {/* Metadata fields */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
           <div className="sm:col-span-5 space-y-1">
-            <Label htmlFor="img-caption" className="text-xs font-semibold text-[#6E6B65]">
+            <Label htmlFor="img-caption" className="text-xs font-semibold text-muted-foreground">
               Légende affichée (optionnel)
             </Label>
             <Input
@@ -715,11 +715,11 @@ export function ManualImageCropModal({
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
               placeholder="Ex. Figure 1 — Schéma de la boucle d’événements"
-              className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
+              className="h-9 px-3 rounded-xl border-input text-xs"
             />
           </div>
           <div className="sm:col-span-4 space-y-1">
-            <Label htmlFor="img-alt" className="text-xs font-semibold text-[#6E6B65]">
+            <Label htmlFor="img-alt" className="text-xs font-semibold text-muted-foreground">
               Texte alternatif (accessibilité)
             </Label>
             <Input
@@ -728,12 +728,12 @@ export function ManualImageCropModal({
               value={alt}
               onChange={(e) => setAlt(e.target.value)}
               placeholder="Description courte de l’image"
-              className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
+              className="h-9 px-3 rounded-xl border-input text-xs"
             />
           </div>
           <div className="sm:col-span-3 space-y-1">
-            <Label className="text-xs font-semibold text-[#6E6B65]">Largeur</Label>
-            <div className="grid grid-cols-3 gap-1 p-0.5 h-9 rounded-xl border border-[#D8D4CC] bg-[#FAF8F5]">
+            <Label className="text-xs font-semibold text-muted-foreground">Largeur</Label>
+            <div className="grid grid-cols-3 gap-1 p-0.5 h-9 rounded-xl border border-input bg-background">
               {([
                 { id: 'full', label: 'Pleine' },
                 { id: 'centered', label: 'Centré' },
@@ -746,7 +746,7 @@ export function ManualImageCropModal({
                   className={`rounded-lg text-[10px] font-bold cursor-pointer transition-colors ${
                     layout === opt.id
                       ? 'bg-[#141413] text-white'
-                      : 'text-[#6E6B65] hover:text-[#141413]'
+                      : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {opt.label}
@@ -760,7 +760,7 @@ export function ManualImageCropModal({
         {!isEditing && mode === 'crop' && sourceUrl && imageReady && (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] text-[#6E6B65]">
+              <p className="text-[11px] text-muted-foreground">
                 Besoin de plusieurs illustrations depuis cette même capture ?
               </p>
               <Button
@@ -776,8 +776,8 @@ export function ManualImageCropModal({
             </div>
 
             {queue.length > 0 && (
-              <div className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-3 space-y-2">
-                <p className="text-[11px] font-bold text-[#141413]">
+              <div className="rounded-xl border border-border bg-background p-3 space-y-2">
+                <p className="text-[11px] font-bold text-foreground">
                   {queue.length} découpage{queue.length > 1 ? 's' : ''} prêt
                   {queue.length > 1 ? 's' : ''} à insérer :
                 </p>
@@ -785,15 +785,15 @@ export function ManualImageCropModal({
                   {queue.map((item, idx) => (
                     <div
                       key={item.id}
-                      className="relative rounded-xl border border-[#E8E5DE] bg-white p-1.5 w-32 space-y-1"
+                      className="relative rounded-xl border border-border bg-white p-1.5 w-32 space-y-1"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={item.previewUrl}
                         alt={item.alt}
-                        className="w-full h-16 object-contain rounded-lg bg-[#FAF8F5]"
+                        className="w-full h-16 object-contain rounded-lg bg-background"
                       />
-                      <p className="text-[10px] font-semibold text-[#141413] truncate px-0.5">
+                      <p className="text-[10px] font-semibold text-foreground truncate px-0.5">
                         {item.caption || `Découpe ${idx + 1}`}
                       </p>
                       <button
@@ -823,7 +823,7 @@ export function ManualImageCropModal({
             variant="outline"
             onClick={() => onOpenChange(false)}
             disabled={submitting}
-            className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer gap-1"
+            className="rounded-xl border-input text-xs font-bold cursor-pointer gap-1"
           >
             <X className="w-3.5 h-3.5" />
             <span>Annuler</span>

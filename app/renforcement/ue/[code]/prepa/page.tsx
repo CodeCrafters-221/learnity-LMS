@@ -145,9 +145,9 @@ export default function PrepaExamenPage() {
 
   if (!state) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+      <div className="min-h-screen flex flex-col bg-background">
         <Navbar />
-        <main className="flex-1 max-w-[1140px] mx-auto px-6 py-12 text-sm text-[#6E6B65]">
+        <main className="flex-1 max-w-[1140px] mx-auto px-6 py-12 text-sm text-muted-foreground">
           Chargement…
         </main>
         <Footer />
@@ -157,11 +157,11 @@ export default function PrepaExamenPage() {
 
   if (!ueItem) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+      <div className="min-h-screen flex flex-col bg-background">
         <Navbar />
         <main className="flex-1 max-w-[1140px] mx-auto px-6 py-16 space-y-4">
-          <h1 className="text-2xl font-extrabold text-[#141413]">UE introuvable</h1>
-          <p className="text-sm text-[#6E6B65]">
+          <h1 className="text-2xl font-extrabold text-foreground">UE introuvable</h1>
+          <p className="text-sm text-muted-foreground">
             Le code UE <span className="font-mono font-bold">{ueCodeParam}</span> ne correspond à
             aucune unité d&apos;enseignement du référentiel.
           </p>
@@ -292,34 +292,34 @@ export default function PrepaExamenPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+    <div className="min-h-screen flex flex-col bg-background">
       <Navbar />
 
       <main className="flex-1 max-w-[1040px] w-full mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
-        <div className="text-xs text-[#6E6B65] flex items-center gap-1.5 flex-wrap">
-          <Link href="/renforcement" className="hover:text-[#141413]">
+        <div className="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap">
+          <Link href="/renforcement" className="hover:text-foreground">
             Renforcement
           </Link>
           <span>›</span>
           <Link
             href={`/renforcement/mon-semestre?level=${ueItem.level}&semester=${ueItem.semester}`}
-            className="hover:text-[#141413]"
+            className="hover:text-foreground"
           >
             {ueItem.level} · {ueItem.semester}
           </Link>
           <span>›</span>
-          <Link href={`/renforcement/ue/${ueItem.code}`} className="hover:text-[#141413]">
+          <Link href={`/renforcement/ue/${ueItem.code}`} className="hover:text-foreground">
             {ueItem.title}
           </Link>
           <span>›</span>
-          <span className="text-[#141413] font-medium">Prépa examen</span>
+          <span className="text-foreground font-medium">Prépa examen</span>
         </div>
 
         <div className="space-y-2">
           <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
             PRÉPA EXAMEN · {ueItem.code}
           </p>
-          <h1 className="text-2xl sm:text-[34px] font-extrabold tracking-tight text-[#141413]">
+          <h1 className="text-2xl sm:text-[34px] font-extrabold tracking-tight text-foreground">
             Prêt pour l&apos;examen de {ueItem.title} ?
           </h1>
         </div>
@@ -368,28 +368,28 @@ export default function PrepaExamenPage() {
           }}
           className="flex flex-col w-full gap-6"
         >
-          <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+          <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1 rounded-xl bg-muted">
             <TabsTrigger
               value="examen"
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
             >
               Examen blanc
             </TabsTrigger>
             <TabsTrigger
               value="questions"
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
             >
               Questions à préparer
             </TabsTrigger>
             <TabsTrigger
               value="flashcards"
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
             >
               Flashcards
             </TabsTrigger>
             <TabsTrigger
               value="checklist"
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs whitespace-nowrap cursor-pointer"
             >
               Check-list
             </TabsTrigger>
@@ -398,33 +398,33 @@ export default function PrepaExamenPage() {
           {/* TAB 1: Examen blanc */}
           <TabsContent value="examen" className="mt-0">
             {!mockExam ? (
-              <Card className="rounded-3xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+              <Card className="rounded-3xl border border-border ring-0 py-0 shadow-none">
                 <CardContent className="p-8 text-center space-y-2">
-                  <h2 className="text-base font-extrabold text-[#141413]">
+                  <h2 className="text-base font-extrabold text-foreground">
                     Aucun examen blanc disponible pour {ueItem.code}
                   </h2>
-                  <p className="text-xs text-[#6E6B65]">
+                  <p className="text-xs text-muted-foreground">
                     L&apos;équipe Learnity prépare le sujet blanc pour cette UE. En attendant,
                     tu peux réviser avec les flashcards et les questions à préparer.
                   </p>
                 </CardContent>
               </Card>
             ) : (
-            <Card className="rounded-3xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <Card className="rounded-3xl border border-border ring-0 py-0 shadow-none">
               <CardContent className="p-6 sm:p-8">
                 <form onSubmit={handleSubmitCopy} className="space-y-6">
                   <div className="flex items-center justify-between gap-4">
-                    <h2 className="text-lg font-extrabold text-[#141413]">{mockExam.title}</h2>
+                    <h2 className="text-lg font-extrabold text-foreground">{mockExam.title}</h2>
                     <Badge
                       variant="outline"
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border-[#E8E5DE] text-xs font-mono font-bold text-[#141413] tabular-nums h-auto"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border-border text-xs font-mono font-bold text-foreground tabular-nums h-auto"
                     >
                       <Clock className="w-3.5 h-3.5" />
                       {mm}:{ss}
                     </Badge>
                   </div>
 
-                  <p className="text-xs text-[#6E6B65]">
+                  <p className="text-xs text-muted-foreground">
                     Réponds à toutes les questions puis envoie ta copie : la correction
                     s&apos;affiche seulement après l&apos;envoi.
                   </p>
@@ -437,7 +437,7 @@ export default function PrepaExamenPage() {
                           : 'bg-[#FEECEE] border-[#D9383A]'
                       }`}
                     >
-                      <p className="text-base font-extrabold text-[#141413] tabular-nums">
+                      <p className="text-base font-extrabold text-foreground tabular-nums">
                         Score obtenu : {examResult.scorePercent} % ({examResult.correctCount} /{' '}
                         {examResult.totalQuestions})
                       </p>
@@ -457,14 +457,14 @@ export default function PrepaExamenPage() {
 
                       return (
                         <div key={q.id} className="space-y-3">
-                          <p className="text-sm font-bold text-[#141413]">{q.prompt}</p>
+                          <p className="text-sm font-bold text-foreground">{q.prompt}</p>
                           <div className="space-y-2">
                             {q.choices.map((c) => {
                               const isSelected = selectedId === c.id;
                               const isCorrect = ev?.correctChoiceIds.includes(c.id);
                               const isWrong = ev && isSelected && !ev.isCorrect;
 
-                              let style = 'border-[#E8E5DE] bg-white hover:border-[#141413]';
+                              let style = 'border-border bg-white hover:border-[#141413]';
                               if (!ev && isSelected) {
                                 style = 'border-[#FF5218] bg-[#FFEFE8]';
                               } else if (ev && isCorrect) {
@@ -480,16 +480,16 @@ export default function PrepaExamenPage() {
                                   onClick={() => handleSelectChoice(q.id, c.id)}
                                   className={`w-full px-4 py-3 rounded-xl border text-left text-xs sm:text-sm flex items-center gap-3 transition-colors cursor-pointer ${style}`}
                                 >
-                                  <span className="font-mono font-bold text-[#6E6B65] w-4">
+                                  <span className="font-mono font-bold text-muted-foreground w-4">
                                     {c.label}
                                   </span>
-                                  <span className="font-medium text-[#141413]">{c.text}</span>
+                                  <span className="font-medium text-foreground">{c.text}</span>
                                 </button>
                               );
                             })}
                           </div>
                           {ev && (
-                            <p className="text-xs text-[#3D3B37] bg-[#FAF8F5] p-3 rounded-xl border border-[#E8E5DE]">
+                            <p className="text-xs text-[#3D3B37] bg-background p-3 rounded-xl border border-border">
                               <span className="font-bold">Correction : </span>
                               {ev.explanation}
                             </p>
@@ -528,12 +528,12 @@ export default function PrepaExamenPage() {
           {/* TAB 2: Questions à préparer */}
           <TabsContent value="questions" className="space-y-4 mt-0">
             {probableQuestions.length === 0 ? (
-              <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+              <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
                 <CardContent className="p-8 text-center space-y-2">
-                  <h2 className="text-base font-extrabold text-[#141413]">
+                  <h2 className="text-base font-extrabold text-foreground">
                     Aucune question probable pour {ueItem.code}
                   </h2>
-                  <p className="text-xs text-[#6E6B65]">
+                  <p className="text-xs text-muted-foreground">
                     L&apos;équipe pédagogique n&apos;a pas encore ajouté de questions pour cette
                     UE.
                   </p>
@@ -547,11 +547,11 @@ export default function PrepaExamenPage() {
               return (
                 <Card
                   key={pq.id}
-                  className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none"
+                  className="rounded-2xl border border-border ring-0 py-0 shadow-none"
                 >
                   <CardContent className="p-6 space-y-4">
                     <div className="flex items-start justify-between gap-4">
-                      <h2 className="text-base font-extrabold text-[#141413]">{pq.question}</h2>
+                      <h2 className="text-base font-extrabold text-foreground">{pq.question}</h2>
                       {(isKnown || isReview) && (
                         <Badge
                           variant="secondary"
@@ -567,7 +567,7 @@ export default function PrepaExamenPage() {
                     </div>
 
                     {revealed && (
-                      <div className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-4 text-sm text-[#3D3B37] leading-relaxed">
+                      <div className="rounded-xl bg-background border border-border p-4 text-sm text-[#3D3B37] leading-relaxed">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218] mb-1">
                           Réponse modèle
                         </p>
@@ -587,7 +587,7 @@ export default function PrepaExamenPage() {
                               : [...prev, pq.id]
                           )
                         }
-                        className="px-4 h-9 rounded-xl border-[#D8D4CC] hover:border-[#141413] text-xs font-bold text-[#141413] cursor-pointer"
+                        className="px-4 h-9 rounded-xl border-input hover:border-[#141413] text-xs font-bold text-foreground cursor-pointer"
                       >
                         {revealed ? 'Masquer la réponse' : 'Voir la réponse modèle'}
                       </Button>
@@ -636,9 +636,9 @@ export default function PrepaExamenPage() {
 
           {/* TAB 4: Check-list */}
           <TabsContent value="checklist" className="mt-0">
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
               <CardContent className="p-6 space-y-4">
-                <h2 className="text-base font-extrabold text-[#141413]">
+                <h2 className="text-base font-extrabold text-foreground">
                   Check-list « prêt pour l&apos;examen » · {ueItem.code}
                 </h2>
                 <div className="space-y-2.5">
@@ -647,7 +647,7 @@ export default function PrepaExamenPage() {
                     return (
                       <div
                         key={item.id}
-                        className="w-full p-3.5 rounded-xl border border-[#E8E5DE] flex items-center gap-3 text-sm"
+                        className="w-full p-3.5 rounded-xl border border-border flex items-center gap-3 text-sm"
                       >
                         <Checkbox
                           id={checkId}
@@ -658,7 +658,7 @@ export default function PrepaExamenPage() {
                         <Label
                           htmlFor={checkId}
                           className={`flex-1 cursor-pointer text-sm ${
-                            item.done ? 'font-semibold text-[#141413]' : 'font-normal text-[#6E6B65]'
+                            item.done ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground'
                           }`}
                         >
                           {item.label}
@@ -672,7 +672,7 @@ export default function PrepaExamenPage() {
           </TabsContent>
         </Tabs>
 
-        <p className="text-xs text-[#6E6B65]">
+        <p className="text-xs text-muted-foreground">
           Learnity est indépendant de l&apos;UNCHK. Cours conçus par l&apos;équipe Learnity en
           suivant le programme.
         </p>

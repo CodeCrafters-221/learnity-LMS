@@ -8,7 +8,15 @@
 import { v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
-import { requirePermission } from './lib/rbac';
+import {
+  canViewLessonWithAccess,
+  evaluateCourseAccess,
+  getOptionalAuthUser,
+  isAdminRole,
+  requirePermission,
+} from './lib/rbac';
+import { throwAppError } from './lib/errors';
+import { isStaffRole } from '../lib/core/rbac';
 import {
   courseFormatValidator,
   courseKindValidator,
@@ -194,7 +202,7 @@ export const importCoursePublic = mutation({
     chapters: v.array(chapterInputValidator),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'course:create');
+    const auth = await requirePermission(ctx, 'course:create');
 
     const now = Date.now();
 
@@ -206,7 +214,13 @@ export const importCoursePublic = mutation({
 
     if (args.meta.existingCourseId) {
       const existing = await ctx.db.get(args.meta.existingCourseId);
-      if (!existing) throw new Error('Le cours Convex cible est introuvable.');
+      if (!existing) throwAppError('NOT_FOUND', 'Le cours Convex cible est introuvable.');
+      if (!isAdminRole(auth.role) && existing.ownerId !== auth.appUser._id) {
+        throwAppError(
+          'FORBIDDEN',
+          "Un formateur ne peut importer des chapitres que dans les formations dont il est propriétaire."
+        );
+      }
 
       courseId = existing._id;
       slug = existing.slug;
@@ -274,7 +288,7 @@ export const importCoursePublic = mutation({
         prerequisites: args.meta.prerequisites ?? 'Aucun prérequis.',
         objectives: args.meta.objectives ?? ['Maîtriser les notions clés du cours.'],
         tags: args.meta.tags ?? ['cours', 'pdf'],
-        ownerId: args.meta.ownerId,
+        ownerId: isAdminRole(auth.role) ? args.meta.ownerId : auth.appUser._id,
         filiereId: matchedUe?.filiereId,
         semesterId: matchedUe?.semesterId,
         ueId: matchedUe?._id,
@@ -440,9 +454,12 @@ export const importCoursePublic = mutation({
  * This replaces the courseCatalog blob-JSON approach with native table reads.
  */
 export const listCoursesForState = query({
-  args: { isStaff: v.boolean() },
-  handler: async (ctx, args) => {
-    const courses = args.isStaff
+  args: { isStaff: v.optional(v.boolean()) },
+  handler: async (ctx) => {
+    const auth = await getOptionalAuthUser(ctx);
+    const effectiveIsStaff = Boolean(auth && isStaffRole(auth.role));
+
+    const courses = effectiveIsStaff
       ? await ctx.db.query('courses').collect()
       : await ctx.db
           .query('courses')
@@ -451,6 +468,10 @@ export const listCoursesForState = query({
 
     return Promise.all(
       courses.map(async (course) => {
+        const access = effectiveIsStaff
+          ? { hasFullAccess: true, canDownloadResources: true }
+          : await evaluateCourseAccess(ctx, auth, course);
+
         const chapters = await ctx.db
           .query('chapters')
           .withIndex('by_course_order', (q) => q.eq('courseId', course._id))
@@ -465,18 +486,43 @@ export const listCoursesForState = query({
 
             const resolvedLessons = await Promise.all(
               lessons.map(async (l) => {
-                const resolvedResources = l.resources
-                  ? await Promise.all(
-                      l.resources.map(async (r) => {
-                        if (!r.storageId) return r;
-                        const liveUrl = await ctx.storage.getUrl(r.storageId);
-                        return {
-                          ...r,
-                          fileUrl: liveUrl ?? r.fileUrl,
-                        };
-                      })
-                    )
-                  : undefined;
+                const canView =
+                  effectiveIsStaff ||
+                  canViewLessonWithAccess({
+                    course,
+                    lesson: l,
+                    hasFullAccess: access.hasFullAccess,
+                    isAuthenticated: Boolean(auth),
+                  });
+
+                const canDownload =
+                  effectiveIsStaff ||
+                  access.canDownloadResources ||
+                  l.previewRank === 1;
+
+                const resolvedResources =
+                  canView && l.resources
+                    ? await Promise.all(
+                        l.resources.map(async (r) => {
+                          if (!canDownload) {
+                            return { ...r, fileUrl: undefined, storageId: undefined };
+                          }
+                          if (!r.storageId) return r;
+                          const liveUrl = await ctx.storage.getUrl(r.storageId);
+                          return {
+                            ...r,
+                            fileUrl: liveUrl ?? r.fileUrl,
+                          };
+                        })
+                      )
+                    : undefined;
+
+                const safeExercise =
+                  canView && l.exercise
+                    ? effectiveIsStaff
+                      ? l.exercise
+                      : { ...l.exercise, solutionCode: '' }
+                    : undefined;
 
                 return {
                   id: l._id.toString(),
@@ -488,12 +534,12 @@ export const listCoursesForState = query({
                   previewRank: l.previewRank,
                   xpReward: l.xpReward,
                   summary: l.summary,
-                  contentMarkdown: l.contentMarkdown,
-                  contentBlocksJson: l.contentBlocksJson,
+                  contentMarkdown: canView ? l.contentMarkdown : undefined,
+                  contentBlocksJson: canView ? l.contentBlocksJson : undefined,
                   codeLanguage: l.codeLanguage,
-                  codeSnippet: l.codeSnippet,
-                  keyTakeaway: l.keyTakeaway,
-                  exercise: l.exercise,
+                  codeSnippet: canView ? l.codeSnippet : undefined,
+                  keyTakeaway: canView ? l.keyTakeaway : undefined,
+                  exercise: safeExercise,
                   resources: resolvedResources,
                   quizId: l.quizId?.toString(),
                 };
@@ -563,7 +609,7 @@ export const listCoursesForState = query({
  * Used by the "PDF dans Convex" tab — always fresh, no TTL cache.
  */
 export const listStoredPdfsPublic = query({
-  args: { isStaff: v.boolean() },
+  args: { isStaff: v.optional(v.boolean()) },
   returns: v.array(
     v.object({
       storageId: v.optional(v.string()),
@@ -575,8 +621,9 @@ export const listStoredPdfsPublic = query({
       courseTitle: v.string(),
     })
   ),
-  handler: async (ctx, args) => {
-    if (!args.isStaff) return [];
+  handler: async (ctx) => {
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth || !isStaffRole(auth.role)) return [];
 
     const allLessons = await ctx.db.query('lessons').collect();
     const storedMetaRows = await ctx.db.query('storedFiles').collect();
@@ -731,7 +778,7 @@ export const listStoredPdfsPublic = query({
  * storedFiles, lessons.resources, and legacy courseCatalog payloads.
  */
 export const listRawStoragePdfs = query({
-  args: { isStaff: v.boolean() },
+  args: { isStaff: v.optional(v.boolean()) },
   returns: v.array(
     v.object({
       storageId: v.string(),
@@ -743,8 +790,9 @@ export const listRawStoragePdfs = query({
       createdAt: v.number(),
     })
   ),
-  handler: async (ctx, args) => {
-    if (!args.isStaff) return [];
+  handler: async (ctx) => {
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth || !isStaffRole(auth.role)) return [];
 
     // _storage is a system table — read PDF entries
     const files = await ctx.db.system.query('_storage').collect();

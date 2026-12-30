@@ -43,16 +43,16 @@ export default function PublicCertificateVerifyPage({
   }, [certId]);
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-[#141413] flex flex-col justify-center items-center p-4">
+    <div className="min-h-screen bg-background text-foreground flex flex-col justify-center items-center p-4">
       <div className="max-w-xl w-full space-y-6">
         <div className="text-center space-y-2">
-          <Link href="/" className="inline-flex items-center gap-2 text-base font-extrabold text-[#141413]">
+          <Link href="/" className="inline-flex items-center gap-2 text-base font-extrabold text-foreground">
             <span className="w-8 h-8 rounded-xl bg-[#141413] text-white flex items-center justify-center font-bold text-sm">
               L
             </span>
             <span>Learnity · Vérification de Certificat</span>
           </Link>
-          <p className="text-xs text-[#6E6B65]">
+          <p className="text-xs text-muted-foreground">
             Service officiel de vérification des certifications UNCHK &amp; Learnity
           </p>
         </div>
@@ -62,19 +62,19 @@ export default function PublicCertificateVerifyPage({
             {loading ? (
               <div className="py-12 space-y-3">
                 <div className="w-8 h-8 border-4 border-[#FF5218] border-t-transparent rounded-full animate-spin mx-auto" />
-                <p className="text-xs text-[#6E6B65]">Vérification du certificat en cours…</p>
+                <p className="text-xs text-muted-foreground">Vérification du certificat en cours…</p>
               </div>
             ) : error || !cert ? (
               <div className="py-8 space-y-3">
                 <XCircle className="w-12 h-12 text-[#DC2626] mx-auto" />
-                <h2 className="text-lg font-extrabold text-[#141413]">Certificat Introuvable ou Invalide</h2>
-                <p className="text-xs text-[#6E6B65]">
+                <h2 className="text-lg font-extrabold text-foreground">Certificat Introuvable ou Invalide</h2>
+                <p className="text-xs text-muted-foreground">
                   Le numéro de certificat <strong className="font-mono">{certId}</strong> ne correspond à aucun enregistrement valide dans la base de données Learnity.
                 </p>
               </div>
             ) : (
               <div className="space-y-6 text-left">
-                <div className="text-center pb-5 border-b border-[#F1EFEA] space-y-2">
+                <div className="text-center pb-5 border-b border-border space-y-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF7EF] px-3 py-1 text-xs font-bold text-[#1D9A56]">
                     <CheckCircle2 className="w-4 h-4" />
                     Certificat Authentique &amp; Vérifié
@@ -85,30 +85,30 @@ export default function PublicCertificateVerifyPage({
                 </div>
 
                 <div className="space-y-3 text-xs sm:text-sm text-[#3D3B37]">
-                  <div className="flex justify-between py-2 border-b border-[#F1EFEA]">
-                    <span className="text-[#6E6B65]">Bénéficiaire :</span>
-                    <strong className="text-[#141413]">{cert.userName}</strong>
+                  <div className="flex justify-between py-2 border-b border-border">
+                    <span className="text-muted-foreground">Bénéficiaire :</span>
+                    <strong className="text-foreground">{cert.userName}</strong>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-[#F1EFEA]">
-                    <span className="text-[#6E6B65]">Formation validée :</span>
-                    <strong className="text-[#141413]">{cert.courseTitle}</strong>
+                  <div className="flex justify-between py-2 border-b border-border">
+                    <span className="text-muted-foreground">Formation validée :</span>
+                    <strong className="text-foreground">{cert.courseTitle}</strong>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-[#F1EFEA]">
-                    <span className="text-[#6E6B65]">Niveau requis :</span>
-                    <strong className="text-[#141413]">{cert.level}</strong>
+                  <div className="flex justify-between py-2 border-b border-border">
+                    <span className="text-muted-foreground">Niveau requis :</span>
+                    <strong className="text-foreground">{cert.level}</strong>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-[#F1EFEA]">
-                    <span className="text-[#6E6B65]">Score d&apos;évaluation :</span>
-                    <strong className="text-[#141413]">{cert.finalScorePercent}%</strong>
+                  <div className="flex justify-between py-2 border-b border-border">
+                    <span className="text-muted-foreground">Score d&apos;évaluation :</span>
+                    <strong className="text-foreground">{cert.finalScorePercent}%</strong>
                   </div>
                   <div className="flex justify-between py-2">
-                    <span className="text-[#6E6B65]">Date d&apos;émission :</span>
-                    <strong className="text-[#141413]">{new Date(cert.issuedAt).toLocaleDateString('fr-FR')}</strong>
+                    <span className="text-muted-foreground">Date d&apos;émission :</span>
+                    <strong className="text-foreground">{new Date(cert.issuedAt).toLocaleDateString('fr-FR')}</strong>
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-[#F1EFEA] text-center">
-                  <p className="text-[11px] text-[#6E6B65] flex items-center justify-center gap-1.5">
+                <div className="pt-4 border-t border-border text-center">
+                  <p className="text-[11px] text-muted-foreground flex items-center justify-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-[#1D9A56]" />
                     Signé cryptographiquement par Learnity &amp; UNCHK
                   </p>

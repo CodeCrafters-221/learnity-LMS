@@ -172,7 +172,7 @@ export default function PortfolioPage() {
     <LearnerShell>
       <div className="space-y-8">
         {/* Editorial Portfolio Header */}
-        <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+        <Card className="rounded-3xl border border-border bg-white ring-0 py-0 shadow-none">
           <CardContent className="p-6 sm:p-8 flex flex-col md:flex-row md:items-start justify-between gap-6">
             <div className="flex items-start gap-4 sm:gap-5">
               <Avatar className="size-16 sm:size-20 shrink-0">
@@ -192,7 +192,7 @@ export default function PortfolioPage() {
               </Avatar>
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413]">
+                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
                     {user?.name ?? 'Étudiant'}
                   </h1>
                   {profile?.availableForWork && (
@@ -207,7 +207,7 @@ export default function PortfolioPage() {
                 <p className="text-xs sm:text-sm text-[#4D4A44] max-w-2xl leading-relaxed">
                   {profile?.bio}
                 </p>
-                <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#6E6B65]">
+                <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-muted-foreground">
                   {profile?.location && (
                     <span className="inline-flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5" />
@@ -219,7 +219,7 @@ export default function PortfolioPage() {
                       href={profile.githubUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-semibold text-[#141413] hover:text-[#FF5218]"
+                      className="inline-flex items-center gap-1 font-semibold text-foreground hover:text-[#FF5218]"
                     >
                       GitHub <ExternalLink className="w-3 h-3" />
                     </a>
@@ -229,7 +229,7 @@ export default function PortfolioPage() {
                       href={profile.linkedinUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-semibold text-[#141413] hover:text-[#FF5218]"
+                      className="inline-flex items-center gap-1 font-semibold text-foreground hover:text-[#FF5218]"
                     >
                       LinkedIn <ExternalLink className="w-3 h-3" />
                     </a>
@@ -243,7 +243,7 @@ export default function PortfolioPage() {
                 type="button"
                 variant="outline"
                 onClick={openEditModal}
-                className="h-10 px-4 rounded-xl border-[#E8E5DE] bg-white text-xs font-bold text-[#141413] cursor-pointer whitespace-nowrap"
+                className="h-10 px-4 rounded-xl border-border bg-white text-xs font-bold text-foreground cursor-pointer whitespace-nowrap"
               >
                 <Edit3 className="w-3.5 h-3.5 mr-1.5" />
                 Modifier mon profil
@@ -265,42 +265,42 @@ export default function PortfolioPage() {
 
         {/* Key Indicators */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-4 sm:p-5 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 PROJETS PUBLIÉS
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {publishedProjects.length}
               </p>
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-4 sm:p-5 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 EXERCICES VALIDÉS
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {passedExercisesCount}
               </p>
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-4 sm:p-5 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 DÉFIS RÉSOLUS
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {passedChallengesCount}
               </p>
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-4 sm:p-5 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 FORMATIONS TERMINÉES
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {completedCourses.length}
               </p>
             </CardContent>
@@ -310,7 +310,7 @@ export default function PortfolioPage() {
         {/* Published Projects 3-column Gallery */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-extrabold tracking-tight text-[#141413] flex items-center gap-2">
+            <h2 className="text-xl font-extrabold tracking-tight text-foreground flex items-center gap-2">
               <FolderGit2 className="w-5 h-5 text-[#FF5218]" />
               Projets publiés
             </h2>
@@ -323,12 +323,12 @@ export default function PortfolioPage() {
           </div>
 
           {publishedProjects.length === 0 ? (
-            <Card className="rounded-2xl border border-dashed border-[#D8D4CC] bg-white ring-0 py-0 shadow-none">
+            <Card className="rounded-2xl border border-dashed border-input bg-white ring-0 py-0 shadow-none">
               <CardContent className="p-8 text-center space-y-3">
-                <p className="text-sm font-bold text-[#141413]">
+                <p className="text-sm font-bold text-foreground">
                   Aucun projet publié pour le moment
                 </p>
-                <p className="text-xs text-[#6E6B65] max-w-md mx-auto">
+                <p className="text-xs text-muted-foreground max-w-md mx-auto">
                   Ouvre un projet guidé (Portfolio, Landing page, Calculatrice JS, Application météo...) puis clique sur « Publier sur mon portfolio ».
                 </p>
                 <Button
@@ -349,44 +349,44 @@ export default function PortfolioPage() {
               {publishedProjects.map((proj) => (
                 <Card
                   key={proj.id}
-                  className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none flex flex-col justify-between"
+                  className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none flex flex-col justify-between"
                 >
                   <CardContent className="p-5 space-y-3">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-base font-extrabold text-[#141413]">
+                      <h3 className="text-base font-extrabold text-foreground">
                         {proj.title}
                       </h3>
                       <span className="text-[11px] font-mono text-[#059669] font-bold shrink-0 tabular-nums">
                         {proj.testsPassed}/{proj.totalTests} tests
                       </span>
                     </div>
-                    <p className="text-xs text-[#6E6B65] leading-relaxed">
+                    <p className="text-xs text-muted-foreground leading-relaxed">
                       {proj.summary}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {proj.skills.map((skill) => (
                         <span
                           key={skill}
-                          className="px-2 py-0.5 rounded-md bg-[#FAF8F5] border border-[#E8E5DE] text-[11px] font-semibold text-[#3D3B37]"
+                          className="px-2 py-0.5 rounded-md bg-background border border-border text-[11px] font-semibold text-[#3D3B37]"
                         >
                           {skill}
                         </span>
                       ))}
                     </div>
                   </CardContent>
-                  <div className="px-5 py-3 border-t border-[#F1EFEA] flex items-center justify-between gap-2">
+                  <div className="px-5 py-3 border-t border-border flex items-center justify-between gap-2">
                     <Button
                       type="button"
                       variant="outline"
                       onClick={() => setPreviewProject(proj)}
-                      className="h-8 px-3 rounded-lg border-[#E8E5DE] bg-white text-xs font-bold cursor-pointer"
+                      className="h-8 px-3 rounded-lg border-border bg-white text-xs font-bold cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5 mr-1.5" />
                       Aperçu live
                     </Button>
                     <Link
                       href={`/projets/${proj.projectSlug}`}
-                      className="text-xs font-bold text-[#141413] hover:text-[#FF5218]"
+                      className="text-xs font-bold text-foreground hover:text-[#FF5218]"
                     >
                       Ouvrir l’IDE →
                     </Link>
@@ -399,9 +399,9 @@ export default function PortfolioPage() {
 
         {/* Skills + Completed Courses + Achievements */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <Card className="lg:col-span-5 rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+          <Card className="lg:col-span-5 rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
             <CardContent className="p-5 space-y-4">
-              <h2 className="text-base font-extrabold text-[#141413] flex items-center gap-2">
+              <h2 className="text-base font-extrabold text-foreground flex items-center gap-2">
                 <Code2 className="w-4 h-4 text-[#FF5218]" />
                 Compétences vérifiées
               </h2>
@@ -409,7 +409,7 @@ export default function PortfolioPage() {
                 {allSkills.map((skill) => (
                   <span
                     key={skill}
-                    className="px-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] text-xs font-bold text-[#141413]"
+                    className="px-3 py-1.5 rounded-xl bg-background border border-border text-xs font-bold text-foreground"
                   >
                     {skill}
                   </span>
@@ -418,9 +418,9 @@ export default function PortfolioPage() {
             </CardContent>
           </Card>
 
-          <Card className="lg:col-span-7 rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+          <Card className="lg:col-span-7 rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
             <CardContent className="p-5 space-y-4">
-              <h2 className="text-base font-extrabold text-[#141413] flex items-center gap-2">
+              <h2 className="text-base font-extrabold text-foreground flex items-center gap-2">
                 <Award className="w-4 h-4 text-[#FF5218]" />
                 Réalisations & Formations terminées
               </h2>
@@ -429,13 +429,13 @@ export default function PortfolioPage() {
                 {achievements.map((ach) => (
                   <div
                     key={ach.id}
-                    className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-3.5 space-y-1"
+                    className="rounded-xl border border-border bg-background p-3.5 space-y-1"
                   >
-                    <p className="text-xs font-extrabold text-[#141413] flex items-center gap-1.5">
+                    <p className="text-xs font-extrabold text-foreground flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5 text-[#059669]" />
                       {ach.title}
                     </p>
-                    <p className="text-[11px] text-[#6E6B65]">{ach.description}</p>
+                    <p className="text-[11px] text-muted-foreground">{ach.description}</p>
                   </div>
                 ))}
 
@@ -443,9 +443,9 @@ export default function PortfolioPage() {
                   <Link
                     key={c.id}
                     href={`/cours/${c.slug}`}
-                    className="rounded-xl border border-[#E8E5DE] bg-white p-3.5 space-y-1 hover:border-[#141413]"
+                    className="rounded-xl border border-border bg-white p-3.5 space-y-1 hover:border-[#141413]"
                   >
-                    <p className="text-xs font-extrabold text-[#141413] flex items-center gap-1.5">
+                    <p className="text-xs font-extrabold text-foreground flex items-center gap-1.5">
                       <BookOpen className="w-3.5 h-3.5 text-[#FF5218]" />
                       {c.title}
                     </p>
@@ -456,7 +456,7 @@ export default function PortfolioPage() {
                 ))}
 
                 {achievements.length === 0 && completedCourses.length === 0 && (
-                  <p className="text-xs text-[#6E6B65] col-span-2">
+                  <p className="text-xs text-muted-foreground col-span-2">
                     Valide un exercice pratique ou publie un projet pour débloquer tes premières réalisations.
                   </p>
                 )}
@@ -471,9 +471,9 @@ export default function PortfolioPage() {
         open={Boolean(previewProject)}
         onOpenChange={(open) => !open && setPreviewProject(null)}
       >
-        <DialogContent className="max-w-3xl bg-white border-[#E8E5DE] p-0 overflow-hidden">
-          <DialogHeader className="px-5 py-3.5 border-b border-[#E8E5DE]">
-            <DialogTitle className="text-sm font-extrabold text-[#141413]">
+        <DialogContent className="max-w-3xl bg-white border-border p-0 overflow-hidden">
+          <DialogHeader className="px-5 py-3.5 border-b border-border">
+            <DialogTitle className="text-sm font-extrabold text-foreground">
               Aperçu isolé · {previewProject?.title}
             </DialogTitle>
           </DialogHeader>
@@ -490,9 +490,9 @@ export default function PortfolioPage() {
 
       {/* Edit Portfolio Modal */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="max-w-lg bg-white border-[#E8E5DE]">
+        <DialogContent className="max-w-lg bg-white border-border">
           <DialogHeader>
-            <DialogTitle className="text-base font-extrabold text-[#141413]">
+            <DialogTitle className="text-base font-extrabold text-foreground">
               Modifier mon profil portfolio
             </DialogTitle>
           </DialogHeader>
@@ -503,7 +503,7 @@ export default function PortfolioPage() {
                 value={headline}
                 onChange={(e) => setHeadline(e.target.value)}
                 required
-                className="h-9 rounded-xl border-[#E8E5DE] text-xs"
+                className="h-9 rounded-xl border-border text-xs"
               />
             </div>
             <div className="space-y-1.5">
@@ -512,7 +512,7 @@ export default function PortfolioPage() {
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 rows={3}
-                className="rounded-xl border-[#E8E5DE] text-xs"
+                className="rounded-xl border-border text-xs"
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -521,7 +521,7 @@ export default function PortfolioPage() {
                 <Input
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  className="h-9 rounded-xl border-[#E8E5DE] text-xs"
+                  className="h-9 rounded-xl border-border text-xs"
                 />
               </div>
               <div className="space-y-1.5">
@@ -529,7 +529,7 @@ export default function PortfolioPage() {
                 <Input
                   value={skillsText}
                   onChange={(e) => setSkillsText(e.target.value)}
-                  className="h-9 rounded-xl border-[#E8E5DE] text-xs"
+                  className="h-9 rounded-xl border-border text-xs"
                 />
               </div>
             </div>
@@ -540,7 +540,7 @@ export default function PortfolioPage() {
                   value={githubUrl}
                   onChange={(e) => setGithubUrl(e.target.value)}
                   placeholder="https://github.com/..."
-                  className="h-9 rounded-xl border-[#E8E5DE] text-xs"
+                  className="h-9 rounded-xl border-border text-xs"
                 />
               </div>
               <div className="space-y-1.5">
@@ -549,16 +549,16 @@ export default function PortfolioPage() {
                   value={linkedinUrl}
                   onChange={(e) => setLinkedinUrl(e.target.value)}
                   placeholder="https://linkedin.com/in/..."
-                  className="h-9 rounded-xl border-[#E8E5DE] text-xs"
+                  className="h-9 rounded-xl border-border text-xs"
                 />
               </div>
             </div>
-            <label className="flex items-center gap-2 text-xs font-semibold text-[#141413] cursor-pointer">
+            <label className="flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
               <input
                 type="checkbox"
                 checked={availableForWork}
                 onChange={(e) => setAvailableForWork(e.target.checked)}
-                className="rounded border-[#D8D4CC]"
+                className="rounded border-input"
               />
               Afficher le badge « Disponible pour stage ou opportunité »
             </label>
@@ -567,7 +567,7 @@ export default function PortfolioPage() {
                 type="button"
                 variant="outline"
                 onClick={() => setEditOpen(false)}
-                className="h-9 px-4 rounded-xl border-[#E8E5DE] text-xs font-bold cursor-pointer"
+                className="h-9 px-4 rounded-xl border-border text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>

@@ -89,14 +89,21 @@ export function Navbar() {
   };
 
   return (
-    <header
-      data-nav-mode={scrolled ? 'scrolled' : 'initial'}
-      className={`sticky top-0 z-40 w-full backdrop-blur-md border-b transition-all duration-300 ease-out ${
-        scrolled
-          ? 'bg-[#FAF8F5]/98 border-[#D8D4CC] shadow-xs'
-          : 'bg-[#FAF8F5]/95 border-[#E8E5DE]'
-      }`}
-    >
+    <>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-[#141413] focus:text-white focus:text-xs focus:font-bold focus:shadow-lg"
+      >
+        Aller au contenu principal
+      </a>
+      <header
+        data-nav-mode={scrolled ? 'scrolled' : 'initial'}
+        className={`sticky top-0 z-40 w-full backdrop-blur-md border-b transition-all duration-300 ease-out ${
+          scrolled
+            ? 'bg-background/95 border-input shadow-xs'
+            : 'bg-background/95 border-border'
+        }`}
+      >
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-[68px] flex items-center justify-between gap-4 lg:gap-8">
         <BrandLogo />
 
@@ -106,7 +113,7 @@ export function Navbar() {
             href="/formations"
             aria-current={isActive('/formations') ? 'page' : undefined}
             className={`whitespace-nowrap shrink-0 transition-colors ${
-              isActive('/formations') ? 'text-[#C93B10] font-semibold' : 'text-[#3D3B37] hover:text-[#141413]'
+              isActive('/formations') ? 'text-[#C93B10] font-semibold' : 'text-[#3D3B37] hover:text-foreground'
             }`}
           >
             Formations
@@ -115,7 +122,7 @@ export function Navbar() {
             href="/renforcement"
             aria-current={isActive('/renforcement') ? 'page' : undefined}
             className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-              isActive('/renforcement') ? 'text-[#C93B10] font-semibold' : 'text-[#3D3B37] hover:text-[#141413]'
+              isActive('/renforcement') ? 'text-[#C93B10] font-semibold' : 'text-[#3D3B37] hover:text-foreground'
             }`}
           >
             <span>Renforcement</span>
@@ -133,7 +140,7 @@ export function Navbar() {
             className={`whitespace-nowrap shrink-0 transition-colors ${
               isActive('/pratique') || isActive('/projets') || isActive('/portfolio')
                 ? 'text-[#C93B10] font-semibold'
-                : 'text-[#3D3B37] hover:text-[#141413]'
+                : 'text-[#3D3B37] hover:text-foreground'
             }`}
           >
             Pratique
@@ -142,7 +149,7 @@ export function Navbar() {
             href="/blog"
             aria-current={isActive('/blog') ? 'page' : undefined}
             className={`whitespace-nowrap shrink-0 transition-colors ${
-              isActive('/blog') ? 'text-[#C93B10] font-semibold' : 'text-[#3D3B37] hover:text-[#141413]'
+              isActive('/blog') ? 'text-[#C93B10] font-semibold' : 'text-[#3D3B37] hover:text-foreground'
             }`}
           >
             Blog
@@ -151,7 +158,7 @@ export function Navbar() {
             href="/premium"
             aria-current={isActive('/premium') ? 'page' : undefined}
             className={`whitespace-nowrap shrink-0 transition-colors ${
-              isActive('/premium') ? 'text-[#C93B10] font-semibold' : 'text-[#3D3B37] hover:text-[#141413]'
+              isActive('/premium') ? 'text-[#C93B10] font-semibold' : 'text-[#3D3B37] hover:text-foreground'
             }`}
           >
             Premium
@@ -169,7 +176,7 @@ export function Navbar() {
                   nativeButton={false}
                   variant="ghost"
                   render={<Link href="/tableau-de-bord" />}
-                  className="text-sm font-medium text-[#3D3B37] hover:text-[#141413] hover:bg-transparent px-2 whitespace-nowrap shrink-0"
+                  className="text-sm font-medium text-[#3D3B37] hover:text-foreground hover:bg-transparent px-2 whitespace-nowrap shrink-0"
                 >
                   Mon espace
                 </Button>
@@ -219,7 +226,7 @@ export function Navbar() {
                 title="Se déconnecter"
                 aria-label="Se déconnecter"
                 aria-busy={loggingOut || undefined}
-                className="w-9 h-9 rounded-xl text-[#6E6B65] hover:text-[#C93B10] hover:bg-[#FFF0EB] cursor-pointer"
+                className="w-9 h-9 rounded-xl text-muted-foreground hover:text-[#C93B10] hover:bg-[#FFF0EB] cursor-pointer"
               >
                 {loggingOut ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -234,7 +241,7 @@ export function Navbar() {
                 nativeButton={false}
                 variant="ghost"
                 render={<Link href="/connexion" />}
-                className="text-sm font-semibold text-[#141413] hover:text-[#FF5218] hover:bg-transparent px-2.5 whitespace-nowrap shrink-0"
+                className="text-sm font-semibold text-foreground hover:text-[#FF5218] hover:bg-transparent px-2.5 whitespace-nowrap shrink-0"
               >
                 Connexion
               </Button>
@@ -261,7 +268,7 @@ export function Navbar() {
                 variant="outline"
                 size="icon"
                 aria-label="Ouvrir le menu"
-                className="lg:hidden w-10 h-10 rounded-xl border-[#E8E5DE] bg-white text-[#141413] cursor-pointer"
+                className="lg:hidden w-10 h-10 rounded-xl border-border bg-white text-foreground cursor-pointer"
               />
             }
           >
@@ -269,10 +276,10 @@ export function Navbar() {
           </SheetTrigger>
           <SheetContent
             side="right"
-            className="bg-[#FAF8F5] border-[#E8E5DE] p-6 w-[88vw] max-w-[320px] max-h-[100dvh] overflow-y-auto"
+            className="bg-background border-border p-6 w-[88vw] max-w-[320px] max-h-[100dvh] overflow-y-auto"
           >
             <SheetHeader className="p-0 pb-4 text-left">
-              <SheetTitle className="text-base font-extrabold text-[#141413]">
+              <SheetTitle className="text-base font-extrabold text-foreground">
                 Navigation Learnity
               </SheetTitle>
             </SheetHeader>
@@ -303,7 +310,7 @@ export function Navbar() {
                   className={`px-3 py-2.5 rounded-xl text-sm flex items-center justify-between transition-colors ${
                     item.active
                       ? 'bg-[#FFEFE8] text-[#C93B10] font-bold'
-                      : 'font-semibold text-[#141413] hover:bg-[#F1EFEA]'
+                      : 'font-semibold text-foreground hover:bg-muted'
                   }`}
                 >
                   <span>{item.label}</span>
@@ -316,7 +323,7 @@ export function Navbar() {
               ))}
             </nav>
 
-            <Separator className="my-4 bg-[#E8E5DE]" />
+            <Separator className="my-4 bg-secondary" />
 
             <div className="mb-3">
               <ThemeToggle variant="row" />
@@ -339,7 +346,7 @@ export function Navbar() {
                     disabled={loggingOut}
                     onClick={handleLogout}
                     aria-busy={loggingOut || undefined}
-                    className="h-10 px-3 rounded-xl border-[#E8E5DE] bg-white text-sm font-semibold text-[#C93B10] cursor-pointer"
+                    className="h-10 px-3 rounded-xl border-border bg-white text-sm font-semibold text-[#C93B10] cursor-pointer"
                   >
                     {loggingOut ? (
                       <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
@@ -356,7 +363,7 @@ export function Navbar() {
                     variant="outline"
                     onClick={() => setMobileOpen(false)}
                     render={<Link href="/connexion" />}
-                    className="flex-1 h-10 rounded-xl border-[#E8E5DE] bg-white text-sm font-semibold text-[#141413]"
+                    className="flex-1 h-10 rounded-xl border-border bg-white text-sm font-semibold text-foreground"
                   >
                     Connexion
                   </Button>
@@ -376,5 +383,6 @@ export function Navbar() {
         </div>
       </div>
     </header>
+    </>
   );
 }

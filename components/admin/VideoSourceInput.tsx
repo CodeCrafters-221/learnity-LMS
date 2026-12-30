@@ -241,7 +241,7 @@ export function VideoSourceInput({
   // ── Tab label helper ───────────────────────────────────────────────────────
 
   const tabClass =
-    'rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs gap-1.5 cursor-pointer';
+    'rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs gap-1.5 cursor-pointer';
 
   return (
     <div className="space-y-3">
@@ -252,7 +252,7 @@ export function VideoSourceInput({
         }}
         className="w-full gap-3"
       >
-        <TabsList className="grid grid-cols-3 w-full !h-9 p-1 rounded-xl bg-[#EFECE6]">
+        <TabsList className="grid grid-cols-3 w-full !h-9 p-1 rounded-xl bg-muted">
           <TabsTrigger value="convex" className={tabClass}>
             <Upload className="w-3.5 h-3.5" />
             <span>Fichier (≤ 100 Mo)</span>
@@ -297,23 +297,23 @@ export function VideoSourceInput({
             className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors cursor-pointer ${
               dragging
                 ? 'border-[#FF5218] bg-[#FFEFE8]'
-                : 'border-[#D8D4CC] bg-[#FAF8F5] hover:border-[#141413]'
+                : 'border-input bg-background hover:border-[#141413]'
             }`}
           >
             <div className="flex flex-col items-center gap-2">
-              <span className="w-10 h-10 rounded-xl bg-white border border-[#E8E5DE] flex items-center justify-center">
+              <span className="w-10 h-10 rounded-xl bg-white border border-border flex items-center justify-center">
                 {uploading ? (
                   <Loader2 className="w-4 h-4 animate-spin text-[#FF5218]" />
                 ) : (
                   <Upload className="w-4 h-4 text-[#FF5218]" />
                 )}
               </span>
-              <p className="text-xs font-bold text-[#141413]">
+              <p className="text-xs font-bold text-foreground">
                 {uploading
                   ? `Téléversement Convex Storage (${uploadPercent}%)…`
                   : 'Glisse une vidéo ici ou clique pour parcourir'}
               </p>
-              <p className="text-[11px] text-[#6E6B65]">
+              <p className="text-[11px] text-muted-foreground">
                 MP4, WebM, MOV ou OGG · 100 Mo max · stocké dans Convex
               </p>
             </div>
@@ -323,7 +323,7 @@ export function VideoSourceInput({
             <Progress
               value={uploadPercent}
               className="w-full"
-              trackClassName="h-1.5 bg-[#E8E5DE]"
+              trackClassName="h-1.5 bg-secondary"
               indicatorClassName="bg-[#FF5218]"
             />
           )}
@@ -335,11 +335,11 @@ export function VideoSourceInput({
 
         {/* ── Cloudinary ── */}
         <TabsContent value="cloudinary" className="mt-0 space-y-3">
-          <div className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-4 space-y-3">
-            <p className="text-xs font-bold text-[#141413]">
+          <div className="rounded-xl border border-border bg-background p-4 space-y-3">
+            <p className="text-xs font-bold text-foreground">
               Vidéos volumineuses via Cloudinary
             </p>
-            <ol className="text-[11px] text-[#6E6B65] space-y-1 list-decimal list-inside">
+            <ol className="text-[11px] text-muted-foreground space-y-1 list-decimal list-inside">
               <li>
                 Connecte-toi sur{' '}
                 <a
@@ -356,7 +356,7 @@ export function VideoSourceInput({
             </ol>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-[#141413]">
+              <Label className="text-xs font-semibold text-foreground">
                 URL Cloudinary de la vidéo
               </Label>
               <Input
@@ -364,7 +364,7 @@ export function VideoSourceInput({
                 value={cloudinaryUrl}
                 onChange={(e) => setCloudinaryUrl(e.target.value)}
                 placeholder="https://res.cloudinary.com/votre-cloud/video/upload/v1234/lecon.mp4"
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+                className="h-10 px-3 rounded-xl border-input text-xs font-mono"
               />
             </div>
             <Button
@@ -381,7 +381,7 @@ export function VideoSourceInput({
         {/* ── YouTube / URL externe ── */}
         <TabsContent value="url" className="mt-0 space-y-2.5">
           <div className="space-y-1.5">
-            <Label htmlFor="vid-url-input" className="text-xs font-semibold text-[#141413]">
+            <Label htmlFor="vid-url-input" className="text-xs font-semibold text-foreground">
               URL de la vidéo (YouTube, Vimeo, Loom ou MP4/WebM direct)
             </Label>
             <Input
@@ -397,7 +397,7 @@ export function VideoSourceInput({
                 });
               }}
               placeholder="https://www.youtube.com/watch?v=... ou https://.../video.mp4"
-              className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+              className="h-10 px-3 rounded-xl border-input text-xs font-mono"
             />
           </div>
 
@@ -423,16 +423,16 @@ export function VideoSourceInput({
       {/* ── Résumé vidéo enregistrée ── */}
       {trimmedUrl && isUrlValid && (
         <div className="space-y-2.5 pt-1">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2 text-xs">
             <span className="flex items-center gap-2 min-w-0">
               <Video className="w-3.5 h-3.5 text-[#FF5218] shrink-0" />
-              <span className="font-mono truncate text-[#141413] max-w-xs">
+              <span className="font-mono truncate text-foreground max-w-xs">
                 {fileName || inferLabelFromVideoUrl(trimmedUrl)}
               </span>
             </span>
             <div className="flex items-center gap-2 shrink-0">
               {duration && (
-                <span className="inline-flex items-center gap-1 font-mono font-bold text-[11px] bg-white border border-[#E8E5DE] px-2 py-0.5 rounded-lg text-[#141413] shadow-2xs">
+                <span className="inline-flex items-center gap-1 font-mono font-bold text-[11px] bg-white border border-border px-2 py-0.5 rounded-lg text-foreground shadow-2xs">
                   <Clock className="w-3 h-3 text-[#FF5218]" />
                   <span>{duration}</span>
                 </span>

@@ -13,6 +13,7 @@ import {
   syncExerciseSubmissionToConvex,
   syncProjectSubmissionToConvex,
 } from '@/lib/server/convex-sync';
+import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
   getSessionUser,
@@ -61,6 +62,29 @@ export async function POST(req: NextRequest) {
   const files = sanitizeFiles(body.files);
   const store = await loadStoreAsync();
   const sessionUser = await getSessionUser(store);
+
+  if (!sessionUser) {
+    return NextResponse.json(
+      { error: 'Connecte-toi pour exécuter et évaluer ton code sur le serveur.' },
+      { status: 401 }
+    );
+  }
+
+  const rl = checkRateLimit(`sandbox:${sessionUser.id}:${getClientIp(req)}`, {
+    max: 25,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      {
+        error: `Trop d’exécutions rapprochées. Réessaie dans ${rl.retryAfterSeconds}s.`,
+      },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(rl.retryAfterSeconds) },
+      }
+    );
+  }
 
   // Staff draft preview mode: allow executing caller-provided tests without persisting submissions or XP
   if (
@@ -143,16 +167,6 @@ export async function POST(req: NextRequest) {
     tests: serverTests,
   });
 
-  if (!sessionUser) {
-    if (body.submit) {
-      return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
-    }
-    return NextResponse.json({
-      execution,
-      xpGained: 0,
-      state: null,
-    });
-  }
   const user = sessionUser;
 
   // Sauvegarde automatique du brouillon

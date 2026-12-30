@@ -100,7 +100,7 @@ function CollapsedGroupFlyout({
               : 'bg-[#FFEFE8] text-[#C93B10] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
             : isDark
               ? 'text-[#B5B0A8] hover:text-white hover:bg-[#1E1D1B]'
-              : 'text-[#4A4741] hover:bg-[#F0EDE6] hover:text-[#141413]'
+              : 'text-[#4A4741] hover:bg-muted hover:text-foreground'
         )}
       >
         <Icon
@@ -112,7 +112,7 @@ function CollapsedGroupFlyout({
                 : 'text-[#FF5218]'
               : isDark
                 ? 'text-[#8C877E] group-hover:text-[#E5E0D7] group-hover:scale-105'
-                : 'text-[#736F67] group-hover:text-[#141413] group-hover:scale-105'
+                : 'text-muted-foreground group-hover:text-[#141413] group-hover:scale-105'
           )}
         />
         {groupActive && (
@@ -138,14 +138,14 @@ function CollapsedGroupFlyout({
               'w-56 rounded-2xl p-2 shadow-xl outline-none border',
               isDark
                 ? 'bg-[#1B1A18] border-[#2F2D29] text-white'
-                : 'bg-white border-[#E5E0D7] text-[#141413]'
+                : 'bg-white border-[#E5E0D7] text-foreground'
             )}
           >
             <div className="flex items-center justify-between px-2.5 py-1.5 mb-1">
               <span
                 className={cn(
                   'text-[11px] font-bold uppercase tracking-[0.08em]',
-                  isDark ? 'text-[#9C978F]' : 'text-[#6E6B65]'
+                  isDark ? 'text-[#9C978F]' : 'text-muted-foreground'
                 )}
               >
                 {group.label}
@@ -176,7 +176,7 @@ function CollapsedGroupFlyout({
                           : 'bg-[#FFEFE8] text-[#C93B10] font-bold'
                         : isDark
                           ? 'text-[#B5B0A8] font-medium hover:text-white hover:bg-[#24221F]'
-                          : 'text-[#4A4741] font-medium hover:bg-[#F5F2EC] hover:text-[#141413]'
+                          : 'text-[#4A4741] font-medium hover:bg-muted hover:text-foreground'
                     )}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
@@ -189,7 +189,7 @@ function CollapsedGroupFlyout({
                               : 'text-[#FF5218]'
                             : isDark
                               ? 'text-[#8C877E]'
-                              : 'text-[#736F67]'
+                              : 'text-muted-foreground'
                         )}
                       />
                       <span className="truncate">{item.label}</span>
@@ -255,7 +255,7 @@ export function SidebarNav({
               : 'bg-[#FFEFE8] text-[#C93B10] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
             : isDark
               ? 'text-[#B5B0A8] font-medium hover:text-white hover:bg-[#1E1D1B]'
-              : 'text-[#4A4741] font-medium hover:bg-[#F0EDE6] hover:text-[#141413]'
+              : 'text-[#4A4741] font-medium hover:bg-muted hover:text-foreground'
         )}
       >
         {active && !collapsed && (
@@ -275,7 +275,7 @@ export function SidebarNav({
                   : 'text-[#FF5218]'
                 : isDark
                   ? 'text-[#8C877E] group-hover:text-[#E5E0D7] group-hover:scale-105'
-                  : 'text-[#736F67] group-hover:text-[#141413] group-hover:scale-105'
+                  : 'text-muted-foreground group-hover:text-[#141413] group-hover:scale-105'
             )}
           />
           {!collapsed && <span className="truncate">{item.label}</span>}
@@ -311,14 +311,14 @@ export function SidebarNav({
             groupActive && !isOpen
               ? isDark
                 ? 'bg-[#1F1E1B] text-white font-semibold'
-                : 'bg-[#F0EDE6] text-[#141413] font-bold'
+                : 'bg-muted text-foreground font-bold'
               : groupActive
                 ? isDark
                   ? 'text-white font-semibold hover:bg-[#1E1D1B]'
-                  : 'text-[#141413] font-bold hover:bg-[#F0EDE6]'
+                  : 'text-foreground font-bold hover:bg-muted'
                 : isDark
                   ? 'text-[#B5B0A8] font-medium hover:text-white hover:bg-[#1E1D1B]'
-                  : 'text-[#4A4741] font-medium hover:bg-[#F0EDE6] hover:text-[#141413]'
+                  : 'text-[#4A4741] font-medium hover:bg-muted hover:text-foreground'
           )}
         >
           {groupActive && !isOpen && (
@@ -337,7 +337,7 @@ export function SidebarNav({
                     : 'text-[#FF5218]'
                   : isDark
                     ? 'text-[#8C877E] group-hover:text-[#E5E0D7]'
-                    : 'text-[#736F67] group-hover:text-[#141413]'
+                    : 'text-muted-foreground group-hover:text-[#141413]'
               )}
             />
             <span className="truncate">{group.label}</span>
@@ -361,7 +361,7 @@ export function SidebarNav({
             id={panelId}
             className={cn(
               'ml-4 pl-3 space-y-0.5 border-l',
-              isDark ? 'border-[#2C2A27]' : 'border-[#E2DDD3]'
+              isDark ? 'border-[#2C2A27]' : 'border-border'
             )}
           >
             {group.items.map((item) => {
@@ -383,7 +383,7 @@ export function SidebarNav({
                         : 'bg-[#FFEFE8] text-[#C93B10] font-bold'
                       : isDark
                         ? 'text-[#A6A199] font-medium hover:text-white hover:bg-[#1E1D1B]'
-                        : 'text-[#5A564F] font-medium hover:bg-[#F0EDE6] hover:text-[#141413]'
+                        : 'text-[#5A564F] font-medium hover:bg-muted hover:text-foreground'
                   )}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">

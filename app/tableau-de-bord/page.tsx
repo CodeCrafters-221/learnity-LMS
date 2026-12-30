@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
+import { isNextImageOptimizable } from '@/lib/core/image-url';
 import { useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { LearnerShell } from '@/components/layout/LearnerShell';
@@ -145,7 +147,7 @@ export default function TableauDeBordPage() {
               )}
               <AvatarFallback
                 className={`font-extrabold text-sm sm:text-base ${
-                  bannerIsLightText ? 'bg-white/20 text-white' : 'bg-black/10 text-[#141413]'
+                  bannerIsLightText ? 'bg-white/20 text-white' : 'bg-black/10 text-foreground'
                 }`}
               >
                 {initials}
@@ -170,7 +172,7 @@ export default function TableauDeBordPage() {
             className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-extrabold tabular-nums h-auto shrink-0 ${
               bannerIsLightText
                 ? 'bg-white/15 border border-white/25 text-white'
-                : 'bg-black/10 border border-black/15 text-[#141413]'
+                : 'bg-black/10 border border-black/15 text-foreground'
             }`}
           >
             <span
@@ -186,12 +188,12 @@ export default function TableauDeBordPage() {
           <Card className="rounded-2xl bg-[#FFF6F2] border border-[#F9B99F] ring-0 py-0 shadow-none">
             <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <p className="text-sm font-extrabold text-[#141413]">
+                <p className="text-sm font-extrabold text-foreground">
                   {subStatus.inGraceBanner
                     ? `Période de grâce : encore ${subStatus.graceDaysRemaining} jours d'accès`
                     : `Ton Premium se termine dans ${subStatus.daysRemaining} jours`}
                 </p>
-                <p className="text-xs text-[#6E6B65]">
+                <p className="text-xs text-muted-foreground">
                   Renouvelle maintenant pour ne perdre aucun jour : la nouvelle période démarre à la
                   fin de l&apos;actuelle.
                 </p>
@@ -213,42 +215,42 @@ export default function TableauDeBordPage() {
 
         {/* 4 KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-4 sm:p-5 space-y-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 COURS EN COURS
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {activeCoursesCount}
               </p>
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-4 sm:p-5 space-y-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 LEÇONS TERMINÉES
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {completedLessonsTotal}
               </p>
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-4 sm:p-5 space-y-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 QUIZ RÉUSSIS
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {passedQuizzesCount}
               </p>
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-4 sm:p-5 space-y-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 SÉRIE
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {user?.streakDays ?? 1} jours
               </p>
             </CardContent>
@@ -264,7 +266,7 @@ export default function TableauDeBordPage() {
             />
             <CardContent className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
               <div className="flex items-center gap-4 relative z-10 min-w-0">
-                <div className="w-16 h-16 rounded-2xl bg-[#EFECE6] text-[#141413] flex items-center justify-center text-3xl font-mono shrink-0">
+                <div className="w-16 h-16 rounded-2xl bg-muted text-foreground flex items-center justify-center text-3xl font-mono shrink-0">
                   {resumeCourse.iconText}
                 </div>
                 <div className="space-y-1.5 min-w-0">
@@ -346,16 +348,16 @@ export default function TableauDeBordPage() {
         )}
 
         {/* Interactive Coding Lab Shortcut */}
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
           <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
                 ENVIRONNEMENT PRATIQUE · MONACO IDE
               </p>
-              <h2 className="text-base font-extrabold text-[#141413]">
+              <h2 className="text-base font-extrabold text-foreground">
                 Code, teste et publie tes projets
               </h2>
-              <p className="text-xs text-[#6E6B65]">
+              <p className="text-xs text-muted-foreground">
                 {(state?.codingExercises ?? []).length} exercices guidés ·{' '}
                 {(state?.codingChallenges ?? []).length} défis ·{' '}
                 {(state?.guidedProjects ?? []).length} projets concrets pour ton portfolio.
@@ -368,7 +370,7 @@ export default function TableauDeBordPage() {
                 render={
                   <Link
                     href="/projets"
-                    className="h-9 px-3.5 rounded-xl border-[#E8E5DE] bg-[#FAF8F5] text-xs font-bold text-[#141413] whitespace-nowrap"
+                    className="h-9 px-3.5 rounded-xl border-border bg-background text-xs font-bold text-foreground whitespace-nowrap"
                   />
                 }
               >
@@ -380,7 +382,7 @@ export default function TableauDeBordPage() {
                 render={
                   <Link
                     href="/portfolio"
-                    className="h-9 px-3.5 rounded-xl border-[#E8E5DE] bg-[#FAF8F5] text-xs font-bold text-[#141413] whitespace-nowrap"
+                    className="h-9 px-3.5 rounded-xl border-border bg-background text-xs font-bold text-foreground whitespace-nowrap"
                   />
                 }
               >
@@ -402,16 +404,16 @@ export default function TableauDeBordPage() {
         </Card>
 
         {/* Phase 3 AI Pedagogical Companion Summary */}
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
           <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
                 ACCOMPAGNEMENT IA · PARCOURS &amp; DIAGNOSTIC
               </p>
-              <h2 className="text-base font-extrabold text-[#141413]">
+              <h2 className="text-base font-extrabold text-foreground">
                 {state?.aiRecommendations?.[0]?.title ?? 'Tuteur IA, parcours adaptatif & suivi des acquis'}
               </h2>
-              <p className="text-xs text-[#6E6B65]">
+              <p className="text-xs text-muted-foreground">
                 {state?.aiStudentAnalysis
                   ? `${state.aiStudentAnalysis.masteredSkills.length} compétence(s) maîtrisée(s) · ${
                       state.aiStudentAnalysis.uncomprehendedLessons.length
@@ -430,7 +432,7 @@ export default function TableauDeBordPage() {
                 render={
                   <Link
                     href="/parcours-ia"
-                    className="h-9 px-3.5 rounded-xl border-[#E8E5DE] bg-[#FAF8F5] text-xs font-bold text-[#141413] whitespace-nowrap"
+                    className="h-9 px-3.5 rounded-xl border-border bg-background text-xs font-bold text-foreground whitespace-nowrap"
                   />
                 }
               >
@@ -459,7 +461,7 @@ export default function TableauDeBordPage() {
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E5C14]">
                   RENFORCEMENT · UNCHK · IDA
                 </p>
-                <h2 className="text-xl font-extrabold text-[#141413] mt-0.5">
+                <h2 className="text-xl font-extrabold text-foreground mt-0.5">
                   Mon semestre · {userLevel} {userSemester}
                 </h2>
               </div>
@@ -467,7 +469,7 @@ export default function TableauDeBordPage() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <Badge
                   variant="outline"
-                  className="px-3 py-1.5 rounded-xl bg-[#FDF2C0] border-[#E3C751] text-xs font-bold text-[#141413] h-auto"
+                  className="px-3 py-1.5 rounded-xl bg-[#FDF2C0] border-[#E3C751] text-xs font-bold text-foreground h-auto"
                 >
                   {ues.length} UE suivies
                 </Badge>
@@ -498,18 +500,18 @@ export default function TableauDeBordPage() {
                     href={`/renforcement/ue/${ue.code}`}
                     className="rounded-2xl bg-white p-4 space-y-2 hover:shadow-xs transition-shadow"
                   >
-                    <p className="text-[10px] font-mono font-bold text-[#6E6B65]">
+                    <p className="text-[10px] font-mono font-bold text-muted-foreground">
                       {ue.code} · UE
                     </p>
-                    <h3 className="text-xs font-extrabold text-[#141413] leading-snug">
+                    <h3 className="text-xs font-extrabold text-foreground leading-snug">
                       {ue.title}
                     </h3>
                     <Progress
                       value={pct}
-                      trackClassName="h-1.5 bg-[#EFECE6]"
+                      trackClassName="h-1.5 bg-muted"
                       indicatorClassName="bg-[#FF5218]"
                     />
-                    <p className="text-[11px] text-[#6E6B65] tabular-nums">
+                    <p className="text-[11px] text-muted-foreground tabular-nums">
                       {pct} % {ue.examPrepReady ? '· Prépa examen prête' : ''}
                     </p>
                   </Link>
@@ -531,10 +533,10 @@ export default function TableauDeBordPage() {
 
         {/* Bottom Split: Mes cours + Classement de la semaine */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <Card className="lg:col-span-7 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="lg:col-span-7 rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-extrabold text-[#141413]">Mes cours</h2>
+                <h2 className="text-base font-extrabold text-foreground">Mes cours</h2>
                 <Tabs
                   value={courseFilter}
                   onValueChange={(value) => {
@@ -543,22 +545,22 @@ export default function TableauDeBordPage() {
                     }
                   }}
                 >
-                  <TabsList className="inline-flex !h-8 items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+                  <TabsList className="inline-flex !h-8 items-center gap-1 p-1 rounded-xl bg-muted">
                     <TabsTrigger
                       value="en_cours"
-                      className="px-3 py-0.5 rounded-lg text-[11px] font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                      className="px-3 py-0.5 rounded-lg text-[11px] font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
                     >
                       En cours
                     </TabsTrigger>
                     <TabsTrigger
                       value="termines"
-                      className="px-3 py-0.5 rounded-lg text-[11px] font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                      className="px-3 py-0.5 rounded-lg text-[11px] font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
                     >
                       Terminés
                     </TabsTrigger>
                     <TabsTrigger
                       value="tous"
-                      className="px-3 py-0.5 rounded-lg text-[11px] font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                      className="px-3 py-0.5 rounded-lg text-[11px] font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
                     >
                       Tous
                     </TabsTrigger>
@@ -567,11 +569,11 @@ export default function TableauDeBordPage() {
               </div>
 
               {myCourses.length === 0 ? (
-                <div className="rounded-xl bg-[#FAF8F5] border border-dashed border-[#DFDBD2] p-6 text-center space-y-3">
-                  <p className="text-sm font-bold text-[#141413]">
+                <div className="rounded-xl bg-background border border-dashed border-input p-6 text-center space-y-3">
+                  <p className="text-sm font-bold text-foreground">
                     Aucun cours commencé pour le moment
                   </p>
-                  <p className="text-xs text-[#6E6B65] max-w-sm mx-auto">
+                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
                     Parcours le catalogue pour démarrer ta première formation ou ajoute des cours à
                     tes favoris.
                   </p>
@@ -588,11 +590,11 @@ export default function TableauDeBordPage() {
                   </Button>
                 </div>
               ) : filteredMyCourses.length === 0 ? (
-                <p className="text-xs text-[#6E6B65] py-4">
+                <p className="text-xs text-muted-foreground py-4">
                   Aucun cours dans cet onglet — continue ta progression !
                 </p>
               ) : (
-                <div className="divide-y divide-[#F1EFEA]">
+                <div className="divide-y divide-border">
                   {filteredMyCourses.map((c) => {
                     const pct = progressByCourseId[c.id] ?? 0;
                     const customHex = normalizeHexColor(c.coverColor);
@@ -605,11 +607,13 @@ export default function TableauDeBordPage() {
                       >
                         <div className="flex items-center gap-3.5 min-w-0 flex-1">
                           {c.coverImageUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
+                            <Image
                               src={c.coverImageUrl}
                               alt={c.title}
-                              className="w-10 h-10 rounded-xl object-cover shrink-0 border border-[#E8E5DE]"
+                              width={40}
+                              height={40}
+                              unoptimized={!isNextImageOptimizable(c.coverImageUrl)}
+                              className="w-10 h-10 rounded-xl object-cover shrink-0 border border-border"
                             />
                           ) : (
                             <span
@@ -617,7 +621,7 @@ export default function TableauDeBordPage() {
                                 customHex
                                   ? customDark
                                     ? 'text-white'
-                                    : 'text-[#141413]'
+                                    : 'text-foreground'
                                   : c.accentVariant === 'orange'
                                     ? 'bg-[#FF5218] text-[#141413]'
                                     : c.accentVariant === 'dark'
@@ -626,7 +630,7 @@ export default function TableauDeBordPage() {
                                         ? 'bg-[#FCE068] text-[#141413]'
                                         : c.accentVariant === 'peach'
                                           ? 'bg-[#FCE4DB] text-[#141413]'
-                                          : 'bg-[#EFECE6] text-[#141413]'
+                                          : 'bg-muted text-foreground'
                               }`}
                               style={customHex ? { backgroundColor: customHex } : undefined}
                             >
@@ -634,17 +638,17 @@ export default function TableauDeBordPage() {
                             </span>
                           )}
                           <div className="min-w-0 flex-1 space-y-1.5">
-                            <p className="text-xs sm:text-sm font-bold text-[#141413] truncate group-hover:text-[#FF5218]">
+                            <p className="text-xs sm:text-sm font-bold text-foreground truncate group-hover:text-[#FF5218]">
                               {c.title}
                             </p>
                             <div className="flex items-center gap-2.5">
                               <Progress
                                 value={pct}
                                 className="flex-1 max-w-[180px]"
-                                trackClassName="h-1.5 bg-[#EFECE6]"
+                                trackClassName="h-1.5 bg-muted"
                                 indicatorClassName="bg-[#FF5218]"
                               />
-                              <span className="text-[11px] font-mono text-[#6E6B65] tabular-nums">
+                              <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
                                 {pct} %
                               </span>
                             </div>
@@ -652,7 +656,7 @@ export default function TableauDeBordPage() {
                         </div>
                         <Badge
                           variant="outline"
-                          className="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border-[#E8E5DE] text-[11px] font-semibold text-[#6E6B65] shrink-0 h-auto"
+                          className="px-2.5 py-1 rounded-lg bg-background border-border text-[11px] font-semibold text-muted-foreground shrink-0 h-auto"
                         >
                           {pct === 100 ? 'Terminé' : pct > 0 ? 'En cours' : 'À commencer'}
                         </Badge>
@@ -664,14 +668,14 @@ export default function TableauDeBordPage() {
             </CardContent>
           </Card>
 
-          <Card className="lg:col-span-5 rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="lg:col-span-5 rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-5 space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-extrabold text-[#141413]">
+                  <h2 className="text-base font-extrabold text-foreground">
                     Classement de la semaine
                   </h2>
-                  <p className="text-xs text-[#6E6B65] mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5">
                     {resumeCourse?.title ?? 'Progresse dans un cours pour grimper'}
                   </p>
                 </div>
@@ -684,11 +688,11 @@ export default function TableauDeBordPage() {
               </div>
 
               {liveLeaderboard === undefined ? (
-                <p className="text-xs text-[#6E6B65] py-4">
+                <p className="text-xs text-muted-foreground py-4">
                   Chargement du classement…
                 </p>
               ) : leaderboard.length === 0 ? (
-                <p className="text-xs text-[#6E6B65] py-4">
+                <p className="text-xs text-muted-foreground py-4">
                   Aucun score cette semaine pour le moment. Termine une leçon ou un quiz pour
                   ouvrir le classement !
                 </p>
@@ -702,7 +706,7 @@ export default function TableauDeBordPage() {
                       }`}
                     >
                       <span className="flex items-center gap-3 min-w-0">
-                        <span className="font-mono text-[#6E6B65] w-4 tabular-nums shrink-0">
+                        <span className="font-mono text-muted-foreground w-4 tabular-nums shrink-0">
                           {row.rank}
                         </span>
                         <span className={`truncate ${row.isCurrentUser ? 'font-extrabold' : ''}`}>
@@ -717,7 +721,7 @@ export default function TableauDeBordPage() {
                 </div>
               )}
 
-              <p className="text-[11px] text-[#6E6B65] leading-relaxed">
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
                 {leaderboard.length === 0
                   ? 'Le classement se met à jour automatiquement à chaque XP gagné.'
                   : nextHigherEntry

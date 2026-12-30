@@ -62,7 +62,7 @@ export default function BlogPage() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+    <div className="min-h-screen flex flex-col bg-background">
       <Navbar />
 
       <main className="flex-1 max-w-[1140px] w-full mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-10">
@@ -71,10 +71,10 @@ export default function BlogPage() {
           <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
             LE BLOG
           </p>
-          <h1 className="text-3xl sm:text-[42px] font-extrabold tracking-tight text-[#141413]">
+          <h1 className="text-3xl sm:text-[42px] font-extrabold tracking-tight text-foreground">
             Apprendre la tech, <span className="highlight-yellow">pas à pas</span>.
           </h1>
-          <p className="text-sm sm:text-base text-[#6E6B65]">
+          <p className="text-sm sm:text-base text-muted-foreground">
             Tutoriels, plans d&apos;apprentissage et conseils de carrière : des articles courts
             écrits par les développeurs de l&apos;équipe Learnity.
           </p>
@@ -94,7 +94,7 @@ export default function BlogPage() {
                 className={`h-10 sm:h-9 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-[#141413] text-white hover:bg-[#2A2926]'
-                    : 'bg-white border-[#D8D4CC] text-[#3D3B37] hover:border-[#141413] hover:bg-white'
+                    : 'bg-white border-input text-[#3D3B37] hover:border-[#141413] hover:bg-white'
                 }`}
               >
                 {cat}
@@ -107,14 +107,14 @@ export default function BlogPage() {
         {featured && activeCategory === 'Tous' && (
           <Link
             href={`/blog/${featured.slug}`}
-            className="group grid grid-cols-1 md:grid-cols-12 rounded-3xl overflow-hidden border border-[#E8E5DE]"
+            className="group grid grid-cols-1 md:grid-cols-12 rounded-3xl overflow-hidden border border-border"
           >
             <div className="md:col-span-5 bg-[#FF5218] relative min-h-[128px] sm:min-h-[210px] p-6 sm:p-8 flex items-end justify-start">
               <div
                 className="absolute top-5 right-5 sm:top-6 sm:right-6 w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-[#141413]"
                 aria-hidden="true"
               />
-              <span className="font-sans font-extrabold text-[52px] sm:text-[84px] leading-none text-[#141413]">
+              <span className="font-sans font-extrabold text-[52px] sm:text-[84px] leading-none text-foreground">
                 {featuredNumber}
               </span>
             </div>
@@ -137,7 +137,7 @@ export default function BlogPage() {
             <Link
               key={post.id}
               href={`/blog/${post.slug}`}
-              className="group rounded-2xl bg-white border border-[#E8E5DE] hover:border-[#141413] transition-all flex flex-col overflow-hidden"
+              className="group rounded-2xl bg-white border border-border hover:border-[#141413] transition-all flex flex-col overflow-hidden"
             >
               <CourseArtwork
                 variant={post.accentVariant}
@@ -148,15 +148,15 @@ export default function BlogPage() {
                 <div className="space-y-2">
                   <Badge
                     variant="secondary"
-                    className="h-auto px-2.5 py-0.5 rounded bg-[#F1EFEA] text-[11px] font-semibold text-[#5C5953]"
+                    className="h-auto px-2.5 py-0.5 rounded bg-muted text-[11px] font-semibold text-[#5C5953]"
                   >
                     {post.category}
                   </Badge>
-                  <h2 className="text-base font-extrabold text-[#141413] leading-snug group-hover:text-[#FF5218] transition-colors">
+                  <h2 className="text-base font-extrabold text-foreground leading-snug group-hover:text-[#FF5218] transition-colors">
                     {post.title}
                   </h2>
                 </div>
-                <p className="text-xs text-[#6E6B65]">{post.readTime}</p>
+                <p className="text-xs text-muted-foreground">{post.readTime}</p>
               </div>
             </Link>
           ))}

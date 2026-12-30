@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery } from 'convex/react';
@@ -11,19 +12,12 @@ import {
   BookOpen,
   CheckCircle2,
   Cloud,
-  Code2,
   FileText,
-  FolderGit2,
-  ImagePlus,
   Layers,
   Loader2,
-  Plus,
-  RefreshCw,
   Scissors,
   Sparkles,
-  Trash2,
   Upload,
-  X,
 } from 'lucide-react';
 import { useAppState } from '@/components/providers/AppProvider';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
@@ -34,108 +28,32 @@ import type { CourseKind, CourseLevel, UeDirectoryItem } from '@/lib/core/types'
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
+  compressImageToDataUrl,
+  createEmptyChapter,
+  type ManualChapterDraft,
+  type StoredPdfEntry,
+  type UploadedResourceMeta,
+} from './pdf-import-helpers';
 
-interface UploadedResourceMeta {
-  storedFileName: string;
-  fileUrl: string;
-  fileName: string;
-  sizeLabel: string;
-  sizeBytes: number;
-}
-
-interface StoredPdfEntry {
-  fileUrl: string;
-  title: string;
-  fileName: string;
-  size: string;
-  courseTitle: string;
-  courseId: string;
-  isConvex: boolean;
-}
-
-interface ManualChapterDraft {
-  id: string;
-  code: string;
-  title: string;
-  description: string;
-  duration: string;
-  contentMarkdown: string;
-  illustrationUrl: string;
-  illustrationCaption: string;
-  hasAtelier: boolean;
-  atelierTitle: string;
-  atelierContent: string;
-  hasAuditIa: boolean;
-  auditPrompt: string;
-  auditHint: string;
-  auditSolution: string;
-}
+const StoredPdfsPanel = dynamic(
+  () => import('./pdf-import/StoredPdfsPanel').then((m) => m.StoredPdfsPanel),
+  { ssr: false }
+);
+const AiReviewPanel = dynamic(
+  () => import('./pdf-import/AiReviewPanel').then((m) => m.AiReviewPanel),
+  { ssr: false }
+);
+const ManualImportPanel = dynamic(
+  () => import('./pdf-import/ManualImportPanel').then((m) => m.ManualImportPanel),
+  { ssr: false }
+);
 
 interface PdfCourseImportWorkspaceProps {
   initialKind: CourseKind;
   defaultTargetCourseId?: string;
   ueOptions?: UeDirectoryItem[];
-}
-
-function createEmptyChapter(index: number): ManualChapterDraft {
-  return {
-    id: `mch_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 6)}`,
-    code: `CH${index}`,
-    title: '',
-    description: '',
-    duration: '12 min',
-    contentMarkdown: '',
-    illustrationUrl: '',
-    illustrationCaption: '',
-    hasAtelier: false,
-    atelierTitle: '',
-    atelierContent: '',
-    hasAuditIa: false,
-    auditPrompt: '',
-    auditHint: '',
-    auditSolution: '',
-  };
-}
-
-function compressImageToDataUrl(file: File, maxWidth = 1280, quality = 0.78): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Impossible de lire l'image."));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Format image non supporté.'));
-      img.onload = () => {
-        const scale = Math.min(1, maxWidth / Math.max(1, img.width));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(String(reader.result));
-          return;
-        }
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
 }
 
 export function PdfCourseImportWorkspace({
@@ -787,20 +705,20 @@ export function PdfCourseImportWorkspace({
         <div className="space-y-1.5">
           <Link
             href={backHref}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6E6B65] hover:text-[#141413] transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Retour
           </Link>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-extrabold tracking-tight text-[#141413]">
+            <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
               Importer ou découper un cours
             </h1>
             <Badge className="bg-[#FFF2EC] text-[#C2410C] border border-[#FFD6C4] text-[10px] font-bold uppercase tracking-wider rounded-md">
               Gemini · Secours Groq · Convex
             </Badge>
           </div>
-          <p className="text-sm text-[#6E6B65]">
+          <p className="text-sm text-muted-foreground">
             Importe un PDF avec l&apos;IA, relance l&apos;IA sur un PDF déjà stocké dans Convex, ou
             découpe tes leçons manuellement avec tes propres illustrations.
           </p>
@@ -808,7 +726,7 @@ export function PdfCourseImportWorkspace({
 
         {/* Course kind switcher */}
         {!defaultTargetCourseId && (
-          <div className="flex items-center gap-1.5 rounded-xl bg-white border border-[#E8E5DE] p-1">
+          <div className="flex items-center gap-1.5 rounded-xl bg-white border border-border p-1">
             <button
               type="button"
               onClick={() => {
@@ -818,7 +736,7 @@ export function PdfCourseImportWorkspace({
               className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                 kind === 'training'
                   ? 'bg-[#141413] text-white'
-                  : 'text-[#6E6B65] hover:text-[#141413]'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               Formation
@@ -832,7 +750,7 @@ export function PdfCourseImportWorkspace({
               className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                 kind === 'reinforcement'
                   ? 'bg-[#141413] text-white'
-                  : 'text-[#6E6B65] hover:text-[#141413]'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               Renforcement UE
@@ -843,7 +761,7 @@ export function PdfCourseImportWorkspace({
 
       {/* Mode Switcher */}
       {step !== 'importing' && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] p-1.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-2xl bg-background border border-border p-1.5">
           <button
             type="button"
             onClick={() => {
@@ -852,8 +770,8 @@ export function PdfCourseImportWorkspace({
             }}
             className={`h-11 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
               importMode === 'ai'
-                ? 'bg-white text-[#141413] shadow-xs border border-[#E8E5DE]'
-                : 'text-[#6E6B65] hover:text-[#141413]'
+                ? 'bg-card dark:bg-secondary text-foreground shadow-xs border border-border'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             <Sparkles className="w-4 h-4 text-[#FF5218]" />
@@ -867,8 +785,8 @@ export function PdfCourseImportWorkspace({
             }}
             className={`h-11 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
               importMode === 'stored'
-                ? 'bg-white text-[#141413] shadow-xs border border-[#E8E5DE]'
-                : 'text-[#6E6B65] hover:text-[#141413]'
+                ? 'bg-card dark:bg-secondary text-foreground shadow-xs border border-border'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             <Cloud className="w-4 h-4 text-[#1D9A56]" />
@@ -879,18 +797,18 @@ export function PdfCourseImportWorkspace({
             onClick={switchToManualFallback}
             className={`h-11 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
               importMode === 'manual'
-                ? 'bg-white text-[#141413] shadow-xs border border-[#E8E5DE]'
-                : 'text-[#6E6B65] hover:text-[#141413]'
+                ? 'bg-card dark:bg-secondary text-foreground shadow-xs border border-border'
+                : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Scissors className="w-4 h-4 text-[#141413]" />
+            <Scissors className="w-4 h-4 text-foreground" />
             Découpage manuel (sans IA)
           </button>
         </div>
       )}
 
       {errorMsg && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700 space-y-2.5">
+        <div className="rounded-2xl border border-danger-border bg-danger-subtle px-4 py-3 text-xs font-medium text-danger-foreground space-y-2.5">
           <p className="break-words">{errorMsg}</p>
           {importMode !== 'manual' && (
             <Button
@@ -898,7 +816,7 @@ export function PdfCourseImportWorkspace({
               variant="outline"
               size="sm"
               onClick={switchToManualFallback}
-              className="h-8 rounded-lg border-red-300 bg-white text-[11px] font-bold text-[#141413] hover:bg-red-50 gap-1.5 cursor-pointer"
+              className="h-8 rounded-lg border-danger-border bg-card text-[11px] font-bold text-foreground hover:bg-danger-subtle gap-1.5 cursor-pointer"
             >
               <Scissors className="w-3.5 h-3.5 text-[#FF5218]" />
               Passer en découpage manuel
@@ -909,105 +827,17 @@ export function PdfCourseImportWorkspace({
 
       {/* ================== STORED CONVEX PDFS TAB ================== */}
       {importMode === 'stored' && step !== 'importing' && (
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white shadow-none ring-0 py-0">
-          <CardContent className="p-6 space-y-4">
-            <div className="space-y-1">
-              <h2 className="text-base font-extrabold text-[#141413]">
-                Relancer l&apos;IA depuis un PDF déjà enregistré
-              </h2>
-              <p className="text-xs text-[#6E6B65]">
-                Sélectionne un PDF déjà présent dans tes cours (Convex `_storage`) pour
-                analyser son sommaire et régénérer ou enrichir des chapitres sans le ré-uploader.
-              </p>
-            </div>
-
-            {convexPdfs === undefined && rawStoragePdfs === undefined ? (
-              <div className="rounded-2xl border border-dashed border-[#D8D4CC] bg-[#FAF8F5] p-10 text-center space-y-2">
-                <Loader2 className="w-8 h-8 text-[#B5B0A6] mx-auto animate-spin" />
-                <p className="text-sm font-bold text-[#141413]">Synchronisation avec Convex…</p>
-              </div>
-            ) : storedPdfs.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#D8D4CC] bg-[#FAF8F5] p-10 text-center space-y-2">
-                <Cloud className="w-8 h-8 text-[#B5B0A6] mx-auto" />
-                <p className="text-sm font-bold text-[#141413]">
-                  Aucun PDF enregistré pour le moment
-                </p>
-                <p className="text-xs text-[#6E6B65]">
-                  Importe d&apos;abord un PDF dans l&apos;onglet « Import IA (nouveau PDF) » : il
-                  sera sauvegardé dans Convex et apparaîtra automatiquement ici.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {storedPdfs.map((entry, idx) => {
-                  const busy = analyzingUrl === entry.fileUrl;
-                  return (
-                    <div
-                      key={entry.fileUrl}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-4"
-                    >
-                      <div className="flex items-start gap-3 min-w-0 flex-1">
-                        <div className="w-10 h-10 rounded-xl bg-white border border-[#E8E5DE] flex items-center justify-center shrink-0">
-                          <FileText className="w-5 h-5 text-[#FF5218]" />
-                        </div>
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-sm font-bold text-[#141413] truncate">
-                              {entry.fileName}
-                            </p>
-                            {entry.isConvex && (
-                              <Badge className="bg-[#EAF7EF] text-[#15803D] border border-[#BBF7D0] text-[10px] font-bold gap-1">
-                                <Cloud className="w-3 h-3" />
-                                Convex
-                              </Badge>
-                            )}
-                          </div>
-                          <p className="text-xs text-[#6E6B65] truncate">
-                            {entry.size} · Associé à « {entry.courseTitle} »
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <a
-                          href={entry.fileUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="px-3 h-9 rounded-xl border border-[#D8D4CC] bg-white hover:bg-[#FAF8F5] text-xs font-bold text-[#141413] inline-flex items-center"
-                        >
-                          Ouvrir
-                        </a>
-                        <Button
-                          type="button"
-                          disabled={Boolean(analyzingUrl)}
-                          onClick={() => handleAnalyzeStoredPdf(entry)}
-                          className="h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold gap-1.5 cursor-pointer"
-                        >
-                          {busy ? (
-                            <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              Analyse…
-                            </>
-                          ) : (
-                            <>
-                              <RefreshCw className="w-3.5 h-3.5" />
-                              Relancer l&apos;IA
-                            </>
-                          )}
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        <StoredPdfsPanel
+          loading={convexPdfs === undefined && rawStoragePdfs === undefined}
+          storedPdfs={storedPdfs}
+          analyzingUrl={analyzingUrl}
+          onAnalyzeStoredPdf={handleAnalyzeStoredPdf}
+        />
       )}
 
       {/* ================== AI MODE: STEP 1 UPLOAD ================== */}
       {importMode === 'ai' && step === 'upload' && (
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white shadow-none ring-0 py-0">
+        <Card className="rounded-2xl border border-border bg-white shadow-none ring-0 py-0">
           <CardContent className="p-6 space-y-5">
             <input
               ref={fileInputRef}
@@ -1034,7 +864,7 @@ export function PdfCourseImportWorkspace({
                   ? 'border-[#FF5218] bg-[#FFF6F2]'
                   : selectedFile
                     ? 'border-[#28A766] bg-[#F2FBF6]'
-                    : 'border-[#D8D4CC] bg-[#FAF8F5] hover:border-[#141413]'
+                    : 'border-input bg-background hover:border-[#141413]'
               }`}
             >
               {selectedFile ? (
@@ -1042,20 +872,20 @@ export function PdfCourseImportWorkspace({
                   <div className="w-12 h-12 rounded-2xl bg-[#EAF7EF] text-[#1D9A56] flex items-center justify-center mx-auto">
                     <FileText className="w-6 h-6" />
                   </div>
-                  <p className="text-base font-bold text-[#141413]">{selectedFile.name}</p>
-                  <p className="text-xs text-[#6E6B65]">
+                  <p className="text-base font-bold text-foreground">{selectedFile.name}</p>
+                  <p className="text-xs text-muted-foreground">
                     {(selectedFile.size / (1024 * 1024)).toFixed(2)} Mo · Cliquer pour remplacer
                   </p>
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  <div className="w-12 h-12 rounded-2xl bg-white border border-[#E8E5DE] text-[#FF5218] flex items-center justify-center mx-auto">
+                  <div className="w-12 h-12 rounded-2xl bg-white border border-border text-[#FF5218] flex items-center justify-center mx-auto">
                     <Upload className="w-6 h-6" />
                   </div>
-                  <p className="text-base font-bold text-[#141413]">
+                  <p className="text-base font-bold text-foreground">
                     Dépose ton PDF de cours ici ou clique pour parcourir
                   </p>
-                  <p className="text-xs text-[#6E6B65]">
+                  <p className="text-xs text-muted-foreground">
                     PDF jusqu&apos;à 25 Mo · Stocké automatiquement dans Convex `_storage`
                   </p>
                 </div>
@@ -1063,30 +893,30 @@ export function PdfCourseImportWorkspace({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <div className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-4 space-y-1">
-                <p className="font-bold text-[#141413] flex items-center gap-1.5">
+              <div className="rounded-xl bg-background border border-border p-4 space-y-1">
+                <p className="font-bold text-foreground flex items-center gap-1.5">
                   <Layers className="w-4 h-4 text-[#FF5218]" />
                   Double moteur IA
                 </p>
-                <p className="text-[#6E6B65] leading-relaxed">
+                <p className="text-muted-foreground leading-relaxed">
                   Gemini multimodal en priorité, puis `unpdf` + Groq automatiquement en secours.
                 </p>
               </div>
-              <div className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-4 space-y-1">
-                <p className="font-bold text-[#141413] flex items-center gap-1.5">
+              <div className="rounded-xl bg-background border border-border p-4 space-y-1">
+                <p className="font-bold text-foreground flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-[#1D9A56]" />
                   Stocké dans Convex
                 </p>
-                <p className="text-[#6E6B65] leading-relaxed">
+                <p className="text-muted-foreground leading-relaxed">
                   Le cours, les quiz, les illustrations et le PDF brut sont synchronisés en BDD.
                 </p>
               </div>
-              <div className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-4 space-y-1">
-                <p className="font-bold text-[#141413] flex items-center gap-1.5">
-                  <BookOpen className="w-4 h-4 text-[#141413]" />
+              <div className="rounded-xl bg-background border border-border p-4 space-y-1">
+                <p className="font-bold text-foreground flex items-center gap-1.5">
+                  <BookOpen className="w-4 h-4 text-foreground" />
                   Créé en Brouillon
                 </p>
-                <p className="text-[#6E6B65] leading-relaxed">
+                <p className="text-muted-foreground leading-relaxed">
                   Tu relis, ajoutes tes illustrations et publies quand le rendu te convient.
                 </p>
               </div>
@@ -1098,7 +928,7 @@ export function PdfCourseImportWorkspace({
                 variant="outline"
                 onClick={() => router.push(backHref)}
                 disabled={analyzing}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                className="rounded-xl border-input text-xs font-bold cursor-pointer"
               >
                 Annuler
               </Button>
@@ -1127,395 +957,53 @@ export function PdfCourseImportWorkspace({
 
       {/* ================== AI MODE: STEP 2 REVIEW ================== */}
       {importMode === 'ai' && step === 'review' && plan && (
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white shadow-none ring-0 py-0">
-          <CardContent className="p-6 space-y-5">
-            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] px-4 py-3 text-xs">
-              <Badge variant="secondary" className="bg-white border border-[#E8E5DE] text-[#141413] font-bold">
-                {plan.totalPages} pages
-              </Badge>
-              <Badge variant="secondary" className="bg-white border border-[#E8E5DE] text-[#141413] font-bold">
-                {plan.chapters.length} chapitres
-              </Badge>
-              {storedPdfSource && (
-                <Badge className="bg-[#EAF7EF] text-[#15803D] border border-[#BBF7D0] font-bold gap-1">
-                  <Cloud className="w-3 h-3" />
-                  Source : {storedPdfSource.fileName}
-                </Badge>
-              )}
-              {plan.detectedAtelierCount > 0 && (
-                <Badge variant="secondary" className="bg-[#FFF2EC] text-[#C2410C] font-bold">
-                  {plan.detectedAtelierCount} ateliers
-                </Badge>
-              )}
-              {plan.detectedAuditCount > 0 && (
-                <Badge variant="secondary" className="bg-amber-50 text-amber-800 font-bold">
-                  {plan.detectedAuditCount} audits IA
-                </Badge>
-              )}
-              {plan.detectedQuizCount > 0 && (
-                <Badge variant="secondary" className="bg-[#EAF7EF] text-[#1D9A56] font-bold">
-                  {plan.detectedQuizCount} quiz
-                </Badge>
-              )}
-            </div>
-
-            {existingCourses.length > 0 && (
-              <div className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-4 space-y-3">
-                <Label className="text-xs font-extrabold text-[#141413]">
-                  Destination de l&apos;import
-                </Label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setDestinationMode('new')}
-                    className={`text-left px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
-                      destinationMode === 'new'
-                        ? 'bg-white border-[#141413] text-[#141413]'
-                        : 'bg-transparent border-[#E8E5DE] text-[#6E6B65]'
-                    }`}
-                  >
-                    Créer un nouveau cours
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDestinationMode('existing');
-                      if (!targetCourseId && existingCourses[0]) {
-                        setTargetCourseId(existingCourses[0].id);
-                      }
-                    }}
-                    className={`text-left px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
-                      destinationMode === 'existing'
-                        ? 'bg-white border-[#FF5218] text-[#141413]'
-                        : 'bg-transparent border-[#E8E5DE] text-[#6E6B65]'
-                    }`}
-                  >
-                    Ajouter à un cours existant
-                  </button>
-                </div>
-
-                {destinationMode === 'existing' && (
-                  <Select
-                    value={selectedTargetCourse?.id ?? ''}
-                    onValueChange={(v) => {
-                      if (v) setTargetCourseId(v);
-                    }}
-                  >
-                    <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs font-semibold">
-                      <SelectValue>
-                        {selectedTargetCourse
-                          ? `${selectedTargetCourse.title} (${selectedTargetCourse.chapters.length} ch.)`
-                          : 'Sélectionner un cours'}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                      {existingCourses.map((c) => (
-                        <SelectItem key={c.id} value={c.id} className="text-xs">
-                          {c.title} ({c.chapters.length} chapitres)
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </div>
-            )}
-
-            {destinationMode === 'new' && (
-              <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Titre du cours</Label>
-                  <Input
-                    value={plan.title}
-                    onChange={(e) => setPlan({ ...plan, title: e.target.value })}
-                    className="h-10 rounded-xl border-[#D8D4CC] text-sm font-semibold"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Sous-titre</Label>
-                  <Textarea
-                    value={plan.subtitle}
-                    onChange={(e) => setPlan({ ...plan, subtitle: e.target.value })}
-                    rows={2}
-                    className="rounded-xl border-[#D8D4CC] text-xs"
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">Domaine</Label>
-                    <Select
-                      value={plan.domain}
-                      onValueChange={(v) => {
-                        if (v) setPlan({ ...plan, domain: v });
-                      }}
-                    >
-                      <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                        <SelectValue>{plan.domain}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                        {Array.from(
-                          new Set([plan.domain, ...categories.map((c) => c.domain)])
-                        ).map((dom) => (
-                          <SelectItem key={dom} value={dom} className="text-xs">
-                            {dom}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">Technologie</Label>
-                    <Input
-                      value={plan.technology}
-                      onChange={(e) => setPlan({ ...plan, technology: e.target.value })}
-                      className="h-9 rounded-xl border-[#D8D4CC] text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">Niveau</Label>
-                    <Select
-                      value={plan.level}
-                      onValueChange={(v) => {
-                        if (v) setPlan({ ...plan, level: v as CourseLevel });
-                      }}
-                    >
-                      <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                        <SelectValue>{plan.level}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                        <SelectItem value="Débutant" className="text-xs">Débutant</SelectItem>
-                        <SelectItem value="Intermédiaire" className="text-xs">Intermédiaire</SelectItem>
-                        <SelectItem value="Avancé" className="text-xs">Avancé</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-[#141413]">
-                  Découpage des chapitres
-                </Label>
-                <Select
-                  value={splitMode}
-                  onValueChange={(v) => {
-                    if (v === 'two_lessons' || v === 'one_lesson') setSplitMode(v);
-                  }}
-                >
-                  <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                    <SelectValue>
-                      {splitMode === 'two_lessons'
-                        ? '2 leçons / chapitre (Cours + Atelier & Audit)'
-                        : '1 leçon complète / chapitre'}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                    <SelectItem value="two_lessons" className="text-xs">
-                      2 leçons / chapitre (Cours + Atelier &amp; Audit)
-                    </SelectItem>
-                    <SelectItem value="one_lesson" className="text-xs">
-                      1 leçon complète / chapitre
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {destinationMode === 'new' &&
-                (kind === 'reinforcement' ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold text-[#141413]">Code UE</Label>
-                      <Input
-                        value={ueCode}
-                        onChange={(e) => setUeCode(e.target.value)}
-                        className="h-9 rounded-xl border-[#D8D4CC] text-xs"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold text-[#141413]">Semestre</Label>
-                      <Input
-                        value={semester}
-                        onChange={(e) => setSemester(e.target.value)}
-                        className="h-9 rounded-xl border-[#D8D4CC] text-xs"
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">
-                      Prix accès à vie (FCFA)
-                    </Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      step={500}
-                      value={priceFcfa}
-                      onChange={(e) => setPriceFcfa(Math.max(0, Number(e.target.value) || 0))}
-                      className="h-9 rounded-xl border-[#D8D4CC] text-xs"
-                    />
-                  </div>
-                ))}
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold text-[#141413]">
-                Chapitres détectés ({plan.chapters.length})
-              </Label>
-              <div className="space-y-2">
-                {plan.chapters.map((ch, idx) => (
-                  <div
-                    key={`${ch.code}-${idx}`}
-                    className="flex items-center gap-2 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-2.5"
-                  >
-                    <span className="px-2 py-0.5 rounded-md bg-[#141413] text-white text-[10px] font-bold shrink-0">
-                      {ch.code}
-                    </span>
-                    <Input
-                      value={ch.title}
-                      onChange={(e) => updateChapterTitle(idx, e.target.value)}
-                      className="h-8 bg-white border-[#E8E5DE] rounded-lg text-xs font-semibold flex-1"
-                    />
-                    <span className="text-[10px] font-semibold text-[#6E6B65] shrink-0">
-                      p.{ch.pageStart}
-                      {ch.pageEnd > ch.pageStart ? `–${ch.pageEnd}` : ''}
-                    </span>
-                    {plan.chapters.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => removeChapter(idx)}
-                        className="h-7 w-7 text-[#6E6B65] hover:text-red-600 cursor-pointer shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Optional: Auto-generate Practice Exercises & Final Project */}
-            <div className="rounded-2xl border border-[#E8E5DE] bg-[#FAF8F5] p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="space-y-0.5">
-                  <p className="text-xs font-extrabold text-[#141413] flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#FF5218]" />
-                    Automatisation Pratique (optionnel)
-                  </p>
-                  <p className="text-[11px] text-[#6E6B65]">
-                    Génère automatiquement des exercices et/ou un projet guidé en brouillon, liés à ce cours et pré-certifiés Red/Green.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="flex items-center justify-between gap-3 rounded-xl border border-[#E8E5DE] bg-white px-3 py-2.5 cursor-pointer">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Code2 className="w-4 h-4 text-[#FF5218] shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#141413]">Exercices pratiques</p>
-                      <p className="text-[10px] text-[#6E6B65]">Code + tests auto-certifiés</p>
-                    </div>
-                  </div>
-                  <Switch
-                    checked={autoGenExercises}
-                    onCheckedChange={setAutoGenExercises}
-                  />
-                </label>
-
-                <label className="flex items-center justify-between gap-3 rounded-xl border border-[#E8E5DE] bg-white px-3 py-2.5 cursor-pointer">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <FolderGit2 className="w-4 h-4 text-[#FF5218] shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#141413]">1 Projet guidé final</p>
-                      <p className="text-[10px] text-[#6E6B65]">Projet complet lié au cours</p>
-                    </div>
-                  </div>
-                  <Switch
-                    checked={autoGenProject}
-                    onCheckedChange={setAutoGenProject}
-                  />
-                </label>
-              </div>
-
-              {(autoGenExercises || autoGenProject) && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div className="space-y-1">
-                    <Label className="text-[11px] font-semibold text-[#6E6B65]">
-                      Langage principal des exercices
-                    </Label>
-                    <select
-                      value={autoGenLang}
-                      onChange={(e) => setAutoGenLang(e.target.value as CodeLanguage)}
-                      className="w-full h-8 rounded-lg border border-[#D8D4CC] bg-white px-2.5 text-xs font-semibold text-[#141413]"
-                    >
-                      <option value="javascript">JavaScript</option>
-                      <option value="typescript">TypeScript</option>
-                      <option value="html">HTML / CSS</option>
-                      <option value="css">CSS</option>
-                    </select>
-                  </div>
-                  {autoGenExercises && (
-                    <div className="space-y-1">
-                      <Label className="text-[11px] font-semibold text-[#6E6B65]">
-                        Nombre d’exercices à générer
-                      </Label>
-                      <select
-                        value={autoGenCount}
-                        onChange={(e) => setAutoGenCount(Number(e.target.value))}
-                        className="w-full h-8 rounded-lg border border-[#D8D4CC] bg-white px-2.5 text-xs font-semibold text-[#141413]"
-                      >
-                        {[1, 2, 3, 4, 5].map((n) => (
-                          <option key={n} value={n}>
-                            {n} exercice{n > 1 ? 's' : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setStep('upload')}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
-              >
-                ← Changer de source
-              </Button>
-              <Button
-                type="button"
-                onClick={handleConfirmImport}
-                disabled={!plan.title.trim() || plan.chapters.length === 0}
-                className="rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold gap-2 px-5 h-10 cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4" />
-                {destinationMode === 'existing'
-                  ? 'Ajouter ce tome au cours'
-                  : 'Importer et structurer le cours'}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <AiReviewPanel
+          plan={plan}
+          setPlan={setPlan}
+          storedPdfSource={storedPdfSource}
+          kind={kind}
+          existingCourses={existingCourses}
+          selectedTargetCourse={selectedTargetCourse}
+          categories={categories}
+          destinationMode={destinationMode}
+          setDestinationMode={setDestinationMode}
+          targetCourseId={targetCourseId}
+          setTargetCourseId={setTargetCourseId}
+          splitMode={splitMode}
+          setSplitMode={setSplitMode}
+          priceFcfa={priceFcfa}
+          setPriceFcfa={setPriceFcfa}
+          ueCode={ueCode}
+          setUeCode={setUeCode}
+          semester={semester}
+          setSemester={setSemester}
+          autoGenExercises={autoGenExercises}
+          setAutoGenExercises={setAutoGenExercises}
+          autoGenProject={autoGenProject}
+          setAutoGenProject={setAutoGenProject}
+          autoGenCount={autoGenCount}
+          setAutoGenCount={setAutoGenCount}
+          autoGenLang={autoGenLang}
+          setAutoGenLang={setAutoGenLang}
+          onUpdateChapterTitle={updateChapterTitle}
+          onRemoveChapter={removeChapter}
+          onBackToUpload={() => setStep('upload')}
+          onConfirmImport={handleConfirmImport}
+        />
       )}
 
       {/* ================== AI MODE: STEP 3 IMPORTING ================== */}
       {importMode === 'ai' && step === 'importing' && (
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white shadow-none ring-0 py-0">
+        <Card className="rounded-2xl border border-border bg-white shadow-none ring-0 py-0">
           <CardContent className="py-16 text-center space-y-4">
             <div className="w-14 h-14 rounded-2xl bg-[#FFF2EC] text-[#FF5218] flex items-center justify-center mx-auto">
               <Loader2 className="w-7 h-7 animate-spin" />
             </div>
             <div className="space-y-1">
-              <p className="text-base font-extrabold text-[#141413]">
+              <p className="text-base font-extrabold text-foreground">
                 {importPhaseMessage}
               </p>
-              <p className="text-xs text-[#6E6B65] max-w-md mx-auto leading-relaxed">
+              <p className="text-xs text-muted-foreground max-w-md mx-auto leading-relaxed">
                 L&apos;IA extrait fidèlement chaque chapitre, les blocs de code, les ateliers
                 Live-Coding, les Audits IA et les quiz, puis synchronise le tout dans Convex.
               </p>
@@ -1526,419 +1014,36 @@ export function PdfCourseImportWorkspace({
 
       {/* ================== MANUAL SLICING MODE ================== */}
       {importMode === 'manual' && (
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white shadow-none ring-0 py-0">
-          <CardContent className="p-6 space-y-5">
-            {existingCourses.length > 0 && (
-              <div className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-4 space-y-3">
-                <Label className="text-xs font-extrabold text-[#141413]">Destination</Label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setDestinationMode('new')}
-                    className={`text-left px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
-                      destinationMode === 'new'
-                        ? 'bg-white border-[#141413] text-[#141413]'
-                        : 'bg-transparent border-[#E8E5DE] text-[#6E6B65]'
-                    }`}
-                  >
-                    Créer un nouveau cours
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDestinationMode('existing');
-                      if (!targetCourseId && existingCourses[0]) {
-                        setTargetCourseId(existingCourses[0].id);
-                      }
-                    }}
-                    className={`text-left px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
-                      destinationMode === 'existing'
-                        ? 'bg-white border-[#FF5218] text-[#141413]'
-                        : 'bg-transparent border-[#E8E5DE] text-[#6E6B65]'
-                    }`}
-                  >
-                    Ajouter à un cours existant
-                  </button>
-                </div>
-
-                {destinationMode === 'existing' && (
-                  <Select
-                    value={selectedTargetCourse?.id ?? ''}
-                    onValueChange={(v) => {
-                      if (v) setTargetCourseId(v);
-                    }}
-                  >
-                    <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs font-semibold">
-                      <SelectValue>
-                        {selectedTargetCourse
-                          ? `${selectedTargetCourse.title} (${selectedTargetCourse.chapters.length} ch.)`
-                          : 'Sélectionner un cours'}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                      {existingCourses.map((c) => (
-                        <SelectItem key={c.id} value={c.id} className="text-xs">
-                          {c.title} ({c.chapters.length} chapitres)
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </div>
-            )}
-
-            {destinationMode === 'new' && (
-              <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Titre du cours *</Label>
-                  <Input
-                    value={manualTitle}
-                    onChange={(e) => setManualTitle(e.target.value)}
-                    placeholder="Ex: Maîtriser HTML5 & CSS3 (Standards 2026)"
-                    className="h-10 rounded-xl border-[#D8D4CC] text-sm font-semibold"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">Sous-titre</Label>
-                  <Textarea
-                    value={manualSubtitle}
-                    onChange={(e) => setManualSubtitle(e.target.value)}
-                    rows={2}
-                    placeholder="Résumé court de ce que l'apprenant va maîtriser…"
-                    className="rounded-xl border-[#D8D4CC] text-xs"
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">Domaine</Label>
-                    <Select
-                      value={manualDomain}
-                      onValueChange={(v) => {
-                        if (v) setManualDomain(v);
-                      }}
-                    >
-                      <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                        <SelectValue>{manualDomain}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                        {Array.from(
-                          new Set([manualDomain, ...categories.map((c) => c.domain)])
-                        ).map((dom) => (
-                          <SelectItem key={dom} value={dom} className="text-xs">
-                            {dom}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">Technologie</Label>
-                    <Input
-                      value={manualTechnology}
-                      onChange={(e) => setManualTechnology(e.target.value)}
-                      className="h-9 rounded-xl border-[#D8D4CC] text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-[#141413]">Niveau</Label>
-                    <Select
-                      value={manualLevel}
-                      onValueChange={(v) => {
-                        if (v) setManualLevel(v as CourseLevel);
-                      }}
-                    >
-                      <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                        <SelectValue>{manualLevel}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                        <SelectItem value="Débutant" className="text-xs">Débutant</SelectItem>
-                        <SelectItem value="Intermédiaire" className="text-xs">Intermédiaire</SelectItem>
-                        <SelectItem value="Avancé" className="text-xs">Avancé</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-[#141413]">Découpage</Label>
-                <Select
-                  value={splitMode}
-                  onValueChange={(v) => {
-                    if (v === 'two_lessons' || v === 'one_lesson') setSplitMode(v);
-                  }}
-                >
-                  <SelectTrigger className="w-full !h-9 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                    <SelectValue>
-                      {splitMode === 'two_lessons'
-                        ? '2 leçons / chapitre (Cours + Atelier & Audit)'
-                        : '1 leçon complète / chapitre'}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                    <SelectItem value="two_lessons" className="text-xs">
-                      2 leçons / chapitre (Cours + Atelier &amp; Audit)
-                    </SelectItem>
-                    <SelectItem value="one_lesson" className="text-xs">
-                      1 leçon complète / chapitre
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              {destinationMode === 'new' && (
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-[#141413]">
-                    Prix accès à vie (FCFA)
-                  </Label>
-                  <Input
-                    type="number"
-                    min={0}
-                    step={500}
-                    value={priceFcfa}
-                    onChange={(e) => setPriceFcfa(Math.max(0, Number(e.target.value) || 0))}
-                    className="h-9 rounded-xl border-[#D8D4CC] text-xs"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <Label className="text-sm font-extrabold text-[#141413]">
-                  Chapitres découpés ({manualChapters.length})
-                </Label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setManualChapters((prev) => [...prev, createEmptyChapter(prev.length + 1)])
-                  }
-                  className="h-8 rounded-xl border-[#141413] text-xs font-bold gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Ajouter un chapitre
-                </Button>
-              </div>
-
-              <div className="space-y-3">
-                {manualChapters.map((ch, idx) => (
-                  <div
-                    key={ch.id}
-                    className="rounded-2xl border border-[#E8E5DE] bg-[#FAF8F5] p-4 space-y-3"
-                  >
-                    <div className="flex items-center gap-2">
-                      <Input
-                        value={ch.code}
-                        onChange={(e) => updateManualChapter(idx, { code: e.target.value })}
-                        className="w-20 h-9 bg-[#141413] text-white border-[#141413] rounded-lg text-[11px] font-bold text-center"
-                      />
-                      <Input
-                        value={ch.title}
-                        onChange={(e) => updateManualChapter(idx, { title: e.target.value })}
-                        placeholder="Titre du chapitre (ex: Structure HTML5)"
-                        className="h-9 bg-white border-[#D8D4CC] rounded-lg text-xs font-semibold flex-1"
-                      />
-                      <Input
-                        value={ch.duration}
-                        onChange={(e) => updateManualChapter(idx, { duration: e.target.value })}
-                        placeholder="12 min"
-                        className="w-20 h-9 bg-white border-[#D8D4CC] rounded-lg text-xs text-center"
-                      />
-                      {manualChapters.length > 1 && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() =>
-                            setManualChapters((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          className="h-9 w-9 text-[#6E6B65] hover:text-red-600 cursor-pointer shrink-0"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      )}
-                    </div>
-
-                    <Textarea
-                      value={ch.contentMarkdown}
-                      onChange={(e) => updateManualChapter(idx, { contentMarkdown: e.target.value })}
-                      rows={4}
-                      placeholder="Contenu de la leçon (texte, titres ##, listes, blocs ```html ... ```)…"
-                      className="bg-white border-[#D8D4CC] rounded-xl text-xs"
-                    />
-
-                    <div className="rounded-xl border border-dashed border-[#D8D4CC] bg-white p-3 space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#141413] flex items-center gap-1.5">
-                          <ImagePlus className="w-4 h-4 text-[#FF5218]" />
-                          Illustration / capture du PDF (optionnel)
-                        </span>
-                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] hover:text-white border border-[#E8E5DE] text-[11px] font-bold cursor-pointer transition-colors">
-                          <Upload className="w-3.5 h-3.5" />
-                          Importer une image
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp"
-                            className="hidden"
-                            onChange={(e) => handleManualImageUpload(idx, e.target.files?.[0] ?? null)}
-                          />
-                        </label>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <Input
-                          value={ch.illustrationUrl.startsWith('data:') ? '' : ch.illustrationUrl}
-                          onChange={(e) =>
-                            updateManualChapter(idx, { illustrationUrl: e.target.value })
-                          }
-                          placeholder={
-                            ch.illustrationUrl.startsWith('data:')
-                              ? 'Image locale importée ✓'
-                              : 'Ou colle une URL d’image (https://...)'
-                          }
-                          className="h-9 text-xs rounded-lg border-[#E8E5DE]"
-                        />
-                        <Input
-                          value={ch.illustrationCaption}
-                          onChange={(e) =>
-                            updateManualChapter(idx, { illustrationCaption: e.target.value })
-                          }
-                          placeholder="Légende (ex: Figure 1 — Arborescence DOM)"
-                          className="h-9 text-xs rounded-lg border-[#E8E5DE]"
-                        />
-                      </div>
-                      {ch.illustrationUrl && (
-                        <div className="relative inline-block">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={ch.illustrationUrl}
-                            alt="Aperçu"
-                            className="h-24 w-auto rounded-lg border border-[#E8E5DE] object-contain bg-[#FAF8F5]"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => updateManualChapter(idx, { illustrationUrl: '' })}
-                            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#141413] text-white flex items-center justify-center cursor-pointer"
-                            aria-label="Retirer l'image"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-4 text-xs">
-                      <label className="inline-flex items-center gap-1.5 font-semibold text-[#141413] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={ch.hasAtelier}
-                          onChange={(e) =>
-                            updateManualChapter(idx, { hasAtelier: e.target.checked })
-                          }
-                          className="accent-[#FF5218]"
-                        />
-                        Inclure un Atelier Live-Coding
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 font-semibold text-[#141413] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={ch.hasAuditIa}
-                          onChange={(e) =>
-                            updateManualChapter(idx, { hasAuditIa: e.target.checked })
-                          }
-                          className="accent-[#FF5218]"
-                        />
-                        Inclure un Audit IA / Exercice
-                      </label>
-                    </div>
-
-                    {ch.hasAtelier && (
-                      <div className="space-y-2 pl-3 border-l-2 border-[#FF5218]">
-                        <Input
-                          value={ch.atelierTitle}
-                          onChange={(e) => updateManualChapter(idx, { atelierTitle: e.target.value })}
-                          placeholder="Titre de l'atelier (ex: Créer la barre de navigation)"
-                          className="h-9 bg-white text-xs rounded-lg border-[#D8D4CC]"
-                        />
-                        <Textarea
-                          value={ch.atelierContent}
-                          onChange={(e) =>
-                            updateManualChapter(idx, { atelierContent: e.target.value })
-                          }
-                          rows={2}
-                          placeholder="Consigne détaillée de l'atelier pratique…"
-                          className="bg-white text-xs rounded-lg border-[#D8D4CC]"
-                        />
-                      </div>
-                    )}
-
-                    {ch.hasAuditIa && (
-                      <div className="space-y-2 pl-3 border-l-2 border-amber-500">
-                        <Textarea
-                          value={ch.auditPrompt}
-                          onChange={(e) => updateManualChapter(idx, { auditPrompt: e.target.value })}
-                          rows={2}
-                          placeholder="Énoncé de l'exercice ou de l'Audit IA…"
-                          className="bg-white text-xs rounded-lg border-[#D8D4CC]"
-                        />
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <Input
-                            value={ch.auditHint}
-                            onChange={(e) => updateManualChapter(idx, { auditHint: e.target.value })}
-                            placeholder="Indice (optionnel)"
-                            className="h-9 bg-white text-xs rounded-lg border-[#D8D4CC]"
-                          />
-                          <Input
-                            value={ch.auditSolution}
-                            onChange={(e) =>
-                              updateManualChapter(idx, { auditSolution: e.target.value })
-                            }
-                            placeholder="Corrigé (optionnel)"
-                            className="h-9 bg-white text-xs rounded-lg border-[#D8D4CC]"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => router.push(backHref)}
-                disabled={manualSaving}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
-              >
-                Annuler
-              </Button>
-              <Button
-                type="button"
-                disabled={manualSaving}
-                onClick={handleManualSubmit}
-                className="rounded-xl bg-[#141413] hover:bg-[#FF5218] text-white text-xs font-bold gap-2 px-5 h-10 cursor-pointer"
-              >
-                {manualSaving ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Enregistrement en BDD…
-                  </>
-                ) : (
-                  <>
-                    <Scissors className="w-4 h-4" />
-                    {destinationMode === 'existing'
-                      ? 'Ajouter les chapitres (sans IA)'
-                      : 'Créer le cours (sans IA)'}
-                  </>
-                )}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <ManualImportPanel
+          existingCourses={existingCourses}
+          selectedTargetCourse={selectedTargetCourse}
+          categories={categories}
+          destinationMode={destinationMode}
+          setDestinationMode={setDestinationMode}
+          targetCourseId={targetCourseId}
+          setTargetCourseId={setTargetCourseId}
+          manualTitle={manualTitle}
+          setManualTitle={setManualTitle}
+          manualSubtitle={manualSubtitle}
+          setManualSubtitle={setManualSubtitle}
+          manualDomain={manualDomain}
+          setManualDomain={setManualDomain}
+          manualTechnology={manualTechnology}
+          setManualTechnology={setManualTechnology}
+          manualLevel={manualLevel}
+          setManualLevel={setManualLevel}
+          splitMode={splitMode}
+          setSplitMode={setSplitMode}
+          priceFcfa={priceFcfa}
+          setPriceFcfa={setPriceFcfa}
+          manualChapters={manualChapters}
+          setManualChapters={setManualChapters}
+          onUpdateManualChapter={updateManualChapter}
+          onManualImageUpload={handleManualImageUpload}
+          manualSaving={manualSaving}
+          onCancel={() => router.push(backHref)}
+          onSubmit={handleManualSubmit}
+        />
       )}
     </div>
   );

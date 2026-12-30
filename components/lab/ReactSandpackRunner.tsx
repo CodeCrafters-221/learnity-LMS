@@ -150,12 +150,12 @@ function SandpackInstance({
 
       {/* Keep SandpackPreview mounted so switching to Console preserves live React state & logs */}
       <div
-        className={`w-full h-full flex items-stretch justify-center p-3 bg-[#F3F0EA] ${
+        className={`w-full h-full flex items-stretch justify-center p-3 bg-muted ${
           outputTab === 'preview' ? 'flex' : 'hidden'
         }`}
       >
         <div
-          className={`h-full bg-white rounded-xl border border-[#E8E5DE] overflow-hidden transition-all duration-200 ${
+          className={`h-full bg-white rounded-xl border border-border overflow-hidden transition-all duration-200 ${
             viewportMode === 'mobile' ? 'w-[375px] max-w-full' : 'w-full'
           }`}
         >

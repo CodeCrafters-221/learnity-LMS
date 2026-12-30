@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import Image from 'next/image';
 import { Download, Share, X } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -124,8 +125,7 @@ export function PwaInstallPrompt() {
       className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md rounded-2xl border border-border bg-card/95 p-3.5 text-card-foreground shadow-lg backdrop-blur-md md:hidden"
     >
       <div className="flex items-center gap-3">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <Image
           src="/icons/icon-192x192.png"
           alt="Icône Learnity"
           width={44}

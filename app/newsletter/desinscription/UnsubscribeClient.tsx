@@ -72,21 +72,21 @@ export function UnsubscribeClient({ token }: { token: string }) {
   }, [token]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+    <div className="min-h-screen flex flex-col bg-background">
       <Navbar />
 
       <main className="flex-1 max-w-lg w-full mx-auto px-4 sm:px-6 py-16 flex items-center justify-center">
-        <Card className="w-full rounded-3xl bg-white border border-[#E8E5DE] ring-0 p-8 sm:p-10 text-center space-y-5 shadow-none">
+        <Card className="w-full rounded-3xl bg-white border border-border ring-0 p-8 sm:p-10 text-center space-y-5 shadow-none">
           {state.status === 'loading' && (
             <>
-              <div className="w-12 h-12 rounded-2xl bg-[#FAF8F5] border border-[#E8E5DE] mx-auto flex items-center justify-center">
+              <div className="w-12 h-12 rounded-2xl bg-background border border-border mx-auto flex items-center justify-center">
                 <Loader2 className="w-6 h-6 text-[#FF5218] animate-spin" />
               </div>
               <div className="space-y-2">
-                <h1 className="text-xl font-extrabold text-[#141413]">
+                <h1 className="text-xl font-extrabold text-foreground">
                   Désinscription en cours…
                 </h1>
-                <p className="text-sm text-[#6E6B65]">
+                <p className="text-sm text-muted-foreground">
                   Nous mettons à jour tes préférences newsletter.
                 </p>
               </div>
@@ -99,12 +99,12 @@ export function UnsubscribeClient({ token }: { token: string }) {
                 <CheckCircle2 className="w-6 h-6 text-[#1D9A56]" />
               </div>
               <div className="space-y-2">
-                <h1 className="text-xl font-extrabold text-[#141413]">
+                <h1 className="text-xl font-extrabold text-foreground">
                   Désinscription confirmée
                 </h1>
                 <p className="text-sm text-[#5C5953] leading-relaxed">{state.message}</p>
                 {state.maskedEmail && (
-                  <p className="text-xs font-mono text-[#6E6B65]">{state.maskedEmail}</p>
+                  <p className="text-xs font-mono text-muted-foreground">{state.maskedEmail}</p>
                 )}
               </div>
               <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -119,7 +119,7 @@ export function UnsubscribeClient({ token }: { token: string }) {
                   nativeButton={false}
                   variant="outline"
                   render={<Link href="/blog#newsletter" />}
-                  className="w-full sm:w-auto h-11 px-5 rounded-xl border-[#D8D4CC] text-sm font-bold text-[#141413]"
+                  className="w-full sm:w-auto h-11 px-5 rounded-xl border-input text-sm font-bold text-foreground"
                 >
                   Se réinscrire plus tard
                 </Button>
@@ -133,7 +133,7 @@ export function UnsubscribeClient({ token }: { token: string }) {
                 <AlertCircle className="w-6 h-6 text-[#D9383A]" />
               </div>
               <div className="space-y-2">
-                <h1 className="text-xl font-extrabold text-[#141413]">
+                <h1 className="text-xl font-extrabold text-foreground">
                   Lien invalide
                 </h1>
                 <p className="text-sm text-[#5C5953] leading-relaxed">{state.message}</p>
@@ -150,7 +150,7 @@ export function UnsubscribeClient({ token }: { token: string }) {
                   nativeButton={false}
                   variant="outline"
                   render={<Link href="/contact" />}
-                  className="w-full sm:w-auto h-11 px-5 rounded-xl border-[#D8D4CC] text-sm font-bold text-[#141413]"
+                  className="w-full sm:w-auto h-11 px-5 rounded-xl border-input text-sm font-bold text-foreground"
                 >
                   Contacter l&apos;équipe
                 </Button>

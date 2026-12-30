@@ -5,77 +5,71 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   CreditCard,
-  Download,
   FolderTree,
   HelpCircle,
-  Loader2,
   MessageSquare,
   Newspaper,
-  Pencil,
-  Plus,
-  Search,
   ShieldAlert,
-  Sparkles,
   Tag,
-  Trash2,
   Users,
 } from 'lucide-react';
 import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
-import { AdminPagination } from '@/components/admin/AdminPagination';
-import { BlogPanel } from '@/components/admin/BlogPanel';
-import { CategoriesPanel } from '@/components/admin/CategoriesPanel';
-import { CommunityPanel } from '@/components/admin/CommunityPanel';
-import { LearnersPanel } from '@/components/admin/LearnersPanel';
-import { ModerationPanel } from '@/components/admin/ModerationPanel';
+import dynamic from 'next/dynamic';
 import { AdminShell } from '@/components/layout/AdminShell';
-import { downloadPaymentReceiptPdf } from '@/lib/client/receipt-pdf';
+
+const panelFallback = () => (
+  <div className="rounded-2xl border border-border bg-card p-8 text-center text-xs text-muted-foreground animate-pulse">
+    Chargement du module…
+  </div>
+);
+
+const BlogPanel = dynamic(
+  () => import('@/components/admin/BlogPanel').then((m) => m.BlogPanel),
+  { ssr: false, loading: panelFallback }
+);
+const CategoriesPanel = dynamic(
+  () => import('@/components/admin/CategoriesPanel').then((m) => m.CategoriesPanel),
+  { ssr: false, loading: panelFallback }
+);
+const CommunityPanel = dynamic(
+  () => import('@/components/admin/CommunityPanel').then((m) => m.CommunityPanel),
+  { ssr: false, loading: panelFallback }
+);
+const LearnersPanel = dynamic(
+  () => import('@/components/admin/LearnersPanel').then((m) => m.LearnersPanel),
+  { ssr: false, loading: panelFallback }
+);
+const ModerationPanel = dynamic(
+  () => import('@/components/admin/ModerationPanel').then((m) => m.ModerationPanel),
+  { ssr: false, loading: panelFallback }
+);
+const OffersTab = dynamic(
+  () => import('@/components/admin/gestion/OffersTab').then((m) => m.OffersTab),
+  { ssr: false, loading: panelFallback }
+);
+const PaymentsTab = dynamic(
+  () => import('@/components/admin/gestion/PaymentsTab').then((m) => m.PaymentsTab),
+  { ssr: false, loading: panelFallback }
+);
+const QuizTab = dynamic(
+  () => import('@/components/admin/gestion/QuizTab').then((m) => m.QuizTab),
+  { ssr: false, loading: panelFallback }
+);
+const QuizModals = dynamic(
+  () => import('@/components/admin/gestion/QuizModals').then((m) => m.QuizModals),
+  { ssr: false }
+);
+const EditPlanDialog = dynamic(
+  () => import('@/components/admin/gestion/EditPlanDialog').then((m) => m.EditPlanDialog),
+  { ssr: false }
+);
 import { type ClientQuiz, useAppState } from '@/components/providers/AppProvider';
 import type { PlatformRole } from '@/lib/core/rbac';
 import type { ContactMessage, Plan, QuizQuestion, User } from '@/lib/core/types';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Textarea } from '@/components/ui/textarea';
-
-const QUESTION_TYPES = ['Choix unique', 'Choix multiple', 'Vrai / Faux'];
 
 function AdminGestionContent() {
   const router = useRouter();
@@ -92,7 +86,7 @@ function AdminGestionContent() {
   if (initialTab === 'pratique') {
     return (
       <AdminShell>
-        <div className="py-12 text-center text-sm text-[#6E6B65]">
+        <div className="py-12 text-center text-sm text-muted-foreground">
           Redirection vers Pratique &amp; Projets…
         </div>
       </AdminShell>
@@ -840,10 +834,10 @@ function AdminGestionInner({
     <AdminShell activeTab={tab}>
       <div className="space-y-6">
         <div className="space-y-1">
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413]">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
             Gestion &amp; Modération
           </h1>
-          <p className="text-sm text-[#6E6B65]">
+          <p className="text-sm text-muted-foreground">
             Administre tes quiz, catégories, apprenants, paiements et la modération en un seul endroit.
           </p>
         </div>
@@ -858,7 +852,7 @@ function AdminGestionInner({
           }}
           className="flex flex-col w-full gap-6"
         >
-          <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1.5 rounded-2xl bg-[#EFECE6]">
+          <TabsList className="inline-flex flex-wrap w-fit !h-auto items-center gap-1 p-1.5 rounded-2xl bg-muted">
             {[
               { id: 'quiz', label: 'Quiz', icon: HelpCircle },
               { id: 'categories', label: 'Catégories', icon: FolderTree },
@@ -874,7 +868,7 @@ function AdminGestionInner({
                 <TabsTrigger
                   key={t.id}
                   value={t.id}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{t.label}</span>
@@ -895,480 +889,49 @@ function AdminGestionInner({
           )}
 
           {/* TAB: Quiz */}
-          <TabsContent value="quiz" className="mt-0 space-y-8">
-            <div className="flex flex-wrap items-end justify-between gap-4 pb-2 border-b border-[#E8E5DE]">
-              <div className="space-y-1">
-                <h2 className="text-xl font-extrabold text-[#141413]">Quiz &amp; questions</h2>
-                <p className="text-sm text-[#6E6B65]">
-                  Choisis un quiz à gauche pour gérer ses paramètres et ses questions avec plus d’espace.
-                </p>
-              </div>
-              <Button
-                type="button"
-                onClick={() => setCreateQuizOpen(true)}
-                className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs sm:text-sm font-bold gap-2 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Nouveau quiz</span>
-              </Button>
-            </div>
-
-            {pendingAiDrafts.length > 0 && (
-              <Card className="rounded-3xl border border-[#F3D7B6] bg-[#FFF9F0] ring-0 py-0 shadow-none">
-                <CardContent className="p-6 space-y-4">
-                  <p className="text-sm font-extrabold text-[#141413] flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#FF5218]" />
-                    <span>Brouillons IA en attente de validation humaine</span>
-                  </p>
-                  <div className="space-y-3">
-                    {pendingAiDrafts.map((draft) => (
-                      <div
-                        key={draft.id}
-                        className="rounded-2xl bg-white border border-[#E8E5DE] p-5 space-y-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="space-y-0.5">
-                            <p className="text-sm font-bold text-[#141413]">
-                              {draft.title} · {draft.courseTitle}
-                            </p>
-                            <p className="text-xs text-[#6E6B65]">
-                              {draft.questions.filter((q) => q.verified).length}/{draft.questions.length} question(s) vérifiée(s)
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={() => void handleDiscardDraftFromQueue(draft.id)}
-                              aria-label="Supprimer le brouillon IA"
-                              className="h-9 w-9 rounded-xl text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={draft.questions.every((q) => !q.verified)}
-                              onClick={() => void handlePublishDraftFromQueue(draft.id)}
-                              className="h-9 px-4 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-                            >
-                              Publier les vérifiées
-                            </Button>
-                          </div>
-                        </div>
-                        <div className="space-y-2 pt-1">
-                          {draft.questions.map((dq, idx) => (
-                            <label
-                              key={dq.id}
-                              className="flex items-start gap-2.5 text-xs sm:text-sm text-[#3D3B37] cursor-pointer"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={dq.verified}
-                                onChange={(e) =>
-                                  void handleVerifyDraftQuestion(draft.id, dq.id, e.target.checked)
-                                }
-                                className="mt-1 w-4 h-4 accent-[#1D9A56]"
-                              />
-                              <span>
-                                <strong>Q{idx + 1}.</strong> {dq.prompt}
-                              </span>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Spacious Master / Detail Layout */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              {/* Left Column: Clean Quiz Selector Cards */}
-              <aside className="lg:col-span-4 space-y-3">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65] px-1">
-                  {quizzes.length} quiz au catalogue
-                </p>
-                {quizzes.length === 0 ? (
-                  <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
-                    <CardContent className="p-6 text-center text-sm text-[#6E6B65]">
-                      Aucun quiz pour le moment. Clique sur « Nouveau quiz ».
-                    </CardContent>
-                  </Card>
-                ) : (
-                  <div className="space-y-3">
-                    {quizzes.map((q) => {
-                      const isSelected = q.id === activeQuiz?.id;
-                      return (
-                        <button
-                          key={q.id}
-                          type="button"
-                          onClick={() => setSelectedQuizId(q.id)}
-                          className={`w-full text-left rounded-2xl border p-4 sm:p-5 transition-all cursor-pointer space-y-2.5 ${
-                            isSelected
-                              ? 'bg-[#FFF5F0] border-[#FF5218] ring-2 ring-[#FF5218]/12'
-                              : 'bg-white border-[#E8E5DE] hover:border-[#141413]/35'
-                          }`}
-                        >
-                          <div className="space-y-1">
-                            <p className="text-sm font-extrabold text-[#141413] leading-snug">
-                              {q.title}
-                            </p>
-                            <p className="text-xs text-[#6E6B65] truncate">
-                              {q.courseLabel}
-                              {q.isFinalTest
-                                ? ' · Test final'
-                                : q.chapterTitle
-                                  ? ` · ${q.chapterTitle}`
-                                  : ''}
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF8F5] border border-[#E8E5DE] text-[#141413] font-semibold">
-                              {q.questions.length} Q
-                            </span>
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF8F5] border border-[#E8E5DE] text-[#6E6B65]">
-                              Seuil {q.passScorePercent}%
-                            </span>
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#FFEFE8] text-[#D94312] font-bold">
-                              +{q.xpReward} XP
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </aside>
-
-              {/* Right Column: Spacious Active Quiz Workspace */}
-              <div className="lg:col-span-8 space-y-6">
-                {activeQuiz ? (
-                  <>
-                    {/* Active Quiz Header */}
-                    <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
-                      <CardContent className="p-6 sm:p-7 space-y-5">
-                        <div className="flex flex-wrap items-start justify-between gap-4">
-                          <div className="space-y-1.5 min-w-0">
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
-                              {activeQuiz.courseLabel} ·{' '}
-                              {activeQuiz.isFinalTest
-                                ? 'TEST FINAL'
-                                : activeQuiz.chapterTitle ?? 'SECTION'}
-                            </p>
-                            <h3 className="text-xl sm:text-2xl font-extrabold text-[#141413] leading-snug">
-                              {activeQuiz.title}
-                            </h3>
-                            <p className="text-xs sm:text-sm text-[#6E6B65]">
-                              {activeQuiz.questions.length} question(s) · Seuil de réussite {activeQuiz.passScorePercent}% · +{activeQuiz.xpReward} XP
-                            </p>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={() => {
-                                setAiGenDraftId(null);
-                                setAiGenDraft([]);
-                                setAiGenFocus('');
-                                setAiGenOpen(true);
-                              }}
-                              className="px-3.5 h-9 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer gap-1.5"
-                            >
-                              <Sparkles className="w-3.5 h-3.5" />
-                              <span>Générer IA</span>
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                setEditQuizMeta({
-                                  id: activeQuiz.id,
-                                  courseId: activeQuiz.courseId,
-                                  chapterId: activeQuiz.isFinalTest
-                                    ? '__all__'
-                                    : activeQuiz.chapterId ?? '__all__',
-                                  title: activeQuiz.title,
-                                  passScorePercent: activeQuiz.passScorePercent,
-                                  xpReward: activeQuiz.xpReward,
-                                  durationSeconds: activeQuiz.durationSeconds,
-                                })
-                              }
-                              className="px-3.5 h-9 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer gap-1.5"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                              <span>Paramètres</span>
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              loading={busyAction === 'delete_quiz'}
-                              onClick={() => void handleDeleteQuiz(activeQuiz.id, activeQuiz.title)}
-                              className="px-3 h-9 rounded-xl border-[#F2C6C7] text-[#D9383A] hover:bg-[#FEECEE] text-xs font-bold cursor-pointer"
-                              aria-label="Supprimer le quiz"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </div>
-
-                        <div className="pt-2 border-t border-[#F1EFEA] flex items-center justify-between gap-3">
-                          <span className="text-xs font-semibold text-[#6E6B65]">
-                            Questions du quiz
-                          </span>
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => setAddQuestionOpen((v) => !v)}
-                            className={`px-4 h-9 rounded-xl text-xs font-bold cursor-pointer gap-1.5 ${
-                              addQuestionOpen
-                                ? 'bg-[#EFECE6] text-[#141413] hover:bg-[#E5E1D8]'
-                                : 'bg-[#141413] hover:bg-[#2A2926] text-white'
-                            }`}
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>{addQuestionOpen ? 'Fermer le formulaire' : 'Ajouter une question'}</span>
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
-
-                    {/* Toggleable New Question Form */}
-                    {addQuestionOpen && (
-                      <Card className="rounded-3xl border border-[#FF5218]/35 bg-[#FFFBF9] ring-0 py-0 shadow-none">
-                        <CardContent className="p-6 sm:p-7">
-                          <form onSubmit={handleAddQuestion} className="space-y-5">
-                            <div>
-                              <h4 className="text-base font-extrabold text-[#141413]">
-                                Nouvelle question
-                              </h4>
-                              <p className="text-xs text-[#6E6B65] mt-0.5">
-                                Ajout dans : <strong className="text-[#141413]">{activeQuiz.title}</strong>
-                              </p>
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <Label htmlFor="nq-prompt" className="text-xs font-bold text-[#141413]">
-                                Énoncé de la question
-                              </Label>
-                              <Textarea
-                                id="nq-prompt"
-                                rows={3}
-                                value={prompt}
-                                onChange={(e) => setPrompt(e.target.value)}
-                                placeholder="Ex : Quelle balise HTML définit le titre principal d'une page ?"
-                                className="p-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
-                              />
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <Label htmlFor="nq-type" className="text-xs font-bold text-[#141413]">
-                                Type de question
-                              </Label>
-                              <Select
-                                value={qType}
-                                onValueChange={(value) => {
-                                  if (value !== null) setQType(value);
-                                }}
-                              >
-                                <SelectTrigger
-                                  id="nq-type"
-                                  className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs sm:text-sm"
-                                >
-                                  <SelectValue>{qType}</SelectValue>
-                                </SelectTrigger>
-                                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                                  {QUESTION_TYPES.map((qt) => (
-                                    <SelectItem key={qt} value={qt} className="text-xs sm:text-sm">
-                                      {qt}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </div>
-
-                            <div className="space-y-2.5">
-                              <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                                RÉPONSES · COCHER LA BONNE
-                              </p>
-                              {[
-                                { val: opt1, set: setOpt1, idx: 0, label: 'A' },
-                                { val: opt2, set: setOpt2, idx: 1, label: 'B' },
-                                { val: opt3, set: setOpt3, idx: 2, label: 'C' },
-                              ].map((opt) => (
-                                <div key={opt.idx} className="flex items-center gap-3">
-                                  <input
-                                    type="radio"
-                                    name="correctOpt"
-                                    checked={correctIdx === opt.idx}
-                                    onChange={() => setCorrectIdx(opt.idx)}
-                                    aria-label={`Bonne réponse ${opt.label}`}
-                                    className="w-4 h-4 accent-[#1D9A56] cursor-pointer shrink-0"
-                                  />
-                                  <span className="w-7 h-7 rounded-lg bg-white border border-[#E8E5DE] text-xs font-mono font-bold text-[#141413] inline-flex items-center justify-center shrink-0">
-                                    {opt.label}
-                                  </span>
-                                  <Input
-                                    type="text"
-                                    value={opt.val}
-                                    onChange={(e) => opt.set(e.target.value)}
-                                    placeholder={`Option ${opt.label}`}
-                                    className="flex-1 h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
-                                  />
-                                </div>
-                              ))}
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                              <div className="space-y-1.5">
-                                <Label htmlFor="nq-hint" className="text-xs font-bold text-[#141413]">
-                                  Indice pédagogique (optionnel)
-                                </Label>
-                                <Input
-                                  id="nq-hint"
-                                  type="text"
-                                  value={newHint}
-                                  onChange={(e) => setNewHint(e.target.value)}
-                                  placeholder="Piste sans révéler la réponse..."
-                                  className="h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
-                                />
-                              </div>
-                              <div className="space-y-1.5">
-                                <Label htmlFor="nq-exp" className="text-xs font-bold text-[#141413]">
-                                  Explication après réponse
-                                </Label>
-                                <Input
-                                  id="nq-exp"
-                                  type="text"
-                                  value={explanation}
-                                  onChange={(e) => setExplanation(e.target.value)}
-                                  placeholder="Pourquoi cette réponse est juste..."
-                                  className="h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
-                                />
-                              </div>
-                            </div>
-
-                            <div className="flex justify-end gap-2 pt-2">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setAddQuestionOpen(false)}
-                                className="px-5 h-10 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
-                              >
-                                Annuler
-                              </Button>
-                              <Button
-                                type="submit"
-                                loading={busyAction === 'add_question'}
-                                className="px-6 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs sm:text-sm font-bold cursor-pointer"
-                              >
-                                Enregistrer la question
-                              </Button>
-                            </div>
-                          </form>
-                        </CardContent>
-                      </Card>
-                    )}
-
-                    {/* Spacious Questions List */}
-                    {activeQuiz.questions.length === 0 ? (
-                      <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
-                        <CardContent className="p-10 text-center space-y-3">
-                          <p className="text-sm font-bold text-[#141413]">
-                            Aucune question dans ce quiz pour l’instant.
-                          </p>
-                          <p className="text-xs text-[#6E6B65]">
-                            Clique sur « Ajouter une question » ou « Générer IA » ci-dessus.
-                          </p>
-                        </CardContent>
-                      </Card>
-                    ) : (
-                      <div className="space-y-4">
-                        {activeQuiz.questions.map((question, idx) => (
-                          <Card
-                            key={question.id}
-                            className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none"
-                          >
-                            <CardContent className="p-5 sm:p-6 space-y-4">
-                              <div className="flex items-start justify-between gap-4">
-                                <div className="flex items-start gap-3 min-w-0">
-                                  <span className="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#E8E5DE] text-xs font-mono font-extrabold text-[#141413] shrink-0">
-                                    Q{idx + 1}
-                                  </span>
-                                  <p className="text-sm sm:text-base font-bold text-[#141413] leading-snug pt-0.5">
-                                    {question.prompt}
-                                  </p>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon-xs"
-                                    onClick={() =>
-                                      setEditQuestionTarget({
-                                        quizId: activeQuiz.id,
-                                        questionId: question.id,
-                                        prompt: question.prompt,
-                                        opt1: question.choices[0]?.text ?? '',
-                                        opt2: question.choices[1]?.text ?? '',
-                                        opt3: question.choices[2]?.text ?? '',
-                                        correctIdx: 0,
-                                        hint: '',
-                                        explanation: '',
-                                      })
-                                    }
-                                    aria-label="Modifier question"
-                                    className="h-8 w-8 rounded-lg text-[#141413] hover:bg-[#FAF8F5] cursor-pointer"
-                                  >
-                                    <Pencil className="w-4 h-4" />
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon-xs"
-                                    loading={busyAction === `delete_question:${question.id}`}
-                                    onClick={() => handleDeleteQuestion(activeQuiz.id, question.id)}
-                                    aria-label="Supprimer question"
-                                    className="h-8 w-8 rounded-lg text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </Button>
-                                </div>
-                              </div>
-
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                {question.choices.map((ch) => (
-                                  <div
-                                    key={ch.id}
-                                    className="px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] text-xs sm:text-sm text-[#3D3B37] flex items-center gap-2.5"
-                                  >
-                                    <span className="w-6 h-6 rounded-md bg-white border border-[#E0DCD3] text-[11px] font-mono font-bold text-[#141413] inline-flex items-center justify-center shrink-0">
-                                      {ch.label}
-                                    </span>
-                                    <span className="truncate">{ch.text}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            </CardContent>
-                          </Card>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
-                    <CardContent className="p-12 text-center text-sm text-[#6E6B65]">
-                      Sélectionne un quiz à gauche pour voir et modifier ses questions.
-                    </CardContent>
-                  </Card>
-                )}
-              </div>
-            </div>
+          <TabsContent value="quiz" className="mt-0">
+            <QuizTab
+              quizzes={quizzes}
+              activeQuiz={activeQuiz}
+              pendingAiDrafts={pendingAiDrafts}
+              busyAction={busyAction}
+              setSelectedQuizId={setSelectedQuizId}
+              onOpenCreateQuiz={() => setCreateQuizOpen(true)}
+              onOpenAiGen={() => {
+                setAiGenDraftId(null);
+                setAiGenDraft([]);
+                setAiGenFocus('');
+                setAiGenOpen(true);
+              }}
+              onEditQuizMeta={setEditQuizMeta}
+              onDeleteQuiz={(quizId, title) => void handleDeleteQuiz(quizId, title)}
+              onVerifyDraftQuestion={(draftId, questionId, verified) =>
+                void handleVerifyDraftQuestion(draftId, questionId, verified)
+              }
+              onPublishDraftFromQueue={(draftId) => void handlePublishDraftFromQueue(draftId)}
+              onDiscardDraftFromQueue={(draftId) => void handleDiscardDraftFromQueue(draftId)}
+              addQuestionOpen={addQuestionOpen}
+              setAddQuestionOpen={setAddQuestionOpen}
+              prompt={prompt}
+              setPrompt={setPrompt}
+              qType={qType}
+              setQType={setQType}
+              opt1={opt1}
+              setOpt1={setOpt1}
+              opt2={opt2}
+              setOpt2={setOpt2}
+              opt3={opt3}
+              setOpt3={setOpt3}
+              correctIdx={correctIdx}
+              setCorrectIdx={setCorrectIdx}
+              newHint={newHint}
+              setNewHint={setNewHint}
+              explanation={explanation}
+              setExplanation={setExplanation}
+              onAddQuestion={handleAddQuestion}
+              onEditQuestion={setEditQuestionTarget}
+              onDeleteQuestion={handleDeleteQuestion}
+            />
           </TabsContent>
 
           {/* TAB: Catégories */}
@@ -1391,223 +954,35 @@ function AdminGestionInner({
 
           {/* TAB: Offres */}
           <TabsContent value="offres" className="mt-0">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {(state?.plans ?? []).map((p) => (
-                <Card
-                  key={p.id}
-                  className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none"
-                >
-                  <CardContent className="p-5 flex flex-col justify-between h-full space-y-4">
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-extrabold text-[#141413]">{p.name}</span>
-                        <Badge
-                          variant="secondary"
-                          className="text-[10px] font-bold uppercase text-[#6E6B65] bg-[#F1EFEA] h-auto"
-                        >
-                          {p.displayOn}
-                        </Badge>
-                      </div>
-                      <p className="text-xl font-extrabold font-mono tabular-nums">
-                        {p.priceFcfa.toLocaleString('fr-FR')} FCFA {p.periodLabel}
-                      </p>
-                      {p.discountBadge && (
-                        <Badge className="bg-[#FFEFE8] text-[#D94312] text-[10px] font-bold h-auto">
-                          {p.discountBadge}
-                        </Badge>
-                      )}
-                      <p className="text-xs text-[#6E6B65]">{p.description}</p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setEditPlan({ ...p })}
-                      className="w-full h-9 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
-                    >
-                      Modifier le tarif
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+            <OffersTab
+              plans={state?.plans ?? []}
+              onEditPlan={(plan) => setEditPlan(plan)}
+            />
           </TabsContent>
 
           {/* TAB: Paiements */}
           <TabsContent value="paiements" className="mt-0 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2.5 flex-1">
-                <div className="relative flex-1 min-w-[200px] max-w-xs">
-                  <Search className="w-4 h-4 text-[#6E6B65] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <Input
-                    type="search"
-                    value={paySearch}
-                    onChange={(e) => {
-                      setPaySearch(e.target.value);
-                      setPayPage(1);
-                    }}
-                    placeholder="Référence, apprenant, offre..."
-                    aria-label="Rechercher un paiement"
-                    className="h-10 pl-9 pr-3 rounded-xl border-[#D8D4CC] bg-white text-xs"
-                  />
-                </div>
-                <Select
-                  value={payStatusFilter}
-                  onValueChange={(v) => {
-                    if (v === 'all' || v === 'paid' || v === 'pending' || v === 'refunded') {
-                      setPayStatusFilter(v);
-                      setPayPage(1);
-                    }
-                  }}
-                >
-                  <SelectTrigger className="w-40 !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                    <SelectValue>
-                      {payStatusFilter === 'all'
-                        ? 'Tous statuts'
-                        : payStatusFilter === 'paid'
-                          ? 'Payés (paid)'
-                          : payStatusFilter === 'pending'
-                            ? 'En attente'
-                            : 'Remboursés'}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                    <SelectItem value="all" className="text-xs">Tous statuts</SelectItem>
-                    <SelectItem value="paid" className="text-xs">Payés (paid)</SelectItem>
-                    <SelectItem value="pending" className="text-xs">En attente</SelectItem>
-                    <SelectItem value="refunded" className="text-xs">Remboursés</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <Button
-                nativeButton={false}
-                variant="outline"
-                render={
-                  <a
-                    href={`/api/admin/payments/export?status=${payStatusFilter}`}
-                    download="learnity-paiements.csv"
-                    className="inline-flex items-center gap-2 px-4 h-10 rounded-xl border-[#D8D4CC] bg-white hover:border-[#141413] text-xs font-bold text-[#141413]"
-                  />
-                }
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Exporter CSV</span>
-              </Button>
-            </div>
-
-            <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 overflow-hidden shadow-none">
-              <Table className="min-w-[640px]">
-                <TableHeader>
-                  <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                    <TableHead className="py-3.5 px-5 h-auto text-[#6E6B65]">RÉFÉRENCE</TableHead>
-                    <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">APPRENANT</TableHead>
-                    <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">OFFRE</TableHead>
-                    <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">MONTANT</TableHead>
-                    <TableHead className="py-3.5 px-4 h-auto text-[#6E6B65]">STATUT</TableHead>
-                    <TableHead className="py-3.5 px-5 h-auto text-right text-[#6E6B65]">
-                      ACTIONS
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="divide-y divide-[#F1EFEA] text-sm">
-                  {paginatedPayments.map((p) => (
-                    <TableRow key={p.id} className="hover:bg-[#FAF8F5]/60">
-                      <TableCell className="py-3.5 px-5 font-mono text-xs font-bold">
-                        {p.reference}
-                      </TableCell>
-                      <TableCell className="py-3.5 px-4 text-xs">{p.userName}</TableCell>
-                      <TableCell className="py-3.5 px-4 text-xs font-semibold">
-                        {p.label}
-                      </TableCell>
-                      <TableCell className="py-3.5 px-4 font-mono text-xs tabular-nums">
-                        {p.amountFcfa.toLocaleString('fr-FR')} FCFA
-                      </TableCell>
-                      <TableCell className="py-3.5 px-4">
-                        <Badge
-                          variant="secondary"
-                          className={`px-2 py-0.5 rounded text-[11px] font-bold h-auto ${
-                            p.status === 'paid'
-                              ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                              : p.status === 'pending'
-                                ? 'bg-[#FEF3C7] text-[#B45309]'
-                                : 'bg-[#FEECEE] text-[#D9383A]'
-                          }`}
-                        >
-                          {p.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="py-3.5 px-5 text-right space-x-2">
-                        {p.status === 'pending' && (
-                          <>
-                            <Button
-                              type="button"
-                              size="xs"
-                              loading={busyAction === `verify_payment:${p.id}`}
-                              onClick={() => handlePaymentAction('verify_payment', p.id, p.reference)}
-                              className="px-3 h-8 rounded-lg bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-                            >
-                              Valider (argent reçu)
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="xs"
-                              loading={busyAction === `reject_payment:${p.id}`}
-                              onClick={() => handlePaymentAction('reject_payment', p.id, p.reference)}
-                              className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
-                            >
-                              Rejeter
-                            </Button>
-                          </>
-                        )}
-                        {p.status === 'paid' && (
-                          <div className="inline-flex items-center gap-1.5">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="xs"
-                              onClick={() => {
-                                const userEmail = state?.allUsers.find((u) => u.id === p.userId)?.email;
-                                void downloadPaymentReceiptPdf(p, { userEmail }).then(
-                                  () => toast.success(`Reçu PDF « ${p.reference} » téléchargé.`),
-                                  () => toast.error('Impossible de générer le reçu PDF.')
-                                );
-                              }}
-                              className="px-2.5 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold gap-1 cursor-pointer"
-                            >
-                              <Download className="w-3 h-3" />
-                              <span>Reçu PDF</span>
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="xs"
-                              loading={busyAction === `refund_payment:${p.id}`}
-                              onClick={() => handlePaymentAction('refund_payment', p.id, p.reference)}
-                              className="px-3 h-8 rounded-lg border-[#D8D4CC] text-xs font-bold cursor-pointer"
-                            >
-                              Rembourser
-                            </Button>
-                          </div>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              <div className="px-5 pb-4">
-                <AdminPagination
-                  currentPage={payPage}
-                  totalItems={filteredPayments.length}
-                  pageSize={payPageSize}
-                  onPageChange={setPayPage}
-                  onPageSizeChange={setPayPageSize}
-                  pageSizeOptions={[10, 20, 50]}
-                  itemLabel="paiement"
-                />
-              </div>
-            </Card>
+            <PaymentsTab
+              paginatedPayments={paginatedPayments}
+              totalFilteredCount={filteredPayments.length}
+              allUsers={state?.allUsers ?? []}
+              paySearch={paySearch}
+              onPaySearchChange={(value) => {
+                setPaySearch(value);
+                setPayPage(1);
+              }}
+              payStatusFilter={payStatusFilter}
+              onPayStatusFilterChange={(value) => {
+                setPayStatusFilter(value);
+                setPayPage(1);
+              }}
+              payPage={payPage}
+              payPageSize={payPageSize}
+              onPayPageChange={setPayPage}
+              onPayPageSizeChange={setPayPageSize}
+              busyAction={busyAction}
+              onPaymentAction={handlePaymentAction}
+            />
           </TabsContent>
 
           {/* TAB: Modération & Audit */}
@@ -1640,752 +1015,57 @@ function AdminGestionInner({
         </Tabs>
       </div>
 
-      {/* Create Quiz Dialog */}
-      <Dialog open={createQuizOpen} onOpenChange={setCreateQuizOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
-              Créer un nouveau quiz
-            </DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleCreateQuiz} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="cq-title" className="text-xs font-semibold text-[#141413]">
-                Titre du quiz
-              </Label>
-              <Input
-                id="cq-title"
-                type="text"
-                required
-                value={newQuizTitle}
-                onChange={(e) => setNewQuizTitle(e.target.value)}
-                placeholder="Ex. Quiz · Paiement Mobile Money"
-                className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="cq-course" className="text-xs font-semibold text-[#141413]">
-                Formation associée
-              </Label>
-              <Select
-                value={effectiveNewQuizCourseId}
-                onValueChange={(v) => {
-                  if (v !== null) {
-                    setNewQuizCourseId(v);
-                    const chs = allCourses.find((c) => c.id === v)?.chapters ?? [];
-                    setNewQuizChapterId(chs[0]?.id ?? '__all__');
-                  }
-                }}
-              >
-                <SelectTrigger id="cq-course" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                  <SelectValue>
-                    {allCourses.find((c) => c.id === effectiveNewQuizCourseId)?.title ?? 'Formation'}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                  {allCourses.map((c) => (
-                    <SelectItem key={c.id} value={c.id} className="text-xs">
-                      {c.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="cq-ch" className="text-xs font-semibold text-[#141413]">
-                Section / Chapitre ciblé
-              </Label>
-              <Select
-                value={newQuizChapterId}
-                onValueChange={(v) => {
-                  if (v !== null) setNewQuizChapterId(v);
-                }}
-              >
-                <SelectTrigger id="cq-ch" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                  <SelectValue>
-                    {newQuizChapterId === '__all__'
-                      ? 'Tous les chapitres (Test final)'
-                      : (allCourses
-                          .find((c) => c.id === effectiveNewQuizCourseId)
-                          ?.chapters.find((ch) => ch.id === newQuizChapterId)?.title ?? 'Chapitre')}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                  {(allCourses.find((c) => c.id === effectiveNewQuizCourseId)?.chapters ?? []).map((ch) => (
-                    <SelectItem key={ch.id} value={ch.id} className="text-xs">
-                      {String(ch.order).padStart(2, '0')} · {ch.title}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value="__all__" className="text-xs font-bold">
-                    Tous les chapitres (Test final)
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="cq-pass" className="text-xs font-semibold text-[#141413]">
-                  Seuil réussite (%)
-                </Label>
-                <Input
-                  id="cq-pass"
-                  type="number"
-                  min={10}
-                  max={100}
-                  value={newQuizPass}
-                  onChange={(e) => setNewQuizPass(e.target.value)}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="cq-xp" className="text-xs font-semibold text-[#141413]">
-                  Récompense XP
-                </Label>
-                <Input
-                  id="cq-xp"
-                  type="number"
-                  min={10}
-                  value={newQuizXp}
-                  onChange={(e) => setNewQuizXp(e.target.value)}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
-                />
-              </div>
-            </div>
-            <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setCreateQuizOpen(false)}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
-              >
-                Annuler
-              </Button>
-              <Button
-                type="submit"
-                loading={busyAction === 'create_quiz'}
-                className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-              >
-                Créer le quiz
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {(createQuizOpen || Boolean(editQuizMeta) || Boolean(editQuestionTarget) || aiGenOpen) && (
+        <QuizModals
+          allCourses={allCourses}
+          activeQuiz={activeQuiz}
+          busyAction={busyAction}
+          createQuizOpen={createQuizOpen}
+          setCreateQuizOpen={setCreateQuizOpen}
+          newQuizTitle={newQuizTitle}
+          setNewQuizTitle={setNewQuizTitle}
+          effectiveNewQuizCourseId={effectiveNewQuizCourseId}
+          setNewQuizCourseId={setNewQuizCourseId}
+          newQuizChapterId={newQuizChapterId}
+          setNewQuizChapterId={setNewQuizChapterId}
+          newQuizPass={newQuizPass}
+          setNewQuizPass={setNewQuizPass}
+          newQuizXp={newQuizXp}
+          setNewQuizXp={setNewQuizXp}
+          onCreateQuiz={handleCreateQuiz}
+          editQuizMeta={editQuizMeta}
+          setEditQuizMeta={setEditQuizMeta}
+          onUpdateQuiz={handleUpdateQuiz}
+          editQuestionTarget={editQuestionTarget}
+          setEditQuestionTarget={setEditQuestionTarget}
+          onUpdateQuestion={handleUpdateQuestion}
+          aiGenOpen={aiGenOpen}
+          setAiGenOpen={setAiGenOpen}
+          aiGenCount={aiGenCount}
+          setAiGenCount={setAiGenCount}
+          aiGenFocus={aiGenFocus}
+          setAiGenFocus={setAiGenFocus}
+          aiGenLoading={aiGenLoading}
+          aiGenSaving={aiGenSaving}
+          aiGenDraftId={aiGenDraftId}
+          aiGenDraft={aiGenDraft}
+          setAiGenDraft={setAiGenDraft}
+          onGenerateQuestions={handleGenerateQuestionsForActiveQuiz}
+          onVerifyDraftQuestion={(draftId, questionId, verified) =>
+            void handleVerifyDraftQuestion(draftId, questionId, verified)
+          }
+          onSaveGeneratedQuestions={handleSaveGeneratedQuestions}
+        />
+      )}
 
-      {/* Spacious Edit Quiz Settings Drawer (replaces cramped dialog) */}
-      <Sheet open={Boolean(editQuizMeta)} onOpenChange={(o) => !o && setEditQuizMeta(null)}>
-        <SheetContent
-          side="right"
-          className="w-full sm:max-w-lg bg-[#FAF8F5] border-l border-[#E8E5DE] p-0 flex flex-col"
-        >
-          <SheetHeader className="px-6 py-5 bg-white border-b border-[#E8E5DE]">
-            <SheetTitle className="text-lg font-extrabold text-[#141413]">
-              Paramètres du quiz
-            </SheetTitle>
-            <SheetDescription className="text-xs text-[#6E6B65]">
-              Ajuste le rattachement, le seuil de réussite, les XP et le chronomètre.
-            </SheetDescription>
-          </SheetHeader>
-
-          {editQuizMeta && (
-            <form
-              id="edit-quiz-settings-form"
-              onSubmit={handleUpdateQuiz}
-              className="flex-1 overflow-y-auto px-6 py-6 space-y-6"
-            >
-              {/* Live Preview Card */}
-              <div className="rounded-2xl bg-[#141413] text-white p-5 space-y-3">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#FF8A65]">
-                  Aperçu étudiant
-                </p>
-                <div className="space-y-1">
-                  <p className="text-base font-extrabold leading-snug">
-                    {editQuizMeta.title || 'Titre du quiz'}
-                  </p>
-                  <p className="text-xs text-[#A6A199]">
-                    {allCourses.find((c) => c.id === editQuizMeta.courseId)?.title ?? 'Formation'} ·{' '}
-                    {editQuizMeta.chapterId === '__all__'
-                      ? 'Test final'
-                      : (allCourses
-                          .find((c) => c.id === editQuizMeta.courseId)
-                          ?.chapters.find((ch) => ch.id === editQuizMeta.chapterId)?.title ??
-                        'Chapitre')}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono pt-1">
-                  <span className="px-2.5 py-1 rounded-full bg-[#262522] text-[#FAF8F5]">
-                    Seuil {editQuizMeta.passScorePercent}%
-                  </span>
-                  <span className="px-2.5 py-1 rounded-full bg-[#FF5218]/20 text-[#FF9B76]">
-                    +{editQuizMeta.xpReward} XP
-                  </span>
-                  <span className="px-2.5 py-1 rounded-full bg-[#262522] text-[#D8D4CC]">
-                    {Math.floor(editQuizMeta.durationSeconds / 60)} min{' '}
-                    {editQuizMeta.durationSeconds % 60 > 0
-                      ? `${editQuizMeta.durationSeconds % 60} s`
-                      : ''}
-                  </span>
-                </div>
-              </div>
-
-              {/* Section 1: Identity & Scope */}
-              <div className="rounded-2xl bg-white border border-[#E8E5DE] p-5 space-y-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                  Identité &amp; rattachement
-                </p>
-                <div className="space-y-1.5">
-                  <Label htmlFor="eq-title" className="text-xs font-bold text-[#141413]">
-                    Titre du quiz
-                  </Label>
-                  <Input
-                    id="eq-title"
-                    type="text"
-                    required
-                    value={editQuizMeta.title}
-                    onChange={(e) => setEditQuizMeta({ ...editQuizMeta, title: e.target.value })}
-                    className="h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="eq-course" className="text-xs font-bold text-[#141413]">
-                    Formation liée
-                  </Label>
-                  <Select
-                    value={editQuizMeta.courseId}
-                    onValueChange={(v) => {
-                      if (v !== null) {
-                        const chs = allCourses.find((c) => c.id === v)?.chapters ?? [];
-                        setEditQuizMeta({
-                          ...editQuizMeta,
-                          courseId: v,
-                          chapterId: chs[0]?.id ?? '__all__',
-                        });
-                      }
-                    }}
-                  >
-                    <SelectTrigger
-                      id="eq-course"
-                      className="w-full !h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
-                    >
-                      <SelectValue>
-                        {allCourses.find((c) => c.id === editQuizMeta.courseId)?.title ?? 'Formation'}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                      {allCourses.map((c) => (
-                        <SelectItem key={c.id} value={c.id} className="text-sm">
-                          {c.title}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="eq-ch" className="text-xs font-bold text-[#141413]">
-                    Chapitre / Scope
-                  </Label>
-                  <Select
-                    value={editQuizMeta.chapterId}
-                    onValueChange={(v) => {
-                      if (v !== null) setEditQuizMeta({ ...editQuizMeta, chapterId: v });
-                    }}
-                  >
-                    <SelectTrigger
-                      id="eq-ch"
-                      className="w-full !h-11 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-sm"
-                    >
-                      <SelectValue>
-                        {editQuizMeta.chapterId === '__all__'
-                          ? 'Tous les chapitres (Test final)'
-                          : (allCourses
-                              .find((c) => c.id === editQuizMeta.courseId)
-                              ?.chapters.find((ch) => ch.id === editQuizMeta.chapterId)?.title ??
-                            'Chapitre')}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                      {(allCourses.find((c) => c.id === editQuizMeta.courseId)?.chapters ?? []).map(
-                        (ch) => (
-                          <SelectItem key={ch.id} value={ch.id} className="text-sm">
-                            {String(ch.order).padStart(2, '0')} · {ch.title}
-                          </SelectItem>
-                        )
-                      )}
-                      <SelectItem value="__all__" className="text-sm font-bold">
-                        Tous les chapitres (Test final)
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {/* Section 2: Scoring & Timer */}
-              <div className="rounded-2xl bg-white border border-[#E8E5DE] p-5 space-y-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                  Barème &amp; chronomètre
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="eq-pass" className="text-xs font-bold text-[#141413]">
-                      Seuil de réussite (%)
-                    </Label>
-                    <Input
-                      id="eq-pass"
-                      type="number"
-                      min={10}
-                      max={100}
-                      value={editQuizMeta.passScorePercent}
-                      onChange={(e) =>
-                        setEditQuizMeta({
-                          ...editQuizMeta,
-                          passScorePercent: Number(e.target.value) || 60,
-                        })
-                      }
-                      className="h-11 px-3.5 rounded-xl border-[#D8D4CC] text-sm font-mono"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="eq-xp" className="text-xs font-bold text-[#141413]">
-                      Récompense XP
-                    </Label>
-                    <Input
-                      id="eq-xp"
-                      type="number"
-                      min={0}
-                      value={editQuizMeta.xpReward}
-                      onChange={(e) =>
-                        setEditQuizMeta({
-                          ...editQuizMeta,
-                          xpReward: Number(e.target.value) || 50,
-                        })
-                      }
-                      className="h-11 px-3.5 rounded-xl border-[#D8D4CC] text-sm font-mono"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor="eq-dur" className="text-xs font-bold text-[#141413]">
-                      Durée (en secondes)
-                    </Label>
-                    <span className="text-[11px] font-mono text-[#6E6B65]">
-                      ≈ {Math.round(editQuizMeta.durationSeconds / 60)} min
-                    </span>
-                  </div>
-                  <Input
-                    id="eq-dur"
-                    type="number"
-                    min={60}
-                    step={30}
-                    value={editQuizMeta.durationSeconds}
-                    onChange={(e) =>
-                      setEditQuizMeta({
-                        ...editQuizMeta,
-                        durationSeconds: Number(e.target.value) || 600,
-                      })
-                    }
-                    className="h-11 px-3.5 rounded-xl border-[#D8D4CC] text-sm font-mono"
-                  />
-                </div>
-              </div>
-            </form>
-          )}
-
-          <SheetFooter className="px-6 py-4 bg-white border-t border-[#E8E5DE] flex-row justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setEditQuizMeta(null)}
-              className="px-5 h-10 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
-            >
-              Annuler
-            </Button>
-            <Button
-              type="submit"
-              form="edit-quiz-settings-form"
-              loading={busyAction === 'update_quiz'}
-              className="px-6 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer"
-            >
-              Enregistrer
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
-
-      {/* Edit Question Dialog */}
-      <Dialog
-        open={Boolean(editQuestionTarget)}
-        onOpenChange={(o) => !o && setEditQuestionTarget(null)}
-      >
-        <DialogContent className="sm:max-w-lg rounded-2xl border border-[#E8E5DE] bg-white p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
-              Modifier la question
-            </DialogTitle>
-          </DialogHeader>
-          {editQuestionTarget && (
-            <form onSubmit={handleUpdateQuestion} className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="edq-prompt" className="text-xs font-semibold text-[#141413]">Énoncé</Label>
-                <Textarea
-                  id="edq-prompt"
-                  rows={2}
-                  required
-                  value={editQuestionTarget.prompt}
-                  onChange={(e) =>
-                    setEditQuestionTarget({ ...editQuestionTarget, prompt: e.target.value })
-                  }
-                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
-                />
-              </div>
-              <div className="space-y-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                  OPTIONS · COCHER LA BONNE RÉPONSE
-                </p>
-                {(['opt1', 'opt2', 'opt3'] as const).map((field, idx) => (
-                  <div key={field} className="flex items-center gap-2.5">
-                    <input
-                      type="radio"
-                      name="editCorrectOpt"
-                      checked={editQuestionTarget.correctIdx === idx}
-                      onChange={() =>
-                        setEditQuestionTarget({ ...editQuestionTarget, correctIdx: idx })
-                      }
-                      className="w-4 h-4 accent-[#1D9A56] cursor-pointer"
-                    />
-                    <Input
-                      type="text"
-                      value={editQuestionTarget[field]}
-                      onChange={(e) =>
-                        setEditQuestionTarget({ ...editQuestionTarget, [field]: e.target.value })
-                      }
-                      className="flex-1 h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
-                    />
-                  </div>
-                ))}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="edq-hint" className="text-xs font-semibold text-[#141413]">
-                  Indice pédagogique (optionnel)
-                </Label>
-                <Input
-                  id="edq-hint"
-                  type="text"
-                  value={editQuestionTarget.hint}
-                  onChange={(e) =>
-                    setEditQuestionTarget({ ...editQuestionTarget, hint: e.target.value })
-                  }
-                  placeholder="Laisser vide pour conserver l'indice existant"
-                  className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="edq-exp" className="text-xs font-semibold text-[#141413]">
-                  Explication (optionnel)
-                </Label>
-                <Textarea
-                  id="edq-exp"
-                  rows={2}
-                  value={editQuestionTarget.explanation}
-                  onChange={(e) =>
-                    setEditQuestionTarget({ ...editQuestionTarget, explanation: e.target.value })
-                  }
-                  placeholder="Laisser vide pour conserver l'explication existante"
-                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
-                />
-              </div>
-              <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setEditQuestionTarget(null)}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
-                >
-                  Annuler
-                </Button>
-                <Button
-                  type="submit"
-                  loading={busyAction === 'update_question'}
-                  className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-                >
-                  Enregistrer
-                </Button>
-              </DialogFooter>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* AI Question Generator for Active Quiz */}
-      <Dialog open={aiGenOpen} onOpenChange={setAiGenOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E8E5DE] bg-white p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413] flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#FF5218]" />
-              <span>Générer des questions pour « {activeQuiz?.title} »</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-[#6E6B65]">
-              Basé sur le contenu du cours « {activeQuiz?.courseLabel} » (
-              {activeQuiz?.isFinalTest
-                ? 'tous les chapitres'
-                : activeQuiz?.chapterTitle ?? 'chapitre lié'}
-              ).
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-              <div className="space-y-1.5">
-                <Label htmlFor="aig-cnt" className="text-xs font-semibold text-[#141413]">
-                  Nombre
-                </Label>
-                <Select
-                  value={aiGenCount}
-                  onValueChange={(v) => {
-                    if (v !== null) setAiGenCount(v);
-                  }}
-                >
-                  <SelectTrigger id="aig-cnt" className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs">
-                    <SelectValue>{aiGenCount} questions</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
-                    {['2', '3', '4', '5'].map((n) => (
-                      <SelectItem key={n} value={n} className="text-xs">
-                        {n} questions
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="aig-focus" className="text-xs font-semibold text-[#141413]">
-                  Focus souhaité (optionnel)
-                </Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="aig-focus"
-                    type="text"
-                    value={aiGenFocus}
-                    onChange={(e) => setAiGenFocus(e.target.value)}
-                    placeholder="Ex. Cas limites, syntaxe, erreurs classiques..."
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs flex-1"
-                  />
-                  <Button
-                    type="button"
-                    disabled={aiGenLoading}
-                    onClick={handleGenerateQuestionsForActiveQuiz}
-                    className="h-10 px-4 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold gap-1.5 shrink-0 cursor-pointer"
-                  >
-                    {aiGenLoading ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-3.5 h-3.5" />
-                    )}
-                    <span>{aiGenLoading ? 'Génération…' : 'Proposer'}</span>
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            {aiGenDraft.length > 0 && (
-              <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
-                {aiGenDraft.map((q, idx) => (
-                  <div
-                    key={q.id}
-                    className="p-3.5 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] space-y-2"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs font-bold text-[#141413]">
-                        {idx + 1}. {q.prompt}
-                      </p>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={() =>
-                          setAiGenDraft((prev) => prev.filter((item) => item.id !== q.id))
-                        }
-                        aria-label="Retirer"
-                        className="h-6 w-6 text-[#D9383A] hover:bg-[#FEECEE] cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </Button>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                      {q.choices.map((ch) => (
-                        <div
-                          key={ch.id}
-                          className={`px-2.5 py-1.5 rounded-lg text-[11px] border ${
-                            q.correctChoiceIds.includes(ch.id)
-                              ? 'bg-[#EAF7EF] border-[#28A766] text-[#14532D] font-bold'
-                              : 'bg-white border-[#E8E5DE] text-[#5C5953]'
-                          }`}
-                        >
-                          {ch.label}. {ch.text}
-                        </div>
-                      ))}
-                    </div>
-                    <p className="text-[11px] text-[#3D3B37]">
-                      <strong className="text-[#141413]">Explication :</strong> {q.explanation}
-                    </p>
-                    <label className="flex items-center gap-2 pt-1 text-xs font-bold text-[#141413] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(q.verified)}
-                        onChange={(e) => {
-                          if (aiGenDraftId) {
-                            void handleVerifyDraftQuestion(aiGenDraftId, q.id, e.target.checked);
-                          }
-                        }}
-                        className="w-4 h-4 accent-[#1D9A56]"
-                      />
-                      <span>
-                        {q.verified
-                          ? 'Vérifiée et approuvée'
-                          : 'Vérifiée (obligatoire avant ajout)'}
-                      </span>
-                    </label>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setAiGenOpen(false)}
-                className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
-              >
-                Fermer
-              </Button>
-              <Button
-                type="button"
-                disabled={
-                  aiGenDraft.length === 0 ||
-                  aiGenSaving ||
-                  aiGenDraft.every((q) => !q.verified)
-                }
-                onClick={handleSaveGeneratedQuestions}
-                className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-              >
-                {aiGenSaving
-                  ? 'Publication en cours…'
-                  : `Publier ${aiGenDraft.filter((q) => q.verified).length}/${aiGenDraft.length} question(s) vérifiée(s)`}
-              </Button>
-            </DialogFooter>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Edit Plan / Offre Dialog */}
-      <Dialog open={Boolean(editPlan)} onOpenChange={(o) => !o && setEditPlan(null)}>
-        <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold text-[#141413]">
-              Modifier l&apos;offre tarifaire
-            </DialogTitle>
-          </DialogHeader>
-          {editPlan && (
-            <form onSubmit={handleUpdatePlan} className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="ep-name" className="text-xs font-semibold text-[#141413]">Nom</Label>
-                <Input
-                  id="ep-name"
-                  type="text"
-                  required
-                  value={editPlan.name}
-                  onChange={(e) => setEditPlan({ ...editPlan, name: e.target.value })}
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-sm"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="ep-price" className="text-xs font-semibold text-[#141413]">
-                    Prix (FCFA)
-                  </Label>
-                  <Input
-                    id="ep-price"
-                    type="number"
-                    min={0}
-                    value={editPlan.priceFcfa}
-                    onChange={(e) =>
-                      setEditPlan({ ...editPlan, priceFcfa: Number(e.target.value) || 0 })
-                    }
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="ep-period" className="text-xs font-semibold text-[#141413]">
-                    Périodicité
-                  </Label>
-                  <Input
-                    id="ep-period"
-                    type="text"
-                    value={editPlan.periodLabel}
-                    onChange={(e) => setEditPlan({ ...editPlan, periodLabel: e.target.value })}
-                    className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
-                  />
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="ep-badge" className="text-xs font-semibold text-[#141413]">
-                  Badge promo (optionnel)
-                </Label>
-                <Input
-                  id="ep-badge"
-                  type="text"
-                  value={editPlan.discountBadge ?? ''}
-                  onChange={(e) => setEditPlan({ ...editPlan, discountBadge: e.target.value })}
-                  placeholder="Ex. 2 mois offerts"
-                  className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="ep-desc" className="text-xs font-semibold text-[#141413]">
-                  Description
-                </Label>
-                <Textarea
-                  id="ep-desc"
-                  rows={2}
-                  value={editPlan.description}
-                  onChange={(e) => setEditPlan({ ...editPlan, description: e.target.value })}
-                  className="p-3 rounded-xl border-[#D8D4CC] text-xs"
-                />
-              </div>
-              <div className="flex items-center gap-2.5">
-                <Checkbox
-                  id="ep-hi"
-                  checked={Boolean(editPlan.highlighted)}
-                  onCheckedChange={(checked) =>
-                    setEditPlan({ ...editPlan, highlighted: Boolean(checked) })
-                  }
-                />
-                <Label htmlFor="ep-hi" className="text-xs font-medium text-[#141413] cursor-pointer">
-                  Mettre en avant sur les pages tarifs
-                </Label>
-              </div>
-              <DialogFooter className="bg-transparent border-t-0 p-0 m-0 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setEditPlan(null)}
-                  className="rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
-                >
-                  Annuler
-                </Button>
-                <Button
-                  type="submit"
-                  loading={busyAction === 'update_plan'}
-                  className="rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold cursor-pointer"
-                >
-                  Enregistrer l&apos;offre
-                </Button>
-              </DialogFooter>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
+      {Boolean(editPlan) && (
+        <EditPlanDialog
+          editPlan={editPlan}
+          setEditPlan={setEditPlan}
+          busyAction={busyAction}
+          onUpdatePlan={handleUpdatePlan}
+        />
+      )}
     </AdminShell>
   );
 }

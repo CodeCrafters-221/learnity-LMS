@@ -139,24 +139,28 @@ export function getAccentTheme(variant: Course['accentVariant']) {
       };
     case 'yellow':
       return {
-        banner: 'bg-gradient-to-br from-[#FEF3C7] to-[#FDE68A] text-[#141413]',
-        iconBg: 'bg-[#141413] text-[#FDE68A] border-[#141413]',
-        subText: 'text-[#6B5A1E]',
-        chip: 'bg-[#141413]/10 text-[#141413] border-[#141413]/10',
+        banner:
+          'bg-gradient-to-br from-[#FEF3C7] to-[#FDE68A] text-[#141413] dark:from-[#3B331C] dark:to-[#2C2618] dark:text-foreground',
+        iconBg:
+          'bg-[#141413] text-[#FDE68A] border-[#141413] dark:bg-[#F5DC70]/15 dark:text-[#F5DC70] dark:border-[#F5DC70]/30',
+        subText: 'text-[#6B5A1E] dark:text-[#E8D27C]',
+        chip: 'bg-[#141413]/10 text-[#141413] border-[#141413]/10 dark:bg-[#F5DC70]/15 dark:text-[#F5DC70] dark:border-[#F5DC70]/25',
       };
     case 'peach':
       return {
-        banner: 'bg-gradient-to-br from-[#FFEFE8] to-[#FFD8C7] text-[#141413]',
+        banner:
+          'bg-gradient-to-br from-[#FFEFE8] to-[#FFD8C7] text-[#141413] dark:from-[#3B261E] dark:to-[#2C1F1A] dark:text-foreground',
         iconBg: 'bg-[#FF5218] text-white border-[#FF5218]',
-        subText: 'text-[#8C3D23]',
-        chip: 'bg-[#FF5218]/12 text-[#B8320A] border-[#FF5218]/15',
+        subText: 'text-[#8C3D23] dark:text-[#F48E68]',
+        chip: 'bg-[#FF5218]/12 text-[#B8320A] border-[#FF5218]/15 dark:bg-[#FF5218]/20 dark:text-[#FF9C78] dark:border-[#FF5218]/30',
       };
     case 'cream':
       return {
-        banner: 'bg-gradient-to-br from-[#F4F1EA] to-[#EAE5DA] text-[#141413]',
-        iconBg: 'bg-white text-[#141413] border-[#DCD7CC]',
-        subText: 'text-[#6E6B65]',
-        chip: 'bg-white/80 text-[#3D3B37] border-[#DDD8CD]',
+        banner:
+          'bg-gradient-to-br from-[#F4F1EA] to-[#EAE5DA] text-[#141413] dark:from-[#312E2A] dark:to-[#262320] dark:text-foreground',
+        iconBg: 'bg-card text-foreground border-border',
+        subText: 'text-muted-foreground',
+        chip: 'bg-card/80 text-foreground border-border',
       };
     case 'dark':
     default:
@@ -172,13 +176,13 @@ export function getAccentTheme(variant: Course['accentVariant']) {
 export function getStatusBadgeClass(status: CourseStatus): string {
   switch (status) {
     case 'Publié':
-      return 'bg-[#EAF7EF] text-[#15803D] border-[#C9EBD5]';
+      return 'bg-success-subtle text-success-foreground border-success-border';
     case 'Bientôt':
-      return 'bg-[#FEF3C7] text-[#B45309] border-[#FDE293]';
+      return 'bg-warning-subtle text-warning-foreground border-warning-border';
     case 'Archivé':
-      return 'bg-[#ECEAE4] text-[#57534E] border-[#DDD9D0]';
+      return 'bg-secondary text-muted-foreground border-border';
     case 'Brouillon':
     default:
-      return 'bg-[#F3F1EC] text-[#6E6B65] border-[#E2DED6]';
+      return 'bg-muted text-muted-foreground border-border';
   }
 }

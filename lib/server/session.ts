@@ -438,8 +438,14 @@ export function serializeClientState(store: ServerStore, user: User | null) {
     renfoSubStatus,
     plans: store.plans,
     categories: store.categories,
-    courses: store.courses.map(sanitizeCourse),
-    renforcementCourses: store.renforcementCourses.map(sanitizeCourse),
+    courses: (isStaff
+      ? store.courses
+      : store.courses.filter((c) => c.status !== 'Brouillon' && c.status !== 'Archivé')
+    ).map(sanitizeCourse),
+    renforcementCourses: (isStaff
+      ? store.renforcementCourses
+      : store.renforcementCourses.filter((c) => c.status !== 'Brouillon' && c.status !== 'Archivé')
+    ).map(sanitizeCourse),
     filieres: store.filieres ?? [],
     ueDirectory: store.ueDirectory,
     quizzes: sanitizedQuizzes,

@@ -32,10 +32,10 @@ export default function ProjetsPage() {
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
               Projets concrets · Mise en pratique
             </p>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413] mt-0.5">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground mt-0.5">
               Construis des projets réels
             </h1>
-            <p className="text-xs sm:text-sm text-[#6E6B65] mt-1">
+            <p className="text-xs sm:text-sm text-muted-foreground mt-1">
               Réalise 5 applications complètes dans l’éditeur Monaco puis publie-les en un clic sur ton portfolio étudiant.
             </p>
           </div>
@@ -73,13 +73,13 @@ export default function ProjetsPage() {
                   : proj.accentVariant === 'yellow'
                     ? 'bg-[#FCE068] text-[#141413]'
                     : proj.accentVariant === 'peach'
-                      ? 'bg-[#FFE4D6] text-[#141413]'
-                      : 'bg-[#EFECE6] text-[#141413]';
+                      ? 'bg-[#FFE4D6] text-foreground'
+                      : 'bg-muted text-foreground';
 
             return (
               <Card
                 key={proj.id}
-                className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 overflow-hidden shadow-none flex flex-col justify-between"
+                className="rounded-2xl border border-border bg-white ring-0 py-0 overflow-hidden shadow-none flex flex-col justify-between"
               >
                 <div>
                   <div className={`px-5 py-4 flex items-center justify-between gap-2 ${accentHeaderClass}`}>
@@ -94,7 +94,7 @@ export default function ProjetsPage() {
 
                   <CardContent className="p-5 space-y-3">
                     <div className="flex items-start justify-between gap-2">
-                      <h2 className="text-lg font-extrabold text-[#141413]">
+                      <h2 className="text-lg font-extrabold text-foreground">
                         {proj.title}
                       </h2>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -121,7 +121,7 @@ export default function ProjetsPage() {
                       {proj.skills.map((skill) => (
                         <span
                           key={skill}
-                          className="px-2.5 py-0.5 rounded-lg bg-[#FAF8F5] border border-[#E8E5DE] text-[11px] font-semibold text-[#3D3B37]"
+                          className="px-2.5 py-0.5 rounded-lg bg-background border border-border text-[11px] font-semibold text-[#3D3B37]"
                         >
                           {skill}
                         </span>
@@ -132,7 +132,7 @@ export default function ProjetsPage() {
                       <div className="pt-1">
                         <Link
                           href={`/cours/${proj.courseSlug}`}
-                          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#3D3B37] hover:text-[#FF5218] bg-[#FAF8F5] border border-[#E8E5DE] hover:border-[#FF5218]/40 rounded-lg px-2.5 py-1 transition-colors"
+                          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#3D3B37] hover:text-[#FF5218] bg-background border border-border hover:border-[#FF5218]/40 rounded-lg px-2.5 py-1 transition-colors"
                         >
                           <BookOpen className="w-3 h-3 text-[#FF5218]" />
                           <span className="truncate max-w-[280px]">
@@ -144,8 +144,8 @@ export default function ProjetsPage() {
                   </CardContent>
                 </div>
 
-                <div className="px-5 py-3.5 border-t border-[#F1EFEA] flex items-center justify-between gap-3">
-                  <span className="text-xs text-[#6E6B65] inline-flex items-center gap-1.5 tabular-nums">
+                <div className="px-5 py-3.5 border-t border-border flex items-center justify-between gap-3">
+                  <span className="text-xs text-muted-foreground inline-flex items-center gap-1.5 tabular-nums">
                     <Layers className="w-3.5 h-3.5" />
                     {sub
                       ? `${sub.testsPassed}/${sub.totalTests} tests validés`

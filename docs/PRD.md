@@ -1,9 +1,9 @@
 # PRD — Learnity V2 (aligné sur l'existant)
 
-> Product Requirements Document · **version 2.0 · 24 décembre 2026**
-> Version alignée sur le code du dépôt `learnity-LMS` : elle remplace la v1.4 du 20/11/2026
+> Product Requirements Document · **version 2.1 · 30 décembre 2026**
+> Version alignée sur le code du dépôt `learnity-LMS` : elle met à jour la v2.0 (24/12/2026) et remplace la v1.4 du 20/11/2026
 > (dont la décision « Better Auth + Drizzle sur Neon » est **supersédée**, voir §10).
-> Compagnons : `docs/CONVEX_ARCHITECTURE.md` · `README.md` · `walkthrough.md`.
+> Compagnons : `README.md` · `docs/CONVEX_ARCHITECTURE.md` · `docs/superpowers/specs/` · `walkthrough.md`.
 > Chaque exigence a un identifiant (`AUTH-01`…). Les commits, issues et tests y font référence.
 
 ---
@@ -44,15 +44,15 @@ Les rôles vivent dans la table Convex `roles` (`Student`, `Instructor`, `Admin`
 
 | Couche | Choix réel du dépôt | Où |
 | --- | --- | --- |
-| Frontend | Next.js 16 (App Router), React 19, TypeScript strict, Tailwind CSS v4, shadcn/ui (`@base-ui/react`), Monaco Editor, `shiki` | `app/`, `components/`, `package.json` |
-| **Base de données** | **Convex** : base réactive, validation stricte `v.*`, index multi-critères, **56 tables** dans `convex/schema.ts` (+ tables du composant Better Auth), Convex File Storage (`_storage`) pour vidéos/PDF/ZIP, crons quotidiens | `convex/schema.ts`, `convex/crons.ts`, `convex/http.ts` |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript strict, Tailwind CSS v4, shadcn/ui (`@base-ui/react`), `next-themes` (mode clair/sombre), PWA (`sw.js`, `manifest.ts`), Monaco Editor, Sandpack (`@codesandbox/sandpack-react`), `shiki` | `app/`, `components/`, `package.json` |
+| **Base de données** | **Convex** : base réactive, validation stricte `v.*`, index multi-critères, **56 tables** dans `convex/schema.ts` (+ tables du composant Better Auth), Convex File Storage (`_storage`) pour vidéos/PDF/ZIP, **2 crons** (cycle quotidien abonnements + rapprochement paiements 15 min) | `convex/schema.ts`, `convex/crons.ts`, `convex/http.ts` |
 | **Authentification** | **Better Auth** (`better-auth` + `@convex-dev/better-auth`) : `createClient`/`authComponent.adapter(ctx)`, plugin `convex`, exposé sur `/api/better-auth/[...all]` (Next) **et** `convex/http.ts` (`/api/auth/*` via `registerRoutes`) ; e-mail/mot de passe + Google OAuth optionnel ; envoi d'e-mails via **Brevo** | `convex/auth.ts`, `convex/lib/auth/server.ts`, `convex/lib/brevo.ts`, `app/api/better-auth/[...all]/route.ts` |
-| Backend Next.js | Routes API : sandbox d'exécution de code, passerelle IA, webhooks paiement (legacy), import PDF, newsletter/contact | `app/api/*`, `lib/server/*` |
-| Sandbox code | **Jamais dans Convex** : `worker_threads` + `vm` côté Next (`/api/sandbox/execute`, env vide, mémoire plafonnée, timeout 750 ms) + aperçu `<iframe sandbox>` côté navigateur | `lib/server/code-sandbox.ts` |
-| IA pédagogique | SDK Google GenAI côté serveur uniquement + failover Groq (`lib/server/ai-gateway.ts`) ; quotas journaliers par palier | `convex/ai*.ts`, `app/api/ai/*` |
-| Paiements | PayDunya (SHA-512), Wave / Orange Money / Visa (HMAC-SHA256), WhatsApp manuel validé par un admin, mode sandbox si clés absentes | `convex/http.ts`, `convex/payments.ts`, `lib/core/payment.ts` |
-| SEO | `sitemap.ts`/`robots.ts`/`manifest.ts` dynamiques depuis Convex, JSON-LD SSR, OG dynamiques, panneau SEO admin | `app/sitemap.ts`, `lib/seo/*`, `components/admin/SeoPanel.tsx` |
-| Tests | `node:test` via `tsx` sur `lib/core/*.test.ts`, `convex-test` | `lib/core/`, `tests/` |
+| Backend Next.js | Routes API : sandbox d'exécution de code, passerelle IA (REST + streaming SSE), studio blog/lab/flashcards IA, Google Calendar/Meet, import PDF (`unpdf`), newsletter/désinscription, webhooks paiement (legacy) | `app/api/*`, `lib/server/*` |
+| Sandbox code | **Jamais dans Convex** : `worker_threads` + `vm` côté Next (`/api/sandbox/execute`, env vide, mémoire plafonnée, timeout 750 ms) + aperçu `<iframe sandbox>` + Sandpack / CodeSandbox pour React & Next.js | `lib/server/code-sandbox.ts`, `app/pratique/sandbox/` |
+| IA pédagogique | SDK Google GenAI côté serveur uniquement + failover Groq (REST et streaming SSE `streamAiWithFailover` dans `lib/server/ai-gateway.ts`) ; quotas journaliers par palier | `convex/ai*.ts`, `app/api/ai/*`, `app/api/admin/ai-*` |
+| Paiements | PayDunya (SHA-512), Wave / Orange Money / Visa (HMAC-SHA256), rapprochement cron 15 min, WhatsApp manuel validé par un admin, mode sandbox si clés absentes | `convex/http.ts`, `convex/payments.ts`, `convex/crons.ts`, `lib/core/payment.ts` |
+| SEO & E-mails | `sitemap.ts`/`robots.ts`/`manifest.ts` dynamiques depuis Convex, JSON-LD SSR, OG dynamiques, panneau SEO admin ; **Brevo** pour 8 flux transactionnels (auth, paiement, certificats, rappels, contact, accueil newsletter) | `app/sitemap.ts`, `lib/seo/*`, `convex/actions/emails.ts`, `components/admin/SeoPanel.tsx` |
+| Tests | `node:test` via `tsx` / `jiti` (**17 suites** dans `lib/core/*.test.*`), `convex-test` | `lib/core/`, `tests/` |
 
 > Mode dégradé historique : quand Convex n'est pas provisionné, un repli local (`lib/server/store.ts`, cookies signés HMAC) existe encore. **La cible normative de ce PRD est Convex + Better Auth** ; le repli ne doit plus recevoir de fonctionnalité nouvelle.
 
@@ -166,7 +166,7 @@ Découverte (accueil, catalogue, fiche cours, aperçu leçon 1)
 ## 6. Exigences fonctionnelles
 
 Priorités : **P0** indispensable au lancement · **P1** dans la V1 si le planning tient · **P2** plus tard.
-Statut : ✅ implémenté dans le dépôt · 🟡 partiel · ⬜ restant (vérifié le 24/12/2026, voir §11).
+Statut : ✅ implémenté dans le dépôt · 🟡 partiel · ⬜ restant (vérifié le 30/12/2026, voir §11).
 
 ### 6.1 Authentification et compte
 
@@ -223,10 +223,10 @@ Critères AUTH-01 : e-mail déjà utilisé → erreur claire ; mot de passe hach
 
 | ID | Exigence | Priorité | Statut / implémentation |
 | --- | --- | --- | --- |
-| LAB-01 | Exercices guidés HTML/CSS/JS/TS/DOM avec tests automatisés, indices, solution commentée | P0 | ✅ `codingExercises`, `/pratique/[slug]`, Monaco |
+| LAB-01 | Exercices guidés HTML/CSS/JS/TS/DOM/React/Next.js avec tests automatisés, checkpoints `scrimSteps` + audio, indices, solution commentée | P0 | ✅ `codingExercises`, `/pratique/[slug]`, `/pratique/sandbox/[template]`, Monaco + Sandpack/CodeSandbox |
 | LAB-02 | Défis algorithmiques chronométrés, XP | P1 | ✅ `codingChallenges` |
 | LAB-03 | IDE « Fil Rouge » par cours : workspace multi-fichiers persistant (≤ 20 fichiers, 48 Ko/fichier), mode split/plein écran, aperçu live, règle « zéro écrasement » avec snapshots | P0 | ✅ `courseWorkspaces`, `CourseProjectIde`, `useCourseWorkspace` |
-| LAB-04 | Sandbox d'exécution isolée (jamais dans Convex) | P0 | ✅ `/api/sandbox/execute` : `worker_threads` + `vm`, env vide, timeouts stricts, iframe `sandbox` + CSP |
+| LAB-04 | Sandbox d'exécution isolée (jamais dans Convex) + certification Rouge/Vert admin | P0 | ✅ `/api/sandbox/execute` (`worker_threads` + `vm`, env vide, timeouts stricts, iframe `sandbox` + CSP) & `/api/admin/lab-certify` |
 | LAB-05 | Projets guidés (5 projets de référence) publiables vers le portfolio | P1 | ✅ `projects` + `projectSubmissions`, `/projets` |
 | LAB-06 | Portfolio étudiant : bio, liens GitHub/LinkedIn, compétences, formations | P1 | ✅ `studentPortfolios`, `/portfolio` |
 | LAB-07 | Soumissions persistées (brouillons + résultats vérifiés) | P1 | ✅ `exerciseSubmissions` |
@@ -282,11 +282,11 @@ Critères PAY-04 : un même webhook rejoué ne crée qu'un droit ; montant véri
 
 | ID | Déclencheur | Canal | Priorité | Statut |
 | --- | --- | --- | --- | --- |
-| NTF-01 | Bienvenue + vérification e-mail | E-mail (Brevo) | P0 | ✅ Envoi câblé (`convex/lib/brevo.ts`) |
-| NTF-02 | Paiement confirmé (reçu) / échoué | E-mail | P0 | 🟡 Reçu PDF in-app ; e-mail à confirmer |
-| NTF-03 | Abonnement J‑3, échéance, fin de grâce | E-mail + in-app (`notifications`) | P0 | ✅ In-app ; e-mail via Brevo à confirmer |
-| NTF-04 | Réponse à une question | E-mail + in-app | P1 | 🟡 In-app |
-| NTF-05 | Conseil de la semaine (opt-in) | E-mail | P2 | ⬜ (préférence `weeklyTip` déjà au profil) |
+| NTF-01 | Bienvenue + vérification e-mail | E-mail (Brevo) | P0 | ✅ Envoi câblé (`convex/lib/brevo.ts`, `sendWelcome`) |
+| NTF-02 | Paiement confirmé (reçu) / certificat émis | E-mail (Brevo) + PDF | P0 | ✅ `sendPaymentConfirmed`, `sendCertificateIssued` + reçu PDF in-app |
+| NTF-03 | Abonnement J‑3, échéance, fin de grâce | E-mail (Brevo) + in-app (`notifications`) | P0 | ✅ `sendSubscriptionReminder`, `sendSubscriptionStatus` + in-app |
+| NTF-04 | Réponse à une question / formulaire de contact | E-mail + in-app | P1 | ✅ Contact (confirmation + notif admin Brevo) ; réponse leçon in-app (e-mail 🟡) |
+| NTF-05 | Newsletter (accueil + désinscription) & conseil de la semaine | E-mail (Brevo) | P2 | 🟡 Accueil abonné + `/newsletter/desinscription` ✅ ; campagnes périodiques ⬜ |
 
 ### 6.10 Back-office admin (Admin Studio)
 
@@ -297,26 +297,27 @@ Critères PAY-04 : un même webhook rejoué ne crée qu'un droit ; montant véri
 | ADM-03 | CRUD cours : infos, prix à vie, statuts, checklist publication | P0 | ✅ Studio cours (`CourseQuickDrawer`, `course-health`) |
 | ADM-04 | Éditeur de structure : chapitres/leçons réordonnables, `previewRank`, XP | P0 | ✅ `CourseStructureSidebar`, `LessonEditorPanel` |
 | ADM-05 | Upload vidéo/PDF vers Convex `_storage` (+ métadonnées `storedFiles`) | P0 | ✅ |
-| ADM-06 | Éditeur de leçon texte (blocs de code, encadrés, images) | P0 | ✅ Éditeur de blocs |
-| ADM-07 | Banque de questions/quiz + file de validation des quiz IA | P0 | ✅ (BR-IA-04) |
-| ADM-08 | Arbre domaines/technologies, tags | P0 | ✅ `categories` |
+| ADM-06 | Éditeur de leçon texte (blocs de code, encadrés, images + recadrage manuel) | P0 | ✅ `LessonContentEditor`, `ManualImageCropModal` |
+| ADM-07 | Banque de questions/quiz + file de validation des quiz IA + flashcards IA | P0 | ✅ (BR-IA-04), `/api/admin/ai-flashcards` |
+| ADM-08 | Arbre domaines/technologies, tags, offres & tarifs synchronisés | P0 | ✅ `categories`, `plans` (sync Convex) |
 | ADM-09 | Apprenants : recherche, statut d'accès, prolonger/accorder un accès | P0 | ✅ `LearnersPanel` |
 | ADM-10 | Paiements : filtres, revérifier, rembourser, valider le manuel WhatsApp, export CSV sécurisé | P0 | ✅ |
 | ADM-11 | Modération avis, questions, communauté | P1 | ✅ `ModerationPanel`, `CommunityPanel` |
 | ADM-12 | Journal d'audit des actions admin sensibles | P0 | ✅ `auditLogs` |
-| ADM-13 | **Import de cours depuis PDF** | P1 | ✅ `PdfCourseImportModal`, `/api/admin/import-pdf` |
+| ADM-13 | **Import de cours depuis PDF** (+ génération auto d'exercices) | P1 | ✅ `PdfCourseImportModal`, `/admin/import-pdf`, `/api/admin/import-pdf` (`unpdf`) |
 | ADM-14 | **Panneau SEO dynamique** (méta par page/cours/article, aperçu SERP) | P1 | ✅ `SeoPanel`, `seoSettings` |
-| ADM-15 | Blog éditorial administrable | P1 | ✅ `blogPosts`, `BlogPanel` |
+| ADM-15 | **Studio Blog IA temps réel** (streaming SSE, ghost-text `Tab`, aperçu en direct) | P1 | ✅ `blogPosts`, `/admin/blog/studio`, `/api/admin/ai-blog`, `BlogAuthoringStudio` |
+| ADM-16 | **Unified Scrimba Studio** (labs plein écran, audio par étape, certification Rouge/Vert, génération IA/JSON) | P1 | ✅ `/admin/pratique`, `/api/admin/lab-audio`, `/api/admin/lab-certify`, `/api/admin/ai-lab` |
 
 ### 6.11 Site public
 
 | ID | Exigence | Priorité | Statut |
 | --- | --- | --- | --- |
-| WEB-01 | Accueil : promesse, domaines, cours à la une, tarifs, CTA | P0 | ✅ `HomeLanding` |
+| WEB-01 | Accueil : promesse, domaines, cours à la une, tarifs dynamiques, CTA | P0 | ✅ `HomeLanding` |
 | WEB-02 | Blog de tutoriels filtrable, article avec code + cours associé | P1 | ✅ `/blog`, `/blog/[slug]` |
-| WEB-03 | À propos, contact (+ `contactMessages`), CGU, confidentialité | P0 | ✅ |
-| WEB-04 | Mobile 390 px partout | P0 | ✅ (à retester par écran) |
-| WEB-05 | Newsletter (collecte `newsletterSubscribers`) | P1 | 🟡 Collecte OK, envoi non branché |
+| WEB-03 | À propos, contact (+ `contactMessages` + e-mails Brevo), CGU, confidentialité | P0 | ✅ |
+| WEB-04 | Mobile 390 px partout, mode clair/sombre (`next-themes`) & PWA installable | P0 | ✅ Sidebars refondues, `ThemeToggle`, `PwaInstallPrompt`, `public/sw.js` |
+| WEB-05 | Newsletter (collecte `newsletterSubscribers`, bienvenue Brevo & désinscription) | P1 | 🟡 Collecte, e-mail de bienvenue & `/newsletter/desinscription` ✅ ; campagnes périodiques ⬜ |
 | COM-01 | Communauté : discussions catégorisées, réponses, upvotes, statuts | P2→**fait** | ✅ `discussions`, `discussionReplies`, `/communaute` |
 
 ### 6.12 Renforcement universitaire (UNCHK)
@@ -333,7 +334,7 @@ Critères PAY-04 : un même webhook rejoué ne crée qu'un droit ; montant véri
 | REN-08 | Questions probables + réponse modèle à dévoiler, « je sais / à revoir » | P0 | ✅ `probableQuestions`, `knownQuestionKeys/reviewQuestionKeys` |
 | REN-09 | Flashcards de révision | P1 | ✅ `flashcards` |
 | REN-10 | Check-list « prêt pour l'examen » par UE | P1 | ✅ `prepaChecklistKeys` |
-| REN-11 | Séances live Google Meet, lien si droit actif, replay, rappel e-mail | P1 | ✅ `liveSessions` (lien/replay) ; rappel e-mail 🟡 |
+| REN-11 | Séances live Google Meet, génération auto du lien, replay, rappel e-mail | P1 | ✅ `liveSessions` + Google Calendar API (`/api/admin/google-calendar`) ; rappel e-mail 🟡 |
 | REN-12 | Bloc « Mon semestre » au tableau de bord | P0 | ✅ |
 | REN-13 | Admin : référentiel universités/filières/semestres/UE (IDA S1–S5 au lancement) | P0 | ✅ Tables dédiées + `catalogEntities` |
 | REN-14 | Admin : contenu de renforcement via l'éditeur de cours | P0 | ✅ |
@@ -389,18 +390,18 @@ Formateurs externes et partage de revenus (V2/V3 — mais le rôle `Instructor` 
 | Pratique : exercices simples (LRN-10, P1) | Labo de code complet (§6.5) : Monaco, sandbox isolée, IDE Fil Rouge, défis, projets, portfolio |
 | Certificats / communauté / blog : P2 | Livrés (§6.7, §6.11) |
 
-## 11. Écarts constatés entre le code et la v1.4 (à résorber)
+## 11. Écarts constatés entre le code et la cible production (à résorber)
 
-Vérifiés le 24/12/2026 dans le dépôt — ce sont les vrais chantiers restants, par ordre de priorité :
+Vérifiés le 30/12/2026 dans le dépôt — ce sont les vrais chantiers restants, par ordre de priorité :
 
 1. **AUTH-02 non appliquée** : `requireEmailVerification: false`, `sendOnSignUp: false` dans `convex/lib/auth/server.ts`. Trancher : activer la vérification à l'inscription et bloquer le paiement aux comptes non vérifiés, ou assumer le choix actuel dans le PRD.
-2. **Vidéo non adaptative** : pas de HLS/DASH ni d'URLs signées courtes (BR-03 v1.4) ; téléchargement progressif seulement. Décider Bunny/Mux/Cloudflare Stream et brancher derrière le contrôle d'accès.
-3. **Documentation datée** : `docs/CONVEX_ARCHITECTURE.md` annonce 29 tables et un modèle IA provisoire ; `README.md` annonce 38 tables. Le schéma réel en compte **56** (+ composant Better Auth). Aligner ces docs sur `convex/schema.ts`.
-4. **E-mails transactionnels partiels** : Brevo couvre vérification/reset ; reçus NTF-02, rappels de séance live et newsletter (WEB-05) restent à confirmer/branche­r.
-5. **Rapprochement paiement** : ✅ résolu — cron Convex toutes les 15 min (`payment reconciliation`) re-vérifiant les paiements `pending` PayDunya/Wave auprès du prestataire (`internal.actions.payments.reconcilePendingPayments`), en complément du cron quotidien d'abonnements. OM/Visa n'ont pas encore de vérification serveur équivalente (webhook seul).
-6. **Observabilité** : pas de Sentry ni d'alerte « paiement en attente > 1 h » (NFR-06) ; rate-limit distribué à compléter (NFR-04).
-7. **Tests** : unitaires présents, pas de tests E2E du parcours inscription → paiement → leçon → IDE → certificat (NFR-09).
-8. **Repli legacy** : des routes Next lisent encore le store local (`lib/server/store.ts`) ; toute nouvelle fonctionnalité doit viser Convex uniquement.
+2. **Checkout hébergé dans l'UI `/paiement`** : les webhooks signés (`convex/http.ts`), `initiateCheckout` et le cron de rapprochement 15 min (`reconcilePendingPayments`) existent côté serveur, mais l'écran `/paiement` reste sur le flux WhatsApp manuel et le mode sandbox tant que les clés marchands de production ne sont pas branchées.
+3. **Vidéo non adaptative** : pas de HLS/DASH ni d'URLs signées courtes (BR-03) ; téléchargement progressif seulement. Décider Bunny/Mux/Cloudflare Stream et brancher derrière le contrôle d'accès.
+4. **Documentation backend historique** : `docs/CONVEX_ARCHITECTURE.md` annonce encore 29 tables et un modèle IA provisoire (`gemini-4-hydrogen`), alors que `README.md` et ce PRD sont alignés sur les **56 tables** et `gemini-3.5-flash-lite`. Mettre à jour ou archiver `docs/CONVEX_ARCHITECTURE.md`.
+5. **E-mails complémentaires** : Brevo couvre désormais 8 flux transactionnels (bienvenue, vérification, reset, paiement, certificats, rappels/statuts abonnement, accueil newsletter + désinscription, contact). Restent à brancher : les campagnes newsletter périodiques (NTF-05/WEB-05), les rappels avant séances live (REN-11) et la notif e-mail de réponse à une question de leçon (NTF-04).
+6. **Observabilité & sécurité continue** : pas de Sentry ni d'alerte « paiement en attente > 1 h » (NFR-06) ; rate-limit distribué à compléter (NFR-04).
+7. **Tests E2E & accessibilité** : 17 suites unitaires présentes dans `lib/core/`, mais pas encore de tests E2E Playwright du parcours inscription → paiement → leçon → IDE → certificat (NFR-09) ni d'audit WCAG 2.1 AA complet (QZ-06/NFR-03).
+8. **Repli legacy** : quelques routes Next conservent un fallback vers le store local (`lib/server/store.ts`) ; toute nouvelle fonctionnalité doit viser Convex uniquement.
 
 ## 12. Indicateurs de succès
 
@@ -424,9 +425,9 @@ Les sprints 0–6 de la v1.4 sont pour l'essentiel **déjà livrés en code** (c
 | Jalon | Livrable | Exigences |
 | --- | --- | --- |
 | A — Conformité auth/vidéo | Trancher AUTH-02 ; brancher la vidéo adaptative + URLs signées | AUTH-02, BR-03, LRN-01 |
-| B — Fiabilité prod | E-mails NTF-02/03/04 + newsletter ; job de rapprochement 15 min ; Sentry + alertes ; CI complète | PAY-05, NFR-04/06/09 |
+| B — Fiabilité prod & paiements | Brancher le checkout hébergé dans `/paiement` + clés prod ; rappels live & campagnes newsletter ; Sentry + alertes ; CI complète | PAY-02..05, REN-11, NFR-04/06/09 |
 | C — Qualité | E2E Playwright du parcours complet ; audit WCAG (QZ-06) ; mesure LCP/budget JS | NFR-01/03/09 |
-| D — Documentation | Aligner `CONVEX_ARCHITECTURE.md` et `README.md` (56 tables, modèles IA réels) | §11.3 |
+| D — Documentation | Synchroniser ou archiver `docs/CONVEX_ARCHITECTURE.md` (56 tables, modèles IA réels) | §11.4 |
 | E — Bêta & lancement | Bêta fermée (promotion UNCHK), validation d'un vrai paiement Wave/OM/PayDunya de bout en bout, lancement public | PAY-02..05 |
 
 **Définition de « terminé »** : code relu, tests verts, critères d'acceptation vérifiés, écrans conformes desktop + mobile, pas de régression d'accessibilité, et — nouveauté v2 — toute fonctionnalité nouvelle passe par **Convex + Better Auth** (plus de repli store local).

@@ -3,8 +3,6 @@
 import Link from 'next/link';
 import { Check } from 'lucide-react';
 import { useAppState } from '@/components/providers/AppProvider';
-import { Navbar } from '@/components/layout/Navbar';
-import { Footer } from '@/components/layout/Footer';
 import {
   Accordion,
   AccordionContent,
@@ -48,7 +46,6 @@ const COMPARISON_ROWS = [
 
 export default function PremiumPage() {
   const { state } = useAppState();
-  const loading = !state;
 
   const livePublicPlans = getPlansForDisplay(state?.plans, 'public');
   const plans = (
@@ -58,42 +55,23 @@ export default function PremiumPage() {
     .sort((a, b) => a.priceFcfa - b.priceFcfa);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
-      <Navbar />
+    <main id="main-content" className="flex-1 max-w-[1040px] w-full mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-16">
+      {/* Hero */}
+      <section className="text-center max-w-2xl mx-auto space-y-4">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
+          LEARNITY PREMIUM
+        </p>
+        <h1 className="text-3xl sm:text-[46px] font-extrabold tracking-tight leading-[1.08] text-foreground">
+          Toute la formation tech, <span className="highlight-yellow">en illimité</span>.
+        </h1>
+        <p className="text-sm sm:text-base text-muted-foreground">
+          Paiement par Wave ou Orange Money via WhatsApp. Sans renouvellement automatique.
+        </p>
+      </section>
 
-      <main className="flex-1 max-w-[1040px] w-full mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-16">
-        {/* Hero */}
-        <section className="text-center max-w-2xl mx-auto space-y-4">
-          <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
-            LEARNITY PREMIUM
-          </p>
-          <h1 className="text-3xl sm:text-[46px] font-extrabold tracking-tight leading-[1.08] text-[#141413]">
-            Toute la formation tech, <span className="highlight-yellow">en illimité</span>.
-          </h1>
-          <p className="text-sm sm:text-base text-[#6E6B65]">
-            Paiement par Wave ou Orange Money via WhatsApp. Sans renouvellement automatique.
-          </p>
-        </section>
-
-        {/* Pricing Cards */}
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-          {loading
-            ? [0, 1, 2].map((idx) => (
-                <Card
-                  key={idx}
-                  aria-hidden="true"
-                  className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-8 shadow-none"
-                >
-                  <div className="space-y-4 animate-pulse">
-                    <div className="h-4 w-24 rounded bg-[#F1EFEA]" />
-                    <div className="h-9 w-36 rounded bg-[#F1EFEA]" />
-                    <div className="h-3 w-full rounded bg-[#F1EFEA]" />
-                    <div className="h-3 w-4/5 rounded bg-[#F1EFEA]" />
-                  </div>
-                  <div className="h-11 w-full rounded-xl bg-[#F1EFEA] animate-pulse" />
-                </Card>
-              ))
-            : plans.map((plan) => {
+      {/* Pricing Cards */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+        {plans.map((plan) => {
                 const highlighted = Boolean(plan.highlighted);
                 const discount = getPlanDiscountPercent(plan, plans);
                 const badge = highlighted
@@ -110,7 +88,7 @@ export default function PremiumPage() {
                     className={
                       highlighted
                         ? 'relative rounded-2xl bg-[#141413] text-white border-0 ring-0 p-7 flex flex-col justify-between gap-8 shadow-none overflow-visible'
-                        : 'rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-8 shadow-none'
+                        : 'rounded-2xl bg-white border border-border ring-0 p-7 flex flex-col justify-between gap-8 shadow-none'
                     }
                   >
                     {badge && (
@@ -121,20 +99,20 @@ export default function PremiumPage() {
                     <div className="space-y-4">
                       <div>
                         <h2
-                          className={`text-sm font-bold ${highlighted ? 'text-white' : 'text-[#141413]'}`}
+                          className={`text-sm font-bold ${highlighted ? 'text-white' : 'text-foreground'}`}
                         >
                           {plan.name}
                         </h2>
                         <p
                           className={`text-3xl font-extrabold mt-2 tabular-nums ${
-                            highlighted ? 'text-white' : 'text-[#141413]'
+                            highlighted ? 'text-white' : 'text-foreground'
                           }`}
                         >
                           {formatFcfa(plan.priceFcfa)}{' '}
                           {plan.periodLabel && (
                             <span
                               className={`text-xs font-medium ${
-                                highlighted ? 'text-[#A6A199]' : 'text-[#6E6B65]'
+                                highlighted ? 'text-[#A6A199]' : 'text-muted-foreground'
                               }`}
                             >
                               {plan.periodLabel}
@@ -143,7 +121,7 @@ export default function PremiumPage() {
                         </p>
                         <p
                           className={`text-xs mt-2 ${
-                            highlighted ? 'text-[#A6A199]' : 'text-[#6E6B65]'
+                            highlighted ? 'text-[#A6A199]' : 'text-muted-foreground'
                           }`}
                         >
                           {plan.description}
@@ -159,7 +137,7 @@ export default function PremiumPage() {
                             <li key={feature} className="flex items-start gap-2">
                               <span
                                 className={
-                                  highlighted ? 'text-[#FF5218]' : 'text-[#141413]'
+                                  highlighted ? 'text-[#FF5218]' : 'text-foreground'
                                 }
                               >
                                 •
@@ -176,7 +154,7 @@ export default function PremiumPage() {
                       render={<Link href={href} />}
                       className={
                         isFree
-                          ? 'w-full h-11 rounded-xl border-[#D8D4CC] hover:bg-[#FAF8F5] text-sm font-bold text-[#141413]'
+                          ? 'w-full h-11 rounded-xl border-input hover:bg-background text-sm font-bold text-foreground'
                           : highlighted
                             ? 'w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-sm font-bold text-white'
                             : 'w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-sm font-bold text-white'
@@ -189,7 +167,7 @@ export default function PremiumPage() {
               })}
         </section>
 
-        <p className="text-center text-sm text-[#6E6B65] -mt-8">
+        <p className="text-center text-sm text-muted-foreground -mt-8">
           Besoin d&apos;un seul cours ?{' '}
           <Link
             href="/formations"
@@ -201,28 +179,28 @@ export default function PremiumPage() {
 
         {/* Comparer les accès */}
         <section className="space-y-5">
-          <h2 className="text-2xl font-extrabold tracking-tight text-[#141413]">
+          <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
             Comparer les accès
           </h2>
-          <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 py-0 shadow-none overflow-hidden">
+          <Card className="rounded-2xl bg-white border border-border ring-0 py-0 shadow-none overflow-hidden">
             <Table className="min-w-[540px]">
               <TableHeader>
-                <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent">
+                <TableRow className="border-b border-border hover:bg-transparent">
                   <TableHead
                     scope="col"
-                    className="py-4 px-5 text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]"
+                    className="py-4 px-5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
                   >
                     INCLUS
                   </TableHead>
                   <TableHead
                     scope="col"
-                    className="py-4 px-5 text-center text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]"
+                    className="py-4 px-5 text-center text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
                   >
                     GRATUIT
                   </TableHead>
                   <TableHead
                     scope="col"
-                    className="py-4 px-5 text-center text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]"
+                    className="py-4 px-5 text-center text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
                   >
                     ACHAT À VIE
                   </TableHead>
@@ -234,13 +212,13 @@ export default function PremiumPage() {
                   </TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody className="divide-y divide-[#F1EFEA] text-sm">
+              <TableBody className="divide-y divide-border text-sm">
                 {COMPARISON_ROWS.map((row) => (
-                  <TableRow key={row.label} className="hover:bg-[#FAF8F5]/60">
-                    <TableCell className="py-3.5 px-5 font-medium text-[#141413]">
+                  <TableRow key={row.label} className="hover:bg-background/60">
+                    <TableCell className="py-3.5 px-5 font-medium text-foreground">
                       {row.label}
                     </TableCell>
-                    <TableCell className="py-3.5 px-5 text-center text-[#6E6B65]">
+                    <TableCell className="py-3.5 px-5 text-center text-muted-foreground">
                       {row.free === '✓' ? (
                         <Check
                           className="w-4 h-4 text-[#1D9A56] mx-auto"
@@ -250,7 +228,7 @@ export default function PremiumPage() {
                         row.free
                       )}
                     </TableCell>
-                    <TableCell className="py-3.5 px-5 text-center text-[#6E6B65]">
+                    <TableCell className="py-3.5 px-5 text-center text-muted-foreground">
                       {row.lifetime === '✓' ? (
                         <Check
                           className="w-4 h-4 text-[#1D9A56] mx-auto"
@@ -260,7 +238,7 @@ export default function PremiumPage() {
                         row.lifetime
                       )}
                     </TableCell>
-                    <TableCell className="py-3.5 px-5 text-center font-bold text-[#141413]">
+                    <TableCell className="py-3.5 px-5 text-center font-bold text-foreground">
                       {row.premium === '✓' ? (
                         <Check
                           className="w-4 h-4 text-[#1D9A56] mx-auto"
@@ -279,21 +257,21 @@ export default function PremiumPage() {
 
         {/* FAQ */}
         <section className="space-y-5">
-          <h2 className="text-2xl font-extrabold tracking-tight text-[#141413]">
+          <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
             Questions fréquentes
           </h2>
-          <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 py-0 shadow-none overflow-hidden">
+          <Card className="rounded-2xl bg-white border border-border ring-0 py-0 shadow-none overflow-hidden">
             <Accordion defaultValue={['faq-0']}>
               {PRICING_FAQS.map((faq, idx) => (
                 <AccordionItem
                   key={faq.question}
                   value={`faq-${idx}`}
-                  className="border-[#E8E5DE] px-6"
+                  className="border-border px-6"
                 >
-                  <AccordionTrigger className="py-4 text-sm font-bold text-[#141413] hover:no-underline cursor-pointer">
+                  <AccordionTrigger className="py-4 text-sm font-bold text-foreground hover:no-underline cursor-pointer">
                     {faq.question}
                   </AccordionTrigger>
-                  <AccordionContent className="text-sm text-[#6E6B65] leading-relaxed pb-5">
+                  <AccordionContent className="text-sm text-muted-foreground leading-relaxed pb-5">
                     {faq.answer}
                   </AccordionContent>
                 </AccordionItem>
@@ -302,8 +280,5 @@ export default function PremiumPage() {
           </Card>
         </section>
       </main>
-
-      <Footer />
-    </div>
   );
 }

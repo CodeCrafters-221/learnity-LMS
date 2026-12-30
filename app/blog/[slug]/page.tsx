@@ -98,32 +98,32 @@ export default async function BlogArticlePage({ params }: PageProps) {
         />
       )}
 
-      <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+      <div className="min-h-screen flex flex-col bg-background">
         <Navbar />
 
         <main className="flex-1 max-w-[1140px] w-full mx-auto px-4 sm:px-6 py-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
             {/* Article Column */}
             <article className="lg:col-span-8 space-y-6">
-              <div className="text-xs text-[#6E6B65] flex items-center gap-1.5">
-                <Link href="/blog" className="hover:text-[#141413]">
+              <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                <Link href="/blog" className="hover:text-foreground">
                   Blog
                 </Link>
                 <span>›</span>
-                <span className="text-[#141413] font-medium">{post.category}</span>
+                <span className="text-foreground font-medium">{post.category}</span>
               </div>
 
-              <h1 className="text-3xl sm:text-[38px] font-extrabold tracking-tight leading-[1.12] text-[#141413]">
+              <h1 className="text-3xl sm:text-[38px] font-extrabold tracking-tight leading-[1.12] text-foreground">
                 {post.title}
               </h1>
 
-              <div className="flex items-center gap-2.5 text-xs text-[#6E6B65]">
+              <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
                 <Avatar className="size-6 rounded-md">
                   <AvatarFallback className="rounded-md bg-[#141413] text-white font-bold text-[11px]">
                     L
                   </AvatarFallback>
                 </Avatar>
-                <span className="font-semibold text-[#141413]">
+                <span className="font-semibold text-foreground">
                   {post.authorName || 'Équipe Learnity'}
                 </span>
                 <span>·</span>
@@ -152,7 +152,7 @@ export default async function BlogArticlePage({ params }: PageProps) {
                 {post.sections.map((sec, idx) => (
                   <div key={idx} className="space-y-3">
                     {sec.heading && (
-                      <h2 className="text-xl font-extrabold text-[#141413] pt-2">
+                      <h2 className="text-xl font-extrabold text-foreground pt-2">
                         {sec.heading}
                       </h2>
                     )}
@@ -163,7 +163,7 @@ export default async function BlogArticlePage({ params }: PageProps) {
                       <CodeBlock language={sec.codeLanguage} code={sec.code} />
                     )}
                     {sec.calloutBody && (
-                      <Card className="rounded-2xl bg-[#F1EFEA] border border-[#E8E5DE] ring-0 p-5 gap-1.5 shadow-none">
+                      <Card className="rounded-2xl bg-muted border border-border ring-0 p-5 gap-1.5 shadow-none">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
                           {sec.calloutTitle ?? 'MÉTHODE'}
                         </p>
@@ -176,14 +176,14 @@ export default async function BlogArticlePage({ params }: PageProps) {
                 ))}
               </div>
 
-              <Separator className="bg-[#E8E5DE]" />
+              <Separator className="bg-secondary" />
 
               <div className="flex flex-wrap gap-2">
                 {post.tags.map((tag) => (
                   <Badge
                     key={tag}
                     variant="secondary"
-                    className="h-auto px-3 py-1 rounded-lg bg-[#F1EFEA] text-xs font-medium text-[#5C5953]"
+                    className="h-auto px-3 py-1 rounded-lg bg-muted text-xs font-medium text-[#5C5953]"
                   >
                     {tag}
                   </Badge>
@@ -196,7 +196,7 @@ export default async function BlogArticlePage({ params }: PageProps) {
               {associatedCourse && (
                 <Card className="rounded-2xl bg-[#141413] text-white border-0 ring-0 py-0 gap-0 overflow-hidden shadow-none">
                   <div className="h-24 bg-[#FF5218] flex items-center justify-end px-6">
-                    <span className="font-mono font-extrabold text-3xl text-[#141413]">
+                    <span className="font-mono font-extrabold text-3xl text-foreground">
                       {associatedCourse.iconText}
                     </span>
                   </div>
@@ -221,8 +221,8 @@ export default async function BlogArticlePage({ params }: PageProps) {
                 </Card>
               )}
 
-              <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-5 gap-3 shadow-none">
-                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <Card className="rounded-2xl bg-white border border-border ring-0 p-5 gap-3 shadow-none">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                   À LIRE AUSSI
                 </h3>
                 <ul className="space-y-2.5">
@@ -230,7 +230,7 @@ export default async function BlogArticlePage({ params }: PageProps) {
                     <li key={rp.id}>
                       <Link
                         href={`/blog/${rp.slug}`}
-                        className="text-sm font-bold text-[#141413] hover:text-[#FF5218] transition-colors block"
+                        className="text-sm font-bold text-foreground hover:text-[#FF5218] transition-colors block"
                       >
                         {rp.title}
                       </Link>

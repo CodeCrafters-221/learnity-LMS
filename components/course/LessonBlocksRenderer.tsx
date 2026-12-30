@@ -31,7 +31,7 @@ function renderInlineText(text: string, keyPrefix: string): React.ReactNode[] {
     const key = `${keyPrefix}-${idx++}`;
     if (token.startsWith('**') && token.endsWith('**')) {
       nodes.push(
-        <strong key={key} className="font-bold text-[#141413]">
+        <strong key={key} className="font-bold text-foreground">
           {token.slice(2, -2)}
         </strong>
       );
@@ -39,7 +39,7 @@ function renderInlineText(text: string, keyPrefix: string): React.ReactNode[] {
       nodes.push(
         <code
           key={key}
-          className="px-1.5 py-0.5 mx-0.5 rounded-md bg-[#EFECE6] border border-[#E2DDD3] text-[#C2410C] font-mono text-[11px] sm:text-[12px] font-semibold"
+          className="px-1.5 py-0.5 mx-0.5 rounded-md bg-muted border border-border text-[#C2410C] font-mono text-[11px] sm:text-[12px] font-semibold"
         >
           {token.slice(1, -1)}
         </code>
@@ -81,8 +81,8 @@ const COMPARISON_STYLES: Record<
     dot: 'bg-[#FF5218]',
   },
   neutral: {
-    wrapper: 'bg-[#FAF8F5] border-[#E8E5DE]',
-    title: 'text-[#141413]',
+    wrapper: 'bg-background border-border',
+    title: 'text-foreground',
     dot: 'bg-[#141413]',
   },
 };
@@ -101,8 +101,8 @@ const ZONE_STYLES: Record<ZoneTone, { wrapper: string; title: string }> = {
     title: 'text-[#B91C1C]',
   },
   neutral: {
-    wrapper: 'bg-[#FAF8F5] border-[#E8E5DE] border-t-4 border-t-[#141413]',
-    title: 'text-[#141413]',
+    wrapper: 'bg-background border-border border-t-4 border-t-[#141413]',
+    title: 'text-foreground',
   },
 };
 
@@ -126,8 +126,8 @@ const CALLOUT_STYLES: Record<
     body: 'text-[#EFECE6]',
   },
   info: {
-    wrapper: 'bg-[#FAF8F5] border-[#E8E5DE] border-l-4 border-l-[#141413]',
-    title: 'text-[#141413]',
+    wrapper: 'bg-background border-border border-l-4 border-l-[#141413]',
+    title: 'text-foreground',
     body: 'text-[#3D3B37]',
   },
 };
@@ -180,10 +180,10 @@ export function LessonBlocksRenderer({
           return (
             <div
               key={blockKey}
-              className="rounded-2xl bg-white border border-[#E8E5DE] p-5 sm:p-6 space-y-3"
+              className="rounded-2xl bg-white border border-border p-5 sm:p-6 space-y-3"
             >
               {block.title && (
-                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-[#141413]">
+                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-foreground">
                   {block.title}
                 </h2>
               )}
@@ -210,7 +210,7 @@ export function LessonBlocksRenderer({
                       <button
                         type="button"
                         onClick={() => onOpenInIde(block.code.trim())}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-white text-[11px] font-bold transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-background hover:bg-[#141413] border border-border hover:border-[#141413] text-foreground hover:text-white text-[11px] font-bold transition-colors cursor-pointer"
                       >
                         <Code2 className="w-3.5 h-3.5 text-[#FF5218]" />
                         <span>Ouvrir dans l&apos;IDE du projet</span>
@@ -219,7 +219,7 @@ export function LessonBlocksRenderer({
                         <Link
                           href={exerciseHref}
                           title="Ouvrir l'IDE en plein écran"
-                          className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] border border-[#E8E5DE] hover:border-[#141413] text-[#6E6B65] hover:text-white transition-colors"
+                          className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-background hover:bg-[#141413] border border-border hover:border-[#141413] text-muted-foreground hover:text-white transition-colors"
                         >
                           <Maximize2 className="w-3.5 h-3.5" />
                         </Link>
@@ -229,7 +229,7 @@ export function LessonBlocksRenderer({
                     exerciseHref && (
                       <Link
                         href={exerciseHref}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F5] hover:bg-[#141413] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-white text-[11px] font-bold transition-colors"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-background hover:bg-[#141413] border border-border hover:border-[#141413] text-foreground hover:text-white text-[11px] font-bold transition-colors"
                       >
                         <Code2 className="w-3.5 h-3.5 text-[#FF5218]" />
                         <span>Tester dans l&apos;IDE</span>
@@ -247,11 +247,11 @@ export function LessonBlocksRenderer({
           return (
             <div key={blockKey} className="space-y-2.5">
               {block.title && (
-                <h3 className="text-sm sm:text-base font-extrabold text-[#141413]">
+                <h3 className="text-sm sm:text-base font-extrabold text-foreground">
                   {block.title}
                 </h3>
               )}
-              <div className="overflow-x-auto rounded-2xl border border-[#E8E5DE] bg-white">
+              <div className="overflow-x-auto rounded-2xl border border-border bg-white">
                 <table className="w-full text-left border-collapse text-xs sm:text-sm">
                   <thead>
                     <tr className="bg-[#141413] text-white">
@@ -265,11 +265,11 @@ export function LessonBlocksRenderer({
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E8E5DE]">
+                  <tbody className="divide-y divide-border">
                     {block.rows.map((row, rIdx) => (
                       <tr
                         key={`${blockKey}-r-${rIdx}`}
-                        className={rIdx % 2 === 1 ? 'bg-[#FAF8F5]/70' : 'bg-white'}
+                        className={rIdx % 2 === 1 ? 'bg-background/70' : 'bg-white'}
                       >
                         {row.map((cell, cIdx) => (
                           <td
@@ -294,7 +294,7 @@ export function LessonBlocksRenderer({
           return (
             <div key={blockKey} className="space-y-2.5">
               {block.title && (
-                <h3 className="text-sm sm:text-base font-extrabold text-[#141413]">
+                <h3 className="text-sm sm:text-base font-extrabold text-foreground">
                   {block.title}
                 </h3>
               )}
@@ -338,7 +338,7 @@ export function LessonBlocksRenderer({
           return (
             <div key={blockKey} className="space-y-2.5">
               {block.title && (
-                <h3 className="text-sm sm:text-base font-extrabold text-[#141413]">
+                <h3 className="text-sm sm:text-base font-extrabold text-foreground">
                   {block.title}
                 </h3>
               )}
@@ -432,13 +432,13 @@ export function LessonBlocksRenderer({
               </div>
 
               {/* 4-Signal Grid */}
-              <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-3.5 bg-[#FAF8F5]">
+              <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-3.5 bg-background">
                 {block.steps.map((step, sIdx) => {
                   const style = ATELIER_STEP_BADGE[step.tone];
                   return (
                     <div
                       key={`${blockKey}-st-${sIdx}`}
-                      className={`rounded-xl bg-white border border-[#E8E5DE] border-t-2 p-4 space-y-2 ${style.border}`}
+                      className={`rounded-xl bg-white border border-border border-t-2 p-4 space-y-2 ${style.border}`}
                     >
                       <span
                         className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider ${style.badge}`}
@@ -465,10 +465,10 @@ export function LessonBlocksRenderer({
           return (
             <div
               key={blockKey}
-              className="rounded-2xl border border-[#E8E5DE] bg-white p-5 space-y-4"
+              className="rounded-2xl border border-border bg-white p-5 space-y-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm sm:text-base font-extrabold text-[#141413]">
+                <h3 className="text-sm sm:text-base font-extrabold text-foreground">
                   {block.title}
                 </h3>
                 <span className="px-2.5 py-1 rounded-full bg-[#EAF7EF] text-[#1D9A56] text-[11px] font-bold">
@@ -480,7 +480,7 @@ export function LessonBlocksRenderer({
                 {block.columns.map((col, cIdx) => (
                   <div
                     key={`${blockKey}-col-${cIdx}`}
-                    className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-4 space-y-2.5"
+                    className="rounded-xl bg-background border border-border p-4 space-y-2.5"
                   >
                     <p className="text-xs font-extrabold text-[#C2410C]">{col.title}</p>
                     <ul className="space-y-2">
@@ -506,7 +506,7 @@ export function LessonBlocksRenderer({
                               <span
                                 className={`leading-relaxed ${
                                   checked
-                                    ? 'line-through text-[#6E6B65]'
+                                    ? 'line-through text-muted-foreground'
                                     : 'text-[#2A2926]'
                                 }`}
                               >
@@ -527,10 +527,10 @@ export function LessonBlocksRenderer({
         if (block.type === 'spaced_repetition') {
           return (
             <div key={blockKey} className="space-y-2.5">
-              <h3 className="text-sm sm:text-base font-extrabold text-[#141413]">
+              <h3 className="text-sm sm:text-base font-extrabold text-foreground">
                 {block.title}
               </h3>
-              <div className="overflow-x-auto rounded-2xl border border-[#E8E5DE] bg-white">
+              <div className="overflow-x-auto rounded-2xl border border-border bg-white">
                 <table className="w-full text-left border-collapse text-xs sm:text-sm">
                   <thead>
                     <tr className="bg-[#141413] text-white">
@@ -540,26 +540,26 @@ export function LessonBlocksRenderer({
                       <th className="px-4 py-3 font-bold text-xs text-center">Fait</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E8E5DE]">
+                  <tbody className="divide-y divide-border">
                     {block.rows.map((row, rIdx) => {
                       const srKey = `${blockKey}-sr-${rIdx}`;
                       const checked = Boolean(checkedItems[srKey]);
                       return (
                         <tr
                           key={srKey}
-                          className={checked ? 'bg-[#F2FBF6]' : rIdx % 2 === 1 ? 'bg-[#FAF8F5]/70' : 'bg-white'}
+                          className={checked ? 'bg-[#F2FBF6]' : rIdx % 2 === 1 ? 'bg-background/70' : 'bg-white'}
                         >
-                          <td className="px-4 py-3 font-extrabold text-[#141413] whitespace-nowrap">
+                          <td className="px-4 py-3 font-extrabold text-foreground whitespace-nowrap">
                             {row.due}
                           </td>
                           <td
                             className={`px-4 py-3 leading-relaxed ${
-                              checked ? 'line-through text-[#6E6B65]' : 'text-[#2A2926]'
+                              checked ? 'line-through text-muted-foreground' : 'text-[#2A2926]'
                             }`}
                           >
                             {renderInlineText(row.challenge, srKey)}
                           </td>
-                          <td className="px-4 py-3 text-[#6E6B65] font-semibold whitespace-nowrap">
+                          <td className="px-4 py-3 text-muted-foreground font-semibold whitespace-nowrap">
                             {row.duration}
                           </td>
                           <td className="px-4 py-3 text-center">
@@ -596,10 +596,10 @@ export function LessonBlocksRenderer({
           return (
             <figure
               key={blockKey}
-              className={`rounded-2xl bg-white border border-[#E8E5DE] p-3 sm:p-4 space-y-2.5 ${layoutClass}`}
+              className={`rounded-2xl bg-white border border-border p-3 sm:p-4 space-y-2.5 ${layoutClass}`}
             >
               {block.title && (
-                <h3 className="text-sm sm:text-base font-extrabold text-[#141413] px-1">
+                <h3 className="text-sm sm:text-base font-extrabold text-foreground px-1">
                   {block.title}
                 </h3>
               )}
@@ -612,7 +612,7 @@ export function LessonBlocksRenderer({
                     caption: block.caption,
                   })
                 }
-                className="group relative block w-full overflow-hidden rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] cursor-zoom-in text-left"
+                className="group relative block w-full overflow-hidden rounded-xl border border-border bg-background cursor-zoom-in text-left"
                 aria-label="Agrandir l'illustration"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -627,7 +627,7 @@ export function LessonBlocksRenderer({
                 </span>
               </button>
               {block.caption && (
-                <figcaption className="text-xs text-[#6E6B65] leading-relaxed px-1">
+                <figcaption className="text-xs text-muted-foreground leading-relaxed px-1">
                   {renderInlineText(block.caption, `${blockKey}-cap`)}
                 </figcaption>
               )}
@@ -665,7 +665,7 @@ export function LessonBlocksRenderer({
               className="max-h-[78vh] w-auto object-contain rounded-xl mx-auto"
             />
             {zoomedImage.caption && (
-              <p className="text-xs text-[#6E6B65] text-center px-2">{zoomedImage.caption}</p>
+              <p className="text-xs text-muted-foreground text-center px-2">{zoomedImage.caption}</p>
             )}
           </div>
         </div>

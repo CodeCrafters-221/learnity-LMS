@@ -22,7 +22,7 @@ export function ExerciseIllustration({
 
   return (
     <div
-      className={`relative rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] overflow-hidden select-none ${
+      className={`relative rounded-xl border border-border bg-background overflow-hidden select-none ${
         compact ? 'p-3' : 'p-4'
       }`}
       aria-hidden="true"

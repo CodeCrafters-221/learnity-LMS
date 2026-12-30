@@ -24,7 +24,7 @@ function AdminImportPdfContent() {
 export default function AdminImportPdfPage() {
   return (
     <AdminShell>
-      <Suspense fallback={<div className="p-8 text-sm text-[#6E6B65]">Chargement…</div>}>
+      <Suspense fallback={<div className="p-8 text-sm text-muted-foreground">Chargement…</div>}>
         <AdminImportPdfContent />
       </Suspense>
     </AdminShell>

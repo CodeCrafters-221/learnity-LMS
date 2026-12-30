@@ -45,7 +45,7 @@ flowchart LR
   MIG --> P2["Phase 2\nLabo Code Monaco,\nSandbox & Portfolio"]
   P2 --> P3["Phase 3\nÉcosystème IA (7 modules)\nGemini + Failover Groq"]
   P3 --> P4["Phase 4\nGamification, Certificats,\nCommunauté & Blog"]
-  P4 --> IDE["Évolutions récentes\nIDE Fil Rouge, Import PDF,\nAdmin Studio & Vercel"]
+  P4 --> IDE["Évolutions récentes\nIDE Fil Rouge, Scrimba Studio,\nBlog IA, Mode Sombre & PWA"]
 ```
 
 | Étape | Jalons majeurs réalisés (synthèse de l'historique Git) |
@@ -53,11 +53,11 @@ flowchart LR
 | **Phase 0 — Socle** | Import de la maquette V1 (`public/assets/aistudio/`), configuration Next.js 16, alias TypeScript, ESLint, Tailwind CSS v4. |
 | **Phase 1 — Noyau LMS** | Catalogue formations & renforcement UNCHK, chapitres/leçons vidéo & texte, inscriptions, progression atomique, quiz scorés côté serveur, abonnements & paiements FCFA. |
 | **Sécurité** | Audit & correction de 7 vulnérabilités (voir [walkthrough.md](./walkthrough.md)) : hash `scrypt` + `timingSafeEqual`, cookies signés HMAC-SHA256, contrôle `Origin`/`Host`, RBAC strict, protection CSV, validation `state` OAuth, échappement JSON-LD. |
-| **Convex & Auth** | Migration des fichiers vers Convex `_storage`, intégration `better-auth` + `@convex-dev/better-auth`, cron quotidien de facturation (`convex/crons.ts`). |
-| **Phase 2 — Pratique** | IDE interactif `@monaco-editor/react`, sandbox Node isolée (`worker_threads` + `vm`) + iframe CSP, défis algorithmiques, 5 projets guidés et portfolio étudiant. |
-| **Phase 3 — IA** | Tuteur IA contextualisé, fils privés & quotas journaliers, parcours adaptatif, assistant code dans Monaco, générateur de quiz IA **avec validation humaine obligatoire**, recommandations et détection du risque de décrochage. |
+| **Convex & Auth** | Migration des fichiers vers Convex `_storage`, intégration `better-auth` + `@convex-dev/better-auth`, crons de facturation et de rapprochement paiements (`convex/crons.ts`). |
+| **Phase 2 — Pratique** | IDE interactif `@monaco-editor/react`, sandbox Node isolée (`worker_threads` + `vm`) + iframe CSP, Sandpack / CodeSandbox (React & Next.js), défis algorithmiques, 5 projets guidés et portfolio étudiant. |
+| **Phase 3 — IA** | Tuteur IA contextualisé, fils privés & quotas journaliers, parcours adaptatif, assistant code dans Monaco, générateur de quiz IA **avec validation humaine obligatoire**, recommandations, détection du risque de décrochage, flashcards IA & streaming SSE. |
 | **Phase 4 — Engagement** | Système XP, niveaux, séries (streaks), badges & achievements, classement, certificats vérifiables (`/verifier/[certId]`) + génération PDF (`jspdf`), communauté (discussions/réponses/upvotes), blog éditorial administrable. |
-| **Évolutions récentes** | **IDE Fil Rouge** (`CourseProjectIde` + table `courseWorkspaces` multi-fichiers), import de cours depuis PDF (`PdfCourseImportModal`), refonte **Admin Studio** (`AdminShell`, `CourseQuickDrawer`, `CategoriesPanel`, `BlogPanel`, `CommunityPanel`, `LearnersPanel`, `ModerationPanel`, `SeoPanel`), **SEO Dynamique complet** (`sitemap.ts`, `robots.ts`, `manifest.ts`, `opengraph-image.tsx`, JSON-LD SSR, `seoSettings` + `public/favicon.svg`), lien de déploiement Vercel. |
+| **Évolutions récentes** | **Unified Scrimba Studio** (`/admin/pratique`, checkpoints `scrimSteps`, notes audio, certification Rouge/Vert, génération IA de labs), **IDE Fil Rouge** (`CourseProjectIde` + `courseWorkspaces`), **Studio Blog IA temps réel** (streaming SSE + ghost-text `Tab`), **Mode sombre complet** (`next-themes`) + **PWA** (`sw.js`, `PwaInstallPrompt`), **Refonte des sidebars** (`LearnerShell`/`AdminShell` avec accordéon exclusif et mode réduit `78px`), **E-mails Brevo complets** (paiement, certificats, contact, newsletter + `/newsletter/desinscription`), **Google Meet auto** via Calendar API, import PDF (`unpdf`) avec génération d'exercices et **SEO dynamique complet**. |
 
 ---
 
@@ -78,15 +78,15 @@ flowchart TB
   subgraph NextServer["Serveur Next.js 16 (API Routes)"]
     AuthAPI["/api/better-auth/[...all]\n/api/auth & /api/auth/google/*"]
     SandboxAPI["/api/sandbox/execute\nworker_threads + vm (48 Ko, 750ms)"]
-    AiAPI["/api/ai/* & /api/admin/ai-quiz\nai-gateway.ts (failover)"]
+    AiAPI["/api/ai/* & /api/admin/ai-*\nai-gateway.ts (SSE + failover)"]
     PayAPI["/api/payments/*\n& /api/payments/webhook/[provider]"]
-    ImportAPI["/api/admin/import-pdf\n/api/admin/payments/export"]
+    ImportAPI["/api/admin/import-pdf\n/api/admin/google-calendar\n/api/admin/lab-certify"]
   end
 
   subgraph Convex["Backend Convex (56 tables + Crons + Storage)"]
     DB[("Base de données réactive\n56 tables · validation v.* & index")]
     Storage[("Convex File Storage\nVidéos & Ressources PDF/ZIP")]
-    Cron["crons.daily (07:00 UTC)\nCycle de vie abonnements"]
+    Cron["crons.daily (07:00 UTC) + interval (15 min)\nCycle abonnements & rapprochement paiements"]
     BetterAuth["@convex-dev/better-auth"]
   end
 
@@ -116,35 +116,37 @@ flowchart TB
 | Couche | Technologies utilisées |
 | --- | --- |
 | **Framework & UI** | Next.js `16` (App Router, Turbopack, `output: 'standalone'`), React `19.2`, TypeScript `5.9` |
-| **Styles & Animation** | Tailwind CSS `v4` (`@tailwindcss/postcss`), `tw-animate-css`, `@tailwindcss/typography`, `motion` (`12.23`), `lucide-react` |
+| **Styles & Animation** | Tailwind CSS `v4` (`@tailwindcss/postcss`), `tw-animate-css`, `@tailwindcss/typography`, `next-themes`, `motion` (`12.23`), `lucide-react` |
 | **Composants UI** | `@base-ui/react`, `class-variance-authority`, `clsx`, `tailwind-merge`, `sonner` |
-| **Backend & BDD** | Convex `1.52` (56 tables, fonctions réactives, crons, `_storage`) |
+| **Backend & BDD** | Convex `1.52` (56 tables, fonctions réactives, 2 crons, `_storage`) |
 | **Authentification** | `better-auth` `1.7` + `@convex-dev/better-auth` `0.13` + Google OAuth + fallback `scrypt`/HMAC |
-| **Éditeur & Code** | `@monaco-editor/react` `4.7`, `shiki` `4.6` (coloration syntaxique) |
-| **IA Pédagogique** | `@google/genai` `2.4` (`gemini-3.5-flash-lite`) + failover Groq (`lib/server/ai-gateway.ts`) |
-| **Export & Documents** | `jspdf` `4.2` (reçus & certificats PDF), importeur de cours PDF (`lib/server/pdf-course-importer.ts`) |
-| **Tests** | `node:test` via `tsx` (`lib/core/*.test.ts`), `convex-test` |
+| **Éditeur & Code** | `@monaco-editor/react` `4.7`, `@codesandbox/sandpack-react` `2.20`, `lz-string`, `shiki` `4.6` |
+| **IA Pédagogique** | `@google/genai` `2.4` (`gemini-3.5-flash-lite`) + failover Groq streaming (`lib/server/ai-gateway.ts`) |
+| **Export & Documents** | `jspdf` `4.2` (reçus & certificats PDF), `unpdf` `3.1` (importeur de cours PDF `lib/server/pdf-course-importer.ts`) |
+| **E-mails & Visio** | Brevo (`convex/lib/brevo.ts`, `convex/actions/emails.ts`), Google Calendar API / Meet (`/api/admin/google-calendar`) |
+| **Tests** | `node:test` via `tsx` / `jiti` (17 suites dans `lib/core/*.test.*`), `convex-test` |
 
 ### Arborescence synthétique du dépôt
 
 ```text
 learnity-LMS/
 ├── app/                          # Routes App Router Next.js 16 (Pages + API)
-│   ├── page.tsx                  # Accueil (HomeLanding) + generateMetadata dynamique
-│   ├── robots.ts, sitemap.ts, manifest.ts, opengraph-image.tsx  # SEO technique & OG dynamiques
+│   ├── page.tsx, error.tsx, global-error.tsx # Accueil (HomeLanding) + gestion d'erreurs globales
+│   ├── robots.ts, sitemap.ts, manifest.ts, opengraph-image.tsx  # SEO technique, PWA & OG dynamiques
 │   ├── formations/, cours/       # Catalogue public, fiche cours (+ OG & JSON-LD), lecteur leçon & IDE exercice
 │   ├── renforcement/             # Espace universitaire UNCHK (UE, semestres, prépa examen)
-│   ├── pratique/, projets/       # Labo de code, défis algorithmiques & projets guidés
+│   ├── pratique/, projets/       # Labo de code, sandbox React/Next.js, défis algorithmiques & projets guidés
 │   ├── portfolio/, certificats/  # Portfolio étudiant & certificats PDF vérifiables
 │   ├── tuteur-ia/, parcours-ia/  # Espace IA (tuteur contextualisé, parcours, analyse)
 │   ├── tableau-de-bord/          # Hub apprenant (progression, XP, reprises)
 │   ├── classement/, communaute/  # Leaderboard & forum d'entraide
-│   ├── blog/, abonnement/, premium/, paiement/
+│   ├── blog/, newsletter/, abonnement/, premium/, paiement/
 │   ├── connexion/, inscription/, mot-de-passe/, profil/
-│   ├── admin/                    # Back-office (Indicateurs, Formations, Studio Cours, Renforcement, Gestion)
-│   └── api/                      # Routes serveur (Auth, AI, Sandbox, Payments, Admin, Resources, Videos)
+│   ├── admin/                    # Back-office (Indicateurs, Formations, Studio Cours, Pratique, Blog Studio, Import PDF, Renforcement, Gestion)
+│   └── api/                      # Routes serveur (Auth, AI, Sandbox, Payments, Admin, Lab, Newsletter, Resources, Videos)
 ├── components/
-│   ├── admin/                    # Panels admin (Categories, Blog, Community, Learners, Moderation, SeoPanel, PDF import)
+│   ├── admin/                    # Panels admin (Categories, Blog, Community, Learners, Moderation, SeoPanel, PDF import, ImageCrop)
+│   │   ├── blog/                 # BlogAuthoringStudio, BlogAutomationModal, BlogLivePreview, BlogSectionCard, GhostTextarea
 │   │   ├── formations/           # CourseCard, CourseQuickDrawer, course-health
 │   │   └── studio/               # CourseStructureSidebar, LessonEditorPanel, CourseQuizzesTab, CourseSettingsTab
 │   ├── seo/                      # JsonLd (injection sécurisée Schema.org SSR)
@@ -153,22 +155,22 @@ learnity-LMS/
 │   ├── course/                   # LessonBlocksRenderer
 │   ├── home/                     # HomeLanding
 │   ├── lab/                      # PracticeStudio, CoursePracticeStudio, CourseProjectIde, CheckpointTimeline
-│   ├── layout/                   # Navbar, Footer, LearnerShell, AdminShell
-│   ├── providers/                # ConvexClientProvider, ConvexAppProvider, AppProvider
-│   ├── shared/                   # BrandLogo, CodeBlock, CourseArtwork, VideoPlayer, LessonCodeSandbox
+│   ├── layout/                   # Navbar, Footer, LearnerShell, AdminShell, SidebarNav, SidebarAccountMenu
+│   ├── providers/                # ConvexClientProvider, ConvexAppProvider, AppProvider, ThemeProvider
+│   ├── shared/                   # BrandLogo, CodeBlock, CourseArtwork, VideoPlayer, PwaInstallPrompt, NewsletterBanner
 │   └── ui/                       # Primitives UI (@base-ui/react + Tailwind v4)
 ├── convex/                       # Backend réactif Convex (56 tables + auth + seo + crons + actions + seed)
 ├── hooks/                        # use-course-workspace, use-highlighted-code, use-mobile
 ├── lib/
-│   ├── core/                     # Logique métier pure & tests unitaires (RBAC, plans, paiements, IA, XP, workspace)
+│   ├── core/                     # Logique métier pure & 17 suites de tests unitaires (RBAC, plans, paiements, IA, XP, workspace, Scrimba, Blog IA)
+│   ├── navigation/               # Arbres & matchers partagés des sidebars Learner / Admin
 │   ├── seo/                      # Config SEO, builder Metadata, Schema.org JSON-LD & requêtes SSR Convex/fallback
-│   ├── server/                   # Sandbox code, AI gateway, PDF importer, session, security, storage, store
+│   ├── server/                   # Sandbox code, AI gateway (SSE + failover), PDF importer, session, security, storage, store
 │   ├── client/                   # Génération PDF reçus/certificats côté client
 │   ├── convex/                   # Config & helpers SSR Convex
-│   └── data/                     # Seeds catalogue & laboratoire
-├── public/favicon.svg            # Favicon SVG officiel Learnity
-├── public/assets/aistudio/       # Logos officiels Learnity (orange, encre, blanc, noir) & maquette V1 PDF
-└── docs/                         # Documentation interne & specs IDE Fil Rouge
+│   └── data/                     # Seeds catalogue, FAQ tarifs & laboratoire
+├── public/                       # favicon.svg, sw.js (PWA), icons/, email/learnity-logo.png, assets/aistudio/
+└── docs/                         # PRD, architecture & specs (IDE Fil Rouge, Scrimba Studio, Sidebars, Blog IA)
 ```
 
 ---
@@ -181,22 +183,24 @@ Learnity adopte une esthétique éditoriale **chaleureuse, lisible et orientée 
 
 | Rôle | Token CSS | Mode Clair (`:root`) | Mode Sombre (`.dark`) | Usage principal |
 | --- | --- | --- | --- | --- |
-| **Fond global** | `--background` / `--color-cream` | `#FAF8F5` | `#141413` | Toile de fond principale, navbar, sidebars |
-| **Surface / Carte** | `--card` | `#FFFFFF` | `#1E1D1B` | Cartes cours, panneaux éditeur, formulaires |
-| **Encre principale** | `--foreground` / `--color-ink` | `#141413` | `#FAF8F5` | Titres, texte principal, boutons primaires |
-| **Texte secondaire** | `--muted-foreground` | `#6E6B65` | `#A6A199` | Descriptions, métadonnées, labels discrets |
-| **Accent / Marque** | `--ring` / `--chart-1` | `#FF5218` | `#FF5218` | Focus, états actifs, indicateurs XP, marque Learnity |
-| **Fond accent doux** | `--accent` | `#FFEFE8` | `#382219` | Badges orange clair, survols destructifs doux |
-| **Surligneur** | `--color-highlight` | `#FCE068` | `#FCE068` | Effet `.highlight-yellow`, cartes IA |
-| **Succès** | `--chart-4` | `#1D9A56` | `#1D9A56` | Tests réussis, badges validés, paiements payés |
-| **Bordure** | `--border` | `#E8E5DE` | `#2E2C29` | Séparateurs, contours de cartes |
-| **Erreur** | `--destructive` | `#D9383A` | `#E5484D` | Alertes, validations échouées |
+| **Fond global** | `--background` / `--color-cream` | `#F2EFE9` | `#211F1D` | Toile de fond principale, navbar, sidebars |
+| **Surface / Carte** | `--card` | `#FAF8F4` | `#2A2724` | Cartes cours, panneaux éditeur, formulaires |
+| **Encre principale** | `--foreground` / `--color-ink` | `#141413` | `#EFEAE2` | Titres, texte principal, boutons primaires |
+| **Texte secondaire** | `--muted-foreground` | `#66625B` | `#A69F95` | Descriptions, métadonnées, labels discrets |
+| **Accent / Marque** | `--ring` / `--chart-1` | `#FF5218` | `#FF6330` | Focus, états actifs, indicateurs XP, marque Learnity |
+| **Fond accent doux** | `--accent` | `#FBE9E0` | `#3B2821` | Badges orange clair, survols destructifs doux |
+| **Surligneur** | `--color-highlight` | `#FCE068` | `#F5DC70` | Effet `.highlight-yellow`, cartes IA |
+| **Succès** | `--chart-4` | `#1D9A56` | `#4ADE98` | Tests réussis, badges validés, paiements payés |
+| **Bordure** | `--border` | `#DFDACE` | `#3D3934` | Séparateurs, contours de cartes |
+| **Erreur** | `--destructive` | `#D9383A` | `#E55353` | Alertes, validations échouées |
 
 Aperçu visuel des variantes de cartes de cours (`accentVariant` dans le schéma) : `dark`, `orange`, `cream`, `yellow`, `peach`.
+La bascule **clair / sombre** est gérée globalement via `next-themes` (`ThemeProvider` + `ThemeToggle` dans la barre publique et les popovers de compte Apprenant/Admin).
 
 ### Typographie
 
 - **Sans-serif (`--font-sans`)** : `Plus Jakarta Sans` (graisses `400`, `500`, `600`, `700`, `800`) chargée via `next/font/google`.
+- **Display / Marque (`--font-brand`)** : `Bricolage Grotesque` (graisses `700`, `800`) pour les titres éditoriaux et la marque.
 - **Monospace (`--font-mono`)** : `JetBrains Mono` (graisses `400`, `500`, `600`, `700`) pour les blocs de code, l'éditeur Monaco, les références de paiement et les compteurs tabulaires (`.tabular-nums`).
 
 ### Identité & Logo adaptatif (`components/shared/BrandLogo.tsx`)
@@ -220,16 +224,16 @@ flowchart TB
     F["Footer complet + Newsletter"]
   end
 
-  subgraph Learner["LearnerShell (sidebar rétractable persistée)"]
-    LS1["Apprendre\nTableau de bord · Mes cours · Mes quiz · Tuteur IA · Parcours & Analyse"]
-    LS2["Pratique & Carrière\nPratique & Code · Projets guidés · Portfolio · Certificats"]
-    LS3["Communauté & Compte\nClassement · Communauté · Abonnement · Profil"]
+  subgraph Learner["LearnerShell (accordéon exclusif, mode réduit 78px + Popover Compte)"]
+    LS1["Tableau de bord · Apprendre\nMes cours · Mes quiz · Catalogue · Mon semestre UNCHK"]
+    LS2["Pratique & Assistant IA\nPratique & Code · Projets guidés · Portfolio · Certificats · Tuteur IA · Parcours"]
+    LS3["Communauté & Compte\nDiscussions · Classement · Popover (Profil, Abonnement, Thème, Déconnexion)"]
   end
 
-  subgraph Admin["AdminShell (sidebar rétractable + gate sécurité)"]
-    AS1["Vue d'ensemble\nIndicateurs · Formations · Renforcement"]
-    AS2["Catalogue & Contenu\nQuiz · Catégories · Offres & tarifs · Blog"]
-    AS3["Suivi & Communauté\nApprenants · Paiements · Modération · Communauté"]
+  subgraph Admin["AdminShell (accordéon exclusif, mode réduit 78px + gate sécurité)"]
+    AS1["Navigation directe\nIndicateurs · Formations · Renforcement · Pratique & Projets"]
+    AS2["Contenu\nQuiz & questions · Catégories · Offres & tarifs · Blog & Studio IA"]
+    AS3["Suivi & Communauté\nUtilisateurs · Paiements · Modération · Communauté · SEO"]
   end
 ```
 
@@ -272,7 +276,9 @@ sequenceDiagram
   IDE->>IF: Injection inline HTML/CSS/JS + navigation relative
 ```
 
-- **Labo d'exercices & défis** (`/pratique`, `/pratique/[slug]`) avec Monaco Editor, tests automatisés (`js_eval`, `html_contains`, `css_contains`, `console_includes`), indices et solution commentée.
+- **Labo d'exercices, défis & Unified Scrimba Studio** (`/pratique`, `/pratique/[slug]`, `/pratique/sandbox/[template]`) :
+  - Éditeur Monaco avec checkpoints pas-à-pas (`scrimSteps`), notes audio optionnelles par étape (`/api/lab/audio`), tests automatisés (`js_eval`, `html_contains`, `css_contains`, `console_includes`), indices et solution commentée.
+  - Support étendu des environnements **React**, **Next.js App Router** et **CodeSandbox / Sandpack** (`@codesandbox/sandpack-react`), y compris URLs de sandbox personnalisées.
 - **IDE Fil Rouge par cours** (`CourseProjectIde` + `useCourseWorkspace` + table `courseWorkspaces`) :
   - Dossier virtuel persistant par couple `{étudiant × cours}` (jusqu'à **20 fichiers**, 48 Ko/fichier).
   - Règle **« Zéro écrasement »** entre sections avec panneau d'extraits (`Insérer`, `Créer le fichier`, `Copier`, `Remplacer avec snapshot de sécurité`).
@@ -320,21 +326,24 @@ Moyens de paiement supportés (`convex/schema.ts` + `lib/core/payment.ts`) :
 - **PayDunya** (vérification SHA-512), **Wave**, **Orange Money**, **Visa** (vérification HMAC-SHA256 à temps constant).
 - **WhatsApp manuel** (`buildWhatsAppPaymentUrl`) : l'apprenant envoie la preuve Wave / Orange Money, puis un administrateur valide ou rejette avec champs d'audit (`validatedBy`, `validatedAt`, `receivedAmountFcfa`, `operatorTxId`, `rejectedReason`).
 - **Mode bac à sable optionnel** si les clés API externes ne sont pas définies (`ALLOW_DEMO_PAYMENT_SIMULATION`).
-- **Cycle de vie automatisé** via `convex/crons.ts` (tous les jours à 07:00 UTC) + période de grâce de 5 jours.
+- **Cycle de vie & rapprochement automatisés** via `convex/crons.ts` : cycle quotidien des abonnements à 07:00 UTC (+ période de grâce de 5 jours) et **rapprochement toutes les 15 minutes** des paiements `pending` PayDunya/Wave côté serveur (`reconcilePendingPayments`).
 - **Statut du branchement** : l'action Convex `initiateCheckout` / `verifyProviderTransaction` et les webhooks signés existent côté serveur, mais l'UI `/paiement` utilise encore le flux WhatsApp manuel ci-dessus. Le branchement du checkout hébergé (sélection du prestataire, redirection, écran de retour) et le choix d'un agrégateur unique restent à faire avant les clés de production — voir `docs/PRD.md` §11.
 
-### 4.5. Gamification, Certificats, Communauté & Blog
+### 4.5. Gamification, Certificats, Communauté, Blog & PWA
 - **XP & Classement** (`/classement`) : journal atomique `xpTransactions` (leçon, quiz réussi/parfait, exercice, projet, défi, contribution, bonus admin) et séries de jours (`streakDays`).
 - **Badges & Achievements** : catalogue `badges` et déblocages `achievements` par catégorie (`consistency`, `achievement`, `progression`, `tech_mastery`, `project`).
-- **Certificats vérifiables** (`/certificats`, `/verifier/[certId]`) : numéro unique, score final, hash de vérification et export PDF (`jspdf`).
+- **Certificats vérifiables** (`/certificats`, `/verifier/[certId]`) : numéro unique, score final, hash de vérification, e-mail Brevo d'émission et export PDF (`jspdf`).
 - **Communauté** (`/communaute`) : discussions catégorisées (`Général`, `Entraide`, `Projet`, `Bug`, `Ressources`), réponses, upvotes et statuts (`published`, `pinned`, `locked`).
-- **Blog éditorial** (`/blog`, `/blog/[slug]`) : articles multi-sections avec extraits de code et callouts, gérés depuis le back-office.
+- **Blog éditorial & Newsletter** (`/blog`, `/blog/[slug]`, `/newsletter/desinscription`) : articles multi-sections avec extraits de code, callouts et palettes dynamiques ; inscription newsletter avec e-mail de bienvenue Brevo et désinscription en 1 clic par token.
+- **Progressive Web App (PWA)** : manifeste (`app/manifest.ts`), service worker (`public/sw.js`), icônes Android/Apple (`public/icons/`) et bannière d'installation (`PwaInstallPrompt`).
 
 ### 4.6. Back-office Admin Studio (`/admin`)
 - **Tableau de bord** (`/admin`) : indicateurs clés, raccourcis d'actions.
-- **Formations & Studio de cours** (`/admin/formations`, `/admin/cours/[id]`) : `CourseQuickDrawer`, indicateur de santé du cours (`course-health.ts`), éditeur de chapitres/leçons/blocs, onglets Quiz & Paramètres, **import de cours depuis PDF** (`PdfCourseImportModal`).
-- **Renforcement UNCHK** (`/admin/renforcement`) : gestion des filières, semestres, UE, sessions live et prépas examen.
-- **Gestion unifiée** (`/admin/gestion?tab=...`) : quiz (dont file de validation IA), catégories (`CategoriesPanel`), offres & tarifs, blog (`BlogPanel`), **SEO dynamique (`SeoPanel`)**, apprenants (`LearnersPanel`), paiements (validation WhatsApp & export CSV sécurisé), modération (`ModerationPanel`), communauté (`CommunityPanel`).
+- **Formations & Studio de cours** (`/admin/formations`, `/admin/cours/[id]`, `/admin/import-pdf`) : `CourseQuickDrawer`, indicateur de santé du cours (`course-health.ts`), éditeur de chapitres/leçons/blocs enrichi (`LessonContentEditor`, `ManualImageCropModal`), personnalisation visuelle des cours, onglets Quiz & Paramètres, **import de cours depuis PDF** (`unpdf` + génération automatique d'exercices).
+- **Unified Scrimba Studio** (`/admin/pratique`, `/admin/pratique/nouveau`, `/admin/pratique/[kind]/[slug]`) : création et édition plein écran d'exercices, défis et projets guidés avec checkpoints `scrimSteps`, enregistrement audio par étape (`/api/admin/lab-audio`), certification Rouge/Vert (`/api/admin/lab-certify`) et génération automatisée via IA ou import JSON (`/api/admin/ai-lab`).
+- **Studio Blog IA Temps Réel** (`/admin/blog/studio`, `/admin/blog/studio/[postId]`) : éditeur 2 colonnes avec aperçu en direct, streaming SSE (`POST /api/admin/ai-blog`), autocomplétion ghost-text (`Tab`), actions IA par section + annulation, et génération des métadonnées/SEO.
+- **Renforcement UNCHK** (`/admin/renforcement`) : gestion des filières, semestres, UE, flashcards (avec génération IA `/api/admin/ai-flashcards`), prépas examen et séances live avec **génération automatique de liens Google Meet** (`/api/admin/google-calendar`).
+- **Gestion unifiée** (`/admin/gestion?tab=...`) : quiz (dont file de validation IA), catégories (`CategoriesPanel`), offres & tarifs (synchronisés vers Convex), blog (`BlogPanel`), **SEO dynamique (`SeoPanel`)**, apprenants (`LearnersPanel`), paiements (validation WhatsApp & export CSV sécurisé), modération (`ModerationPanel`), communauté (`CommunityPanel`).
 - **Sécurité admin** : 4 rôles RBAC (`Student`, `Instructor`, `Admin`, `SuperAdmin`), bootstrap premier `SuperAdmin` ou déverrouillage par passcode (`ADMIN_ACCESS_PASSCODE`).
 
 ### 4.7. SEO Dynamique, Données Structurées & OpenGraph
@@ -407,47 +416,47 @@ erDiagram
 
 Analyse objective basée sur l'état réel du code :
 
-1. **E-mails transactionnels branchés via Brevo (partiel)**
-   - Intégré : vérification e-mail et réinitialisation de mot de passe (`convex/lib/brevo.ts`), confirmation de paiement et rappels/statuts d'abonnement (`convex/actions/emails.ts`, planifiés côté serveur).
-   - Reste à brancher : l'envoi réel de la newsletter et les accusés automatiques du formulaire de contact.
+1. **E-mails transactionnels & campagnes (Brevo)**
+   - Intégré (`convex/lib/brevo.ts`, `convex/actions/emails.ts`) : bienvenue, vérification e-mail, réinitialisation de mot de passe, confirmation de paiement, émission de certificat, rappels/statuts d'abonnement (J‑3, grâce, expiration), accueil newsletter + désinscription (`/newsletter/desinscription`), accusé de réception contact + notification admin.
+   - Reste à brancher : l'envoi de campagnes / newsletters périodiques aux abonnés et les rappels e-mail automatiques avant les séances live UNCHK.
 2. **Mode démo local (`/tmp` JSON) non persistant en production serverless**
-   - Tant que Convex n'est pas provisionné, le fallback `lib/server/store.ts` écrit sur disque local ; en environnement serverless (Vercel), ces données sont éphémères. La migration complète des routes legacy (`/api/newsletter`, `/api/payments/webhook/[provider]`) vers Convex doit être finalisée.
-3. **Clés externes paiements & IA optionnelles / non activées par défaut**
-   - Les webhooks PayDunya / Wave / Orange Money / Visa sont codés et vérifiés cryptographiquement, mais restent en mode sandbox sans les clés marchands de production.
+   - Tant que Convex n'est pas provisionné, le fallback `lib/server/store.ts` écrit sur disque local ; en environnement serverless (Vercel), ces données sont éphémères. Les dernières routes legacy encore adossées au store local doivent être totalement basculées sur Convex.
+3. **Checkout hébergé & clés marchands de production**
+   - Les webhooks PayDunya / Wave / Orange Money / Visa et le rapprochement automatique (cron 15 min) sont codés côté serveur, mais l'UI `/paiement` reste sur le flux WhatsApp manuel et le mode sandbox sans les clés marchands de production.
 4. **Streaming vidéo adaptatif & médias avancés**
    - Les vidéos sont servies en téléchargement progressif (URL ou Convex `_storage`). Il manque le transcodage adaptatif **HLS/DASH**, les sous-titres/transcriptions VTT et la protection anti-téléchargement / filigrane.
-5. **Thème sombre défini en CSS mais sans bascule UI globale**
-   - Les variables `.dark` existent dans `app/globals.css`, mais `RootLayout` fixe `<Toaster theme="light" />` et la plupart des écrans utilisent encore des couleurs hexadécimales claires en dur (`#FAF8F5`, `#141413`), sans bouton de bascule clair/sombre unifié.
+5. **Vérification e-mail à l'inscription (`AUTH-02`)**
+   - L'envoi Brevo est câblé mais `requireEmailVerification` et `sendOnSignUp` restent à `false` dans `convex/lib/auth/server.ts` (décision produit en attente).
 6. **Tests automatisés partiels (absence d'E2E)**
-   - 10 fichiers de tests unitaires existent dans `lib/core/*.test.ts`, mais il n'y a pas encore de tests d'intégration Convex systématiques ni de tests E2E (Playwright) couvrant le parcours inscription → paiement → cours → IDE → certificat.
+   - 17 fichiers de tests unitaires existent dans `lib/core/*.test.*`, mais il n'y a pas encore de tests d'intégration Convex systématiques ni de tests E2E (Playwright) couvrant le parcours inscription → paiement → cours → IDE → certificat.
 7. **Cohérence documentaire & de nommage**
    - L'ancien fichier `docs/CONVEX_ARCHITECTURE.md` mentionne encore 29 tables et `gemini-4-hydrogen`, alors que le code actuel compte **56 tables** et utilise `FREE_GEMINI_MODEL = 'gemini-3.5-flash-lite'`.
 8. **Recherche & observabilité production**
-   - Pas encore de recherche plein texte indexée multi-entités (cours, leçons, blog, communauté), ni d'outil d'observabilité erreurs/performance (ex. Sentry / alertes).
+   - Pas encore de recherche plein texte indexée multi-entités (cours, leçons, blog, communauté), ni d'outil d'observabilité erreurs/performance (ex. Sentry / alertes) ou de rate-limiting distribué.
 9. **Support d'exécution multi-langages dans la sandbox**
-   - La sandbox actuelle exécute HTML, CSS, JavaScript et TypeScript ; les parcours Python, SQL, PHP ou Flutter/Dart n'ont pas encore d'environnement d'exécution isolé.
+   - La sandbox actuelle couvre HTML, CSS, JavaScript, TypeScript, React et Next.js (via sandbox isolée & Sandpack/CodeSandbox) ; les parcours Python, SQL, PHP ou Flutter/Dart n'ont pas encore d'environnement d'exécution intégré.
 
 ---
 
 ## 7. Futures améliorations & Feuille de route
 
 ### Priorité P0 — Production & Fiabilité
-- **Brancher le checkout hébergé dans l'UI** (`initiateCheckout` existe côté Convex, `/paiement` est encore en WhatsApp manuel) avec un agrégateur unique en v1, un cron de rapprochement des paiements en attente et les clés de production dans l'environnement Convex — voir `docs/PRD.md` §11. Côté e-mail, Brevo est déjà branché (vérification, reset, confirmation paiement, rappels) ; reste l'envoi de la newsletter.
-- **Unifier la persistance sur Convex** : basculer les derniers endpoints qui lisent encore `lib/server/store.ts` (newsletter, contact, webhooks paiements) vers des mutations/actions HTTP Convex dédiées.
-- **Activer les clés de production paiements** (PayDunya / Wave / Orange Money) avec un jeu de tests bout-en-bout en mode sandbox réel.
-- **Observabilité & sécurité continue** : intégrer un suivi d'erreurs (Sentry), un rate-limiting distribué sur les routes sensibles (`/api/auth`, `/api/sandbox/execute`, `/api/ai/*`) et un pipeline CI (GitHub Actions : `tsc`, `lint`, `tsx --test`, `build`).
+- **Brancher le checkout hébergé dans l'UI** (`initiateCheckout` existe côté Convex, `/paiement` est encore en WhatsApp manuel) avec un agrégateur unique en v1 et les clés de production dans l'environnement Convex — voir `docs/PRD.md` §11.
+- **Unifier la persistance sur Convex** : finaliser le basculement des derniers endpoints qui s'appuient encore sur le repli `lib/server/store.ts`.
+- **Trancher `AUTH-02` & activer les clés de production paiements** (PayDunya / Wave / Orange Money) avec un jeu de tests bout-en-bout en mode sandbox réel.
+- **Observabilité & sécurité continue** : intégrer un suivi d'erreurs (Sentry), un rate-limiting distribué sur les routes sensibles (`/api/auth`, `/api/sandbox/execute`, `/api/ai/*`) et un pipeline CI (GitHub Actions : `tsc`, `lint`, tests, `build`).
 
 ### Priorité P1 — Pédagogie & Expérience Apprenant
-- **Mode sombre complet (Dark Mode)** : remplacer les couleurs en dur par des tokens sémantiques Tailwind (`bg-background`, `text-foreground`, etc.) et ajouter un sélecteur de thème.
-- **Lecteur vidéo avancé** : streaming HLS (Mux / Cloudflare Stream), chapitrage vidéo, sous-titres FR/EN générés, vitesse de lecture mémorisée et résumé IA horodaté.
-- **Extensions de l'IDE Fil Rouge** :
+- **Lecteur vidéo avancé** : streaming HLS (Mux / Cloudflare Stream / Bunny), URLs signées courtes, chapitrage vidéo, sous-titres FR/EN générés, vitesse de lecture mémorisée et résumé IA horodaté.
+- **Extensions de l'IDE Fil Rouge & du Labo** :
   - Support de **Python** (via Pyodide côté client) et **SQL** (SQLite WASM) pour les parcours Data / UNCHK.
   - Export/import ZIP du projet étudiant et déploiement direct vers GitHub / Vercel.
   - Diff visuel entre le code de l'étudiant et le checkpoint de la section.
-- **Tests E2E Playwright** : automatiser les parcours critiques (auth, déblocage leçon, validation quiz, paiement WhatsApp, IDE, certificat PDF).
+- **Tests E2E Playwright & audit accessibilité** : automatiser les parcours critiques (auth, déblocage leçon, validation quiz, paiement, IDE, certificat PDF) et valider WCAG 2.1 AA.
 
 ### Priorité P2 — Communauté, Mobile & Croissance
-- **PWA / Application mobile** (manifest, mode hors-ligne pour les leçons texte & fiches PDF, notifications push pour les streaks et lives UNCHK).
+- **PWA enrichie** : mode hors-ligne complet pour les leçons texte & fiches PDF et notifications push pour les streaks et séances live UNCHK.
+- **Campagnes newsletter & rappels live** : envoi planifié de la newsletter (conseil de la semaine) et rappels e-mail avant les lives Google Meet.
 - **Recherche globale instantanée (`Cmd+K`)** sur les formations, UE UNCHK, leçons, exercices, articles de blog et discussions.
 - **Espace Formateur dédié** : tableau de bord revenus/élèves pour le rôle `Instructor`, commentaires contextualisés sur les soumissions de projets.
 - **Parrainage & Codes promo** : réductions campagnes de rentrée UNCHK, partage social des certificats (Open Graph dynamique / LinkedIn en 1 clic).
@@ -489,6 +498,9 @@ Copier `.env.example` vers `.env.local` et renseigner les variables nécessaires
 | `GEMINI_API_KEY` | IA | Clé serveur Google Gemini (`gemini-3.5-flash-lite`) |
 | `GROQ_API_KEY` | IA (failover) | Clé serveur Groq utilisée en repli |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | OAuth | Connexion Google OAuth 2.0 |
+| `BREVO_API_KEY` / `BREVO_SENDER_EMAIL` / `BREVO_SENDER_NAME` | E-mails | E-mails transactionnels Brevo (auth, paiements, certificats, contact, newsletter) |
+| `GOOGLE_CALENDAR_CLIENT_ID` / `GOOGLE_CALENDAR_CLIENT_SECRET` | Optionnel | Génération automatique des liens Google Meet pour les séances live UNCHK |
+| `NEXT_PUBLIC_CONTACT_EMAIL` | Optionnel | E-mail de contact affiché sur les reçus PDF |
 | `NEXT_PUBLIC_WHATSAPP_NUMBER` | Optionnel | Numéro international (sans `+`) pour le paiement manuel WhatsApp |
 | `PAYDUNYA_*`, `WAVE_*`, `ORANGE_MONEY_*`, `VISA_*` | Optionnel | Clés marchands et secrets webhook (sinon mode sandbox) |
 | `ALLOW_DEMO_PAYMENT_SIMULATION` | Optionnel | `true` par défaut tant que les APIs marchands ne sont pas connectées |
@@ -508,7 +520,7 @@ Ouvrir ensuite [http://localhost:3000](http://localhost:3000).
 ### 4. Commandes de vérification & tests
 
 ```bash
-# Lancer les 10 suites de tests unitaires (RBAC, IA, Sandbox, Paiements, Vidéo, Workspace...)
+# Lancer les 17 suites de tests unitaires (RBAC, IA, Sandbox, Sandpack, Blog IA, Scrimba Studio, Paiements...)
 npx tsx --test lib/core/*.test.ts
 
 # Vérifier les types TypeScript (Next.js + Convex)
@@ -524,9 +536,12 @@ npm run build
 
 ## 9. Documentation complémentaire
 
-- [`docs/PRD.md`](./docs/PRD.md) — PRD v2.0 aligné sur le code : **Convex comme base de données, Better Auth pour l'authentification**, parcours apprenant complet et écarts restants avant le paiement réel (§11).
+- [`docs/PRD.md`](./docs/PRD.md) — PRD v2.1 aligné sur le code : **Convex comme base de données, Better Auth pour l'authentification**, parcours apprenant complet et écarts restants avant le paiement réel (§11).
 - [`docs/CONVEX_ARCHITECTURE.md`](./docs/CONVEX_ARCHITECTURE.md) — Notes d'architecture backend Phases 1–3 (partiellement datées : 29 tables annoncées contre 56 réelles).
-- [`docs/superpowers/specs/2026-12-18-course-project-workspace-design.md`](./docs/superpowers/specs/2026-12-18-course-project-workspace-design.md) — Spécification détaillée de l'**IDE Fil Rouge** (`CourseProjectWorkspace`).
+- [`docs/superpowers/specs/2026-12-18-course-project-workspace-design.md`](./docs/superpowers/specs/2026-12-18-course-project-workspace-design.md) — Spécification de l'**IDE Fil Rouge** (`CourseProjectWorkspace`).
+- [`docs/superpowers/specs/2026-12-20-unified-scrimba-studio-design.md`](./docs/superpowers/specs/2026-12-20-unified-scrimba-studio-design.md) — Spécification du **Unified Scrimba Studio** (`/admin/pratique`).
+- [`docs/superpowers/specs/2026-12-25-sidebar-refactor-design.md`](./docs/superpowers/specs/2026-12-25-sidebar-refactor-design.md) — Spécification de la refonte des sidebars Apprenant & Admin.
+- [`docs/superpowers/specs/2026-12-26-ai-realtime-blog-studio-design.md`](./docs/superpowers/specs/2026-12-26-ai-realtime-blog-studio-design.md) — Spécification du **Studio Blog IA Temps Réel** (`/admin/blog/studio`).
 - [`walkthrough.md`](./walkthrough.md) — Rapport d'audit et de correction des 7 vulnérabilités de sécurité.
 - [`public/assets/aistudio/Learnity___Maquette_V1_1889180d.pdf`](./public/assets/aistudio/Learnity___Maquette_V1_1889180d.pdf) — Maquette graphique initiale V1.
 
@@ -535,5 +550,5 @@ npm run build
 <div align="center">
   <img src="public/assets/aistudio/learnity-symbole-encre_d6a72ff1.png" alt="Learnity" width="28" height="28" />
   <br />
-  <sub><strong>Learnity LMS</strong> — Documentation mise à jour le 24 décembre 2026.</sub>
+  <sub><strong>Learnity LMS</strong> — Documentation mise à jour le 30 décembre 2026.</sub>
 </div>

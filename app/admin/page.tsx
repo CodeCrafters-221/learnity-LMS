@@ -296,10 +296,10 @@ export default function AdminDashboardPage() {
         {/* Top Row */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-1">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413]">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
               Tableau de bord
             </h1>
-            <p className="text-sm text-[#6E6B65]">
+            <p className="text-sm text-muted-foreground">
               Vue d&apos;ensemble de l&apos;activité, des cours et des actions en attente.
             </p>
           </div>
@@ -311,22 +311,22 @@ export default function AdminDashboardPage() {
               }
             }}
           >
-            <TabsList className="inline-flex !h-10 items-center gap-1 p-1 rounded-2xl bg-[#EFECE6]">
+            <TabsList className="inline-flex !h-10 items-center gap-1 p-1 rounded-2xl bg-muted">
               <TabsTrigger
                 value="7j"
-                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 7 jours
               </TabsTrigger>
               <TabsTrigger
                 value="30j"
-                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 30 jours
               </TabsTrigger>
               <TabsTrigger
                 value="12m"
-                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 12 mois
               </TabsTrigger>
@@ -361,8 +361,8 @@ export default function AdminDashboardPage() {
                       <Icon className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#141413] truncate">{item.title}</p>
-                      <p className="text-[11px] text-[#6E6B65] truncate">{item.subtitle}</p>
+                      <p className="text-xs font-bold text-foreground truncate">{item.title}</p>
+                      <p className="text-[11px] text-muted-foreground truncate">{item.subtitle}</p>
                     </div>
                   </div>
                   <ArrowRight className="w-4 h-4 text-[#8E8A82] group-hover:text-[#141413] group-hover:translate-x-0.5 transition-all shrink-0" />
@@ -374,56 +374,56 @@ export default function AdminDashboardPage() {
 
         {/* 4 Soft KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] hover:shadow-[0_4px_14px_rgba(20,20,19,0.05)] transition-shadow">
+          <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] hover:shadow-[0_4px_14px_rgba(20,20,19,0.05)] transition-shadow">
             <CardContent className="p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6B65]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Nouveaux inscrits
                 </p>
-                <span className="w-8 h-8 rounded-xl bg-[#F4F2EC] text-[#141413] flex items-center justify-center">
+                <span className="w-8 h-8 rounded-xl bg-muted text-foreground flex items-center justify-center">
                   <UserPlus className="w-4 h-4" />
                 </span>
               </div>
-              <p className="text-3xl font-extrabold text-[#141413] tabular-nums tracking-tight">
+              <p className="text-3xl font-extrabold text-foreground tabular-nums tracking-tight">
                 {metrics.newUsers}
               </p>
               <p className="text-xs text-[#8E8A82]">Sur la période sélectionnée</p>
             </CardContent>
           </Card>
 
-          <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] hover:shadow-[0_4px_14px_rgba(20,20,19,0.05)] transition-shadow">
+          <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] hover:shadow-[0_4px_14px_rgba(20,20,19,0.05)] transition-shadow">
             <CardContent className="p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6B65]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Abonnés actifs
                 </p>
                 <span className="w-8 h-8 rounded-xl bg-[#EAF7EF] text-[#1D9A56] flex items-center justify-center">
                   <Users className="w-4 h-4" />
                 </span>
               </div>
-              <p className="text-3xl font-extrabold text-[#141413] tabular-nums tracking-tight">
+              <p className="text-3xl font-extrabold text-foreground tabular-nums tracking-tight">
                 {metrics.activeSubs}
               </p>
-              <p className="text-xs text-[#6E6B65]">
+              <p className="text-xs text-muted-foreground">
                 dont {metrics.graceSubs} en période de grâce
               </p>
             </CardContent>
           </Card>
 
-          <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] hover:shadow-[0_4px_14px_rgba(20,20,19,0.05)] transition-shadow">
+          <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] hover:shadow-[0_4px_14px_rgba(20,20,19,0.05)] transition-shadow">
             <CardContent className="p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6B65]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Revenus
                 </p>
-                <span className="w-8 h-8 rounded-xl bg-[#F4F2EC] text-[#141413] flex items-center justify-center">
+                <span className="w-8 h-8 rounded-xl bg-muted text-foreground flex items-center justify-center">
                   <Wallet className="w-4 h-4" />
                 </span>
               </div>
-              <p className="text-2xl sm:text-[28px] font-extrabold text-[#141413] tabular-nums tracking-tight">
-                {metrics.revenue.toLocaleString('fr-FR')} <span className="text-sm font-semibold text-[#6E6B65]">FCFA</span>
+              <p className="text-2xl sm:text-[28px] font-extrabold text-foreground tabular-nums tracking-tight">
+                {metrics.revenue.toLocaleString('fr-FR')} <span className="text-sm font-semibold text-muted-foreground">FCFA</span>
               </p>
-              <p className="text-xs text-[#6E6B65]">Wave · Orange Money · carte</p>
+              <p className="text-xs text-muted-foreground">Wave · Orange Money · carte</p>
             </CardContent>
           </Card>
 
@@ -437,7 +437,7 @@ export default function AdminDashboardPage() {
                   <Clock className="w-4 h-4" />
                 </span>
               </div>
-              <p className="text-3xl font-extrabold text-[#141413] tabular-nums tracking-tight">
+              <p className="text-3xl font-extrabold text-foreground tabular-nums tracking-tight">
                 {metrics.expiring}
               </p>
               <p className="text-xs text-[#C4502A]">Rappel envoyé automatiquement</p>
@@ -451,11 +451,11 @@ export default function AdminDashboardPage() {
             <CardHeader className="px-6 pt-5 pb-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <CardTitle className="text-base font-bold text-[#141413] flex items-center gap-2">
+                  <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
                     <Bell className="w-4 h-4 text-[#D94312]" />
                     <span>Paiements WhatsApp à valider ({pendingPayments.length})</span>
                   </CardTitle>
-                  <CardDescription className="text-xs text-[#6E6B65] mt-0.5">
+                  <CardDescription className="text-xs text-muted-foreground mt-0.5">
                     Nouvelles demandes reçues — vérifie le reçu Wave / Orange Money avant d&apos;activer l&apos;accès.
                   </CardDescription>
                 </div>
@@ -484,14 +484,14 @@ export default function AdminDashboardPage() {
                         >
                           En attente
                         </Badge>
-                        <span className="font-bold text-[#141413]">{p.userName}</span>
+                        <span className="font-bold text-foreground">{p.userName}</span>
                         <span className="text-[#8E8A82]">·</span>
                         <span className="font-mono font-semibold text-[#4A4741]">{p.reference}</span>
                         <span className="text-[#8E8A82]">· {p.date}</span>
                       </div>
                       <p className="text-xs text-[#4A4741]">
                         {p.label} ·{' '}
-                        <strong className="font-mono text-[#141413]">
+                        <strong className="font-mono text-foreground">
                           {p.amountFcfa.toLocaleString('fr-FR')} FCFA
                         </strong>{' '}
                         ·{' '}
@@ -522,7 +522,7 @@ export default function AdminDashboardPage() {
                         render={
                           <Link
                             href="/admin/gestion?tab=paiements"
-                            className="px-3.5 h-8 rounded-xl border-[#E2DFD8] bg-white hover:bg-[#F7F5F0] text-xs font-semibold text-[#141413]"
+                            className="px-3.5 h-8 rounded-xl border-border bg-white hover:bg-muted text-xs font-semibold text-foreground"
                           />
                         }
                       >
@@ -537,15 +537,15 @@ export default function AdminDashboardPage() {
         )}
 
         {/* Courses Table + Filters + Pagination */}
-        <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] overflow-hidden">
-          <CardHeader className="px-6 py-4 border-b border-[#F0EDE6] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)] overflow-hidden">
+          <CardHeader className="px-6 py-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
-              <CardTitle className="text-base font-bold text-[#141413]">
+              <CardTitle className="text-base font-bold text-foreground">
                 Catalogue des cours
               </CardTitle>
               <Badge
                 variant="secondary"
-                className="rounded-full bg-[#F4F2EC] text-[#5C5953] text-[11px] font-semibold px-2.5 py-0.5 h-auto tabular-nums"
+                className="rounded-full bg-muted text-[#5C5953] text-[11px] font-semibold px-2.5 py-0.5 h-auto tabular-nums"
               >
                 {courses.length}
               </Badge>
@@ -564,7 +564,7 @@ export default function AdminDashboardPage() {
                 variant="outline"
                 disabled={syncingConvex}
                 onClick={handleSyncConvex}
-                className="px-3.5 h-9 rounded-xl border-[#E2DFD8] bg-white hover:bg-[#F7F5F0] text-xs font-semibold text-[#141413] gap-1.5 cursor-pointer"
+                className="px-3.5 h-9 rounded-xl border-border bg-white hover:bg-muted text-xs font-semibold text-foreground gap-1.5 cursor-pointer"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${syncingConvex ? 'animate-spin' : ''}`}
@@ -583,12 +583,12 @@ export default function AdminDashboardPage() {
                 <Plus className="w-3.5 h-3.5" />
                 <span>Nouveau cours</span>
               </DialogTrigger>
-              <DialogContent className="sm:max-w-md rounded-2xl border border-[#E8E5DE] bg-white p-6">
+              <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-white p-6">
                 <DialogHeader>
-                  <DialogTitle className="text-lg font-extrabold text-[#141413]">
+                  <DialogTitle className="text-lg font-extrabold text-foreground">
                     Nouveau cours
                   </DialogTitle>
-                  <DialogDescription className="text-xs text-[#6E6B65]">
+                  <DialogDescription className="text-xs text-muted-foreground">
                     Crée un brouillon de formation dans le catalogue Learnity.
                   </DialogDescription>
                 </DialogHeader>
@@ -596,7 +596,7 @@ export default function AdminDashboardPage() {
                   <div className="space-y-1.5">
                     <Label
                       htmlFor="admin-course-title"
-                      className="text-xs font-semibold text-[#141413]"
+                      className="text-xs font-semibold text-foreground"
                     >
                       Titre du nouveau cours
                     </Label>
@@ -607,13 +607,13 @@ export default function AdminDashboardPage() {
                       value={newTitle}
                       onChange={(e) => setNewTitle(e.target.value)}
                       placeholder="Ex. TypeScript pratique"
-                      className="h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                      className="h-10 px-3 rounded-xl border-input bg-white text-sm"
                     />
                   </div>
                   <div className="space-y-1.5">
                     <Label
                       htmlFor="admin-course-tech"
-                      className="text-xs font-semibold text-[#141413]"
+                      className="text-xs font-semibold text-foreground"
                     >
                       Technologie
                     </Label>
@@ -625,11 +625,11 @@ export default function AdminDashboardPage() {
                     >
                       <SelectTrigger
                         id="admin-course-tech"
-                        className="w-full !h-10 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm"
+                        className="w-full !h-10 px-3 rounded-xl border-input bg-white text-sm"
                       >
                         <SelectValue>{newTech}</SelectValue>
                       </SelectTrigger>
-                      <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+                      <SelectContent className="rounded-xl border-border bg-white">
                         {ADMIN_TECH_OPTIONS.map((tech) => (
                           <SelectItem key={tech} value={tech} className="text-sm">
                             {tech}
@@ -643,7 +643,7 @@ export default function AdminDashboardPage() {
                       type="button"
                       variant="outline"
                       onClick={() => setCreatingCourse(false)}
-                      className="rounded-xl border-[#D8D4CC] text-xs font-bold text-[#141413] cursor-pointer"
+                      className="rounded-xl border-input text-xs font-bold text-foreground cursor-pointer"
                     >
                       Annuler
                     </Button>
@@ -660,7 +660,7 @@ export default function AdminDashboardPage() {
             </div>
           </CardHeader>
 
-          <div className="px-6 py-3 bg-[#FCFBFA] border-b border-[#F0EDE6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="px-6 py-3 bg-[#FCFBFA] border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative w-full sm:w-72">
               <Search className="w-3.5 h-3.5 text-[#8E8A82] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
@@ -671,7 +671,7 @@ export default function AdminDashboardPage() {
                   setCoursePage(1);
                 }}
                 placeholder="Rechercher un cours, domaine, techno…"
-                className="h-9 pl-8 rounded-xl border-[#E2DFD8] bg-white text-xs"
+                className="h-9 pl-8 rounded-xl border-border bg-white text-xs"
               />
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
@@ -686,7 +686,7 @@ export default function AdminDashboardPage() {
                   className={`h-9 sm:h-7 px-3 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     courseStatusFilter === st
                       ? 'bg-[#FFEFE8] text-[#D94312]'
-                      : 'bg-[#F0EDE6] text-[#6E6B65] hover:text-[#141413]'
+                      : 'bg-muted text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {st === 'all' ? 'Tous' : st}
@@ -698,7 +698,7 @@ export default function AdminDashboardPage() {
           <div className="overflow-x-auto">
             <Table className="min-w-[660px]">
               <TableHeader>
-                <TableRow className="border-b border-[#F0EDE6] hover:bg-transparent text-[10px] font-semibold uppercase tracking-wider text-[#8E8A82]">
+                <TableRow className="border-b border-border hover:bg-transparent text-[10px] font-semibold uppercase tracking-wider text-[#8E8A82]">
                   <TableHead className="py-3 px-6 h-auto text-[#8E8A82]">COURS</TableHead>
                   <TableHead className="py-3 px-4 h-auto text-[#8E8A82]">DOMAINE</TableHead>
                   <TableHead className="py-3 px-4 h-auto text-[#8E8A82]">FORMAT</TableHead>
@@ -711,24 +711,24 @@ export default function AdminDashboardPage() {
               <TableBody className="divide-y divide-[#F3F0EA] text-sm">
                 {paginatedCourses.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="py-10 text-center text-xs text-[#6E6B65]">
+                    <TableCell colSpan={7} className="py-10 text-center text-xs text-muted-foreground">
                       Aucun cours ne correspond à cette recherche.
                     </TableCell>
                   </TableRow>
                 ) : (
                   paginatedCourses.map((c) => (
-                    <TableRow key={c.id} className="hover:bg-[#FAF8F5]/80 transition-colors">
-                      <TableCell className="py-3.5 px-6 font-semibold text-[#141413]">
+                    <TableRow key={c.id} className="hover:bg-background/80 transition-colors">
+                      <TableCell className="py-3.5 px-6 font-semibold text-foreground">
                         {c.title}
                       </TableCell>
-                      <TableCell className="py-3.5 px-4 text-xs text-[#6E6B65]">
+                      <TableCell className="py-3.5 px-4 text-xs text-muted-foreground">
                         {c.domain.replace('Développement ', '')} · {c.technology}
                       </TableCell>
                       <TableCell className="py-3.5 px-4 text-xs text-[#4A4741]">{c.format}</TableCell>
                       <TableCell className="py-3.5 px-4 font-mono text-xs tabular-nums text-[#4A4741]">
                         {c.lessonCount}
                       </TableCell>
-                      <TableCell className="py-3.5 px-4 font-mono text-xs tabular-nums text-[#141413]">
+                      <TableCell className="py-3.5 px-4 font-mono text-xs tabular-nums text-foreground">
                         {c.lifetimePriceFcfa.toLocaleString('fr-FR')} FCFA
                       </TableCell>
                       <TableCell className="py-3.5 px-4">
@@ -737,7 +737,7 @@ export default function AdminDashboardPage() {
                           className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold h-auto ${
                             c.status === 'Publié'
                               ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                              : 'bg-[#F1EFEA] text-[#6E6B65]'
+                              : 'bg-muted text-muted-foreground'
                           }`}
                         >
                           {c.status}
@@ -746,7 +746,7 @@ export default function AdminDashboardPage() {
                       <TableCell className="py-3.5 px-6 text-right">
                         <Link
                           href={`/admin/cours/${c.id}`}
-                          className="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#F7F5F0] hover:bg-[#FFEFE8] text-xs font-semibold text-[#141413] hover:text-[#D94312] transition-colors"
+                          className="inline-flex items-center px-3 py-1.5 rounded-lg bg-muted hover:bg-[#FFEFE8] text-xs font-semibold text-foreground hover:text-[#D94312] transition-colors"
                         >
                           Modifier
                         </Link>
@@ -772,15 +772,15 @@ export default function AdminDashboardPage() {
         </Card>
 
         {/* Activité & notifications récentes */}
-        <Card className="rounded-2xl border border-[#EBE8E1] bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
           <CardHeader className="px-6 pt-5 pb-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <CardTitle className="text-base font-bold text-[#141413] flex items-center gap-2">
+                <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
                   <Bell className="w-4 h-4 text-[#FF5218]" />
                   <span>Activité &amp; notifications récentes</span>
                 </CardTitle>
-                <CardDescription className="text-xs text-[#6E6B65] mt-0.5">
+                <CardDescription className="text-xs text-muted-foreground mt-0.5">
                   Dernières inscriptions, demandes de paiement WhatsApp et actions de l&apos;équipe.
                 </CardDescription>
               </div>
@@ -801,14 +801,14 @@ export default function AdminDashboardPage() {
                 <span>Aucune activité récente enregistrée pour le moment.</span>
               </div>
             ) : (
-              <div className="rounded-2xl border border-[#ECE9E2] overflow-hidden divide-y divide-[#F2EFE9]">
+              <div className="rounded-2xl border border-border overflow-hidden divide-y divide-[#F2EFE9]">
                 {recentActivity.map((log) => {
                   const isPayment = log.action.toLowerCase().includes('paiement');
                   const isSignup = log.action.toLowerCase().includes('inscription');
                   return (
                     <div
                       key={log.id}
-                      className="px-4 py-3 bg-white hover:bg-[#FAF8F5]/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      className="px-4 py-3 bg-white hover:bg-background/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                     >
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span
@@ -817,13 +817,13 @@ export default function AdminDashboardPage() {
                               ? 'bg-[#FFF0E8] text-[#D94312]'
                               : isSignup
                                 ? 'bg-[#EAF7EF] text-[#1D9A56]'
-                                : 'bg-[#F4F2EC] text-[#141413]'
+                                : 'bg-muted text-foreground'
                           }`}
                         >
                           {log.action}
                         </span>
-                        <span className="font-semibold text-[#141413]">{log.actor}</span>
-                        <span className="text-[#6E6B65] truncate">— {log.target}</span>
+                        <span className="font-semibold text-foreground">{log.actor}</span>
+                        <span className="text-muted-foreground truncate">— {log.target}</span>
                       </div>
                       <span className="text-[#8E8A82] shrink-0 tabular-nums">{log.date}</span>
                     </div>

@@ -24,21 +24,21 @@ export default function MesQuizPage() {
     <LearnerShell>
       <div className="space-y-10 max-w-5xl">
         <div className="space-y-1.5">
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#141413]">
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">
             Mes quiz
           </h1>
-          <p className="text-sm sm:text-base text-[#6E6B65]">
+          <p className="text-sm sm:text-base text-muted-foreground">
             Historique de tes tentatives, scores et quiz disponibles.
           </p>
         </div>
 
         <section className="space-y-4">
-          <h2 className="text-lg font-extrabold text-[#141413]">Quiz disponibles</h2>
+          <h2 className="text-lg font-extrabold text-foreground">Quiz disponibles</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {quizzes.map((q) => (
               <Card
                 key={q.id}
-                className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none hover:border-[#141413]/30 transition-colors"
+                className="rounded-3xl border border-border bg-white ring-0 py-0 shadow-none hover:border-[#141413]/30 transition-colors"
               >
                 <CardContent className="p-6 sm:p-7 flex flex-col justify-between gap-5 h-full">
                   <div className="space-y-2.5">
@@ -49,14 +49,14 @@ export default function MesQuizPage() {
                       >
                         +{q.xpReward} XP
                       </Badge>
-                      <span className="text-xs font-mono text-[#6E6B65]">
+                      <span className="text-xs font-mono text-muted-foreground">
                         {q.questions.length} questions
                       </span>
                     </div>
-                    <h3 className="text-base font-extrabold text-[#141413] leading-snug">
+                    <h3 className="text-base font-extrabold text-foreground leading-snug">
                       {q.title}
                     </h3>
-                    <p className="text-xs sm:text-sm text-[#6E6B65]">{q.courseLabel}</p>
+                    <p className="text-xs sm:text-sm text-muted-foreground">{q.courseLabel}</p>
                   </div>
                   <div className="flex justify-end">
                     <Button
@@ -78,21 +78,21 @@ export default function MesQuizPage() {
         </section>
 
         <section className="space-y-4">
-          <h2 className="text-lg font-extrabold text-[#141413]">Historique</h2>
-          <Card className="rounded-3xl border border-[#E8E5DE] bg-white ring-0 py-0 overflow-hidden shadow-none">
+          <h2 className="text-lg font-extrabold text-foreground">Historique</h2>
+          <Card className="rounded-3xl border border-border bg-white ring-0 py-0 overflow-hidden shadow-none">
             {attempts.length === 0 ? (
-              <div className="p-10 text-center text-sm text-[#6E6B65]">
+              <div className="p-10 text-center text-sm text-muted-foreground">
                 Tu n&apos;as pas encore passé de quiz. Lance ton premier quiz ci-dessus !
               </div>
             ) : (
               <>
-                <div className="md:hidden divide-y divide-[#F1EFEA]">
+                <div className="md:hidden divide-y divide-border">
                   {attempts.map((a) => (
                     <div key={a.id} className="p-4 space-y-2">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-[#141413] truncate">{a.quizTitle}</p>
-                          <p className="text-xs text-[#6E6B65] truncate">{a.courseTitle}</p>
+                          <p className="text-sm font-bold text-foreground truncate">{a.quizTitle}</p>
+                          <p className="text-xs text-muted-foreground truncate">{a.courseTitle}</p>
                         </div>
                         <Badge
                           variant="secondary"
@@ -107,14 +107,14 @@ export default function MesQuizPage() {
                       </div>
                       <div className="flex items-center justify-between text-xs pt-1">
                         <div className="flex items-center gap-3">
-                          <span className="font-mono font-bold text-[#141413] tabular-nums">
+                          <span className="font-mono font-bold text-foreground tabular-nums">
                             {a.scorePercent} %
                           </span>
                           <span className="font-mono font-bold text-[#FF5218] tabular-nums">
                             +{a.xpEarned} XP
                           </span>
                         </div>
-                        <span className="text-[#6E6B65]">{a.date}</span>
+                        <span className="text-muted-foreground">{a.date}</span>
                       </div>
                     </div>
                   ))}
@@ -122,22 +122,22 @@ export default function MesQuizPage() {
                 <div className="hidden md:block">
                   <Table className="min-w-[560px]">
                 <TableHeader>
-                  <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                    <TableHead className="py-4 px-6 h-auto text-[#6E6B65]">QUIZ</TableHead>
-                    <TableHead className="py-4 px-6 h-auto text-[#6E6B65]">COURS</TableHead>
-                    <TableHead className="py-4 px-6 h-auto text-[#6E6B65]">SCORE</TableHead>
-                    <TableHead className="py-4 px-6 h-auto text-[#6E6B65]">STATUT</TableHead>
-                    <TableHead className="py-4 px-6 h-auto text-[#6E6B65]">XP</TableHead>
-                    <TableHead className="py-4 px-6 h-auto text-[#6E6B65]">DATE</TableHead>
+                  <TableRow className="border-b border-border hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <TableHead className="py-4 px-6 h-auto text-muted-foreground">QUIZ</TableHead>
+                    <TableHead className="py-4 px-6 h-auto text-muted-foreground">COURS</TableHead>
+                    <TableHead className="py-4 px-6 h-auto text-muted-foreground">SCORE</TableHead>
+                    <TableHead className="py-4 px-6 h-auto text-muted-foreground">STATUT</TableHead>
+                    <TableHead className="py-4 px-6 h-auto text-muted-foreground">XP</TableHead>
+                    <TableHead className="py-4 px-6 h-auto text-muted-foreground">DATE</TableHead>
                   </TableRow>
                 </TableHeader>
-                <TableBody className="divide-y divide-[#F1EFEA] text-sm">
+                <TableBody className="divide-y divide-border text-sm">
                   {attempts.map((a) => (
-                    <TableRow key={a.id} className="hover:bg-[#FAF8F5]/60">
-                      <TableCell className="py-4 px-6 font-bold text-[#141413]">
+                    <TableRow key={a.id} className="hover:bg-background/60">
+                      <TableCell className="py-4 px-6 font-bold text-foreground">
                         {a.quizTitle}
                       </TableCell>
-                      <TableCell className="py-4 px-6 text-[#6E6B65]">{a.courseTitle}</TableCell>
+                      <TableCell className="py-4 px-6 text-muted-foreground">{a.courseTitle}</TableCell>
                       <TableCell className="py-4 px-6 font-mono font-bold tabular-nums">
                         {a.scorePercent} %
                       </TableCell>
@@ -156,7 +156,7 @@ export default function MesQuizPage() {
                       <TableCell className="py-4 px-6 font-mono tabular-nums text-[#FF5218] font-bold">
                         +{a.xpEarned} XP
                       </TableCell>
-                      <TableCell className="py-4 px-6 text-xs text-[#6E6B65]">{a.date}</TableCell>
+                      <TableCell className="py-4 px-6 text-xs text-muted-foreground">{a.date}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

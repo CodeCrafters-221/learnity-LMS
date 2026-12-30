@@ -7,8 +7,9 @@ import {
   estimateTokens,
 } from '@/lib/core/ai-quota';
 import type { AiConversation, AiPreferences, AiTutorMode } from '@/lib/core/ai-types';
-import { runAiTutorTurn } from '@/lib/server/gemini-ai';
+import { runAiTutorTurn, streamAiTutorTurn } from '@/lib/server/gemini-ai';
 import { GeminiConfigError } from '@/lib/server/gemini-quiz';
+import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
@@ -207,6 +208,17 @@ export async function POST(req: NextRequest) {
   }
 
   // Send message turn
+  const rl = checkRateLimit(`ai-tutor:${actor.id}:${getClientIp(req)}`, {
+    max: 20,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de messages au Tuteur IA. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
+  }
+
   const message = typeof body.message === 'string' ? body.message.trim() : '';
   if (!message) {
     return NextResponse.json({ error: 'Veuillez saisir une question pour le Tuteur IA.' }, { status: 400 });
@@ -282,20 +294,13 @@ export async function POST(req: NextRequest) {
       : (conv?.mode ?? 'explain');
 
   const preferences = getOrDefaultPreferences(actor.id, store.aiPreferences);
+  const wantStream = body.stream === true;
 
-  try {
-    const { reply } = await runAiTutorTurn({
-      message,
-      mode,
-      preferences,
-      history: conv?.messages ?? [],
-      course,
-      lesson,
-    });
-
+  const persistTutorTurn = async (reply: string) => {
     const nowIso = new Date().toISOString();
-    if (!conv) {
-      conv = {
+    let targetConv = conv;
+    if (!targetConv) {
+      targetConv = {
         id: `aiconv_${Date.now()}`,
         userId: actor.id,
         module: 'aiTutor',
@@ -314,18 +319,18 @@ export async function POST(req: NextRequest) {
         createdAt: nowIso,
         updatedAt: nowIso,
       };
-      store.aiConversations.unshift(conv);
+      store.aiConversations.unshift(targetConv);
     }
 
     const userTokens = estimateTokens(message);
     const assistantTokens = estimateTokens(reply);
 
-    conv.mode = mode;
-    conv.updatedAt = nowIso;
-    conv.messages.push(
+    targetConv.mode = mode;
+    targetConv.updatedAt = nowIso;
+    targetConv.messages.push(
       {
         id: `aimsg_${Date.now()}_u`,
-        conversationId: conv.id,
+        conversationId: targetConv.id,
         role: 'user',
         content: message,
         mode,
@@ -334,7 +339,7 @@ export async function POST(req: NextRequest) {
       },
       {
         id: `aimsg_${Date.now()}_a`,
-        conversationId: conv.id,
+        conversationId: targetConv.id,
         role: 'assistant',
         content: reply,
         mode,
@@ -350,17 +355,17 @@ export async function POST(req: NextRequest) {
     await saveStoreAsync(store);
 
     void syncAiTurnToConvex({
-      legacyConvId: conv.id,
+      legacyConvId: targetConv.id,
       module: 'aiTutor',
-      title: conv.title,
+      title: targetConv.title,
       mode,
       userContent: message,
       assistantContent: reply,
       tokensEstimated: userTokens + assistantTokens,
     });
 
-    return NextResponse.json({
-      conversation: conv,
+    return {
+      conversation: targetConv,
       reply,
       quota: buildAiQuotaSummary({
         user: actor,
@@ -368,7 +373,71 @@ export async function POST(req: NextRequest) {
         usageEntries: store.aiUsageQuotas,
       }),
       state: serializeClientState(store, actor),
+    };
+  };
+
+  if (wantStream) {
+    const encoder = new TextEncoder();
+    const sseStream = new ReadableStream({
+      async start(controller) {
+        const send = (payload: Record<string, unknown>) => {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+        };
+        let fullReply = '';
+        try {
+          for await (const chunk of streamAiTutorTurn({
+            message,
+            mode,
+            preferences,
+            history: conv?.messages ?? [],
+            course,
+            lesson,
+            abortSignal: req.signal,
+          })) {
+            if (!chunk) continue;
+            fullReply += chunk;
+            send({ type: 'delta', text: chunk });
+          }
+
+          const trimmed = fullReply.trim();
+          if (!trimmed) {
+            send({ type: 'error', error: 'Réponse vide reçue depuis le Tuteur IA.' });
+          } else {
+            const payload = await persistTutorTurn(trimmed);
+            send({ type: 'done', ...payload });
+          }
+        } catch (err) {
+          send({
+            type: 'error',
+            error: err instanceof Error ? err.message : 'Erreur du Tuteur IA.',
+          });
+        } finally {
+          controller.close();
+        }
+      },
     });
+
+    return new Response(sseStream, {
+      headers: {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+      },
+    });
+  }
+
+  try {
+    const { reply } = await runAiTutorTurn({
+      message,
+      mode,
+      preferences,
+      history: conv?.messages ?? [],
+      course,
+      lesson,
+    });
+
+    const payload = await persistTutorTurn(reply);
+    return NextResponse.json(payload);
   } catch (err) {
     if (err instanceof GeminiConfigError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

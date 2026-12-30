@@ -6,10 +6,7 @@ import { useMutation, useQuery } from 'convex/react';
 import {
   ArrowLeft,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Eye,
-  Globe,
   Loader2,
   PenLine,
   Plus,
@@ -20,21 +17,32 @@ import {
   Wand2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import dynamic from 'next/dynamic';
 import { api } from '@/convex/_generated/api';
 import type { Doc, Id } from '@/convex/_generated/dataModel';
-import { BlogAutomationModal } from '@/components/admin/blog/BlogAutomationModal';
-import { BlogLivePreview } from '@/components/admin/blog/BlogLivePreview';
+import { BlogMetadataCard } from '@/components/admin/blog/BlogMetadataCard';
 import { BlogSectionCard } from '@/components/admin/blog/BlogSectionCard';
+
+const BlogAutomationModal = dynamic(
+  () => import('@/components/admin/blog/BlogAutomationModal').then((m) => m.BlogAutomationModal),
+  { ssr: false }
+);
+const BlogLivePreview = dynamic(
+  () => import('@/components/admin/blog/BlogLivePreview').then((m) => m.BlogLivePreview),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-2xl border border-border bg-card p-6 text-xs text-muted-foreground animate-pulse">
+        Chargement de l&apos;aperçu…
+      </div>
+    ),
+  }
+);
 import { useAppState } from '@/components/providers/AppProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
 import {
-  BLOG_ACCENT_STYLES,
-  BLOG_CATEGORIES,
   computeBlogReadTime,
   countBlogWords,
   createArticleStreamParser,
@@ -43,7 +51,6 @@ import {
   mergeGhostSuggestion,
   parseSectionCalloutStream,
   parseSectionCodeStream,
-  type BlogAccentVariant,
   type BlogAutomationStartConfig,
   type BlogDraftState,
   type BlogSectionAiAction,
@@ -56,8 +63,6 @@ interface BlogAuthoringStudioProps {
 }
 
 type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
-
-const ACCENT_KEYS = Object.keys(BLOG_ACCENT_STYLES) as BlogAccentVariant[];
 
 function formatSavedTime(date: Date): string {
   return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -135,7 +140,7 @@ export function BlogAuthoringStudio({
 
   if (initialPostId && existingPost === undefined) {
     return (
-      <div className="min-h-[60vh] flex items-center justify-center text-xs text-[#6E6B65] gap-2">
+      <div className="min-h-[60vh] flex items-center justify-center text-xs text-muted-foreground gap-2">
         <Loader2 className="w-4 h-4 animate-spin text-[#FF5218]" />
         Chargement de l’article…
       </div>
@@ -145,8 +150,8 @@ export function BlogAuthoringStudio({
   if (initialPostId && existingPost === null) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-center">
-        <h1 className="text-lg font-extrabold text-[#141413]">Article introuvable</h1>
-        <p className="text-xs text-[#6E6B65]">
+        <h1 className="text-lg font-extrabold text-foreground">Article introuvable</h1>
+        <p className="text-xs text-muted-foreground">
           Cet article n’existe plus ou a été supprimé.
         </p>
         <Button
@@ -742,32 +747,32 @@ function BlogAuthoringStudioEditor({
   return (
     <div className="space-y-4">
       {/* Top Sticky Studio Toolbar */}
-      <div className="sticky top-0 z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-[#FAF8F5]/95 backdrop-blur border-b border-[#E8E5DE]">
+      <div className="sticky top-0 z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-background/95 backdrop-blur border-b border-border">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href="/admin/gestion?tab=blog"
-              className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-[#E2DFD7] text-[#3D3B37] hover:border-[#141413] shrink-0 transition-colors"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-white border border-border text-[#3D3B37] hover:border-[#141413] shrink-0 transition-colors"
               title="Retour à la liste des articles"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-extrabold text-[#141413] truncate">
+                <span className="text-sm font-extrabold text-foreground truncate">
                   Studio Blog IA
                 </span>
                 <Badge
                   className={
                     draft.status === 'published'
                       ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-[10px] font-bold'
-                      : 'bg-[#F1EFEA] text-[#5C5953] border border-[#D8D4CC] text-[10px] font-bold'
+                      : 'bg-muted text-[#5C5953] border border-input text-[10px] font-bold'
                   }
                 >
                   {draft.status === 'published' ? 'Publié' : 'Brouillon'}
                 </Badge>
               </div>
-              <div className="flex items-center gap-2 text-[11px] text-[#6E6B65]">
+              <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                 <span className="tabular-nums">{wordCount} mots</span>
                 <span>·</span>
                 <span>{draft.readTime}</span>
@@ -802,7 +807,7 @@ function BlogAuthoringStudioEditor({
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Ghost-text toggle */}
-            <label className="hidden sm:inline-flex items-center gap-2 h-8 px-2.5 rounded-xl bg-white border border-[#E2DFD7] text-[11px] font-semibold text-[#3D3B37] cursor-pointer">
+            <label className="hidden sm:inline-flex items-center gap-2 h-8 px-2.5 rounded-xl bg-white border border-border text-[11px] font-semibold text-[#3D3B37] cursor-pointer">
               <Switch
                 checked={ghostEnabled}
                 onCheckedChange={setGhostEnabled}
@@ -817,7 +822,7 @@ function BlogAuthoringStudioEditor({
                 variant="outline"
                 size="sm"
                 onClick={handleRestoreArticleSnapshot}
-                className="h-8 rounded-xl border-[#D8D4CC] bg-white text-[11px] font-bold cursor-pointer"
+                className="h-8 rounded-xl border-input bg-white text-[11px] font-bold cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3 mr-1" />
                 Restaurer avant IA
@@ -842,7 +847,7 @@ function BlogAuthoringStudioEditor({
                   size="sm"
                   disabled={metaLoading}
                   onClick={() => void handleAutoFillMetadata()}
-                  className="h-8 px-3 rounded-xl border-[#D8D4CC] bg-white hover:border-[#141413] text-[11px] font-bold cursor-pointer"
+                  className="h-8 px-3 rounded-xl border-input bg-white hover:border-[#141413] text-[11px] font-bold cursor-pointer"
                 >
                   {metaLoading ? (
                     <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
@@ -870,7 +875,7 @@ function BlogAuthoringStudioEditor({
               size="sm"
               disabled={isStreaming || saveState === 'saving'}
               onClick={() => void persistToConvex('draft', true)}
-              className="h-8 px-3 rounded-xl border-[#D8D4CC] bg-white text-[11px] font-bold cursor-pointer"
+              className="h-8 px-3 rounded-xl border-input bg-white text-[11px] font-bold cursor-pointer"
             >
               <Save className="w-3.5 h-3.5 mr-1" />
               Brouillon
@@ -889,12 +894,12 @@ function BlogAuthoringStudioEditor({
         </div>
 
         {/* Mobile/Tablet View Switcher */}
-        <div className="mt-3 grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#EFECE6] lg:hidden">
+        <div className="mt-3 grid grid-cols-2 gap-1 p-1 rounded-xl bg-muted lg:hidden">
           <button
             type="button"
             onClick={() => setMobileView('editor')}
             className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-              mobileView === 'editor' ? 'bg-white text-[#141413] shadow-xs' : 'text-[#6E6B65]'
+              mobileView === 'editor' ? 'bg-white text-foreground shadow-xs' : 'text-muted-foreground'
             }`}
           >
             <PenLine className="w-3.5 h-3.5" />
@@ -904,7 +909,7 @@ function BlogAuthoringStudioEditor({
             type="button"
             onClick={() => setMobileView('preview')}
             className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-              mobileView === 'preview' ? 'bg-white text-[#141413] shadow-xs' : 'text-[#6E6B65]'
+              mobileView === 'preview' ? 'bg-white text-foreground shadow-xs' : 'text-muted-foreground'
             }`}
           >
             <Eye className="w-3.5 h-3.5" />
@@ -922,308 +927,27 @@ function BlogAuthoringStudioEditor({
           }`}
         >
           {/* Main Article Header Card */}
-          <div className="rounded-2xl bg-white border border-[#E8E5DE] p-5 space-y-4">
-            <div className="space-y-1.5">
-              <Label className="text-[11px] font-bold uppercase tracking-wider text-[#7A766F]">
-                Titre de l’article
-              </Label>
-              <Input
-                value={draft.title}
-                disabled={articleStreaming}
-                onChange={(e) => applyDraftUpdate((p) => ({ ...p, title: e.target.value }))}
-                placeholder="Ex. Comprendre async/await avec un exemple concret en JS"
-                className="h-11 bg-[#FAF8F5] border-[#D8D4CC] rounded-xl text-base font-extrabold text-[#141413]"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-[11px] font-bold uppercase tracking-wider text-[#7A766F]">
-                Résumé (affiché sur /blog)
-              </Label>
-              <Textarea
-                rows={2}
-                value={draft.excerpt}
-                disabled={articleStreaming}
-                onChange={(e) =>
-                  applyDraftUpdate((p) => ({ ...p, excerpt: e.target.value }))
-                }
-                placeholder="1 à 2 phrases qui donnent envie de lire l’article…"
-                className="bg-[#FAF8F5] border-[#D8D4CC] rounded-xl text-xs leading-relaxed"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-[11px] font-bold text-[#5C5953]">Catégorie</Label>
-                <div className="relative">
-                  <select
-                    value={draft.category}
-                    disabled={articleStreaming}
-                    onChange={(e) =>
-                      applyDraftUpdate((p) => ({ ...p, category: e.target.value }))
-                    }
-                    className="w-full h-9 appearance-none rounded-xl border border-[#D8D4CC] bg-white pl-3 pr-8 text-xs font-semibold text-[#141413] cursor-pointer"
-                  >
-                    {BLOG_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#7A766F] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-[11px] font-bold text-[#5C5953]">Cours associé</Label>
-                <div className="relative">
-                  <select
-                    value={draft.associatedCourseSlug}
-                    disabled={articleStreaming}
-                    onChange={(e) =>
-                      applyDraftUpdate((p) => ({
-                        ...p,
-                        associatedCourseSlug: e.target.value,
-                      }))
-                    }
-                    className="w-full h-9 appearance-none rounded-xl border border-[#D8D4CC] bg-white pl-3 pr-8 text-xs font-semibold text-[#141413] cursor-pointer"
-                  >
-                    <option value="">Aucun cours associé</option>
-                    {courses.map((c) => (
-                      <option key={c.slug} value={c.slug}>
-                        {c.title}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#7A766F] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
-                </div>
-              </div>
-            </div>
-
-            {/* Collapsible Appearance & Slug */}
-            <div className="border-t border-[#F1EFEA] pt-3">
-              <button
-                type="button"
-                onClick={() => setSettingsOpen((prev) => !prev)}
-                className="w-full flex items-center justify-between text-xs font-bold text-[#5C5953] hover:text-[#141413] cursor-pointer"
-              >
-                <span>Apparence, slug, tags &amp; lecture</span>
-                {settingsOpen ? (
-                  <ChevronUp className="w-4 h-4" />
-                ) : (
-                  <ChevronDown className="w-4 h-4" />
-                )}
-              </button>
-
-              {settingsOpen && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-3.5">
-                  <div className="space-y-1.5">
-                    <Label className="text-[11px] font-semibold">Slug URL</Label>
-                    <Input
-                      value={draft.slug}
-                      onChange={(e) =>
-                        applyDraftUpdate((p) => ({ ...p, slug: e.target.value }))
-                      }
-                      placeholder="auto-généré depuis le titre"
-                      className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label className="text-[11px] font-semibold">Symbole de couverture</Label>
-                    <Input
-                      value={draft.iconText}
-                      onChange={(e) =>
-                        applyDraftUpdate((p) => ({ ...p, iconText: e.target.value }))
-                      }
-                      placeholder="</>"
-                      className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <Label className="text-[11px] font-semibold">Couleur de couverture</Label>
-                    <div className="flex flex-wrap gap-2">
-                      {ACCENT_KEYS.map((key) => {
-                        const style = BLOG_ACCENT_STYLES[key];
-                        const active = draft.accentVariant === key;
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() =>
-                              applyDraftUpdate((p) => ({ ...p, accentVariant: key }))
-                            }
-                            className={`inline-flex items-center gap-2 h-8 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-                              active
-                                ? 'border-[#141413] bg-[#FAF8F5] text-[#141413]'
-                                : 'border-[#E2DFD7] bg-white text-[#5C5953] hover:border-[#BDB8AD]'
-                            }`}
-                          >
-                            <span
-                              className="w-3.5 h-3.5 rounded-full border border-black/10"
-                              style={{ backgroundColor: style.swatchBg }}
-                            />
-                            {style.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <Label className="text-[11px] font-semibold">
-                      Tags (séparés par des virgules)
-                    </Label>
-                    <Input
-                      value={tagsText}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        setTagsText(raw);
-                        applyDraftUpdate((p) => ({
-                          ...p,
-                          tags: raw
-                            .split(',')
-                            .map((t) => t.trim())
-                            .filter(Boolean),
-                        }));
-                      }}
-                      placeholder="JavaScript, React, Débutant"
-                      className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label className="text-[11px] font-semibold">Temps de lecture</Label>
-                    <Input
-                      value={draft.readTime}
-                      disabled={autoReadTime}
-                      onChange={(e) =>
-                        applyDraftUpdate((p) => ({ ...p, readTime: e.target.value }))
-                      }
-                      className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs"
-                    />
-                  </div>
-
-                  <div className="flex flex-col justify-end gap-2 pb-1">
-                    <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                      <Switch
-                        checked={autoReadTime}
-                        onCheckedChange={setAutoReadTime}
-                      />
-                      <span>Calcul auto du temps de lecture</span>
-                    </label>
-                    <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                      <Switch
-                        checked={draft.featured}
-                        onCheckedChange={(checked) =>
-                          applyDraftUpdate((p) => ({ ...p, featured: checked }))
-                        }
-                      />
-                      <span>Mettre à la une sur /blog</span>
-                    </label>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Collapsible SEO Drawer */}
-            <div className="border-t border-[#F1EFEA] pt-3">
-              <button
-                type="button"
-                onClick={() => setSeoOpen((prev) => !prev)}
-                className="w-full flex items-center justify-between text-xs font-bold text-[#5C5953] hover:text-[#141413] cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Globe className="w-3.5 h-3.5 text-[#FF5218]" />
-                  Métadonnées SEO
-                  {draft.seo.metaTitle.trim() && draft.seo.metaDescription.trim() && (
-                    <span className="text-[10px] font-bold text-[#065F46] bg-[#ECFDF5] px-1.5 py-0.5 rounded">
-                      OK
-                    </span>
-                  )}
-                </span>
-                {seoOpen ? (
-                  <ChevronUp className="w-4 h-4" />
-                ) : (
-                  <ChevronDown className="w-4 h-4" />
-                )}
-              </button>
-
-              {seoOpen && (
-                <div className="space-y-3 pt-3.5">
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <Label className="font-semibold">Meta title</Label>
-                      <span className="text-[#8E8A83] tabular-nums">
-                        {draft.seo.metaTitle.length}/60
-                      </span>
-                    </div>
-                    <Input
-                      value={draft.seo.metaTitle}
-                      onChange={(e) =>
-                        applyDraftUpdate((p) => ({
-                          ...p,
-                          seo: { ...p.seo, metaTitle: e.target.value },
-                        }))
-                      }
-                      placeholder="Titre optimisé pour Google"
-                      className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <Label className="font-semibold">Meta description</Label>
-                      <span className="text-[#8E8A83] tabular-nums">
-                        {draft.seo.metaDescription.length}/155
-                      </span>
-                    </div>
-                    <Textarea
-                      rows={2}
-                      value={draft.seo.metaDescription}
-                      onChange={(e) =>
-                        applyDraftUpdate((p) => ({
-                          ...p,
-                          seo: { ...p.seo, metaDescription: e.target.value },
-                        }))
-                      }
-                      placeholder="Description affichée dans les résultats de recherche…"
-                      className="bg-white border-[#D8D4CC] rounded-xl text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-[11px] font-semibold">
-                      Mots-clés SEO (séparés par des virgules)
-                    </Label>
-                    <Input
-                      value={seoKeywordsText}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        setSeoKeywordsText(raw);
-                        applyDraftUpdate((p) => ({
-                          ...p,
-                          seo: {
-                            ...p.seo,
-                            keywords: raw
-                              .split(',')
-                              .map((k) => k.trim())
-                              .filter(Boolean),
-                          },
-                        }));
-                      }}
-                      placeholder="tutoriel javascript, apprendre code sénégal…"
-                      className="h-9 bg-white border-[#D8D4CC] rounded-xl text-xs"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
+          <BlogMetadataCard
+            draft={draft}
+            courses={courses}
+            articleStreaming={articleStreaming}
+            settingsOpen={settingsOpen}
+            setSettingsOpen={setSettingsOpen}
+            seoOpen={seoOpen}
+            setSeoOpen={setSeoOpen}
+            tagsText={tagsText}
+            setTagsText={setTagsText}
+            seoKeywordsText={seoKeywordsText}
+            setSeoKeywordsText={setSeoKeywordsText}
+            autoReadTime={autoReadTime}
+            setAutoReadTime={setAutoReadTime}
+            applyDraftUpdate={applyDraftUpdate}
+          />
 
           {/* Sections Editor */}
           <div className="space-y-3">
             <div className="flex items-center justify-between px-1">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
                 Sections ({draft.sections.length})
               </p>
               <Button
@@ -1237,7 +961,7 @@ function BlogAuthoringStudioEditor({
                     sections: [...prev.sections, { heading: '', body: '' }],
                   }))
                 }
-                className="h-8 rounded-xl border-[#D8D4CC] bg-white text-xs font-bold cursor-pointer"
+                className="h-8 rounded-xl border-input bg-white text-xs font-bold cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5 mr-1" />
                 Ajouter une section

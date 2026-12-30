@@ -131,16 +131,16 @@ export default function ParcoursIaPage() {
             <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
               PARCOURS ADAPTATIF &amp; DIAGNOSTIC
             </p>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413] mt-0.5">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground mt-0.5">
               Parcours &amp; Analyse IA
             </h1>
-            <p className="text-xs sm:text-sm text-[#6E6B65] mt-1">
+            <p className="text-xs sm:text-sm text-muted-foreground mt-1">
               Feuille de route dynamique ajustée à ton niveau, tes quiz, tes exercices et ton objectif.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {quota && (
-              <span className="rounded-xl border border-[#E8E5DE] bg-white px-3 py-2 text-xs font-mono font-bold text-[#141413] tabular-nums">
+              <span className="rounded-xl border border-border bg-white px-3 py-2 text-xs font-mono font-bold text-foreground tabular-nums">
                 {quota.remainingRequests}/{quota.requestsLimitToday} req. IA
               </span>
             )}
@@ -162,12 +162,12 @@ export default function ParcoursIaPage() {
         {/* Diagnostic Metrics */}
         {analysis && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <Card className="lg:col-span-7 rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+            <Card className="lg:col-span-7 rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
               <CardContent className="p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Target className="w-4 h-4 text-[#FF5218]" />
-                    <h2 className="text-base font-extrabold text-[#141413]">
+                    <h2 className="text-base font-extrabold text-foreground">
                       Analyse de progression
                     </h2>
                   </div>
@@ -177,7 +177,7 @@ export default function ParcoursIaPage() {
                     size="sm"
                     disabled={generatingSummary}
                     onClick={handleGenerateSummary}
-                    className="h-8 px-3 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                    className="h-8 px-3 rounded-xl border-input text-xs font-bold cursor-pointer"
                   >
                     {generatingSummary ? (
                       <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
@@ -195,27 +195,27 @@ export default function ParcoursIaPage() {
                 )}
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-3">
-                    <p className="text-[10px] font-bold uppercase text-[#6E6B65]">Leçons</p>
-                    <p className="text-lg font-extrabold font-mono text-[#141413] tabular-nums mt-0.5">
+                  <div className="rounded-xl bg-background border border-border p-3">
+                    <p className="text-[10px] font-bold uppercase text-muted-foreground">Leçons</p>
+                    <p className="text-lg font-extrabold font-mono text-foreground tabular-nums mt-0.5">
                       {analysis.metrics.completedLessons}/{analysis.metrics.totalPublishedLessons}
                     </p>
                   </div>
-                  <div className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-3">
-                    <p className="text-[10px] font-bold uppercase text-[#6E6B65]">Moy. quiz</p>
-                    <p className="text-lg font-extrabold font-mono text-[#141413] tabular-nums mt-0.5">
+                  <div className="rounded-xl bg-background border border-border p-3">
+                    <p className="text-[10px] font-bold uppercase text-muted-foreground">Moy. quiz</p>
+                    <p className="text-lg font-extrabold font-mono text-foreground tabular-nums mt-0.5">
                       {analysis.metrics.averageQuizScore}%
                     </p>
                   </div>
-                  <div className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-3">
-                    <p className="text-[10px] font-bold uppercase text-[#6E6B65]">Code validé</p>
-                    <p className="text-lg font-extrabold font-mono text-[#141413] tabular-nums mt-0.5">
+                  <div className="rounded-xl bg-background border border-border p-3">
+                    <p className="text-[10px] font-bold uppercase text-muted-foreground">Code validé</p>
+                    <p className="text-lg font-extrabold font-mono text-foreground tabular-nums mt-0.5">
                       {analysis.metrics.passedExercises}
                     </p>
                   </div>
-                  <div className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-3">
-                    <p className="text-[10px] font-bold uppercase text-[#6E6B65]">Série</p>
-                    <p className="text-lg font-extrabold font-mono text-[#141413] tabular-nums mt-0.5">
+                  <div className="rounded-xl bg-background border border-border p-3">
+                    <p className="text-[10px] font-bold uppercase text-muted-foreground">Série</p>
+                    <p className="text-lg font-extrabold font-mono text-foreground tabular-nums mt-0.5">
                       {analysis.metrics.streakDays} j
                     </p>
                   </div>
@@ -228,11 +228,11 @@ export default function ParcoursIaPage() {
                       Compétences maîtrisées
                     </p>
                     {analysis.masteredSkills.length === 0 ? (
-                      <p className="text-xs text-[#6E6B65]">
+                      <p className="text-xs text-muted-foreground">
                         Complète un cours à 60% ou réussis un quiz à 75% pour verrouiller ta première compétence.
                       </p>
                     ) : (
-                      <ul className="space-y-1.5 text-xs text-[#141413]">
+                      <ul className="space-y-1.5 text-xs text-foreground">
                         {analysis.masteredSkills.map((skill) => (
                           <li key={skill} className="flex items-center gap-2">
                             <CheckCircle2 className="w-3.5 h-3.5 text-[#059669] shrink-0" />
@@ -248,7 +248,7 @@ export default function ParcoursIaPage() {
                       Difficultés récurrentes
                     </p>
                     {analysis.recurringDifficulties.length === 0 ? (
-                      <p className="text-xs text-[#6E6B65]">
+                      <p className="text-xs text-muted-foreground">
                         Aucun point de blocage critique détecté sur tes derniers essais.
                       </p>
                     ) : (
@@ -256,13 +256,13 @@ export default function ParcoursIaPage() {
                         {analysis.recurringDifficulties.map((diff, idx) => (
                           <li
                             key={`${diff.topic}_${idx}`}
-                            className="rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] p-2.5"
+                            className="rounded-xl bg-background border border-border p-2.5"
                           >
-                            <p className="font-bold text-[#141413] flex items-center gap-1.5">
+                            <p className="font-bold text-foreground flex items-center gap-1.5">
                               <AlertTriangle className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
                               <span>{diff.topic}</span>
                             </p>
-                            <p className="text-[11px] text-[#6E6B65] mt-0.5">{diff.evidence}</p>
+                            <p className="text-[11px] text-muted-foreground mt-0.5">{diff.evidence}</p>
                           </li>
                         ))}
                       </ul>
@@ -273,12 +273,12 @@ export default function ParcoursIaPage() {
             </Card>
 
             {/* Dropout Risk + Uncomprehended Lessons */}
-            <Card className="lg:col-span-5 rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+            <Card className="lg:col-span-5 rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
               <CardContent className="p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <ShieldAlert className="w-4 h-4 text-[#141413]" />
-                    <h2 className="text-base font-extrabold text-[#141413]">
+                    <ShieldAlert className="w-4 h-4 text-foreground" />
+                    <h2 className="text-base font-extrabold text-foreground">
                       Rétention &amp; Alertes
                     </h2>
                   </div>
@@ -298,12 +298,12 @@ export default function ParcoursIaPage() {
                   ))}
                 </ul>
 
-                <div className="pt-2 border-t border-[#E8E5DE] space-y-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+                <div className="pt-2 border-t border-border space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     Leçons à consolider ({analysis.uncomprehendedLessons.length})
                   </p>
                   {analysis.uncomprehendedLessons.length === 0 ? (
-                    <p className="text-xs text-[#6E6B65]">
+                    <p className="text-xs text-muted-foreground">
                       Toutes les leçons entamées sont sur une bonne dynamique.
                     </p>
                   ) : (
@@ -312,10 +312,10 @@ export default function ParcoursIaPage() {
                         <Link
                           key={item.lessonId}
                           href={item.href}
-                          className="block rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] hover:border-[#FF5218] p-2.5 transition-colors"
+                          className="block rounded-xl border border-border bg-background hover:border-[#FF5218] p-2.5 transition-colors"
                         >
-                          <p className="text-xs font-bold text-[#141413]">{item.lessonTitle}</p>
-                          <p className="text-[11px] text-[#6E6B65] mt-0.5">{item.reason}</p>
+                          <p className="text-xs font-bold text-foreground">{item.lessonTitle}</p>
+                          <p className="text-[11px] text-muted-foreground mt-0.5">{item.reason}</p>
                         </Link>
                       ))}
                     </div>
@@ -327,17 +327,17 @@ export default function ParcoursIaPage() {
         )}
 
         {/* Personalized Learning Path */}
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
           <CardContent className="p-5 sm:p-6 space-y-5">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <Compass className="w-4 h-4 text-[#FF5218]" />
-                  <h2 className="text-lg font-extrabold text-[#141413]">
+                  <h2 className="text-lg font-extrabold text-foreground">
                     Parcours personnalisé
                   </h2>
                 </div>
-                <p className="text-xs text-[#6E6B65]">
+                <p className="text-xs text-muted-foreground">
                   {learningPath?.summary ??
                     'Génère une feuille de route ordonnée selon tes acquis, difficultés et abonnements.'}
                 </p>
@@ -349,14 +349,14 @@ export default function ParcoursIaPage() {
                   value={goalInput}
                   onChange={(e) => setGoalInput(e.target.value)}
                   placeholder={state?.user?.goal ?? 'Ex. Maîtriser React et TypeScript'}
-                  className="h-9 w-56 px-3 rounded-xl border-[#D8D4CC] text-xs"
+                  className="h-9 w-56 px-3 rounded-xl border-input text-xs"
                 />
                 <Button
                   type="button"
                   variant="outline"
                   disabled={generatingPath}
                   onClick={() => void handleGeneratePath(false)}
-                  className="h-9 px-3 rounded-xl border-[#D8D4CC] text-xs font-bold cursor-pointer"
+                  className="h-9 px-3 rounded-xl border-input text-xs font-bold cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
                   Recalculer
@@ -383,10 +383,10 @@ export default function ParcoursIaPage() {
                   <Progress
                     value={pathPct}
                     className="flex-1 max-w-sm"
-                    trackClassName="h-2 bg-[#EFECE6]"
+                    trackClassName="h-2 bg-muted"
                     indicatorClassName="bg-[#FF5218]"
                   />
-                  <span className="text-xs font-mono font-bold text-[#141413] tabular-nums">
+                  <span className="text-xs font-mono font-bold text-foreground tabular-nums">
                     {doneStepsCount}/{totalStepsCount} étapes validées ({pathPct}%)
                   </span>
                 </div>
@@ -395,7 +395,7 @@ export default function ParcoursIaPage() {
                   {learningPath.steps.map((step) => (
                     <div
                       key={step.id}
-                      className="rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="rounded-xl border border-border bg-background p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="flex items-start gap-3 min-w-0">
                         <button
@@ -407,7 +407,7 @@ export default function ParcoursIaPage() {
                               ? 'bg-[#ECFDF5] text-[#065F46]'
                               : step.status === 'in_progress'
                                 ? 'bg-[#FFEFE8] text-[#D94312]'
-                                : 'bg-white border border-[#D8D4CC] text-[#6E6B65]'
+                                : 'bg-white border border-input text-muted-foreground'
                           }`}
                         >
                           {step.status === 'done'
@@ -417,19 +417,19 @@ export default function ParcoursIaPage() {
                               : `Étape ${step.order}`}
                         </button>
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-[#141413]">
+                          <p className="text-sm font-bold text-foreground">
                             {step.title}
                           </p>
-                          <p className="text-xs text-[#6E6B65] mt-0.5">{step.reason}</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">{step.reason}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
-                        <span className="text-[11px] font-mono text-[#6E6B65] tabular-nums">
+                        <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
                           ~{step.estimatedMinutes} min · {step.priority}
                         </span>
                         <Link
                           href={step.href}
-                          className="inline-flex items-center gap-1 px-3 h-8 rounded-lg bg-white border border-[#D8D4CC] hover:border-[#141413] text-xs font-bold text-[#141413]"
+                          className="inline-flex items-center gap-1 px-3 h-8 rounded-lg bg-white border border-input hover:border-[#141413] text-xs font-bold text-foreground"
                         >
                           Ouvrir
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -445,14 +445,14 @@ export default function ParcoursIaPage() {
 
         {/* Subscription-Aware Recommendations */}
         <div className="space-y-3">
-          <h2 className="text-base font-extrabold text-[#141413]">
+          <h2 className="text-base font-extrabold text-foreground">
             Recommandations ciblées ({recommendations.length})
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {recommendations.map((rec) => (
               <Card
                 key={rec.id}
-                className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none"
+                className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none"
               >
                 <CardContent className="p-4 flex flex-col justify-between h-full space-y-3">
                   <div className="space-y-1.5">
@@ -460,17 +460,17 @@ export default function ParcoursIaPage() {
                       <span className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
                         {rec.kind}
                       </span>
-                      <span className="text-[11px] font-mono font-bold text-[#141413] tabular-nums">
+                      <span className="text-[11px] font-mono font-bold text-foreground tabular-nums">
                         +{rec.impactXp} XP
                       </span>
                     </div>
-                    <h3 className="text-sm font-extrabold text-[#141413]">{rec.title}</h3>
-                    <p className="text-[11px] text-[#6E6B65]">{rec.subtitle}</p>
+                    <h3 className="text-sm font-extrabold text-foreground">{rec.title}</h3>
+                    <p className="text-[11px] text-muted-foreground">{rec.subtitle}</p>
                     <p className="text-xs text-[#3D3B37] leading-relaxed">{rec.reason}</p>
                   </div>
                   <Link
                     href={rec.href}
-                    className="inline-flex items-center justify-center gap-1.5 h-9 rounded-xl bg-[#FAF8F5] border border-[#E8E5DE] hover:border-[#FF5218] text-xs font-bold text-[#141413]"
+                    className="inline-flex items-center justify-center gap-1.5 h-9 rounded-xl bg-background border border-border hover:border-[#FF5218] text-xs font-bold text-foreground"
                   >
                     <span>Continuer</span>
                     <ArrowRight className="w-3.5 h-3.5" />

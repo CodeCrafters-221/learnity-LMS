@@ -211,7 +211,7 @@ function FormationsInner({
   const renderFilterSections = (idPrefix: string) => (
     <>
       <div className="space-y-2.5">
-        <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
           TECHNOLOGIE
         </h2>
         <div className="space-y-2 max-h-56 overflow-y-auto no-scrollbar pr-1">
@@ -240,7 +240,7 @@ function FormationsInner({
       </div>
 
       <div className="space-y-2.5">
-        <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
           NIVEAU
         </h2>
         <div className="space-y-2">
@@ -269,7 +269,7 @@ function FormationsInner({
       </div>
 
       <div className="space-y-2.5">
-        <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
           FORMAT
         </h2>
         <div className="space-y-2">
@@ -298,7 +298,7 @@ function FormationsInner({
       </div>
 
       <div className="space-y-2.5">
-        <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#6E6B65]">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
           ACCÈS
         </h2>
         <div className="space-y-2">
@@ -337,26 +337,26 @@ function FormationsInner({
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
-      <nav aria-label="Fil d'Ariane" className="text-xs text-[#6E6B65] mb-3">
+      <nav aria-label="Fil d'Ariane" className="text-xs text-muted-foreground mb-3">
         <ol className="flex items-center gap-1.5">
           <li>
-            <Link href="/" className="hover:text-[#141413]">
+            <Link href="/" className="hover:text-foreground">
               Accueil
             </Link>
           </li>
           <li aria-hidden="true">›</li>
-          <li aria-current="page" className="text-[#141413] font-medium">
+          <li aria-current="page" className="text-foreground font-medium">
             Formations
           </li>
         </ol>
       </nav>
 
-      <h1 className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-[#141413] mb-6">
+      <h1 className="text-3xl sm:text-[38px] font-extrabold tracking-tight text-foreground mb-6">
         Toutes les formations
       </h1>
 
       {/* Filter Pills + Search Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-8 border-b border-[#E8E5DE]">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-8 border-b border-border">
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1 sm:mx-0 sm:px-0 sm:pb-0 sm:flex-wrap">
           {domainPills.map((pill) => {
             const label = pill === 'Développement mobile' ? 'Mobile' : pill;
@@ -371,7 +371,7 @@ function FormationsInner({
                 className={`h-10 sm:h-9 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-[#141413] text-white hover:bg-[#2A2926]'
-                    : 'bg-white border-[#D8D4CC] text-[#3D3B37] hover:border-[#141413] hover:bg-white'
+                    : 'bg-white border-input text-[#3D3B37] hover:border-[#141413] hover:bg-white'
                 }`}
               >
                 {label}
@@ -381,14 +381,14 @@ function FormationsInner({
         </div>
 
         <div className="relative w-full lg:w-72 shrink-0">
-          <Search className="w-4 h-4 text-[#6E6B65] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <Input
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Rechercher un cours, tag, techno…"
             aria-label="Rechercher un cours ou une technologie"
-            className="w-full h-10 pl-10 pr-4 rounded-full bg-white border-[#D8D4CC] text-xs sm:text-sm text-[#141413] placeholder:text-[#6E6B65] focus-visible:border-[#141413]"
+            className="w-full h-10 pl-10 pr-4 rounded-full bg-white border-input text-xs sm:text-sm text-foreground placeholder:text-[#6E6B65] focus-visible:border-[#141413]"
           />
         </div>
       </div>
@@ -435,7 +435,7 @@ function FormationsInner({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="lg:hidden h-10 px-3.5 rounded-xl border-[#D8D4CC] bg-white text-[#141413] text-xs font-semibold gap-1.5 cursor-pointer"
+                      className="lg:hidden h-10 px-3.5 rounded-xl border-input bg-white text-foreground text-xs font-semibold gap-1.5 cursor-pointer"
                     />
                   }
                 >
@@ -449,17 +449,17 @@ function FormationsInner({
                 </SheetTrigger>
                 <SheetContent
                   side="left"
-                  className="bg-[#FAF8F5] border-r border-[#E8E5DE] w-[min(320px,88vw)] p-0 flex flex-col"
+                  className="bg-background border-r border-border w-[min(320px,88vw)] p-0 flex flex-col"
                 >
-                  <SheetHeader className="p-5 pb-3 border-b border-[#E8E5DE] text-left">
-                    <SheetTitle className="text-base font-extrabold text-[#141413]">
+                  <SheetHeader className="p-5 pb-3 border-b border-border text-left">
+                    <SheetTitle className="text-base font-extrabold text-foreground">
                       Filtrer les formations
                     </SheetTitle>
                   </SheetHeader>
                   <div className="flex-1 overflow-y-auto p-5 space-y-6">
                     {renderFilterSections('mobile')}
                   </div>
-                  <div className="p-4 border-t border-[#E8E5DE] bg-white flex items-center gap-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                  <div className="p-4 border-t border-border bg-white flex items-center gap-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))]">
                     <Button
                       type="button"
                       variant="outline"
@@ -467,7 +467,7 @@ function FormationsInner({
                         resetAllFilters();
                         setMobileFiltersOpen(false);
                       }}
-                      className="flex-1 h-10 rounded-xl border-[#D8D4CC] text-xs font-semibold text-[#141413] cursor-pointer"
+                      className="flex-1 h-10 rounded-xl border-input text-xs font-semibold text-foreground cursor-pointer"
                     >
                       Réinitialiser
                     </Button>
@@ -482,7 +482,7 @@ function FormationsInner({
                 </SheetContent>
               </Sheet>
 
-              <p className="text-xs font-medium text-[#6E6B65] tabular-nums">
+              <p className="text-xs font-medium text-muted-foreground tabular-nums">
                 {courses.length} cours
               </p>
               {(selectedTechs.length > 0 ||
@@ -511,10 +511,10 @@ function FormationsInner({
                 }
               }}
             >
-              <SelectTrigger className="w-44 !h-10 lg:!h-9 px-3 rounded-xl border-[#D8D4CC] bg-white text-xs font-semibold">
+              <SelectTrigger className="w-44 !h-10 lg:!h-9 px-3 rounded-xl border-input bg-white text-xs font-semibold">
                 <SelectValue>{sortLabel}</SelectValue>
               </SelectTrigger>
-              <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+              <SelectContent className="rounded-xl border-border bg-white">
                 <SelectItem value="recommended" className="text-xs">Recommandés</SelectItem>
                 <SelectItem value="level" className="text-xs">Niveau croissant</SelectItem>
                 <SelectItem value="price_asc" className="text-xs">Prix croissant</SelectItem>
@@ -523,11 +523,11 @@ function FormationsInner({
           </div>
 
           {courses.length === 0 ? (
-            <Card className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-12 text-center space-y-3 shadow-none">
-              <p className="text-base font-bold text-[#141413]">
+            <Card className="rounded-2xl bg-white border border-border ring-0 p-12 text-center space-y-3 shadow-none">
+              <p className="text-base font-bold text-foreground">
                 Aucun cours ne correspond à tes filtres.
               </p>
-              <p className="text-sm text-[#6E6B65]">
+              <p className="text-sm text-muted-foreground">
                 Essaie d&apos;élargir ta recherche ou de réinitialiser les critères.
               </p>
               <div className="pt-1">
@@ -568,7 +568,7 @@ function FormationsInner({
                   <Link
                     key={course.id}
                     href={`/cours/${course.slug}`}
-                    className="group rounded-2xl bg-white border border-[#E8E5DE] hover:border-[#141413] transition-all flex flex-col overflow-hidden"
+                    className="group rounded-2xl bg-white border border-border hover:border-[#141413] transition-all flex flex-col overflow-hidden"
                   >
                     <CourseArtwork
                       variant={course.accentVariant}
@@ -584,7 +584,7 @@ function FormationsInner({
                     <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs text-[#6E6B65] truncate">
+                          <p className="text-xs text-muted-foreground truncate">
                             {course.domain} · {course.level}
                           </p>
                           {course.isNew && (
@@ -593,10 +593,10 @@ function FormationsInner({
                             </Badge>
                           )}
                         </div>
-                        <h2 className="text-base font-extrabold text-[#141413] leading-snug group-hover:text-[#FF5218] transition-colors">
+                        <h2 className="text-base font-extrabold text-foreground leading-snug group-hover:text-[#FF5218] transition-colors">
                           {course.title}
                         </h2>
-                        <p className="text-xs text-[#6E6B65] pt-0.5">
+                        <p className="text-xs text-muted-foreground pt-0.5">
                           {course.status === 'Bientôt' ? 'Bientôt disponible' : metaLine}
                         </p>
                       </div>
@@ -604,14 +604,14 @@ function FormationsInner({
                       <div className="flex items-center justify-between text-xs pt-1">
                         <span
                           className={`font-bold ${
-                            course.status === 'Bientôt' ? 'text-[#6E6B65]' : 'text-[#D94312]'
+                            course.status === 'Bientôt' ? 'text-muted-foreground' : 'text-[#D94312]'
                           }`}
                         >
                           {course.status === 'Bientôt'
                             ? 'Ouverture prochaine'
                             : `${Math.max(1, publicLessons)} leçon(s) gratuite(s)`}
                         </span>
-                        <span className="font-mono text-[#6E6B65] tabular-nums">
+                        <span className="font-mono text-muted-foreground tabular-nums">
                           {realStats.totalDuration}
                         </span>
                       </div>
@@ -635,7 +635,7 @@ export default function FormationsPage({
   initialCategories: CategoryNode[];
 }) {
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+    <div className="min-h-screen flex flex-col bg-background">
       <Navbar />
       <main className="flex-1">
         <Suspense

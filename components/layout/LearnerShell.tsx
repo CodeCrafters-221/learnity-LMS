@@ -165,10 +165,10 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-background flex flex-col lg:flex-row">
       {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`hidden lg:flex lg:shrink-0 lg:flex-col lg:justify-between bg-[#F7F4EE] border-r border-[#E8E5DE] sticky top-0 h-screen transition-[width] duration-200 ease-out relative ${
+        className={`hidden lg:flex lg:shrink-0 lg:flex-col lg:justify-between bg-sidebar border-r border-border sticky top-0 h-screen transition-[width] duration-200 ease-out relative ${
           collapsed ? 'lg:w-[78px] px-2.5 py-5' : 'lg:w-[252px] p-4'
         }`}
       >
@@ -178,7 +178,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
           onClick={toggleCollapsed}
           aria-label={collapsed ? 'Déplier la navigation' : 'Réduire la navigation'}
           title={collapsed ? 'Déplier le menu' : 'Réduire le menu'}
-          className="absolute -right-4 top-6 z-20 w-8 h-8 rounded-full bg-white border border-[#DED9CE] text-[#6E6B65] hover:text-[#141413] hover:border-[#141413] shadow-xs flex items-center justify-center cursor-pointer transition-colors"
+          className="absolute -right-4 top-6 z-20 w-8 h-8 rounded-full bg-white border border-input text-muted-foreground hover:text-foreground hover:border-[#141413] shadow-xs flex items-center justify-center cursor-pointer transition-colors"
         >
           {collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
         </button>
@@ -222,7 +222,13 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Mobile & Tablet Top Header */}
-      <header className="lg:hidden sticky top-0 z-30 bg-[#FAF8F5]/95 backdrop-blur-md border-b border-[#E8E5DE] px-4 h-14 flex items-center justify-between gap-3">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-[#141413] focus:text-white focus:text-xs focus:font-bold focus:shadow-lg"
+      >
+        Aller au contenu principal
+      </a>
+      <header className="lg:hidden sticky top-0 z-30 bg-background/95 backdrop-blur-md border-b border-border px-4 h-14 flex items-center justify-between gap-3">
         <BrandLogo href="/tableau-de-bord" />
         <div className="flex items-center gap-2">
           <ThemeToggle />
@@ -231,20 +237,21 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-12">
+      <main id="main-content" className="flex-1 min-w-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-12">
         <div className="max-w-[1040px] mx-auto px-4 sm:px-8 py-6 sm:py-8">{children}</div>
       </main>
 
       {/* Mobile Bottom Tab Bar + Full Menu Drawer */}
       <nav
         data-learner-bottom-nav
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E8E5DE] grid grid-cols-5 min-h-16 px-1 pb-[env(safe-area-inset-bottom)]"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-border grid grid-cols-5 min-h-16 px-1 pb-[env(safe-area-inset-bottom)]"
         aria-label="Navigation mobile"
       >
         <Link
           href="/tableau-de-bord"
+          aria-current={pathname === '/tableau-de-bord' ? 'page' : undefined}
           className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
-            pathname === '/tableau-de-bord' ? 'text-[#FF5218] font-bold' : 'text-[#6E6B65]'
+            pathname === '/tableau-de-bord' ? 'text-[#FF5218] font-bold' : 'text-muted-foreground'
           }`}
         >
           <Home className="w-5 h-5" />
@@ -252,8 +259,9 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
         </Link>
         <Link
           href="/formations"
+          aria-current={pathname.startsWith('/formations') ? 'page' : undefined}
           className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
-            pathname.startsWith('/formations') ? 'text-[#FF5218] font-bold' : 'text-[#6E6B65]'
+            pathname.startsWith('/formations') ? 'text-[#FF5218] font-bold' : 'text-muted-foreground'
           }`}
         >
           <BookOpen className="w-5 h-5" />
@@ -261,8 +269,9 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
         </Link>
         <Link
           href="/pratique"
+          aria-current={pathname.startsWith('/pratique') ? 'page' : undefined}
           className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
-            pathname.startsWith('/pratique') ? 'text-[#FF5218] font-bold' : 'text-[#6E6B65]'
+            pathname.startsWith('/pratique') ? 'text-[#FF5218] font-bold' : 'text-muted-foreground'
           }`}
         >
           <Code2 className="w-5 h-5" />
@@ -270,8 +279,9 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
         </Link>
         <Link
           href="/projets"
+          aria-current={pathname.startsWith('/projets') ? 'page' : undefined}
           className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
-            pathname.startsWith('/projets') ? 'text-[#FF5218] font-bold' : 'text-[#6E6B65]'
+            pathname.startsWith('/projets') ? 'text-[#FF5218] font-bold' : 'text-muted-foreground'
           }`}
         >
           <FolderGit2 className="w-5 h-5" />
@@ -283,7 +293,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
             render={
               <button
                 type="button"
-                className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-[#6E6B65] cursor-pointer"
+                className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted-foreground cursor-pointer"
                 aria-label="Ouvrir tout le menu"
               />
             }
@@ -293,7 +303,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
           </SheetTrigger>
           <SheetContent
             side="left"
-            className="w-[86vw] max-w-[284px] h-[100dvh] overflow-hidden p-4 bg-[#F7F4EE] border-r border-[#E8E5DE] flex flex-col justify-between"
+            className="w-[86vw] max-w-[284px] h-[100dvh] overflow-hidden p-4 bg-sidebar border-r border-border flex flex-col justify-between"
           >
             <div className="flex flex-col min-h-0 flex-1 space-y-5">
               <SheetTitle className="sr-only">Navigation espace apprenant</SheetTitle>
@@ -310,7 +320,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
                 />
               </div>
             </div>
-            <div className="pt-3 border-t border-[#E8E5DE] shrink-0">
+            <div className="pt-3 border-t border-border shrink-0">
               {renderAccountMenu(false, () => setMobileMenuOpen(false))}
             </div>
           </SheetContent>

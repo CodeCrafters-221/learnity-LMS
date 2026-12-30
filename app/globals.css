@@ -37,6 +37,18 @@
   --sidebar-accent-foreground: #141413;
   --sidebar-border: #DFDACE;
   --sidebar-ring: #FF5218;
+  --success-subtle: #EAF7EF;
+  --success-border: #C9EBD5;
+  --success-foreground: #15803D;
+  --warning-subtle: #FEF3C7;
+  --warning-border: #FDE293;
+  --warning-foreground: #B45309;
+  --danger-subtle: #FEF2F2;
+  --danger-border: #FECACA;
+  --danger-foreground: #B91C1C;
+  --info-subtle: #EFF6FF;
+  --info-border: #BFDBFE;
+  --info-foreground: #1D4ED8;
 }
 
 .dark {
@@ -73,6 +85,18 @@
   --sidebar-accent-foreground: #EFEAE2;
   --sidebar-border: #3A3631;
   --sidebar-ring: #FF5218;
+  --success-subtle: rgba(52, 211, 153, 0.14);
+  --success-border: rgba(52, 211, 153, 0.32);
+  --success-foreground: #86EFAC;
+  --warning-subtle: rgba(245, 220, 112, 0.14);
+  --warning-border: rgba(245, 220, 112, 0.32);
+  --warning-foreground: #E8D27C;
+  --danger-subtle: rgba(229, 83, 83, 0.15);
+  --danger-border: rgba(229, 83, 83, 0.36);
+  --danger-foreground: #FCA5A5;
+  --info-subtle: rgba(96, 165, 250, 0.14);
+  --info-border: rgba(96, 165, 250, 0.32);
+  --info-foreground: #93C5FD;
 }
 
 @theme inline {
@@ -116,6 +140,18 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-success-subtle: var(--success-subtle);
+  --color-success-border: var(--success-border);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-border: var(--warning-border);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-danger-subtle: var(--danger-subtle);
+  --color-danger-border: var(--danger-border);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-info-subtle: var(--info-subtle);
+  --color-info-border: var(--info-border);
+  --color-info-foreground: var(--info-foreground);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -185,6 +221,20 @@
     }
   }
 
+  /* Respect OS reduced-motion accessibility preference */
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
   /* Lift mobile PWA install banner above the LearnerShell bottom tab bar */
   body:has([data-learner-bottom-nav]) [data-pwa-install-prompt] {
     bottom: calc(4.75rem + env(safe-area-inset-bottom));
@@ -230,45 +280,19 @@
  * (specificity 0,2,0) always take precedence over these automatic fallbacks (0,1,0).
  */
 @layer utilities {
-  /* Softened light-mode canvas & cards (reduces glare from near-white #FAF8F5/#FFFFFF) */
-  :where(:root:not(.dark)) .bg-\[\#FAF8F5\] {
-    background-color: var(--background);
-  }
-  :where(:root:not(.dark)) .min-h-screen.bg-\[\#FAF8F5\] {
+  /* Let full-page wrappers reveal the diamond-lattice body canvas */
+  .min-h-screen.bg-background,
+  .min-h-screen.bg-\[\#FAF8F5\] {
     background-color: transparent;
   }
-  :where(:root:not(.dark)) .bg-\[\#FAF8F5\]\/98,
-  :where(:root:not(.dark)) .bg-\[\#FAF8F5\]\/95,
-  :where(:root:not(.dark)) .bg-\[\#FAF8F5\]\/90,
-  :where(:root:not(.dark)) .bg-\[\#FAF8F5\]\/80 {
-    background-color: rgba(242, 239, 233, 0.94);
-  }
+
+  /* Softened light-mode cards (reduces glare from pure #FFFFFF) */
   :where(:root:not(.dark)) .bg-white,
   :where(:root:not(.dark)) .bg-\[\#FFFFFF\] {
     background-color: var(--card);
   }
-  :where(:root:not(.dark)) .bg-\[\#F7F4EE\] {
-    background-color: var(--sidebar);
-  }
 
-  /* Main canvas & elevated surfaces */
-  :where(.dark) .bg-\[\#FAF8F5\] {
-    background-color: var(--background);
-  }
-  :where(.dark) .min-h-screen.bg-\[\#FAF8F5\] {
-    background-color: transparent;
-  }
-  :where(.dark) .bg-\[\#FAF8F5\]\/98,
-  :where(.dark) .bg-\[\#FAF8F5\]\/95,
-  :where(.dark) .bg-\[\#FAF8F5\]\/90,
-  :where(.dark) .bg-\[\#FAF8F5\]\/80 {
-    background-color: rgba(33, 31, 29, 0.86);
-  }
-  :where(.dark) .bg-\[\#FAF8F5\]\/70,
-  :where(.dark) .bg-\[\#FAF8F5\]\/60,
-  :where(.dark) .bg-\[\#FAF8F5\]\/50 {
-    background-color: rgba(48, 45, 41, 0.72);
-  }
+  /* Elevated surfaces for remaining legacy bg-white / cream shades */
   :where(.dark) .bg-white,
   :where(.dark) .bg-\[\#FFFFFF\] {
     background-color: var(--card);
@@ -285,38 +309,12 @@
   :where(.dark) .bg-white\/50 {
     background-color: rgba(42, 39, 36, 0.72);
   }
-  :where(.dark) .bg-\[\#F7F4EE\] {
-    background-color: var(--sidebar);
-  }
-  :where(.dark) .bg-\[\#F4F2EC\],
-  :where(.dark) .bg-\[\#F4F1EB\],
-  :where(.dark) .bg-\[\#F3F1EC\],
-  :where(.dark) .bg-\[\#F3F0EA\],
-  :where(.dark) .bg-\[\#F3F0E9\],
-  :where(.dark) .bg-\[\#F2EFE9\],
-  :where(.dark) .bg-\[\#F1EFEA\],
-  :where(.dark) .bg-\[\#EFECE6\],
-  :where(.dark) .bg-\[\#F0EDE6\],
-  :where(.dark) .bg-\[\#F5F2EC\],
-  :where(.dark) .bg-\[\#F6F4EF\],
-  :where(.dark) .bg-\[\#F7F5F0\],
   :where(.dark) .bg-\[\#F8FAF8\],
   :where(.dark) .bg-\[\#FCFBF8\],
   :where(.dark) .bg-\[\#FCFBFA\],
   :where(.dark) .bg-\[\#FFFDF9\],
   :where(.dark) .bg-\[\#FFFCFA\] {
     background-color: var(--muted);
-  }
-  :where(.dark) .bg-\[\#E8E5DE\],
-  :where(.dark) .bg-\[\#E8E4DC\],
-  :where(.dark) .bg-\[\#EAE6DE\],
-  :where(.dark) .bg-\[\#ECE8E0\],
-  :where(.dark) .bg-\[\#ECEAE4\],
-  :where(.dark) .bg-\[\#E5E1D8\],
-  :where(.dark) .bg-\[\#E0DCD3\],
-  :where(.dark) .bg-\[\#DED9CE\],
-  :where(.dark) .bg-\[\#D8D4CC\] {
-    background-color: var(--secondary);
   }
 
   /* Deep architectural ink panels (footer, hero frame, dark showcase cards) */
@@ -328,23 +326,7 @@
   }
 
   /* Soft hover surfaces */
-  :where(.dark) .hover\:bg-\[\#FAF8F5\]:hover,
-  :where(.dark) .hover\:bg-\[\#FAF8F5\]\/90:hover,
-  :where(.dark) .hover\:bg-\[\#FAF8F5\]\/80:hover,
-  :where(.dark) .hover\:bg-\[\#FAF8F5\]\/70:hover,
-  :where(.dark) .hover\:bg-\[\#FAF8F5\]\/60:hover,
-  :where(.dark) .hover\:bg-\[\#FAF8F5\]\/50:hover,
-  :where(.dark) .hover\:bg-\[\#F1EFEA\]:hover,
-  :where(.dark) .hover\:bg-\[\#F0EDE6\]:hover,
-  :where(.dark) .hover\:bg-\[\#EFECE6\]:hover,
-  :where(.dark) .hover\:bg-\[\#EFECE5\]:hover,
   :where(.dark) .hover\:bg-\[\#EBE6DC\]:hover,
-  :where(.dark) .hover\:bg-\[\#E8E5DE\]:hover,
-  :where(.dark) .hover\:bg-\[\#E5E1D8\]:hover,
-  :where(.dark) .hover\:bg-\[\#F3F0EA\]:hover,
-  :where(.dark) .hover\:bg-\[\#F3F1EC\]:hover,
-  :where(.dark) .hover\:bg-\[\#F5F2EC\]:hover,
-  :where(.dark) .hover\:bg-\[\#F7F5F0\]:hover,
   :where(.dark) .hover\:bg-\[\#FCFBF8\]:hover,
   :where(.dark) .hover\:bg-\[\#FFFCFA\]:hover,
   :where(.dark) .hover\:bg-white:hover {
@@ -546,41 +528,10 @@
     color: #93C5FD;
   }
 
-  /* Crisp warm stone borders & dividers */
-  :where(.dark) .border-\[\#E8E5DE\],
-  :where(.dark) .border-\[\#E8E4DC\],
-  :where(.dark) .border-\[\#F1EFEA\],
-  :where(.dark) .border-\[\#F0EDE6\],
-  :where(.dark) .border-\[\#EFECE6\],
-  :where(.dark) .border-\[\#EFECE5\],
-  :where(.dark) .border-\[\#EFE3DC\],
-  :where(.dark) .border-\[\#ECE9E2\],
-  :where(.dark) .border-\[\#ECE8E0\],
-  :where(.dark) .border-\[\#EBE8E1\],
-  :where(.dark) .border-\[\#E5E1D9\],
-  :where(.dark) .border-\[\#E5E1D8\],
-  :where(.dark) .border-\[\#E4E0D8\],
-  :where(.dark) .border-\[\#E2DFD8\],
-  :where(.dark) .border-\[\#E2DFD7\],
-  :where(.dark) .border-\[\#E2DDD4\],
-  :where(.dark) .border-\[\#E2DDD3\],
-  :where(.dark) .border-\[\#E0DDD5\],
-  :where(.dark) .border-\[\#E0DCD3\] {
+  /* Crisp warm stone borders & dividers (remaining non-migrated shades) */
+  :where(.dark) .border-\[\#EFE3DC\] {
     border-color: var(--border);
   }
-  :where(.dark) .border-\[\#D8D4CC\],
-  :where(.dark) .border-\[\#DED9CE\],
-  :where(.dark) .border-\[\#DFDBD2\],
-  :where(.dark) .border-\[\#DDD8CE\],
-  :where(.dark) .border-\[\#DCD8CF\],
-  :where(.dark) .border-\[\#D9D4C9\],
-  :where(.dark) .border-\[\#D5D0C5\],
-  :where(.dark) .border-\[\#D4CFC4\],
-  :where(.dark) .border-\[\#D3CFC6\],
-  :where(.dark) .border-\[\#D3CEC3\],
-  :where(.dark) .border-\[\#D0CBC2\],
-  :where(.dark) .border-\[\#D0CBC0\],
-  :where(.dark) .border-\[\#CFCAC0\],
   :where(.dark) .border-\[\#C9C4B8\],
   :where(.dark) .border-\[\#C8C3B8\],
   :where(.dark) .border-\[\#D8C25B\] {

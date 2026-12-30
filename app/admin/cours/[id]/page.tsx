@@ -41,7 +41,7 @@ export default function AdminCourseEditorPage() {
   const { state, loading, setStateDirect } = useAppState();
 
   if (loading && !state) {
-    return <div className="p-8 text-sm text-[#6E6B65]">Chargement du studio…</div>;
+    return <div className="p-8 text-sm text-muted-foreground">Chargement du studio…</div>;
   }
 
   if (state && !isStaffRole(state.user?.role)) {
@@ -53,11 +53,11 @@ export default function AdminCourseEditorPage() {
 
   if (!course) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
-        <Card className="max-w-md w-full rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+      <div className="min-h-screen bg-background flex items-center justify-center p-6">
+        <Card className="max-w-md w-full rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardContent className="p-8 text-center space-y-4">
-            <h1 className="text-xl font-extrabold text-[#141413]">Formation introuvable</h1>
-            <p className="text-xs text-[#6E6B65]">
+            <h1 className="text-xl font-extrabold text-foreground">Formation introuvable</h1>
+            <p className="text-xs text-muted-foreground">
               Cette formation n&apos;existe pas ou a été supprimée du catalogue.
             </p>
             <Button
@@ -404,7 +404,7 @@ function AdminCourseStudio({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] flex flex-col">
+    <div className="min-h-screen bg-background flex flex-col">
       {/* Dark Studio Top Bar */}
       <header className="bg-[#141413] text-white px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 sm:gap-4 min-w-0">
@@ -488,7 +488,7 @@ function AdminCourseStudio({
       </header>
 
       {/* Studio Navigation Tabs */}
-      <div className="bg-white border-b border-[#E8E5DE]">
+      <div className="bg-white border-b border-border">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto no-scrollbar">
           {[
             {
@@ -519,14 +519,14 @@ function AdminCourseStudio({
                 onClick={() => void switchTab(tab.id)}
                 className={`relative px-4 py-3.5 text-xs font-bold flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'text-[#141413]'
-                    : 'text-[#6E6B65] hover:text-[#141413]'
+                    ? 'text-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#FF5218]' : ''}`} />
                 <span>{tab.label}</span>
                 {tab.count !== undefined && (
-                  <span className="px-1.5 py-0.5 rounded bg-[#F1EFEA] text-[10px] font-bold text-[#6E6B65] tabular-nums">
+                  <span className="px-1.5 py-0.5 rounded bg-muted text-[10px] font-bold text-muted-foreground tabular-nums">
                     {tab.count}
                   </span>
                 )}
@@ -565,12 +565,12 @@ function AdminCourseStudio({
 
             <section className="lg:col-span-8 xl:col-span-9">
               {!selectedLesson ? (
-                <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+                <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
                   <CardContent className="p-10 text-center space-y-2">
-                    <p className="text-sm font-bold text-[#141413]">
+                    <p className="text-sm font-bold text-foreground">
                       Aucune leçon sélectionnée
                     </p>
-                    <p className="text-xs text-[#6E6B65]">
+                    <p className="text-xs text-muted-foreground">
                       Clique sur « + Vidéo », « + Texte » ou « + Quiz » dans un chapitre à gauche pour démarrer.
                     </p>
                   </CardContent>

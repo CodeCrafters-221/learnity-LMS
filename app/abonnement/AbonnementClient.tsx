@@ -124,8 +124,8 @@ export default function AbonnementPage() {
     <LearnerShell>
       <div className="space-y-6">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-[#141413]">Abonnement</h1>
-          <p className="text-sm text-[#6E6B65] mt-1">
+          <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Abonnement</h1>
+          <p className="text-sm text-muted-foreground mt-1">
             Ton offre, tes achats et tes reçus.
           </p>
         </div>
@@ -217,7 +217,7 @@ export default function AbonnementPage() {
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E5C14]">
                   {hasBothBundles ? 'ACCÈS COMPLET ACTIF' : 'FORMULE RECOMMANDÉE'}
                 </p>
-                <h2 className="text-lg font-extrabold text-[#141413] leading-snug">
+                <h2 className="text-lg font-extrabold text-foreground leading-snug">
                   {hasBothBundles
                     ? 'Tu profites de toutes les formations et du renforcement'
                     : `${upsellPlan.name} · ${formatFcfa(upsellPlan.priceFcfa)} ${upsellPlan.periodLabel}`}
@@ -250,30 +250,30 @@ export default function AbonnementPage() {
         </div>
 
         {/* Cours achetés à vie */}
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+        <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
           <CardHeader className="px-5 pt-5 pb-2">
-            <CardTitle className="text-base font-extrabold text-[#141413]">
+            <CardTitle className="text-base font-extrabold text-foreground">
               Cours achetés à vie
             </CardTitle>
           </CardHeader>
           <CardContent className="px-5 pb-5 pt-1 space-y-3">
             {lifetimeCourses.length === 0 ? (
-              <p className="text-xs text-[#6E6B65]">Aucun cours acheté à vie pour le moment.</p>
+              <p className="text-xs text-muted-foreground">Aucun cours acheté à vie pour le moment.</p>
             ) : (
               <div className="space-y-2">
                 {lifetimeCourses.map((c) => (
                   <Link
                     key={c.id}
                     href={`/cours/${c.slug}`}
-                    className="flex items-center gap-3 p-2 -mx-2 rounded-xl hover:bg-[#FAF8F5]"
+                    className="flex items-center gap-3 p-2 -mx-2 rounded-xl hover:bg-background"
                   >
                     <Badge className="px-2 py-1 rounded bg-[#FCE068] font-mono text-[11px] font-bold text-[#141413] h-auto">
                       {c.iconText}
                     </Badge>
-                    <span className="text-sm font-bold text-[#141413]">{c.title}</span>
+                    <span className="text-sm font-bold text-foreground">{c.title}</span>
                   </Link>
                 ))}
-                <p className="text-xs text-[#6E6B65] pt-1">
+                <p className="text-xs text-muted-foreground pt-1">
                   Reste accessible sans abonnement, PDF et code source compris.
                 </p>
               </div>
@@ -282,16 +282,16 @@ export default function AbonnementPage() {
         </Card>
 
         {/* Historique des paiements */}
-        <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 overflow-hidden shadow-none">
-          <CardHeader className="px-6 py-4 border-b border-[#E8E5DE]">
-            <CardTitle className="text-base font-extrabold text-[#141413]">
+        <Card className="rounded-2xl border border-border ring-0 py-0 overflow-hidden shadow-none">
+          <CardHeader className="px-6 py-4 border-b border-border">
+            <CardTitle className="text-base font-extrabold text-foreground">
               Historique des paiements
             </CardTitle>
           </CardHeader>
           {/* Mobile Payment History Cards */}
-          <div className="md:hidden divide-y divide-[#F1EFEA]">
+          <div className="md:hidden divide-y divide-border">
             {payments.length === 0 ? (
-              <p className="px-5 py-6 text-xs text-[#6E6B65]">
+              <p className="px-5 py-6 text-xs text-muted-foreground">
                 Aucun paiement enregistré pour le moment.
               </p>
             ) : (
@@ -299,8 +299,8 @@ export default function AbonnementPage() {
                 <div key={p.id} className="p-4 space-y-2.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-[#141413] truncate">{p.label}</p>
-                      <p className="text-xs text-[#6E6B65] mt-0.5">
+                      <p className="text-sm font-bold text-foreground truncate">{p.label}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
                         {p.date} · {formatPaymentMethod(p.method)}
                       </p>
                     </div>
@@ -326,7 +326,7 @@ export default function AbonnementPage() {
                     </Badge>
                   </div>
                   <div className="flex items-center justify-between pt-1">
-                    <span className="font-mono text-sm font-bold text-[#141413] tabular-nums">
+                    <span className="font-mono text-sm font-bold text-foreground tabular-nums">
                       {p.amountFcfa.toLocaleString('fr-FR')} FCFA
                     </span>
                     {p.status === 'paid' && (
@@ -335,7 +335,7 @@ export default function AbonnementPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => downloadReceipt(p)}
-                        className="h-9 px-3 rounded-lg border-[#D8D4CC] text-xs font-bold text-[#D94312] cursor-pointer"
+                        className="h-9 px-3 rounded-lg border-input text-xs font-bold text-[#D94312] cursor-pointer"
                       >
                         Reçu PDF
                       </Button>
@@ -349,22 +349,22 @@ export default function AbonnementPage() {
           <div className="hidden md:block">
             <Table className="min-w-[600px]">
             <TableHeader>
-              <TableRow className="border-b border-[#E8E5DE] hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
-                <TableHead className="py-3.5 px-6 h-auto text-[#6E6B65]">DATE</TableHead>
-                <TableHead className="py-3.5 px-6 h-auto text-[#6E6B65]">ACHAT</TableHead>
-                <TableHead className="py-3.5 px-6 h-auto text-[#6E6B65]">MOYEN</TableHead>
-                <TableHead className="py-3.5 px-6 h-auto text-[#6E6B65]">MONTANT</TableHead>
-                <TableHead className="py-3.5 px-6 h-auto text-[#6E6B65]">STATUT</TableHead>
-                <TableHead className="py-3.5 px-6 h-auto text-right text-[#6E6B65]">
+              <TableRow className="border-b border-border hover:bg-transparent text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                <TableHead className="py-3.5 px-6 h-auto text-muted-foreground">DATE</TableHead>
+                <TableHead className="py-3.5 px-6 h-auto text-muted-foreground">ACHAT</TableHead>
+                <TableHead className="py-3.5 px-6 h-auto text-muted-foreground">MOYEN</TableHead>
+                <TableHead className="py-3.5 px-6 h-auto text-muted-foreground">MONTANT</TableHead>
+                <TableHead className="py-3.5 px-6 h-auto text-muted-foreground">STATUT</TableHead>
+                <TableHead className="py-3.5 px-6 h-auto text-right text-muted-foreground">
                   REÇU
                 </TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody className="divide-y divide-[#F1EFEA] text-sm">
+            <TableBody className="divide-y divide-border text-sm">
               {payments.map((p) => (
-                <TableRow key={p.id} className="hover:bg-[#FAF8F5]/60">
-                  <TableCell className="py-3.5 px-6 text-xs text-[#6E6B65]">{p.date}</TableCell>
-                  <TableCell className="py-3.5 px-6 font-semibold text-[#141413]">
+                <TableRow key={p.id} className="hover:bg-background/60">
+                  <TableCell className="py-3.5 px-6 text-xs text-muted-foreground">{p.date}</TableCell>
+                  <TableCell className="py-3.5 px-6 font-semibold text-foreground">
                     {p.label}
                   </TableCell>
                   <TableCell className="py-3.5 px-6 text-xs text-[#5C5953]">

@@ -169,12 +169,12 @@ export function LabPreviewConsole({
 
       <div className="flex-1 min-h-0 overflow-hidden bg-[#141413]">
         {outputTab === 'preview' && (
-          <div className="w-full h-full bg-[#ECEAE4] flex items-start justify-center overflow-auto p-2">
+          <div className="w-full h-full bg-secondary flex items-start justify-center overflow-auto p-2">
             <iframe
               title="Aperçu sandbox"
               sandbox="allow-scripts"
               srcDoc={previewDoc}
-              className={`bg-white border border-[#DCD8CF] rounded-lg shadow-xs h-full transition-all ${
+              className={`bg-white border border-input rounded-lg shadow-xs h-full transition-all ${
                 previewViewport === 'mobile' ? 'w-[375px] max-w-full' : 'w-full'
               }`}
             />
@@ -220,7 +220,7 @@ export function LabPreviewConsole({
                             : 'text-[#FAF8F5]'
                     }`}
                   >
-                    <span className="text-[#6E6B65] mr-2">›</span>
+                    <span className="text-muted-foreground mr-2">›</span>
                     {line.text}
                   </div>
                 ))}

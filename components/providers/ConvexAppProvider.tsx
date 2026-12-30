@@ -90,20 +90,10 @@ function ConvexAppSync() {
     }
   }, [canQueryAuth, me, resolvedMe, refreshState]);
 
-  // ── Courses ────────────────────────────────────────────────────────────────
-  const publishedCourses = useQuery(api.courses.listPublished, {});
-  const publishedRenfo = useQuery(api.courses.listPublished, { kind: 'reinforcement' });
-
   // Only subscribe to authenticated queries when both Better Auth & Convex auth
   // are actively authenticated and `me` has resolved — avoids UNAUTHENTICATED
   // bursts during sign-out, token refresh, or Convex dev reconnects.
   const canQueryUser = canQueryAuth && resolvedMe !== undefined && resolvedMe !== null;
-
-  // ── Enrollments & resume ───────────────────────────────────────────────────
-  const enrollments = useQuery(
-    api.enrollments.myEnrollments,
-    canQueryUser ? {} : 'skip'
-  );
 
   // ── Subscriptions ──────────────────────────────────────────────────────────
   const subSummary = useQuery(
@@ -211,14 +201,6 @@ function ConvexAppSync() {
     api.projects.listMyProjectSubmissions,
     canQueryUser ? {} : 'skip'
   );
-
-  // ── Minimum loading gate ───────────────────────────────────────────────────
-  const loading =
-    authLoading ||
-    baPending ||
-    (canQueryAuth && me === undefined) ||
-    publishedCourses === undefined ||
-    (Boolean(resolvedMe) && enrollments === undefined);
 
   // ── Map Convex user (or Better Auth session fallback) → legacy User shape ─
   const legacyUser = useMemo(() => {

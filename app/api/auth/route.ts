@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
+import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import {
   hashPassword,
   verifyPassword,
@@ -41,7 +43,32 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
+  // When Convex Better Auth is active, disable legacy /tmp auth endpoints completely
+  if (isConvexAuthConfigured()) {
+    return NextResponse.json(
+      { error: 'Authentification gérée par Better Auth.' },
+      { status: 410 }
+    );
+  }
+
+  const rl = checkRateLimit(`auth:${action}:${getClientIp(req)}`, {
+    max: 12,
+    windowMs: 5 * 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de tentatives. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
+  }
+
   if (action === 'admin_claim') {
+    if (process.env.ALLOW_LEGACY_ADMIN_CLAIM !== 'true') {
+      return NextResponse.json(
+        { error: 'Initialisation administrateur désactivée. Configure ADMIN_ACCESS_PASSCODE.' },
+        { status: 403 }
+      );
+    }
     const envPasscode = process.env.ADMIN_ACCESS_PASSCODE?.trim();
     if (envPasscode || store.adminAccessHash) {
       return NextResponse.json(
@@ -290,34 +317,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let targetUser: User | null = null;
-    if (token) {
-      const now = Date.now();
-      const record = (store.passwordResetTokens ?? []).find(
-        (t) => t.token === token && new Date(t.expiresAt).getTime() > now
+    if (!token) {
+      return NextResponse.json(
+        {
+          error:
+            'Jeton de réinitialisation obligatoire. Utilise le lien reçu par e-mail ou le changement de mot de passe depuis ton profil.',
+        },
+        { status: 400 }
       );
-      if (!record) {
-        return NextResponse.json(
-          { error: 'Lien de réinitialisation invalide ou expiré.' },
-          { status: 400 }
-        );
-      }
-      targetUser = store.users.find((u) => u.id === record.userId) ?? null;
-      store.passwordResetTokens = (store.passwordResetTokens ?? []).filter(
-        (t) => t.token !== token
-      );
-    } else {
-      targetUser = await getSessionUser(store);
-      if (!targetUser) {
-        return NextResponse.json(
-          {
-            error:
-              'Jeton de réinitialisation manquant. Connecte-toi ou utilise le lien reçu par e-mail.',
-          },
-          { status: 401 }
-        );
-      }
     }
+
+    const now = Date.now();
+    const record = (store.passwordResetTokens ?? []).find(
+      (t) => t.token === token && new Date(t.expiresAt).getTime() > now
+    );
+    if (!record) {
+      return NextResponse.json(
+        { error: 'Lien de réinitialisation invalide ou expiré.' },
+        { status: 400 }
+      );
+    }
+    const targetUser: User | null =
+      store.users.find((u) => u.id === record.userId) ?? null;
+    store.passwordResetTokens = (store.passwordResetTokens ?? []).filter(
+      (t) => t.token !== token
+    );
 
     if (!targetUser) {
       return NextResponse.json({ error: 'Compte introuvable.' }, { status: 404 });
@@ -369,16 +393,10 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === 'verify_email') {
-    const user = await getSessionUser(store);
-    if (!user) {
-      return NextResponse.json(
-        { error: 'Connexion requise pour confirmer ton e-mail.' },
-        { status: 401 }
-      );
-    }
-    user.emailVerified = true;
-    await saveStoreAsync(store);
-    return NextResponse.json(serializeClientState(store, user));
+    return NextResponse.json(
+      { error: 'La vérification d’e-mail sans jeton est désactivée.' },
+      { status: 403 }
+    );
   }
 
   return NextResponse.json({ error: 'Action inconnue.' }, { status: 400 });

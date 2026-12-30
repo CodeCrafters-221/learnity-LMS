@@ -396,10 +396,10 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-1">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413]">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
               Pratique, Défis &amp; Projets
             </h1>
-            <p className="text-sm text-[#6E6B65]">
+            <p className="text-sm text-muted-foreground">
               Édite tes exercices dans le Studio plein écran façon Scrimba avec étapes, audio et certification Red/Green.
             </p>
           </div>
@@ -422,9 +422,9 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
                 setAutomationTab('json');
                 setAutomationOpen(true);
               }}
-              className="h-9 px-3 rounded-xl bg-white hover:bg-[#FAF8F5] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3 rounded-xl bg-white hover:bg-background border border-border hover:border-[#141413] text-foreground text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <FileJson className="w-3.5 h-3.5 text-[#6E6B65]" />
+              <FileJson className="w-3.5 h-3.5 text-muted-foreground" />
               Importer JSON
             </Button>
             <Button
@@ -433,7 +433,7 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
               render={
                 <Link
                   href="/admin/pratique/nouveau?kind=challenge"
-                  className="h-9 px-3 rounded-xl bg-white hover:bg-[#FAF8F5] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-[#141413] text-xs font-bold inline-flex items-center gap-1.5"
+                  className="h-9 px-3 rounded-xl bg-white hover:bg-background border border-border hover:border-[#141413] text-foreground hover:text-foreground text-xs font-bold inline-flex items-center gap-1.5"
                 />
               }
             >
@@ -446,7 +446,7 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
               render={
                 <Link
                   href="/admin/pratique/nouveau?kind=project"
-                  className="h-9 px-3 rounded-xl bg-white hover:bg-[#FAF8F5] border border-[#E8E5DE] hover:border-[#141413] text-[#141413] hover:text-[#141413] text-xs font-bold inline-flex items-center gap-1.5"
+                  className="h-9 px-3 rounded-xl bg-white hover:bg-background border border-border hover:border-[#141413] text-foreground hover:text-foreground text-xs font-bold inline-flex items-center gap-1.5"
                 />
               }
             >
@@ -470,47 +470,47 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
 
         {/* KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
             <CardContent className="p-4 space-y-1">
-              <p className="text-[11px] font-semibold text-[#6E6B65]">Catalogue</p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-[11px] font-semibold text-muted-foreground">Catalogue</p>
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {kpis.published}
-                <span className="text-xs font-semibold text-[#6E6B65] ml-1.5">
+                <span className="text-xs font-semibold text-muted-foreground ml-1.5">
                   publié{kpis.published > 1 ? 's' : ''} · {kpis.drafts} brouillon{kpis.drafts > 1 ? 's' : ''}
                 </span>
               </p>
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
             <CardContent className="p-4 space-y-1">
-              <p className="text-[11px] font-semibold text-[#6E6B65]">Étapes Scrimba &amp; Audio</p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-[11px] font-semibold text-muted-foreground">Étapes Scrimba &amp; Audio</p>
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {kpis.withScrimSteps}
-                <span className="text-xs font-semibold text-[#6E6B65] ml-1.5">
+                <span className="text-xs font-semibold text-muted-foreground ml-1.5">
                   ({kpis.withAudio} audio)
                 </span>
               </p>
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
             <CardContent className="p-4 space-y-1">
-              <p className="text-[11px] font-semibold text-[#6E6B65]">Sans tests automatisés</p>
+              <p className="text-[11px] font-semibold text-muted-foreground">Sans tests automatisés</p>
               <p
                 className={`text-2xl font-extrabold tabular-nums ${
                   kpis.missingTests > 0 ? 'text-amber-600' : 'text-emerald-600'
                 }`}
               >
                 {kpis.missingTests}
-                <span className="text-xs font-semibold text-[#6E6B65] ml-1.5">
+                <span className="text-xs font-semibold text-muted-foreground ml-1.5">
                   à compléter
                 </span>
               </p>
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none">
             <CardContent className="p-4 space-y-1">
-              <p className="text-[11px] font-semibold text-[#6E6B65]">Taux de réussite</p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-[11px] font-semibold text-muted-foreground">Taux de réussite</p>
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {kpis.avgPassRate !== null ? `${kpis.avgPassRate} %` : '—'}
               </p>
             </CardContent>
@@ -528,7 +528,7 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
                 }
               }}
             >
-              <TabsList className="inline-flex !h-10 items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+              <TabsList className="inline-flex !h-10 items-center gap-1 p-1 rounded-xl bg-muted">
                 <TabsTrigger value="all" className="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">
                   Tous ({allItems.length})
                 </TabsTrigger>
@@ -554,15 +554,15 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Rechercher par titre, slug, cours..."
-                  className="h-9 pl-8 rounded-xl bg-white border-[#E8E5DE] text-xs"
+                  className="h-9 pl-8 rounded-xl bg-white border-border text-xs"
                 />
               </div>
-              <div className="inline-flex p-1 rounded-xl bg-[#EFECE6]">
+              <div className="inline-flex p-1 rounded-xl bg-muted">
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}
                   className={`w-8 h-7 rounded-lg inline-flex items-center justify-center cursor-pointer ${
-                    viewMode === 'grid' ? 'bg-white text-[#141413] shadow-xs' : 'text-[#6E6B65]'
+                    viewMode === 'grid' ? 'bg-white text-foreground shadow-xs' : 'text-muted-foreground'
                   }`}
                   aria-label="Vue grille"
                 >
@@ -572,7 +572,7 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
                   type="button"
                   onClick={() => setViewMode('table')}
                   className={`w-8 h-7 rounded-lg inline-flex items-center justify-center cursor-pointer ${
-                    viewMode === 'table' ? 'bg-white text-[#141413] shadow-xs' : 'text-[#6E6B65]'
+                    viewMode === 'table' ? 'bg-white text-foreground shadow-xs' : 'text-muted-foreground'
                   }`}
                   aria-label="Vue tableau"
                 >
@@ -600,7 +600,7 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
                 className={`px-3 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors ${
                   quickFilter === chip.id
                     ? 'bg-[#141413] text-white border-[#141413]'
-                    : 'bg-white text-[#6E6B65] border-[#E8E5DE] hover:border-[#141413]'
+                    : 'bg-white text-muted-foreground border-border hover:border-[#141413]'
                 }`}
               >
                 {chip.label}
@@ -622,12 +622,12 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
               return (
                 <Card
                   key={`${item.kind}:${item.data.slug}`}
-                  className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none hover:border-[#D0CBC2] transition-colors"
+                  className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none hover:border-[#D0CBC2] transition-colors"
                 >
                   <CardContent className="p-4 flex flex-col justify-between h-full gap-3.5">
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-mono font-bold uppercase text-[#6E6B65]">
+                        <span className="text-[10px] font-mono font-bold uppercase text-muted-foreground">
                           {kindLabel(item.kind)} · {item.data.difficulty}
                         </span>
                         <div className="flex items-center gap-1">
@@ -651,7 +651,7 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
                             className={`text-[10px] font-bold px-2 py-0.5 rounded-full cursor-pointer ${
                               item.data.isPublished
                                 ? 'bg-[#141413] text-white'
-                                : 'bg-[#EFECE6] text-[#6E6B65]'
+                                : 'bg-muted text-muted-foreground'
                             }`}
                             title="Cliquer pour basculer Publié / Brouillon"
                           >
@@ -660,14 +660,14 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
                         </div>
                       </div>
 
-                      <h3 className="text-sm font-extrabold text-[#141413] leading-snug">
+                      <h3 className="text-sm font-extrabold text-foreground leading-snug">
                         {item.data.title}
                       </h3>
-                      <p className="text-xs text-[#6E6B65] line-clamp-2">
+                      <p className="text-xs text-muted-foreground line-clamp-2">
                         {item.kind === 'project' ? item.data.tagline : item.data.description}
                       </p>
 
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#6E6B65]">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                         <span className="font-mono">
                           {item.data.tests.length} test{item.data.tests.length > 1 ? 's' : ''} · +{item.data.xpReward} XP
                         </span>
@@ -683,7 +683,7 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
                           </span>
                         )}
                         {linkedCourse && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FAF8F5] border border-[#E8E5DE] text-[#3D3B37] font-semibold text-[10px]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-background border border-border text-[#3D3B37] font-semibold text-[10px]">
                             <BookOpen className="w-2.5 h-2.5 text-[#FF5218]" />
                             {linkedCourse.title}
                           </span>
@@ -691,11 +691,11 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between pt-2.5 border-t border-[#F1EFEA]">
+                    <div className="flex items-center justify-between pt-2.5 border-t border-border">
                       <Link
                         href={learnerHref(item)}
                         target="_blank"
-                        className="text-[11px] font-semibold text-[#6E6B65] hover:text-[#FF5218] inline-flex items-center gap-1"
+                        className="text-[11px] font-semibold text-muted-foreground hover:text-[#FF5218] inline-flex items-center gap-1"
                       >
                         Voir
                         <ExternalLink className="w-3 h-3" />
@@ -742,7 +742,7 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
               );
             })}
             {filteredItems.length === 0 && (
-              <p className="text-xs text-[#6E6B65] col-span-full py-12 text-center">
+              <p className="text-xs text-muted-foreground col-span-full py-12 text-center">
                 Aucun contenu ne correspond à ces filtres.
               </p>
             )}
@@ -751,10 +751,10 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
 
         {/* Table View */}
         {viewMode === 'table' && (
-          <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none overflow-hidden">
+          <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none overflow-hidden">
             <Table>
               <TableHeader>
-                <TableRow className="bg-[#FAF8F5]">
+                <TableRow className="bg-background">
                   <TableHead className="text-xs font-bold">Titre</TableHead>
                   <TableHead className="text-xs font-bold">Type</TableHead>
                   <TableHead className="text-xs font-bold">Santé</TableHead>
@@ -770,7 +770,7 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
                   return (
                     <TableRow key={`${item.kind}:${item.data.slug}`}>
                       <TableCell>
-                        <div className="font-bold text-xs text-[#141413]">
+                        <div className="font-bold text-xs text-foreground">
                           {item.data.title}
                         </div>
                         <div className="text-[11px] font-mono text-[#8A867E]">
@@ -805,7 +805,7 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full cursor-pointer ${
                             item.data.isPublished
                               ? 'bg-[#141413] text-white'
-                              : 'bg-[#EFECE6] text-[#6E6B65]'
+                              : 'bg-muted text-muted-foreground'
                           }`}
                         >
                           {item.data.isPublished ? 'Publié' : 'Brouillon'}
@@ -873,10 +873,10 @@ function AdminPratiqueInner({ handlers }: { handlers: ConvexHandlers }) {
         >
           <DialogContent className="sm:max-w-md rounded-2xl">
             <DialogHeader>
-              <DialogTitle className="text-base font-extrabold text-[#141413]">
+              <DialogTitle className="text-base font-extrabold text-foreground">
                 Confirmer la suppression
               </DialogTitle>
-              <DialogDescription className="text-xs text-[#6E6B65]">
+              <DialogDescription className="text-xs text-muted-foreground">
                 Veux-tu vraiment supprimer « {deleteTarget?.data.title} » ? Cette action est irréversible.
               </DialogDescription>
             </DialogHeader>

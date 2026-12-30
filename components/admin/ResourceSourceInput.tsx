@@ -190,17 +190,17 @@ export function ResourceSourceInput({
         }}
         className="w-full gap-3"
       >
-        <TabsList className="grid grid-cols-2 w-full !h-9 p-1 rounded-xl bg-[#EFECE6]">
+        <TabsList className="grid grid-cols-2 w-full !h-9 p-1 rounded-xl bg-muted">
           <TabsTrigger
             value="upload"
-            className="rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs gap-1.5 cursor-pointer"
+            className="rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs gap-1.5 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Importer un fichier</span>
           </TabsTrigger>
           <TabsTrigger
             value="url"
-            className="rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs gap-1.5 cursor-pointer"
+            className="rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs gap-1.5 cursor-pointer"
           >
             <Link2 className="w-3.5 h-3.5" />
             <span>Lien URL (optionnel)</span>
@@ -236,23 +236,23 @@ export function ResourceSourceInput({
             className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors cursor-pointer ${
               dragging
                 ? 'border-[#FF5218] bg-[#FFEFE8]'
-                : 'border-[#D8D4CC] bg-[#FAF8F5] hover:border-[#141413]'
+                : 'border-input bg-background hover:border-[#141413]'
             }`}
           >
             <div className="flex flex-col items-center gap-2">
-              <span className="w-10 h-10 rounded-xl bg-white border border-[#E8E5DE] flex items-center justify-center">
+              <span className="w-10 h-10 rounded-xl bg-white border border-border flex items-center justify-center">
                 {uploading ? (
                   <Loader2 className="w-4 h-4 animate-spin text-[#FF5218]" />
                 ) : (
                   <Upload className="w-4 h-4 text-[#FF5218]" />
                 )}
               </span>
-              <p className="text-xs font-bold text-[#141413]">
+              <p className="text-xs font-bold text-foreground">
                 {uploading
                   ? `Importation Convex Storage (${uploadPercent}%)…`
                   : 'Glisse un PDF, une archive .zip ou un fichier source ici'}
               </p>
-              <p className="text-[11px] text-[#6E6B65]">
+              <p className="text-[11px] text-muted-foreground">
                 PDF, ZIP, JS/TS/JSX/TSX, HTML/CSS, Python, SQL, Dart, JSON… · 50 Mo max
               </p>
             </div>
@@ -262,7 +262,7 @@ export function ResourceSourceInput({
             <Progress
               value={uploadPercent}
               className="w-full"
-              trackClassName="h-1.5 bg-[#E8E5DE]"
+              trackClassName="h-1.5 bg-secondary"
               indicatorClassName="bg-[#FF5218]"
             />
           )}
@@ -274,7 +274,7 @@ export function ResourceSourceInput({
 
         <TabsContent value="url" className="mt-0 space-y-2">
           <div className="space-y-1.5">
-            <Label htmlFor="res-url-input" className="text-xs font-semibold text-[#141413]">
+            <Label htmlFor="res-url-input" className="text-xs font-semibold text-foreground">
               URL directe du document, archive .zip ou code source
             </Label>
             <Input
@@ -294,7 +294,7 @@ export function ResourceSourceInput({
                 });
               }}
               placeholder="https://.../fiche-cours.pdf ou https://.../starter.zip"
-              className="h-10 px-3 rounded-xl border-[#D8D4CC] text-xs font-mono"
+              className="h-10 px-3 rounded-xl border-input text-xs font-mono"
             />
           </div>
 
@@ -316,10 +316,10 @@ export function ResourceSourceInput({
       </Tabs>
 
       {trimmedUrl && isUrlValid && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E8E5DE] bg-[#FAF8F5] px-3 py-2 text-xs">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2 text-xs">
           <span className="flex items-center gap-2 min-w-0">
             <FileCode2 className="w-3.5 h-3.5 text-[#FF5218] shrink-0" />
-            <span className="font-mono truncate text-[#141413]">
+            <span className="font-mono truncate text-foreground">
               {fileName || trimmedUrl}
             </span>
           </span>

@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   buildWhatsAppPaymentUrl,
+  generatePaymentReference,
   resolveCheckoutPrice,
 } from '@/lib/core/payment';
 import { isStaffRole } from '@/lib/core/rbac';
 import type { PaymentRecord, PlanId } from '@/lib/core/types';
+import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import {
   hydrateStorePlansFromConvex,
@@ -90,6 +92,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Rate limit WhatsApp payment requests per user/IP to prevent spam
+    const rl = checkRateLimit(`payments:${user.id}:${getClientIp(req)}`, {
+      max: 10,
+      windowMs: 10 * 60_000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Trop de demandes de paiement rapprochées. Réessaie dans ${rl.retryAfterSeconds}s.` },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+      );
+    }
+
     // BR-04 & BR-05: Always resolve price server-side
     const resolved = resolveCheckoutPrice({ plan, course });
 
@@ -102,7 +116,7 @@ export async function POST(req: NextRequest) {
 
     const payment: PaymentRecord = {
       id: `pay_${createdAt.getTime()}`,
-      reference: `LRN-${createdAt.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+      reference: generatePaymentReference(createdAt),
       userId: user.id,
       userName: user.name,
       planId: plan?.id,

@@ -392,7 +392,7 @@ function AdminShellInner({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-background flex flex-col lg:flex-row">
       {/* Mobile Header */}
       <header className="lg:hidden sticky top-0 z-30 bg-[#141413] text-white px-4 py-3 flex items-center justify-between border-b border-[#262522]">
         <BrandLogo theme="dark" badge="ADMIN" href="/admin" />
@@ -500,17 +500,17 @@ function AdminShellInner({
               role="status"
               aria-label="Vérification de la session administrateur"
             >
-              <div className="h-8 w-56 rounded-xl bg-[#E8E5DE]" />
+              <div className="h-8 w-56 rounded-xl bg-secondary" />
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {[0, 1, 2, 3].map((i) => (
-                  <div key={i} className="h-24 rounded-2xl bg-white border border-[#E8E5DE]" />
+                  <div key={i} className="h-24 rounded-2xl bg-white border border-border" />
                 ))}
               </div>
-              <div className="h-64 rounded-2xl bg-white border border-[#E8E5DE]" />
+              <div className="h-64 rounded-2xl bg-white border border-border" />
             </div>
           ) : !isAdmin ? (
             <div className="min-h-[70vh] flex items-center justify-center">
-              <div className="w-full max-w-[440px] rounded-2xl bg-white border border-[#E8E5DE] p-7 space-y-5">
+              <div className="w-full max-w-[440px] rounded-2xl bg-white border border-border p-7 space-y-5">
                 <div className="flex items-start gap-3">
                   <div className="w-10 h-10 rounded-xl bg-[#141413] text-white flex items-center justify-center shrink-0">
                     {needsSetup ? (
@@ -520,12 +520,12 @@ function AdminShellInner({
                     )}
                   </div>
                   <div>
-                    <h1 className="text-lg font-extrabold text-[#141413]">
+                    <h1 className="text-lg font-extrabold text-foreground">
                       {effectiveSetup
                         ? 'Créer le compte SuperAdmin'
                         : 'Connexion SuperAdmin'}
                     </h1>
-                    <p className="text-xs text-[#6E6B65] mt-1 leading-relaxed">
+                    <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
                       {effectiveSetup
                         ? 'Aucun compte SuperAdmin actif n’est encore configuré. Crée ton accès e-mail + mot de passe pour administrer la base Convex.'
                         : 'Connecte-toi directement avec ton e-mail et ton mot de passe SuperAdmin.'}
@@ -534,7 +534,7 @@ function AdminShellInner({
                 </div>
 
                 {convexAuth && hasRealSuperAdmin !== false && (
-                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#EFECE6]">
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-muted">
                     <button
                       type="button"
                       onClick={() => {
@@ -543,8 +543,8 @@ function AdminShellInner({
                       }}
                       className={`py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                         adminMode === 'login'
-                          ? 'bg-white text-[#141413] shadow-xs'
-                          : 'text-[#6E6B65] hover:text-[#141413]'
+                          ? 'bg-white text-foreground shadow-xs'
+                          : 'text-muted-foreground hover:text-foreground'
                       }`}
                     >
                       Se connecter
@@ -557,8 +557,8 @@ function AdminShellInner({
                       }}
                       className={`py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                         adminMode === 'setup'
-                          ? 'bg-white text-[#141413] shadow-xs'
-                          : 'text-[#6E6B65] hover:text-[#141413]'
+                          ? 'bg-white text-foreground shadow-xs'
+                          : 'text-muted-foreground hover:text-foreground'
                       }`}
                     >
                       Activer un admin
@@ -569,11 +569,11 @@ function AdminShellInner({
                 <form onSubmit={handleAdminAuth} className="space-y-4">
                   {convexAuth && effectiveSetup && (
                     <div className="space-y-1.5">
-                      <Label htmlFor="admin-name" className="text-xs font-semibold text-[#141413]">
+                      <Label htmlFor="admin-name" className="text-xs font-semibold text-foreground">
                         Nom complet
                       </Label>
                       <div className="relative">
-                        <UserIcon className="w-4 h-4 text-[#6E6B65] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <UserIcon className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                         <Input
                           id="admin-name"
                           type="text"
@@ -581,7 +581,7 @@ function AdminShellInner({
                           value={adminName}
                           onChange={(e) => setAdminName(e.target.value)}
                           placeholder="Super Administrateur"
-                          className="h-11 pl-9 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-sm"
+                          className="h-11 pl-9 rounded-xl bg-background border-input text-sm"
                         />
                       </div>
                     </div>
@@ -589,11 +589,11 @@ function AdminShellInner({
 
                   {convexAuth && (
                     <div className="space-y-1.5">
-                      <Label htmlFor="admin-email" className="text-xs font-semibold text-[#141413]">
+                      <Label htmlFor="admin-email" className="text-xs font-semibold text-foreground">
                         E-mail administrateur
                       </Label>
                       <div className="relative">
-                        <Mail className="w-4 h-4 text-[#6E6B65] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <Mail className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                         <Input
                           id="admin-email"
                           type="email"
@@ -605,14 +605,14 @@ function AdminShellInner({
                             if (authError) setAuthError('');
                           }}
                           placeholder="admin@learnity.sn"
-                          className="h-11 pl-9 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-sm"
+                          className="h-11 pl-9 rounded-xl bg-background border-input text-sm"
                         />
                       </div>
                     </div>
                   )}
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="admin-passcode" className="text-xs font-semibold text-[#141413]">
+                    <Label htmlFor="admin-passcode" className="text-xs font-semibold text-foreground">
                       {effectiveSetup ? 'Nouveau mot de passe' : 'Mot de passe'}
                     </Label>
                     <div className="relative">
@@ -628,13 +628,13 @@ function AdminShellInner({
                           if (authError) setAuthError('');
                         }}
                         placeholder={effectiveSetup ? '8 caractères minimum' : 'Mot de passe SuperAdmin'}
-                        className="h-11 pr-10 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-sm"
+                        className="h-11 pr-10 rounded-xl bg-background border-input text-sm"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((p) => !p)}
                         aria-label={showPassword ? 'Masquer' : 'Afficher'}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#6E6B65] hover:text-[#141413] cursor-pointer"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -643,7 +643,7 @@ function AdminShellInner({
 
                   {effectiveSetup && (
                     <div className="space-y-1.5">
-                      <Label htmlFor="admin-passcode-confirm" className="text-xs font-semibold text-[#141413]">
+                      <Label htmlFor="admin-passcode-confirm" className="text-xs font-semibold text-foreground">
                         Confirmer le mot de passe
                       </Label>
                       <Input
@@ -657,14 +657,14 @@ function AdminShellInner({
                           if (authError) setAuthError('');
                         }}
                         placeholder="Retape le mot de passe"
-                        className="h-11 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-sm"
+                        className="h-11 rounded-xl bg-background border-input text-sm"
                       />
                     </div>
                   )}
 
                   {convexAuth && adminMode === 'setup' && hasRealSuperAdmin === true && (
                     <div className="space-y-1.5">
-                      <Label htmlFor="admin-secret-code" className="text-xs font-semibold text-[#141413]">
+                      <Label htmlFor="admin-secret-code" className="text-xs font-semibold text-foreground">
                         Code d&apos;accès serveur (ADMIN_ACCESS_PASSCODE)
                       </Label>
                       <Input
@@ -673,7 +673,7 @@ function AdminShellInner({
                         value={passcode}
                         onChange={(e) => setPasscode(e.target.value)}
                         placeholder="Requis si un SuperAdmin existe déjà"
-                        className="h-11 rounded-xl bg-[#FAF8F5] border-[#D8D4CC] text-sm"
+                        className="h-11 rounded-xl bg-background border-input text-sm"
                       />
                     </div>
                   )}

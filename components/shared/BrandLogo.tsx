@@ -48,13 +48,12 @@ export function BrandLogo({
             height={32}
             referrerPolicy="no-referrer"
             className="hidden dark:block w-8 h-8 object-contain"
-            priority
           />
         </span>
       )}
       <span
         className={`font-brand text-[22px] font-extrabold tracking-[-0.035em] leading-none ${
-          isDark ? 'text-white' : 'text-[#141413] dark:text-[#EAE4DA]'
+          isDark ? 'text-white' : 'text-foreground dark:text-[#EAE4DA]'
         }`}
       >
         learnity

@@ -49,7 +49,7 @@ export function ConfirmDialog({
     >
       <DialogContent
         showCloseButton={!loading}
-        className="sm:max-w-[400px] rounded-2xl border border-[#E8E5DE] bg-white p-6 gap-5 shadow-lg"
+        className="sm:max-w-[400px] rounded-2xl border border-border bg-white p-6 gap-5 shadow-lg"
       >
         <div className="flex items-start gap-3.5">
           <div
@@ -66,11 +66,11 @@ export function ConfirmDialog({
             )}
           </div>
           <DialogHeader className="gap-1.5 text-left">
-            <DialogTitle className="text-[15px] font-bold text-[#141413] leading-snug">
+            <DialogTitle className="text-[15px] font-bold text-foreground leading-snug">
               {title}
             </DialogTitle>
             {description && (
-              <DialogDescription className="text-xs text-[#6E6B65] leading-relaxed">
+              <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
                 {description}
               </DialogDescription>
             )}
@@ -83,7 +83,7 @@ export function ConfirmDialog({
             variant="outline"
             disabled={loading}
             onClick={() => onOpenChange(false)}
-            className="h-9 px-4 rounded-xl border-[#E0DDD5] bg-white text-xs font-semibold text-[#3D3B37] hover:bg-[#FAF8F5] cursor-pointer"
+            className="h-9 px-4 rounded-xl border-border bg-white text-xs font-semibold text-[#3D3B37] hover:bg-background cursor-pointer"
           >
             {cancelLabel}
           </Button>

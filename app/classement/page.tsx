@@ -45,10 +45,10 @@ export default function LeaderboardPage() {
               <Trophy className="w-3.5 h-3.5" />
               <span>CLASSEMENT &amp; GAMIFICATION</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413]">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
               Classement des Apprenants
             </h1>
-            <p className="text-xs sm:text-sm text-[#6E6B65]">
+            <p className="text-xs sm:text-sm text-muted-foreground">
               Mesure-toi aux meilleurs étudiants, gagne des XP et décroche des badges exclusifs.
             </p>
           </div>
@@ -59,22 +59,22 @@ export default function LeaderboardPage() {
               if (val === 'global' || val === 'weekly' || val === 'monthly') setPeriod(val);
             }}
           >
-            <TabsList className="inline-flex !h-9 items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+            <TabsList className="inline-flex !h-9 items-center gap-1 p-1 rounded-xl bg-muted">
               <TabsTrigger
                 value="global"
-                className="px-3.5 py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-3.5 py-1 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 Général
               </TabsTrigger>
               <TabsTrigger
                 value="weekly"
-                className="px-3.5 py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-3.5 py-1 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 Hebdomadaire
               </TabsTrigger>
               <TabsTrigger
                 value="monthly"
-                className="px-3.5 py-1 rounded-lg text-xs font-semibold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
+                className="px-3.5 py-1 rounded-lg text-xs font-semibold text-muted-foreground data-active:bg-white data-active:text-[#141413] data-active:shadow-xs cursor-pointer"
               >
                 Mensuel
               </TabsTrigger>
@@ -100,7 +100,7 @@ export default function LeaderboardPage() {
                   className={`rounded-2xl border ring-0 py-0 shadow-none relative overflow-hidden ${orderClass} ${
                     isFirst
                       ? 'border-[#F3D7B6] bg-gradient-to-b from-[#FFF9F0] to-white sm:-translate-y-2'
-                      : 'border-[#E8E5DE] bg-white'
+                      : 'border-border bg-white'
                   }`}
                 >
                   <CardContent className="p-5 text-center space-y-3">
@@ -122,14 +122,14 @@ export default function LeaderboardPage() {
                       {peer.initials}
                     </div>
                     <div className="space-y-0.5">
-                      <p className="text-sm font-extrabold text-[#141413] truncate">
+                      <p className="text-sm font-extrabold text-foreground truncate">
                         {peer.userName}
                       </p>
                       <p className="text-xs font-mono font-bold text-[#FF5218] tabular-nums">
                         {peer.xp.toLocaleString('fr-FR')} XP
                       </p>
                     </div>
-                    <div className="flex items-center justify-center gap-3 text-xs text-[#6E6B65] pt-2 border-t border-[#F1EFEA]">
+                    <div className="flex items-center justify-center gap-3 text-xs text-muted-foreground pt-2 border-t border-border">
                       <span className="flex items-center gap-1 font-semibold">
                         <Flame className="w-3.5 h-3.5 text-orange-500" />
                         {peer.streakDays}j
@@ -147,20 +147,20 @@ export default function LeaderboardPage() {
         )}
 
         {/* Full Leaderboard Table */}
-        <Card className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none overflow-hidden">
+        <Card className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none overflow-hidden">
           {liveLeaderboard === undefined && leaderboard.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#6E6B65]">
+            <div className="p-8 text-center text-xs text-muted-foreground">
               Chargement du classement…
             </div>
           ) : leaderboard.length === 0 ? (
             <div className="p-8 text-center space-y-2">
-              <p className="text-sm font-bold text-[#141413]">Aucun classement disponible</p>
-              <p className="text-xs text-[#6E6B65]">
+              <p className="text-sm font-bold text-foreground">Aucun classement disponible</p>
+              <p className="text-xs text-muted-foreground">
                 Termine une leçon ou un quiz pour apparaître dans le classement.
               </p>
             </div>
           ) : (
-          <div className="divide-y divide-[#F1EFEA]">
+          <div className="divide-y divide-border">
             {leaderboard.map((peer) => {
               const isCurrentUser =
                 Boolean(peer.isCurrentUser) ||
@@ -169,7 +169,7 @@ export default function LeaderboardPage() {
                 <div
                   key={peer.userId}
                   className={`p-4 flex items-center justify-between gap-4 transition-colors ${
-                    isCurrentUser ? 'bg-[#FFF9F0]' : 'hover:bg-[#FAF8F5]'
+                    isCurrentUser ? 'bg-[#FFF9F0]' : 'hover:bg-background'
                   }`}
                 >
                   <div className="flex items-center gap-4 min-w-0">
@@ -181,7 +181,7 @@ export default function LeaderboardPage() {
                             ? 'text-slate-500'
                             : peer.rank === 3
                               ? 'text-amber-800'
-                              : 'text-[#6E6B65]'
+                              : 'text-muted-foreground'
                       }`}
                     >
                       #{peer.rank}
@@ -193,7 +193,7 @@ export default function LeaderboardPage() {
                       {peer.initials}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-extrabold text-[#141413] truncate flex items-center gap-2">
+                      <p className="text-xs sm:text-sm font-extrabold text-foreground truncate flex items-center gap-2">
                         <span>{peer.userName}</span>
                         {isCurrentUser && (
                           <Badge className="bg-[#141413] text-white text-[10px] font-bold px-1.5 py-0 h-auto">
@@ -201,14 +201,14 @@ export default function LeaderboardPage() {
                           </Badge>
                         )}
                       </p>
-                      <p className="text-[11px] text-[#6E6B65]">
+                      <p className="text-[11px] text-muted-foreground">
                         {peer.completedCoursesCount ?? 0} formation(s) complétée(s)
                       </p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-4 shrink-0 text-right">
-                    <div className="hidden sm:flex items-center gap-3 text-xs text-[#6E6B65]">
+                    <div className="hidden sm:flex items-center gap-3 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1 font-semibold">
                         <Flame className="w-3.5 h-3.5 text-orange-500" />
                         {peer.streakDays}j

@@ -148,10 +148,11 @@ export const syncLegacyProjectSubmission = mutation({
       .unique();
 
     let xpAdded = 0;
+    // Only award XP for real catalog projects using canonical server-side xpReward
     const resolvedXp =
       project && project.xpReward > 0
-        ? Math.round(project.xpReward)
-        : Math.max(0, Math.round(args.xpReward));
+        ? Math.min(500, Math.round(project.xpReward))
+        : 0;
 
     let resolvedCourseId = undefined;
     if (project?.courseSlug) {

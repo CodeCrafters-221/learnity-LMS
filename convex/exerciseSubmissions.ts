@@ -181,9 +181,9 @@ export const syncLegacySubmission = mutation({
     const auth = await requireAuthUser(ctx);
     const now = Date.now();
 
-    // Resolve canonical metadata from Convex catalog when available
+    // Resolve canonical metadata strictly from Convex catalog (never mint XP for unknown slugs)
     let resolvedTitle = args.targetSlug;
-    let resolvedXp = Math.max(0, Math.round(args.xpReward));
+    let resolvedXp = 0;
     let resolvedCourseId = undefined;
 
     if (args.targetType === 'exercise') {
@@ -193,7 +193,7 @@ export const syncLegacySubmission = mutation({
         .unique();
       if (ex) {
         resolvedTitle = ex.title;
-        if (ex.xpReward > 0) resolvedXp = Math.round(ex.xpReward);
+        resolvedXp = Math.max(0, Math.min(500, Math.round(ex.xpReward)));
         if (ex.courseSlug) {
           const course = await ctx.db
             .query('courses')
@@ -209,7 +209,7 @@ export const syncLegacySubmission = mutation({
         .unique();
       if (ch) {
         resolvedTitle = ch.title;
-        if (ch.xpReward > 0) resolvedXp = Math.round(ch.xpReward);
+        resolvedXp = Math.max(0, Math.min(500, Math.round(ch.xpReward)));
       }
     }
 

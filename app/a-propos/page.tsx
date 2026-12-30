@@ -31,14 +31,14 @@ export default function AProposPage() {
         <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
           À PROPOS
         </p>
-        <h1 className="text-3xl sm:text-[42px] font-extrabold tracking-tight leading-[1.1] text-[#141413]">
+        <h1 className="text-3xl sm:text-[42px] font-extrabold tracking-tight leading-[1.1] text-foreground">
           Apprendre ensemble. <span className="highlight-yellow">Grandir</span> pour toujours.
         </h1>
         <p className="text-base text-[#3D3B37] leading-relaxed max-w-2xl">
           Learnity est né à Dakar, créé par une équipe de développeurs web et mobile qui veut
           rendre la tech accessible en français, avec des cours concrets et un vrai suivi.
         </p>
-        <p className="text-sm text-[#6E6B65] leading-relaxed max-w-2xl">
+        <p className="text-sm text-muted-foreground leading-relaxed max-w-2xl">
           De nos premières séances d&apos;entraide sur Google Meet avec les promotions de
           l&apos;UNCHK jusqu&apos;aux formations pratiques en React, Next.js, Node.js et Flutter,
           notre mission reste la même : expliquer simplement, avec du code réel, et accompagner
@@ -49,10 +49,10 @@ export default function AProposPage() {
           {TEAM.map((m) => (
             <Card
               key={m.name}
-              className="rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-5 gap-3 shadow-none"
+              className="rounded-2xl bg-white border border-border ring-0 p-5 gap-3 shadow-none"
             >
               <Avatar className="size-11">
-                <AvatarFallback className="bg-[#EFECE6] font-bold text-xs text-[#141413]">
+                <AvatarFallback className="bg-muted font-bold text-xs text-foreground">
                   {m.name
                     .split(' ')
                     .map((p) => p[0])
@@ -61,8 +61,8 @@ export default function AProposPage() {
                 </AvatarFallback>
               </Avatar>
               <div>
-                <h2 className="text-sm font-extrabold text-[#141413]">{m.name}</h2>
-                <p className="text-xs text-[#6E6B65] mt-1 leading-relaxed">{m.role}</p>
+                <h2 className="text-sm font-extrabold text-foreground">{m.name}</h2>
+                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{m.role}</p>
               </div>
             </Card>
           ))}

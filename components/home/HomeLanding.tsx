@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from 'convex/react';
-import { motion } from 'motion/react';
+import { motion, MotionConfig } from 'motion/react';
 import { Check, ChevronRight, X } from 'lucide-react';
 import { api } from '@/convex/_generated/api';
 import { CourseArtwork } from '@/components/shared/CourseArtwork';
@@ -106,21 +106,36 @@ const FALLBACK_DOMAINS = [
   },
 ];
 
-export function HomeLanding() {
+import type { CategoryNode } from '@/lib/core/types';
+import type { PublicCourseCard } from '@/lib/server/formations-page';
+
+export function HomeLanding({
+  initialCourses = [],
+  initialCategories = [],
+}: {
+  initialCourses?: PublicCourseCard[];
+  initialCategories?: CategoryNode[];
+} = {}) {
   const router = useRouter();
   const { state } = useAppState();
 
   const liveCategories = useQuery(api.categories.list, {});
-
-  // Build domain list from Convex categories, falling back to static data
-  const domains =
+  const resolvedCategories =
     liveCategories && liveCategories.length > 0
-      ? liveCategories.map((cat, idx) => ({
-          id: cat.slug,
+      ? liveCategories
+      : initialCategories.length > 0
+        ? initialCategories
+        : null;
+
+  // Build domain list from Convex categories or SSR initialCategories, falling back to static data
+  const domains =
+    resolvedCategories && resolvedCategories.length > 0
+      ? resolvedCategories.map((cat, idx) => ({
+          id: 'slug' in cat ? cat.slug : cat.id,
           title: cat.domain,
           shortDesc: cat.technologies.slice(0, 3).join(', ') || cat.domain,
           desc:
-            cat.description ||
+            ('description' in cat ? cat.description : undefined) ||
             (cat.technologies.length > 0
               ? `${cat.technologies.slice(0, 4).join(', ')} et plus encore.`
               : cat.domain),
@@ -148,7 +163,9 @@ export function HomeLanding() {
     'course_nextjs',
     'course_flutter',
   ]);
-  const featuredCourses = (state?.courses ?? []).filter((c) => {
+  const sourceCourses =
+    state?.courses && state.courses.length > 0 ? state.courses : initialCourses;
+  const featuredCourses = sourceCourses.filter((c) => {
     if (c.status === 'Brouillon' || c.status === 'Archivé') return false;
     if (c.showOnLanding === false) return false;
     if (c.showOnLanding === true) return true;
@@ -191,6 +208,7 @@ export function HomeLanding() {
       : '/formations';
 
   return (
+    <MotionConfig reducedMotion="user">
     <div>
       {/* HERO SECTION (Page 1 & Mobile Page 26) */}
       <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-12">
@@ -204,13 +222,13 @@ export function HomeLanding() {
           >
             <Badge
               variant="outline"
-              className="h-auto inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border-[#E8E5DE] text-[11px] font-bold tracking-wider uppercase text-[#6E6B65]"
+              className="h-auto inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border-border text-[11px] font-bold tracking-wider uppercase text-muted-foreground"
             >
               <span className="w-2 h-2 rounded-full bg-[#FF5218]" aria-hidden="true" />
               <span>WEB · MOBILE · IA</span>
             </Badge>
 
-            <h1 className="text-[38px] md:text-[42px] lg:text-[54px] font-extrabold tracking-tight leading-[1.05] text-[#141413] text-balance">
+            <h1 className="text-[38px] md:text-[42px] lg:text-[54px] font-extrabold tracking-tight leading-[1.05] text-foreground text-balance">
               Le <span className="highlight-yellow">déclic</span> qui lance ta carrière tech
               <span className="text-[#FF5218]">.</span>
             </h1>
@@ -232,7 +250,7 @@ export function HomeLanding() {
                 nativeButton={false}
                 variant="outline"
                 render={<Link href="/formations" />}
-                className="h-auto px-6 py-3.5 rounded-xl bg-white hover:bg-[#F1EFEA] border-[#D8D4CC] text-[#141413] text-sm font-bold text-center whitespace-nowrap"
+                className="h-auto px-6 py-3.5 rounded-xl bg-white hover:bg-muted border-input text-foreground text-sm font-bold text-center whitespace-nowrap"
               >
                 Voir les cours
               </Button>
@@ -277,16 +295,16 @@ export function HomeLanding() {
               <div className="relative z-10 rounded-3xl bg-[#141413] p-5 lg:p-6 pt-6 lg:pt-7 pb-14 shadow-xl">
                 {/* Floating Quiz Card */}
                 <Card className="bg-white rounded-2xl p-4 lg:p-5 shadow-lg border-0 ring-0 gap-4">
-                  <div className="flex items-center justify-between pr-10 text-[11px] font-mono text-[#6E6B65]">
+                  <div className="flex items-center justify-between pr-10 text-[11px] font-mono text-muted-foreground">
                     <span>Question 04 / 20</span>
                     <span className="tabular-nums">01:45</span>
                   </div>
                   <Progress
                     value={33}
-                    trackClassName="h-1.5 bg-[#EFECE6]"
+                    trackClassName="h-1.5 bg-muted"
                     indicatorClassName="bg-[#FF5218]"
                   />
-                  <p className="text-sm font-bold text-[#141413]">
+                  <p className="text-sm font-bold text-foreground">
                     Que renvoie typeof null en JavaScript ?
                   </p>
 
@@ -297,11 +315,11 @@ export function HomeLanding() {
                       className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left text-xs font-semibold transition-colors cursor-pointer ${
                         heroChoice === 'B'
                           ? 'bg-[#EAF7EF] border-[#28A766] text-[#14532D]'
-                          : 'bg-white border-[#E8E5DE] text-[#141413] hover:bg-[#FAF8F5]'
+                          : 'bg-white border-border text-foreground hover:bg-background'
                       }`}
                     >
                       <span className="flex items-center gap-2.5">
-                        <span className="w-6 h-6 rounded-md bg-white border border-[#D8D4CC] flex items-center justify-center font-mono text-[11px]">
+                        <span className="w-6 h-6 rounded-md bg-white border border-input flex items-center justify-center font-mono text-[11px]">
                           B
                         </span>
                         <span className="font-mono">&quot;object&quot;</span>
@@ -318,11 +336,11 @@ export function HomeLanding() {
                       className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left text-xs font-semibold transition-colors cursor-pointer ${
                         heroChoice === 'C'
                           ? 'bg-[#FEECEE] border-[#D9383A] text-[#7F1D1D]'
-                          : 'bg-white border-[#E8E5DE] text-[#5C5953] hover:bg-[#FAF8F5]'
+                          : 'bg-white border-border text-[#5C5953] hover:bg-background'
                       }`}
                     >
                       <span className="flex items-center gap-2.5">
-                        <span className="w-6 h-6 rounded-md bg-[#FAF8F5] border border-[#E8E5DE] flex items-center justify-center font-mono text-[11px]">
+                        <span className="w-6 h-6 rounded-md bg-background border border-border flex items-center justify-center font-mono text-[11px]">
                           C
                         </span>
                         <span className="font-mono">&quot;null&quot;</span>
@@ -335,20 +353,20 @@ export function HomeLanding() {
                 </Card>
 
                 {/* Overlapping Progress Card */}
-                <Card className="absolute -bottom-8 right-2 lg:-right-4 w-[250px] lg:w-[290px] bg-white rounded-2xl p-4 shadow-xl border border-[#E8E5DE] ring-0 gap-2">
+                <Card className="absolute -bottom-8 right-2 lg:-right-4 w-[250px] lg:w-[290px] bg-white rounded-2xl p-4 shadow-xl border border-border ring-0 gap-2">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
                     TA PROGRESSION
                   </p>
-                  <p className="text-xs font-bold text-[#141413]">
+                  <p className="text-xs font-bold text-foreground">
                     React : de zéro à ta première app
                   </p>
                   <Progress
                     value={62}
-                    trackClassName="h-1.5 bg-[#EFECE6]"
+                    trackClassName="h-1.5 bg-muted"
                     indicatorClassName="bg-[#FF5218]"
                   />
                   <div className="flex items-center justify-between text-[11px] font-mono">
-                    <span className="text-[#6E6B65]">62 %</span>
+                    <span className="text-muted-foreground">62 %</span>
                     <span className="font-bold text-[#1D9A56]">+50 XP</span>
                   </div>
                 </Card>
@@ -360,7 +378,7 @@ export function HomeLanding() {
 
       {/* QUE VEUX-TU APPRENDRE ? (Page 1 & Mobile Page 26) */}
       <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10">
-        <h2 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#141413] mb-6">
+        <h2 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-foreground mb-6">
           Que veux-tu apprendre ?
         </h2>
 
@@ -370,7 +388,7 @@ export function HomeLanding() {
             <Link
               key={d.id}
               href={d.href}
-              className="flex items-center justify-between p-4 rounded-2xl bg-white border border-[#E8E5DE] hover:border-[#141413] transition-colors"
+              className="flex items-center justify-between p-4 rounded-2xl bg-white border border-border hover:border-[#141413] transition-colors"
             >
               <div className="flex items-center gap-3.5">
                 <div
@@ -381,27 +399,27 @@ export function HomeLanding() {
                         ? 'bg-[#141413] text-[#FF5218]'
                         : d.variant === 'yellow'
                           ? 'bg-[#FCE068] text-[#141413]'
-                          : 'bg-[#F1EFEA] text-[#141413] border border-[#E8E5DE]'
+                          : 'bg-muted text-foreground border border-border'
                   }`}
                 >
                   {d.iconText}
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-[#141413]">{d.title}</span>
+                    <span className="text-sm font-bold text-foreground">{d.title}</span>
                     {d.soon && (
                       <Badge
                         variant="secondary"
-                        className="h-auto px-1.5 py-0.5 rounded bg-[#EFECE6] text-[#6E6B65] text-[10px] font-bold uppercase"
+                        className="h-auto px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-[10px] font-bold uppercase"
                       >
                         BIENTÔT
                       </Badge>
                     )}
                   </div>
-                  <p className="text-xs text-[#6E6B65] mt-0.5">{d.shortDesc}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{d.shortDesc}</p>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-[#6E6B65] shrink-0" />
+              <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
             </Link>
           ))}
         </div>
@@ -412,7 +430,7 @@ export function HomeLanding() {
             <Link
               key={d.id}
               href={d.href}
-              className="group rounded-2xl bg-white border border-[#E8E5DE] hover:border-[#141413] transition-all flex flex-col overflow-hidden"
+              className="group rounded-2xl bg-white border border-border hover:border-[#141413] transition-all flex flex-col overflow-hidden"
             >
               <CourseArtwork
                 variant={d.variant}
@@ -421,10 +439,10 @@ export function HomeLanding() {
                 heightClass="h-28"
               />
               <div className="p-4 space-y-2 flex-1">
-                <h3 className="text-sm font-bold text-[#141413] group-hover:text-[#FF5218] transition-colors">
+                <h3 className="text-sm font-bold text-foreground group-hover:text-[#FF5218] transition-colors">
                   {d.title}
                 </h3>
-                <p className="text-xs text-[#6E6B65] leading-relaxed">{d.desc}</p>
+                <p className="text-xs text-muted-foreground leading-relaxed">{d.desc}</p>
               </div>
             </Link>
           ))}
@@ -439,12 +457,12 @@ export function HomeLanding() {
               <p className="text-[11px] font-bold uppercase tracking-widest text-[#6E5C14]">
                 RENFORCEMENT · UNCHK
               </p>
-              <h2 className="text-2xl sm:text-[34px] font-extrabold tracking-tight leading-[1.12] text-[#141413]">
+              <h2 className="text-2xl sm:text-[34px] font-extrabold tracking-tight leading-[1.12] text-foreground">
                 Étudiant à l&apos;UNCHK ? Ton semestre,{' '}
                 <span className="highlight-white">UE par UE</span>.
               </h2>
 
-              <ul className="space-y-3 text-sm text-[#141413] font-medium">
+              <ul className="space-y-3 text-sm text-foreground font-medium">
                 <li className="flex items-start gap-2.5">
                   <Check className="w-4 h-4 text-[#1D9A56] shrink-0 mt-0.5" />
                   <span>
@@ -468,13 +486,13 @@ export function HomeLanding() {
             </div>
 
             <div className="lg:col-span-6">
-              <Card className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-[#E8E5DE] ring-0 gap-4">
-                <h3 className="text-base font-extrabold text-[#141413]">
+              <Card className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-border ring-0 gap-4">
+                <h3 className="text-base font-extrabold text-foreground">
                   Trouve ton semestre
                 </h3>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="home-filiere" className="text-xs font-semibold text-[#6E6B65]">
+                  <Label htmlFor="home-filiere" className="text-xs font-semibold text-muted-foreground">
                     Filière
                   </Label>
                   <Select
@@ -485,7 +503,7 @@ export function HomeLanding() {
                   >
                     <SelectTrigger
                       id="home-filiere"
-                      className="w-full !h-11 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm font-medium text-[#141413]"
+                      className="w-full !h-11 px-3 rounded-xl border-input bg-white text-sm font-medium text-foreground"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -509,7 +527,7 @@ export function HomeLanding() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label htmlFor="home-niveau" className="text-xs font-semibold text-[#6E6B65]">
+                    <Label htmlFor="home-niveau" className="text-xs font-semibold text-muted-foreground">
                       Niveau
                     </Label>
                     <Select
@@ -522,7 +540,7 @@ export function HomeLanding() {
                     >
                       <SelectTrigger
                         id="home-niveau"
-                        className="w-full !h-11 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm font-medium text-[#141413]"
+                        className="w-full !h-11 px-3 rounded-xl border-input bg-white text-sm font-medium text-foreground"
                       >
                         <SelectValue />
                       </SelectTrigger>
@@ -534,7 +552,7 @@ export function HomeLanding() {
                     </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="home-semestre" className="text-xs font-semibold text-[#6E6B65]">
+                    <Label htmlFor="home-semestre" className="text-xs font-semibold text-muted-foreground">
                       Semestre
                     </Label>
                     <Select
@@ -547,7 +565,7 @@ export function HomeLanding() {
                     >
                       <SelectTrigger
                         id="home-semestre"
-                        className="w-full !h-11 px-3 rounded-xl border-[#D8D4CC] bg-white text-sm font-medium text-[#141413]"
+                        className="w-full !h-11 px-3 rounded-xl border-input bg-white text-sm font-medium text-foreground"
                       >
                         <SelectValue />
                       </SelectTrigger>
@@ -592,7 +610,7 @@ export function HomeLanding() {
           <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
             LA MÉTHODE
           </p>
-          <h2 className="text-2xl sm:text-[34px] font-extrabold tracking-tight text-[#141413]">
+          <h2 className="text-2xl sm:text-[34px] font-extrabold tracking-tight text-foreground">
             Apprendre, pratiquer, <span className="highlight-yellow">construire</span>.
           </h2>
         </div>
@@ -600,14 +618,14 @@ export function HomeLanding() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           <div className="pt-5 border-t-2 border-[#141413] space-y-2.5">
             <span className="text-xs font-mono font-bold text-[#FF5218]">01</span>
-            <h3 className="text-lg font-extrabold text-[#141413]">Apprendre</h3>
+            <h3 className="text-lg font-extrabold text-foreground">Apprendre</h3>
             <p className="text-sm text-[#5C5953] leading-relaxed">
               Des leçons courtes en vidéo ou en texte, avec du code à copier à chaque étape.
             </p>
           </div>
           <div className="pt-5 border-t-2 border-[#141413] space-y-2.5">
             <span className="text-xs font-mono font-bold text-[#FF5218]">02</span>
-            <h3 className="text-lg font-extrabold text-[#141413]">Pratiquer</h3>
+            <h3 className="text-lg font-extrabold text-foreground">Pratiquer</h3>
             <p className="text-sm text-[#5C5953] leading-relaxed">
               Des exercices et un quiz corrigé après chaque chapitre, avec une explication pour
               chaque erreur.
@@ -615,7 +633,7 @@ export function HomeLanding() {
           </div>
           <div className="pt-5 border-t-2 border-[#141413] space-y-2.5">
             <span className="text-xs font-mono font-bold text-[#FF5218]">03</span>
-            <h3 className="text-lg font-extrabold text-[#141413]">Construire</h3>
+            <h3 className="text-lg font-extrabold text-foreground">Construire</h3>
             <p className="text-sm text-[#5C5953] leading-relaxed">
               Des projets concrets pour ton portfolio, des XP à chaque étape et un classement par
               cours.
@@ -627,7 +645,7 @@ export function HomeLanding() {
       {/* COURS À LA UNE (Page 2 middle) */}
       <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10">
         <div className="flex items-center justify-between gap-4 mb-6">
-          <h2 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#141413]">
+          <h2 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-foreground">
             Cours à la une
           </h2>
           <Link
@@ -641,7 +659,15 @@ export function HomeLanding() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {featuredCourses.map((course) => {
             const isUnavailable = course.isAvailable === false || course.status === 'Bientôt';
-            const realStats = computeCourseRealStats(course);
+            const realStats =
+              'chapters' in course
+                ? computeCourseRealStats(course)
+                : {
+                    formatLabel: course.formatLabel,
+                    lessonCount: course.lessonCount,
+                    quizCount: course.quizCount,
+                    totalDuration: course.totalDuration,
+                  };
             const metaLine = formatCourseMetaLine({
               formatLabel: realStats.formatLabel,
               lessonCount: realStats.lessonCount,
@@ -651,7 +677,7 @@ export function HomeLanding() {
               <Link
                 key={course.id}
                 href={`/cours/${course.slug}`}
-                className={`group rounded-2xl bg-white border border-[#E8E5DE] hover:border-[#141413] transition-all flex flex-col overflow-hidden ${
+                className={`group rounded-2xl bg-white border border-border hover:border-[#141413] transition-all flex flex-col overflow-hidden ${
                   isUnavailable ? 'opacity-85' : ''
                 }`}
               >
@@ -673,14 +699,14 @@ export function HomeLanding() {
                 </div>
                 <div className="p-5 flex-1 flex flex-col justify-between space-y-3">
                   <div className="space-y-1.5">
-                    <p className="text-xs text-[#6E6B65]">
+                    <p className="text-xs text-muted-foreground">
                       {course.domain} · {course.technology}
                     </p>
-                    <h3 className="text-base font-extrabold text-[#141413] leading-snug group-hover:text-[#FF5218] transition-colors">
+                    <h3 className="text-base font-extrabold text-foreground leading-snug group-hover:text-[#FF5218] transition-colors">
                       {course.title}
                     </h3>
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#6E6B65]">
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     <p className="truncate">{metaLine}</p>
                     {realStats.totalDuration && (
                       <span className="font-mono tabular-nums shrink-0">
@@ -785,10 +811,10 @@ export function HomeLanding() {
           <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF5218]">
             TARIFS
           </p>
-          <h2 className="text-2xl sm:text-[34px] font-extrabold tracking-tight text-[#141413]">
+          <h2 className="text-2xl sm:text-[34px] font-extrabold tracking-tight text-foreground">
             Commence gratuitement, passe Premium quand tu veux.
           </h2>
-          <p className="text-sm text-[#6E6B65]">
+          <p className="text-sm text-muted-foreground">
             Paiement par Wave ou Orange Money via WhatsApp. Sans engagement.
           </p>
         </div>
@@ -814,7 +840,7 @@ export function HomeLanding() {
                   className={
                     highlighted
                       ? 'relative rounded-2xl bg-[#141413] text-white border-0 ring-0 p-7 flex flex-col justify-between gap-6 shadow-none overflow-visible'
-                      : 'rounded-2xl bg-white border border-[#E8E5DE] ring-0 p-7 flex flex-col justify-between gap-6 shadow-none'
+                      : 'rounded-2xl bg-white border border-border ring-0 p-7 flex flex-col justify-between gap-6 shadow-none'
                   }
                 >
                   {badge && (
@@ -826,21 +852,21 @@ export function HomeLanding() {
                     <div>
                       <h3
                         className={`text-sm font-bold ${
-                          highlighted ? 'text-white' : 'text-[#141413]'
+                          highlighted ? 'text-white' : 'text-foreground'
                         }`}
                       >
                         {plan.name}
                       </h3>
                       <p
                         className={`text-3xl font-extrabold mt-2 tabular-nums ${
-                          highlighted ? 'text-white' : 'text-[#141413]'
+                          highlighted ? 'text-white' : 'text-foreground'
                         }`}
                       >
                         {formatFcfa(plan.priceFcfa)}{' '}
                         {plan.periodLabel && (
                           <span
                             className={`text-xs font-medium ${
-                              highlighted ? 'text-[#A6A199]' : 'text-[#6E6B65]'
+                              highlighted ? 'text-[#A6A199]' : 'text-muted-foreground'
                             }`}
                           >
                             {plan.periodLabel}
@@ -849,7 +875,7 @@ export function HomeLanding() {
                       </p>
                       <p
                         className={`text-xs mt-1 ${
-                          highlighted ? 'text-[#A6A199]' : 'text-[#6E6B65]'
+                          highlighted ? 'text-[#A6A199]' : 'text-muted-foreground'
                         }`}
                       >
                         {plan.description}
@@ -863,7 +889,7 @@ export function HomeLanding() {
                       >
                         {plan.features.map((feature) => (
                           <li key={feature} className="flex items-start gap-2">
-                            <span className={highlighted ? 'text-[#FF5218]' : 'text-[#141413]'}>
+                            <span className={highlighted ? 'text-[#FF5218]' : 'text-foreground'}>
                               •
                             </span>
                             <span>{feature}</span>
@@ -878,7 +904,7 @@ export function HomeLanding() {
                     render={<Link href={href} />}
                     className={
                       isFree
-                        ? 'w-full h-11 rounded-xl border-[#D8D4CC] hover:bg-[#FAF8F5] text-sm font-bold text-[#141413]'
+                        ? 'w-full h-11 rounded-xl border-input hover:bg-background text-sm font-bold text-foreground'
                         : highlighted
                           ? 'w-full h-11 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-sm font-bold text-white'
                           : 'w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-sm font-bold text-white'
@@ -891,7 +917,7 @@ export function HomeLanding() {
             })}
         </div>
 
-        <p className="text-center text-xs text-[#6E6B65] mt-8">
+        <p className="text-center text-xs text-muted-foreground mt-8">
           Besoin d&apos;un seul cours ? Achète-le à vie, PDF et code source compris. Étudiant à
           l&apos;UNCHK ?{' '}
           <Link
@@ -915,7 +941,7 @@ export function HomeLanding() {
             className="hidden sm:block absolute -right-10 -top-12 w-56 h-56 rounded-full bg-[#E6430C]/50 pointer-events-none"
             aria-hidden="true"
           />
-          <h2 className="relative z-10 text-2xl sm:text-3xl font-extrabold text-[#141413] tracking-tight leading-tight max-w-md">
+          <h2 className="relative z-10 text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight leading-tight max-w-md">
             Ton déclic commence aujourd&apos;hui.
           </h2>
           <Button
@@ -928,5 +954,6 @@ export function HomeLanding() {
         </div>
       </section>
     </div>
+    </MotionConfig>
   );
 }

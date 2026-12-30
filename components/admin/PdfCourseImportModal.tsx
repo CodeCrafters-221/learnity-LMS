@@ -36,7 +36,7 @@ export function PdfCourseImportModal({
       variant="outline"
       className={
         triggerClassName ??
-        'px-4 h-10 rounded-xl border-[#141413] bg-white hover:bg-[#FAF8F5] text-[#141413] hover:text-[#141413] text-xs font-bold gap-1.5 inline-flex items-center cursor-pointer'
+        'px-4 h-10 rounded-xl border-[#141413] bg-white hover:bg-background text-foreground hover:text-foreground text-xs font-bold gap-1.5 inline-flex items-center cursor-pointer'
       }
       render={<Link href={href} />}
     >

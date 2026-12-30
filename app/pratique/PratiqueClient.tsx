@@ -109,10 +109,10 @@ export default function PratiquePage() {
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
               Laboratoire interactif · Monaco IDE
             </p>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#141413] mt-0.5">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground mt-0.5">
               Exercices & Défis de code
             </h1>
-            <p className="text-xs sm:text-sm text-[#6E6B65] mt-1">
+            <p className="text-xs sm:text-sm text-muted-foreground mt-1">
               Écris du HTML, CSS, JavaScript, TypeScript, React et Next.js, exécute dans une sandbox isolée, ouvre dans CodeSandbox et valide avec nos tests automatisés.
             </p>
           </div>
@@ -124,7 +124,7 @@ export default function PratiquePage() {
               render={
                 <Link
                   href="/projets"
-                  className="h-10 px-4 rounded-xl border-[#E8E5DE] bg-white text-xs font-bold text-[#141413] whitespace-nowrap"
+                  className="h-10 px-4 rounded-xl border-border bg-white text-xs font-bold text-foreground whitespace-nowrap"
                 />
               }
             >
@@ -147,32 +147,32 @@ export default function PratiquePage() {
 
         {/* Summary Metrics */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-4 sm:p-5 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 EXERCICES VALIDÉS
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {passedExercisesCount} / {exercises.length}
               </p>
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-4 sm:p-5 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 DÉFIS RÉSOLUS
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {passedChallengesCount} / {challenges.length}
               </p>
             </CardContent>
           </Card>
-          <Card className="rounded-2xl border border-[#E8E5DE] ring-0 py-0 shadow-none">
+          <Card className="rounded-2xl border border-border ring-0 py-0 shadow-none">
             <CardContent className="p-4 sm:p-5 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6B65]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 SOUMISSIONS ENREGISTRÉES
               </p>
-              <p className="text-2xl font-extrabold text-[#141413] tabular-nums">
+              <p className="text-2xl font-extrabold text-foreground tabular-nums">
                 {submissions.length}
               </p>
             </CardContent>
@@ -187,17 +187,17 @@ export default function PratiquePage() {
               if (v === 'exercices' || v === 'defis') setSectionTab(v);
             }}
           >
-            <TabsList className="inline-flex !h-10 items-center gap-1 p-1 rounded-xl bg-[#EFECE6]">
+            <TabsList className="inline-flex !h-10 items-center gap-1 p-1 rounded-xl bg-muted">
               <TabsTrigger
                 value="exercices"
-                className="px-4 py-1.5 rounded-lg text-xs font-bold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] cursor-pointer"
+                className="px-4 py-1.5 rounded-lg text-xs font-bold text-muted-foreground data-active:bg-white data-active:text-[#141413] cursor-pointer"
               >
                 <Code2 className="w-3.5 h-3.5 mr-1.5" />
                 Exercices guidés ({exercises.length})
               </TabsTrigger>
               <TabsTrigger
                 value="defis"
-                className="px-4 py-1.5 rounded-lg text-xs font-bold text-[#6E6B65] data-active:bg-white data-active:text-[#141413] cursor-pointer"
+                className="px-4 py-1.5 rounded-lg text-xs font-bold text-muted-foreground data-active:bg-white data-active:text-[#141413] cursor-pointer"
               >
                 <Flame className="w-3.5 h-3.5 mr-1.5" />
                 Défis de code ({challenges.length})
@@ -218,7 +218,7 @@ export default function PratiquePage() {
             >
               <SelectTrigger
                 aria-label="Filtrer par langage"
-                className="w-40 !h-9 px-3 rounded-xl border-[#E8E5DE] bg-white text-xs font-semibold text-[#141413]"
+                className="w-40 !h-9 px-3 rounded-xl border-border bg-white text-xs font-semibold text-foreground"
               >
                 <SelectValue>
                   {langFilter === 'tous'
@@ -236,7 +236,7 @@ export default function PratiquePage() {
                               : 'TypeScript'}
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+              <SelectContent className="rounded-xl border-border bg-white">
                 <SelectItem value="tous" className="text-xs">Tous les langages</SelectItem>
                 <SelectItem value="react" className="text-xs">React</SelectItem>
                 <SelectItem value="nextjs" className="text-xs">Next.js</SelectItem>
@@ -255,13 +255,13 @@ export default function PratiquePage() {
             >
               <SelectTrigger
                 aria-label="Filtrer par difficulté"
-                className="w-36 !h-9 px-3 rounded-xl border-[#E8E5DE] bg-white text-xs font-semibold text-[#141413]"
+                className="w-36 !h-9 px-3 rounded-xl border-border bg-white text-xs font-semibold text-foreground"
               >
                 <SelectValue>
                   {diffFilter === 'tous' ? 'Tous niveaux' : diffFilter}
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent className="rounded-xl border-[#E8E5DE] bg-white">
+              <SelectContent className="rounded-xl border-border bg-white">
                 <SelectItem value="tous" className="text-xs">Tous niveaux</SelectItem>
                 <SelectItem value="Débutant" className="text-xs">Débutant</SelectItem>
                 <SelectItem value="Intermédiaire" className="text-xs">Intermédiaire</SelectItem>
@@ -280,12 +280,12 @@ export default function PratiquePage() {
               return (
                 <Card
                   key={ex.id}
-                  className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none hover:border-[#D4CFC4] transition-colors"
+                  className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none hover:border-[#D4CFC4] transition-colors"
                 >
                   <CardContent className="p-5 flex flex-col justify-between h-full gap-4">
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#6E6B65]">
+                        <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-muted-foreground">
                           {ex.category} · {ex.difficulty}
                         </span>
                         {done ? (
@@ -300,16 +300,16 @@ export default function PratiquePage() {
                         )}
                       </div>
 
-                      <h2 className="text-base font-extrabold text-[#141413]">
+                      <h2 className="text-base font-extrabold text-foreground">
                         {ex.title}
                       </h2>
-                      <p className="text-xs text-[#6E6B65] leading-relaxed">
+                      <p className="text-xs text-muted-foreground leading-relaxed">
                         {ex.description}
                       </p>
                       {linkedCourse && (
                         <Link
                           href={`/cours/${linkedCourse.slug}`}
-                          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#3D3B37] hover:text-[#FF5218] bg-[#FAF8F5] border border-[#E8E5DE] hover:border-[#FF5218]/40 rounded-lg px-2.5 py-1 transition-colors"
+                          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#3D3B37] hover:text-[#FF5218] bg-background border border-border hover:border-[#FF5218]/40 rounded-lg px-2.5 py-1 transition-colors"
                         >
                           <BookOpen className="w-3 h-3 text-[#FF5218]" />
                           <span className="truncate max-w-[260px]">
@@ -319,8 +319,8 @@ export default function PratiquePage() {
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between pt-3 border-t border-[#F1EFEA]">
-                      <span className="text-xs font-mono text-[#6E6B65] tabular-nums">
+                    <div className="flex items-center justify-between pt-3 border-t border-border">
+                      <span className="text-xs font-mono text-muted-foreground tabular-nums">
                         {ex.tests.length} tests · ~{ex.durationMinutes} min
                       </span>
                       <Button
@@ -348,12 +348,12 @@ export default function PratiquePage() {
               return (
                 <Card
                   key={ch.id}
-                  className="rounded-2xl border border-[#E8E5DE] bg-white ring-0 py-0 shadow-none hover:border-[#D4CFC4] transition-colors"
+                  className="rounded-2xl border border-border bg-white ring-0 py-0 shadow-none hover:border-[#D4CFC4] transition-colors"
                 >
                   <CardContent className="p-5 flex flex-col justify-between h-full gap-4">
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#6E6B65] inline-flex items-center gap-1.5">
+                        <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-muted-foreground inline-flex items-center gap-1.5">
                           <TerminalSquare className="w-3.5 h-3.5 text-[#FF5218]" />
                           {ch.primaryLanguage.toUpperCase()} · {ch.difficulty}
                         </span>
@@ -369,16 +369,16 @@ export default function PratiquePage() {
                         )}
                       </div>
 
-                      <h2 className="text-base font-extrabold text-[#141413]">
+                      <h2 className="text-base font-extrabold text-foreground">
                         {ch.title}
                       </h2>
-                      <p className="text-xs text-[#6E6B65] leading-relaxed">
+                      <p className="text-xs text-muted-foreground leading-relaxed">
                         {ch.description}
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-between pt-3 border-t border-[#F1EFEA]">
-                      <span className="text-xs font-mono text-[#6E6B65] tabular-nums">
+                    <div className="flex items-center justify-between pt-3 border-t border-border">
+                      <span className="text-xs font-mono text-muted-foreground tabular-nums">
                         {ch.tests.length} tests · ~{ch.estimatedMinutes} min
                       </span>
                       <Button
