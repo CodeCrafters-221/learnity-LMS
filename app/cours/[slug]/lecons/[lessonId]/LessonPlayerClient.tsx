@@ -18,13 +18,29 @@ import {
   Play,
   Sparkles,
 } from 'lucide-react';
-import { AiRichResponse } from '@/components/ai/AiRichResponse';
+import dynamic from 'next/dynamic';
 import { LessonBlocksRenderer } from '@/components/course/LessonBlocksRenderer';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { CodeBlock } from '@/components/shared/CodeBlock';
-import { ExerciseIllustration } from '@/components/shared/ExerciseIllustration';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
-import { VideoPlayer } from '@/components/shared/VideoPlayer';
+
+const AiRichResponse = dynamic(
+  () => import('@/components/ai/AiRichResponse').then((m) => m.AiRichResponse),
+  { ssr: false }
+);
+const ExerciseIllustration = dynamic(
+  () => import('@/components/shared/ExerciseIllustration').then((m) => m.ExerciseIllustration),
+  { ssr: false }
+);
+const VideoPlayer = dynamic(
+  () => import('@/components/shared/VideoPlayer').then((m) => m.VideoPlayer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="aspect-video w-full rounded-2xl bg-muted animate-pulse" />
+    ),
+  }
+);
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { useAppState } from '@/components/providers/AppProvider';

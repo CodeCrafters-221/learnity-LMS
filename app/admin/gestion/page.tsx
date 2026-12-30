@@ -24,13 +24,36 @@ import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
+import dynamic from 'next/dynamic';
 import { AdminPagination } from '@/components/admin/AdminPagination';
-import { BlogPanel } from '@/components/admin/BlogPanel';
-import { CategoriesPanel } from '@/components/admin/CategoriesPanel';
-import { CommunityPanel } from '@/components/admin/CommunityPanel';
-import { LearnersPanel } from '@/components/admin/LearnersPanel';
-import { ModerationPanel } from '@/components/admin/ModerationPanel';
 import { AdminShell } from '@/components/layout/AdminShell';
+
+const panelFallback = () => (
+  <div className="rounded-2xl border border-border bg-card p-8 text-center text-xs text-muted-foreground animate-pulse">
+    Chargement du module…
+  </div>
+);
+
+const BlogPanel = dynamic(
+  () => import('@/components/admin/BlogPanel').then((m) => m.BlogPanel),
+  { ssr: false, loading: panelFallback }
+);
+const CategoriesPanel = dynamic(
+  () => import('@/components/admin/CategoriesPanel').then((m) => m.CategoriesPanel),
+  { ssr: false, loading: panelFallback }
+);
+const CommunityPanel = dynamic(
+  () => import('@/components/admin/CommunityPanel').then((m) => m.CommunityPanel),
+  { ssr: false, loading: panelFallback }
+);
+const LearnersPanel = dynamic(
+  () => import('@/components/admin/LearnersPanel').then((m) => m.LearnersPanel),
+  { ssr: false, loading: panelFallback }
+);
+const ModerationPanel = dynamic(
+  () => import('@/components/admin/ModerationPanel').then((m) => m.ModerationPanel),
+  { ssr: false, loading: panelFallback }
+);
 import { downloadPaymentReceiptPdf } from '@/lib/client/receipt-pdf';
 import { type ClientQuiz, useAppState } from '@/components/providers/AppProvider';
 import type { PlatformRole } from '@/lib/core/rbac';

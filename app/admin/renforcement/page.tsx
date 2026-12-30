@@ -19,10 +19,18 @@ import {
   Trash2,
   Video,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { AdminShell } from '@/components/layout/AdminShell';
-import { PdfCourseImportModal } from '@/components/admin/PdfCourseImportModal';
-import { VideoSourceInput } from '@/components/admin/VideoSourceInput';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+
+const PdfCourseImportModal = dynamic(
+  () => import('@/components/admin/PdfCourseImportModal').then((m) => m.PdfCourseImportModal),
+  { ssr: false }
+);
+const VideoSourceInput = dynamic(
+  () => import('@/components/admin/VideoSourceInput').then((m) => m.VideoSourceInput),
+  { ssr: false }
+);
 import { useAppState } from '@/components/providers/AppProvider';
 import {
   computeSessionPhase,
