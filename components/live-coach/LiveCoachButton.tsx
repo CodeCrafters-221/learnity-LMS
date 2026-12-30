@@ -24,13 +24,20 @@ import {
   type LiveSessionQueued,
   type LiveSessionResponse,
 } from '@/lib/live/types';
-import { LiveSessionPanel } from './LiveSessionPanel';
+import {
+  LiveSessionPanel,
+  type LiveSessionControls,
+  type LiveSessionStatusSnapshot,
+} from './LiveSessionPanel';
 
 export interface LiveCoachButtonProps {
   context?: LiveSessionContext;
   defaultLanguage?: 'fr' | 'en';
   variant?: 'default' | 'compact';
   className?: string;
+  onSessionStateChange?: (active: boolean) => void;
+  controlsRef?: React.MutableRefObject<LiveSessionControls | null>;
+  onLiveStatusChange?: (status: LiveSessionStatusSnapshot | null) => void;
 }
 
 export function LiveCoachButton({
@@ -38,6 +45,9 @@ export function LiveCoachButton({
   defaultLanguage = 'fr',
   variant = 'default',
   className = '',
+  onSessionStateChange,
+  controlsRef,
+  onLiveStatusChange,
 }: LiveCoachButtonProps) {
   const [optInDuplex, setOptInDuplex] = useState<boolean>(false);
   const [language, setLanguage] = useState<'fr' | 'en'>(defaultLanguage);
@@ -50,6 +60,11 @@ export function LiveCoachButton({
   useEffect(() => {
     queuedIdRef.current = queuedState?.queueId ?? null;
   }, [queuedState?.queueId]);
+
+  const isSessionActive = Boolean(activeSession || queuedState);
+  useEffect(() => {
+    onSessionStateChange?.(isSessionActive);
+  }, [isSessionActive, onSessionStateChange]);
 
   const refreshDailyQuota = useCallback(async () => {
     try {
@@ -231,6 +246,8 @@ export function LiveCoachButton({
           session={activeSession}
           context={context}
           variant={variant}
+          controlsRef={controlsRef}
+          onLiveStatusChange={onLiveStatusChange}
           onSessionReplace={(next) => {
             setDailyQuota(next.dailyQuota);
             setActiveSession(next);

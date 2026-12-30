@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, type ReactNode } from 'react';
-import { Bot, ChevronRight, X } from 'lucide-react';
+import { Bot, ChevronRight, PanelLeft, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export interface LabMissionModalProps {
   open: boolean;
   onClose: () => void;
   onOpenAiTutor: () => void;
+  onDockToSidebar?: () => void;
   badgeLabel?: string;
   subtitle?: string;
   title: string;
@@ -22,6 +23,7 @@ export function LabMissionModal({
   open,
   onClose,
   onOpenAiTutor,
+  onDockToSidebar,
   badgeLabel = 'Mission',
   subtitle,
   title,
@@ -99,18 +101,34 @@ export function LabMissionModal({
         </div>
 
         {/* Modal Footer */}
-        <div className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-[#262522] bg-[#141413] flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onOpenAiTutor();
-            }}
-            className="px-3 h-9 rounded-xl bg-[#22201D] border border-[#2F2D28] hover:border-[#4A4740] text-xs font-semibold text-[#D8D3C9] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <Bot className="w-3.5 h-3.5 text-[#FF9B76]" />
-            Ouvrir le Tuteur IA
-          </button>
+        <div className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-[#262522] bg-[#141413] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenAiTutor();
+              }}
+              className="px-3 h-9 rounded-xl bg-[#22201D] border border-[#2F2D28] hover:border-[#4A4740] text-xs font-semibold text-[#D8D3C9] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Bot className="w-3.5 h-3.5 text-[#FF9B76]" />
+              Ouvrir le Tuteur IA
+            </button>
+            {onDockToSidebar && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onDockToSidebar();
+                }}
+                className="px-3 h-9 rounded-xl bg-[#22201D] border border-[#2F2D28] hover:border-[#FF5218]/50 text-xs font-semibold text-[#D8D3C9] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                title="Garder les consignes affichées à côté de l'éditeur"
+              >
+                <PanelLeft className="w-3.5 h-3.5 text-[#FF5218]" />
+                Épingler à côté du code
+              </button>
+            )}
+          </div>
           <Button
             type="button"
             onClick={onClose}

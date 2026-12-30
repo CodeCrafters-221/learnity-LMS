@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
+import { Check, Plus, RotateCcw, Sparkles, Trash2, Wand2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { CourseWorkspaceFile, WorkspaceFileLanguage } from '@/lib/core/lab-types';
 
@@ -26,6 +26,7 @@ interface CoursePracticeFileTabsProps {
   onDeleteFile: (path: string) => void;
   onCreateFile: (name: string) => { ok: boolean; error?: string; createdPath?: string };
   onAskAiHint: () => void;
+  onFormatCode?: () => void;
   onRestore: () => void;
 }
 
@@ -40,6 +41,7 @@ export function CoursePracticeFileTabs({
   onDeleteFile,
   onCreateFile,
   onAskAiHint,
+  onFormatCode,
   onRestore,
 }: CoursePracticeFileTabsProps) {
   const [creatingFile, setCreatingFile] = useState(false);
@@ -167,6 +169,17 @@ export function CoursePracticeFileTabs({
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
+        {onFormatCode && (
+          <button
+            type="button"
+            onClick={onFormatCode}
+            className="h-7 px-2 rounded-lg text-[11px] font-semibold text-[#C7C2B8] hover:text-white hover:bg-[#262522] inline-flex items-center gap-1 cursor-pointer transition-colors"
+            title="Formater le fichier (Shift+Alt+F)"
+          >
+            <Wand2 className="w-3 h-3" />
+            <span className="hidden md:inline">Formater</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={onAskAiHint}

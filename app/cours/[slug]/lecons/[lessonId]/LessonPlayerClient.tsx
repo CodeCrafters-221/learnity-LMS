@@ -126,7 +126,13 @@ export default function LessonPlayerPage() {
 
   const [tab, setTab] = useState<'resume' | 'ressources' | 'questions' | 'programme'>('resume');
   const [showLiveCoach, setShowLiveCoach] = useState(false);
+  const [liveCoachMounted, setLiveCoachMounted] = useState(false);
+  const [liveCoachActive, setLiveCoachActive] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState('');
+
+  useEffect(() => {
+    if (showLiveCoach) setLiveCoachMounted(true);
+  }, [showLiveCoach]);
   const [resyncDoneKey, setResyncDoneKey] = useState<string | null>(null);
   const resyncStartedKeyRef = useRef<string | null>(null);
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
@@ -935,18 +941,31 @@ export default function LessonPlayerPage() {
                     variant="outline"
                     onClick={() => setShowLiveCoach((prev) => !prev)}
                     className={`px-4 h-10 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                      showLiveCoach
+                      showLiveCoach || liveCoachActive
                         ? 'border-[#FF5218] bg-[#FF5218]/10 text-[#FF5218] hover:bg-[#FF5218]/15'
                         : 'border-input bg-white hover:border-[#FF5218] text-foreground'
                     }`}
                   >
                     <Headphones className="w-3.5 h-3.5 text-[#FF5218]" />
-                    <span>Coach Vocal Live</span>
+                    {liveCoachActive && (
+                      <span
+                        className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"
+                        aria-label="Session vocale active"
+                      />
+                    )}
+                    <span>{liveCoachActive && !showLiveCoach ? 'Coach Vocal (actif)' : 'Coach Vocal Live'}</span>
                   </Button>
                 </div>
 
-                {showLiveCoach && (
-                  <div className="rounded-2xl border border-[#FF5218]/30 bg-card p-4 space-y-3">
+                {liveCoachMounted && (
+                  <div
+                    aria-hidden={!showLiveCoach}
+                    className={
+                      showLiveCoach
+                        ? 'rounded-2xl border border-[#FF5218]/30 bg-card p-4 space-y-3'
+                        : 'hidden'
+                    }
+                  >
                     <div className="space-y-0.5">
                       <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
                         Accompagnement en direct · Exclusivité Learnity
@@ -964,6 +983,7 @@ export default function LessonPlayerPage() {
                           lessonId: currentLesson.id,
                           title: `${course.title} · ${currentLesson.title}`,
                         }}
+                        onSessionStateChange={setLiveCoachActive}
                       />
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/50 px-3.5 py-2.5 text-xs">

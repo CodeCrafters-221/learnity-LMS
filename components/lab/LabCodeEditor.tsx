@@ -29,6 +29,7 @@ interface LabCodeEditorProps {
   changedLines?: number[];
   fontSize?: number;
   readOnly?: boolean;
+  formatSignal?: number;
   onChange: (value: string) => void;
 }
 
@@ -39,6 +40,7 @@ export function LabCodeEditor({
   changedLines = [],
   fontSize = 13.5,
   readOnly = false,
+  formatSignal = 0,
   onChange,
 }: LabCodeEditorProps) {
   const [monacoMounted, setMonacoMounted] = useState(false);
@@ -201,6 +203,13 @@ export function LabCodeEditor({
     },
     []
   );
+
+  useEffect(() => {
+    if (formatSignal <= 0 || !monacoMounted) return;
+    const editor = editorRef.current;
+    if (!editor) return;
+    void editor.getAction('editor.action.formatDocument')?.run();
+  }, [formatSignal, monacoMounted]);
 
   useEffect(() => {
     return () => {

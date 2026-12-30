@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -19,8 +19,15 @@ import {
 } from 'lucide-react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
+import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { LabCodeEditor } from '@/components/lab/LabCodeEditor';
 import { DynamicLabAiTutorPanel as LabAiTutorPanel } from '@/components/lab/studio-shared';
+import type { LabDrawerTab } from '@/components/lab/LabAiTutorPanel';
+import { LabFloatingVoicePill } from '@/components/lab/LabFloatingVoicePill';
+import type {
+  LiveSessionControls,
+  LiveSessionStatusSnapshot,
+} from '@/components/live-coach';
 import {
   LabLayoutSwitcher,
   readStoredLabLayout,
@@ -116,7 +123,17 @@ export function CoursePracticeStudio({
   const [viewportMode, setViewportMode] = useState<'desktop' | 'mobile'>('desktop');
   const [guideModalOpen, setGuideModalOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMounted, setDrawerMounted] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<LabDrawerTab>('tutor');
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [liveStatus, setLiveStatus] = useState<LiveSessionStatusSnapshot | null>(null);
+  const voiceControlsRef = useRef<LiveSessionControls | null>(null);
+  const [formatSignal, setFormatSignal] = useState(0);
   const [layoutPreset, setLayoutPreset] = useState<LabLayoutPreset>('guided');
+
+  useEffect(() => {
+    if (drawerOpen) setDrawerMounted(true);
+  }, [drawerOpen]);
 
   useEffect(() => {
     const saved = readStoredLabLayout();
@@ -210,8 +227,16 @@ export function CoursePracticeStudio({
 
   const channelId = useMemo(() => `learnity-course-studio-${course.slug}`, [course.slug]);
 
+  const isInitialPreviewRef = useRef(true);
   useEffect(() => {
-    const timer = window.setTimeout(() => setPreviewFiles(workspace.files), 360);
+    if (isInitialPreviewRef.current) {
+      isInitialPreviewRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setLogs([]);
+      setPreviewFiles(workspace.files);
+    }, 360);
     return () => window.clearTimeout(timer);
   }, [workspace.files]);
 
@@ -226,9 +251,14 @@ export function CoursePracticeStudio({
       } | null;
       if (!data || data.channel !== channelId) return;
       if (data.type === 'console') {
+        const timestamp = new Date().toLocaleTimeString('fr-FR', { hour12: false });
         setLogs((prev) => [
           ...prev.slice(-59),
-          { level: data.level ?? 'log', text: String(data.text ?? '') },
+          {
+            level: data.level ?? 'log',
+            text: String(data.text ?? ''),
+            timestamp,
+          },
         ]);
       } else if (data.type === 'navigate' && data.path) {
         setPreviewEntryPath(data.path);
@@ -323,6 +353,7 @@ export function CoursePracticeStudio({
       const effectiveHintLevel: 1 | 2 | 3 = requestedHintLevel ?? hintLevel;
       setAiLoading(true);
       setGuideModalOpen(false);
+      setDrawerTab('tutor');
       setDrawerOpen(true);
       if (layoutPreset === 'result') setLayoutPreset('guided');
       try {
@@ -369,6 +400,7 @@ export function CoursePracticeStudio({
   ).includes(currentLesson.id);
 
   const handleCompleteExercise = async () => {
+    handleRun();
     setCompleting(true);
     try {
       void flushSave();
@@ -388,11 +420,27 @@ export function CoursePracticeStudio({
 
   const toggleAiPanel = () => {
     setDrawerOpen((prev) => {
+      if (prev && drawerTab !== 'tutor') {
+        setDrawerTab('tutor');
+        return true;
+      }
       const next = !prev;
-      if (next && layoutPreset === 'result') setLayoutPreset('guided');
+      if (next) {
+        setDrawerTab('tutor');
+        if (layoutPreset === 'result') setLayoutPreset('guided');
+      }
       return next;
     });
   };
+
+  const handleShareCodeWithVoice = useCallback(() => {
+    voiceControlsRef.current?.sendCodeContext({
+      fileName: activeFile.path,
+      language: activeFile.language,
+      code: activeFile.content,
+      errorMessage: logs.findLast((l) => l.level === 'error')?.text,
+    });
+  }, [activeFile.path, activeFile.language, activeFile.content, logs]);
 
   const saveDotColor =
     saveStatus === 'saved'
@@ -496,14 +544,22 @@ export function CoursePracticeStudio({
             type="button"
             onClick={toggleAiPanel}
             className={`px-2.5 h-8 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
-              drawerOpen
+              drawerOpen || voiceActive
                 ? 'bg-[#FF5218]/20 text-[#FF9B76] border-[#FF5218]/50'
                 : 'bg-[#1F1E1B] text-[#C7C2B8] border-[#2F2D28] hover:text-white'
             }`}
-            title="Ouvrir le Tuteur IA"
+            title={voiceActive ? 'Coach Vocal Live actif — ouvrir le panneau' : 'Ouvrir le Tuteur IA'}
           >
             <Bot className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Tuteur IA</span>
+            {voiceActive && (
+              <span
+                className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"
+                aria-label="Mode vocal actif"
+              />
+            )}
+            <span className="hidden xl:inline">
+              {voiceActive && !drawerOpen ? 'Vocal actif' : 'Tuteur IA'}
+            </span>
           </button>
 
           <button
@@ -660,6 +716,12 @@ export function CoursePracticeStudio({
             onToggleStep={toggleStepCheckpoint}
             onClose={() => setGuideModalOpen(false)}
             onOpenAiTutor={() => {
+              setDrawerTab('tutor');
+              setDrawerOpen(true);
+              if (layoutPreset === 'result') setLayoutPreset('guided');
+            }}
+            onDockToSidebar={() => {
+              setDrawerTab('mission');
               setDrawerOpen(true);
               if (layoutPreset === 'result') setLayoutPreset('guided');
             }}
@@ -671,7 +733,7 @@ export function CoursePracticeStudio({
           />
         )}
 
-        {drawerOpen && (
+        {drawerMounted && (
           <LabAiTutorPanel
             open={drawerOpen}
             onClose={() => setDrawerOpen(false)}
@@ -681,6 +743,85 @@ export function CoursePracticeStudio({
             unlockedHints={unlockedHints}
             feedback={aiFeedback}
             loadingLabel="Analyse de ton fichier…"
+            liveContext={{
+              surface: 'lab',
+              courseId: course.id,
+              lessonId: currentLesson.id,
+              title: `${course.title} · ${currentLesson.title}`,
+            }}
+            onVoiceActiveChange={setVoiceActive}
+            voiceControlsRef={voiceControlsRef}
+            onLiveStatusChange={setLiveStatus}
+            voiceActive={voiceActive}
+            onShareCodeWithVoice={handleShareCodeWithVoice}
+            activeTab={drawerTab}
+            onTabChange={setDrawerTab}
+            missionContent={
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-xl bg-[#201F1C] border border-[#2F2D28]">
+                  <AiRichResponse
+                    variant="dark"
+                    content={missionSourceText}
+                    className="text-xs leading-relaxed"
+                  />
+                </div>
+                {atelier?.steps && atelier.steps.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#9C968B]">
+                      <span>Étapes à valider</span>
+                      <span className="font-mono text-[#EAE5DC]">
+                        {completedStepsCount}/{totalSteps}
+                      </span>
+                    </div>
+                    <ol className="space-y-1.5">
+                      {atelier.steps.map((step) => {
+                        const isChecked = checkedSteps.includes(step.number);
+                        return (
+                          <li
+                            key={step.number}
+                            className={`rounded-xl border p-2.5 transition-colors ${
+                              isChecked
+                                ? 'bg-emerald-500/10 border-emerald-500/35'
+                                : 'bg-[#201F1C] border-[#2F2D28]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => toggleStepCheckpoint(step.number)}
+                              className="w-full text-left flex items-start gap-2 cursor-pointer"
+                            >
+                              <span
+                                className={`mt-0.5 w-4 h-4 rounded border inline-flex items-center justify-center shrink-0 text-[10px] font-mono ${
+                                  isChecked
+                                    ? 'bg-emerald-500 border-emerald-500 text-white'
+                                    : 'bg-[#181715] border-[#3B3832] text-[#9C968B]'
+                                }`}
+                              >
+                                {isChecked ? <Check className="w-2.5 h-2.5" /> : step.number}
+                              </span>
+                              <span className="min-w-0 flex-1 space-y-1">
+                                <span
+                                  className={`block text-[11px] font-bold ${
+                                    isChecked ? 'text-emerald-200 line-through' : 'text-[#FAF8F5]'
+                                  }`}
+                                >
+                                  {step.label}
+                                </span>
+                                <AiRichResponse
+                                  variant="dark"
+                                  content={step.content}
+                                  className="text-[11px]"
+                                />
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </div>
+                )}
+              </div>
+            }
             onRequestHint={(lvl) => void handleAskAi('hint', undefined, lvl)}
             onExplainError={() =>
               void handleAskAi(
@@ -714,6 +855,7 @@ export function CoursePracticeStudio({
             onDeleteFile={deleteFile}
             onCreateFile={createFile}
             onAskAiHint={() => void handleAskAi('hint')}
+            onFormatCode={() => setFormatSignal((n) => n + 1)}
             onRestore={handleRestore}
           />
 
@@ -722,6 +864,7 @@ export function CoursePracticeStudio({
               path={`course/${course.slug}/${activeFile.path}`}
               language={activeFile.language}
               value={activeFile.content}
+              formatSignal={formatSignal}
               onChange={updateActiveFileContent}
             />
           </div>
@@ -742,11 +885,25 @@ export function CoursePracticeStudio({
           runNonce={runNonce}
           srcDoc={srcDoc}
           logs={logs}
+          onClearLogs={() => setLogs([])}
           aiLoading={aiLoading}
           onExplainError={(errorText) => void handleAskAi('explain_error', errorText)}
           onOpenInCodeSandbox={handleOpenInCodeSandbox}
         />
       </div>
+
+      <LabFloatingVoicePill
+        visible={voiceActive && !drawerOpen}
+        status={liveStatus}
+        onToggleMic={() => voiceControlsRef.current?.toggleMic()}
+        onShareCode={handleShareCodeWithVoice}
+        onExpand={() => {
+          setDrawerTab('tutor');
+          setDrawerOpen(true);
+          if (layoutPreset === 'result') setLayoutPreset('guided');
+        }}
+        onEndSession={() => voiceControlsRef.current?.endSession()}
+      />
 
       <CoursePracticeSnippetBar
         snippets={sectionSnippets}
