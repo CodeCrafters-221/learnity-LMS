@@ -18,4 +18,12 @@ crons.interval(
   internal.actions.payments.reconcilePendingPayments
 );
 
+// Every 2 minutes: evict expired Gemini Live Duplex leases & stale queue entries
+// so disconnected tabs never leak concurrency slots.
+crons.interval(
+  'live duplex lease cleanup',
+  { minutes: 2 },
+  internal.liveScheduler.cleanupExpired
+);
+
 export default crons;

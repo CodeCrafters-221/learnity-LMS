@@ -2,6 +2,7 @@
 
 import { Bot, Lightbulb, Loader2, Sparkles, X } from 'lucide-react';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
+import { LiveCoachButton } from '@/components/live-coach';
 import { Button } from '@/components/ui/button';
 
 export interface LabAiTutorPanelProps {
@@ -115,6 +116,8 @@ export function LabAiTutorPanel({
             Expliquer
           </Button>
         </div>
+
+        <LiveCoachButton variant="compact" context={{ surface: 'lab' }} />
 
         {loading && (
           <div className="p-4 rounded-xl bg-[#22201D] border border-[#2F2D28] flex items-center gap-2 text-[#B8B3AA]">

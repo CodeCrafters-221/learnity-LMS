@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
+import { LiveCoachButton } from '@/components/live-coach';
 import { useAppState } from '@/components/providers/AppProvider';
 import type {
   AiConversation,
@@ -310,6 +311,16 @@ export function AiTutorWorkspace({
           </Button>
         </div>
       </div>
+
+      {/* Opt-in Live Audio/Video Coach (gemini-live-duplex-1 with queue + gemini-live-1 fallback) */}
+      <LiveCoachButton
+        context={{
+          surface: 'tutor',
+          courseId: effectiveCourseId || undefined,
+          lessonId: effectiveLessonId || undefined,
+          title: selectedCourse?.title,
+        }}
+      />
 
       {/* Collapsible Tutor Preferences */}
       {showPrefs && prefs && (
