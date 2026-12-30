@@ -954,6 +954,8 @@ export default defineSchema({
       v.literal('project_done'),
       v.literal('challenge_done'),
       v.literal('community_contribution'),
+      v.literal('daily_quest'),
+      v.literal('boss_defeated'),
       v.literal('admin_bonus')
     ),
     targetId: v.string(),
@@ -1485,4 +1487,18 @@ export default defineSchema({
     updatedAt: v.number(),
     updatedBy: v.string(),
   }).index('by_key', ['key']),
+
+  // 62. userGamification (Smart gamification: benevolent streaks, shields, daily quests & defeated bosses)
+  userGamification: defineTable({
+    userId: v.id('users'),
+    currentStreak: v.number(),
+    longestStreak: v.number(),
+    lastActiveDate: v.optional(v.string()),
+    activeDates: v.array(v.string()),
+    shieldedDates: v.array(v.string()),
+    streakShields: v.number(),
+    claimedQuestKeys: v.array(v.string()),
+    defeatedBossQuizIds: v.array(v.string()),
+    updatedAt: v.number(),
+  }).index('by_user', ['userId']),
 });

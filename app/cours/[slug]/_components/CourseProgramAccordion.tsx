@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Lock, Play } from 'lucide-react';
+import { Compass, List, Lock, Play, Swords } from 'lucide-react';
 import type { CourseProgramChapter } from '@/lib/server/course-page';
+import { CourseJourneyMap } from '@/components/gamification/CourseJourneyMap';
 import {
   Accordion,
   AccordionContent,
@@ -32,6 +33,7 @@ export function CourseProgramAccordion({
   const [openChapters, setOpenChapters] = useState<string[]>(
     chapters.map((ch) => ch.id)
   );
+  const [viewMode, setViewMode] = useState<'list' | 'journey'>('list');
 
   const isCourseBlocked = courseStatus === 'Bientôt' || !isCourseAvailable;
   const allExpanded = chapters.length > 0 && openChapters.length === chapters.length;
@@ -41,7 +43,7 @@ export function CourseProgramAccordion({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <h2 className="text-xl font-extrabold text-foreground">Programme</h2>
-          {chapters.length > 0 && (
+          {chapters.length > 0 && viewMode === 'list' && (
             <Button
               type="button"
               variant="link"
@@ -54,15 +56,51 @@ export function CourseProgramAccordion({
             </Button>
           )}
         </div>
-        <p className="text-xs text-muted-foreground">
-          {chapters.length} chapitres · {lessonCount} leçons · {quizCount} quiz
-        </p>
+        <div className="flex items-center gap-3">
+          <p className="text-xs text-muted-foreground hidden sm:block">
+            {chapters.length} chapitres · {lessonCount} leçons · {quizCount} quiz
+          </p>
+          {chapters.length > 0 && (
+            <div className="inline-flex items-center rounded-xl bg-muted p-1 gap-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  viewMode === 'list'
+                    ? 'bg-card text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                Liste
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('journey')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  viewMode === 'journey'
+                    ? 'bg-card text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Compass className="w-3.5 h-3.5" />
+                Parcours
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {chapters.length === 0 ? (
-        <Card className="rounded-2xl bg-white border border-border ring-0 p-6 text-sm text-muted-foreground shadow-none">
+        <Card className="rounded-2xl bg-card border border-border ring-0 p-6 text-sm text-muted-foreground shadow-none">
           Le programme détaillé de ce cours sera publié très prochainement.
         </Card>
+      ) : viewMode === 'journey' ? (
+        <CourseJourneyMap
+          courseSlug={courseSlug}
+          isCourseBlocked={isCourseBlocked}
+          chapters={chapters}
+        />
       ) : (
         <Accordion
           value={openChapters}
@@ -134,7 +172,7 @@ export function CourseProgramAccordion({
                             {isCourseBlocked ? (
                               <Lock className="w-3 h-3" />
                             ) : isQuiz ? (
-                              '?'
+                              <Swords className="w-3 h-3" />
                             ) : unlocked ? (
                               <Play className="w-3 h-3 fill-current" />
                             ) : (

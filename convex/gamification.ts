@@ -1,9 +1,21 @@
 import { v } from 'convex/values';
-import { internalMutation, mutation, query } from './_generated/server';
+import type { Id } from './_generated/dataModel';
+import { internalMutation, mutation, query, type MutationCtx } from './_generated/server';
 import { throwAppError } from './lib/errors';
-import { requireAuthUser, requirePermission } from './lib/rbac';
-import { getOptionalAuthUser } from './lib/rbac';
+import { getOptionalAuthUser, requireAuthUser } from './lib/rbac';
 import { XP_DAILY_CAPS, XP_REWARD_AMOUNTS } from '../lib/core/gamification-engine';
+import {
+  buildLast7DaysCalendar,
+  computeEffectiveStreakDisplay,
+  computeLevelFromXp,
+  computeNextStreakState,
+  DAILY_QUEST_BLUEPRINTS,
+  evaluateDailyQuests,
+  makeDailyQuestKey,
+  MAX_STREAK_SHIELDS,
+  parseUtcDateKey,
+  toUtcDateKey,
+} from '../lib/core/gamification-levels';
 
 const xpReasonValidator = v.union(
   v.literal('lesson_complete'),
@@ -13,8 +25,101 @@ const xpReasonValidator = v.union(
   v.literal('project_done'),
   v.literal('challenge_done'),
   v.literal('community_contribution'),
+  v.literal('daily_quest'),
+  v.literal('boss_defeated'),
   v.literal('admin_bonus')
 );
+
+const dailyQuestIdValidator = v.union(
+  v.literal('daily_lesson'),
+  v.literal('daily_practice'),
+  v.literal('daily_xp')
+);
+
+/**
+ * Plain helper called inside learning mutations (completeLesson, submitAttempt, etc.)
+ * to keep the learner's benevolent streak, shields, and defeated boss list in sync atomically.
+ */
+export async function recordUserGamificationActivity(
+  ctx: MutationCtx,
+  params: {
+    userId: Id<'users'>;
+    now: number;
+    defeatedBossQuizId?: string;
+  }
+) {
+  const todayKey = toUtcDateKey(params.now);
+  const user = await ctx.db.get('users', params.userId);
+  if (!user) return null;
+
+  const existing = await ctx.db
+    .query('userGamification')
+    .withIndex('by_user', (q) => q.eq('userId', params.userId))
+    .unique();
+
+  const baseState = existing
+    ? {
+        currentStreak: existing.currentStreak,
+        longestStreak: existing.longestStreak,
+        lastActiveDate: existing.lastActiveDate ?? null,
+        activeDates: existing.activeDates,
+        shieldedDates: existing.shieldedDates,
+        streakShields: existing.streakShields,
+      }
+    : {
+        currentStreak: Math.max(0, user.streakDays ?? 0),
+        longestStreak: Math.max(0, user.streakDays ?? 0),
+        lastActiveDate: null,
+        activeDates: [],
+        shieldedDates: [],
+        streakShields: 1, // 1 welcome shield offered to every learner
+      };
+
+  const transition = computeNextStreakState(baseState, todayKey);
+  const defeatedBossQuizIds = existing ? [...existing.defeatedBossQuizIds] : [];
+  if (
+    params.defeatedBossQuizId &&
+    !defeatedBossQuizIds.includes(params.defeatedBossQuizId)
+  ) {
+    defeatedBossQuizIds.push(params.defeatedBossQuizId);
+  }
+
+  if (existing) {
+    await ctx.db.patch('userGamification', existing._id, {
+      currentStreak: transition.currentStreak,
+      longestStreak: transition.longestStreak,
+      lastActiveDate: transition.lastActiveDate ?? todayKey,
+      activeDates: transition.activeDates,
+      shieldedDates: transition.shieldedDates,
+      streakShields: transition.streakShields,
+      defeatedBossQuizIds,
+      updatedAt: params.now,
+    });
+  } else {
+    await ctx.db.insert('userGamification', {
+      userId: params.userId,
+      currentStreak: transition.currentStreak,
+      longestStreak: transition.longestStreak,
+      lastActiveDate: transition.lastActiveDate ?? todayKey,
+      activeDates: transition.activeDates,
+      shieldedDates: transition.shieldedDates,
+      streakShields: transition.streakShields,
+      claimedQuestKeys: [],
+      defeatedBossQuizIds,
+      updatedAt: params.now,
+    });
+  }
+
+  // Keep denormalized users.streakDays in sync for leaderboard & profile views
+  if (user.streakDays !== transition.currentStreak) {
+    await ctx.db.patch('users', user._id, {
+      streakDays: transition.currentStreak,
+      updatedAt: params.now,
+    });
+  }
+
+  return transition;
+}
 
 export const recordXpTransactionInternal = internalMutation({
   args: {
@@ -207,5 +312,253 @@ export const listMyBadges = query({
       .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
       .collect();
     return achievements;
+  },
+});
+
+export const getMyGamificationHub = query({
+  args: {
+    todayKey: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return null;
+
+    const todayKey = /^\d{4}-\d{2}-\d{2}$/.test(args.todayKey)
+      ? args.todayKey
+      : '2026-01-01';
+    const dayStartMs = parseUtcDateKey(todayKey);
+    const dayEndMs = dayStartMs + 24 * 60 * 60 * 1000;
+
+    const [txs, gamificationDoc] = await Promise.all([
+      ctx.db
+        .query('xpTransactions')
+        .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+        .collect(),
+      ctx.db
+        .query('userGamification')
+        .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+        .unique(),
+    ]);
+
+    let totalXp = 0;
+    let lessonsCompletedToday = 0;
+    let practiceCompletedToday = 0;
+    let xpEarnedToday = 0;
+
+    for (const tx of txs) {
+      totalXp += tx.amount;
+      if (tx.createdAt >= dayStartMs && tx.createdAt < dayEndMs) {
+        if (tx.reason !== 'daily_quest') {
+          xpEarnedToday += tx.amount;
+        }
+        if (tx.reason === 'lesson_complete') {
+          lessonsCompletedToday += 1;
+        }
+        if (
+          tx.reason === 'quiz_pass' ||
+          tx.reason === 'quiz_perfect' ||
+          tx.reason === 'exercise_done' ||
+          tx.reason === 'challenge_done' ||
+          tx.reason === 'boss_defeated'
+        ) {
+          practiceCompletedToday += 1;
+        }
+      }
+    }
+
+    const streakState = gamificationDoc
+      ? {
+          currentStreak: gamificationDoc.currentStreak,
+          longestStreak: gamificationDoc.longestStreak,
+          lastActiveDate: gamificationDoc.lastActiveDate ?? null,
+          activeDates: gamificationDoc.activeDates,
+          shieldedDates: gamificationDoc.shieldedDates,
+          streakShields: gamificationDoc.streakShields,
+        }
+      : {
+          currentStreak: Math.max(0, auth.appUser.streakDays ?? 0),
+          longestStreak: Math.max(0, auth.appUser.streakDays ?? 0),
+          lastActiveDate: null,
+          activeDates: [],
+          shieldedDates: [],
+          streakShields: 1,
+        };
+
+    const displayStreak = computeEffectiveStreakDisplay(streakState, todayKey);
+    const calendar = buildLast7DaysCalendar(
+      todayKey,
+      streakState.activeDates,
+      streakState.shieldedDates
+    );
+    const dailyQuests = evaluateDailyQuests({
+      todayKey,
+      lessonsCompletedToday,
+      practiceCompletedToday,
+      xpEarnedToday,
+      claimedQuestKeys: gamificationDoc?.claimedQuestKeys ?? [],
+    });
+
+    const lastShieldedDate =
+      streakState.shieldedDates.length > 0
+        ? streakState.shieldedDates[streakState.shieldedDates.length - 1]
+        : null;
+
+    return {
+      totalXp,
+      level: computeLevelFromXp(totalXp),
+      streak: {
+        current: displayStreak.effectiveStreak,
+        longest: streakState.longestStreak,
+        shields: streakState.streakShields,
+        maxShields: MAX_STREAK_SHIELDS,
+        isActiveToday: displayStreak.isActiveToday,
+        lastShieldedDate,
+        daysUntilNextShield: displayStreak.daysUntilNextShield,
+        calendar,
+      },
+      dailyQuests,
+      defeatedBossQuizIds: gamificationDoc?.defeatedBossQuizIds ?? [],
+      todayKey,
+    };
+  },
+});
+
+export const recordDailyActivity = mutation({
+  args: {
+    defeatedBossQuizId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const transition = await recordUserGamificationActivity(ctx, {
+      userId: auth.appUser._id,
+      now: Date.now(),
+      defeatedBossQuizId: args.defeatedBossQuizId,
+    });
+    return transition;
+  },
+});
+
+export const claimDailyQuest = mutation({
+  args: {
+    questId: dailyQuestIdValidator,
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const now = Date.now();
+    const todayKey = toUtcDateKey(now);
+    const dayStartMs = parseUtcDateKey(todayKey);
+    const dayEndMs = dayStartMs + 24 * 60 * 60 * 1000;
+
+    const blueprint = DAILY_QUEST_BLUEPRINTS.find((q) => q.id === args.questId);
+    if (!blueprint) {
+      throwAppError('NOT_FOUND', 'Quête quotidienne introuvable.');
+    }
+
+    const questKey = makeDailyQuestKey(todayKey, args.questId);
+
+    const [txs, existingDoc] = await Promise.all([
+      ctx.db
+        .query('xpTransactions')
+        .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+        .collect(),
+      ctx.db
+        .query('userGamification')
+        .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+        .unique(),
+    ]);
+
+    if (existingDoc?.claimedQuestKeys.includes(questKey)) {
+      return { claimed: false, alreadyClaimed: true, xpAwarded: 0 };
+    }
+
+    let lessonsCompletedToday = 0;
+    let practiceCompletedToday = 0;
+    let xpEarnedToday = 0;
+
+    for (const tx of txs) {
+      if (tx.createdAt >= dayStartMs && tx.createdAt < dayEndMs) {
+        if (tx.reason !== 'daily_quest') {
+          xpEarnedToday += tx.amount;
+        }
+        if (tx.reason === 'lesson_complete') {
+          lessonsCompletedToday += 1;
+        }
+        if (
+          tx.reason === 'quiz_pass' ||
+          tx.reason === 'quiz_perfect' ||
+          tx.reason === 'exercise_done' ||
+          tx.reason === 'challenge_done' ||
+          tx.reason === 'boss_defeated'
+        ) {
+          practiceCompletedToday += 1;
+        }
+      }
+    }
+
+    const evaluated = evaluateDailyQuests({
+      todayKey,
+      lessonsCompletedToday,
+      practiceCompletedToday,
+      xpEarnedToday,
+      claimedQuestKeys: existingDoc?.claimedQuestKeys ?? [],
+    });
+
+    const targetQuest = evaluated.find((q) => q.id === args.questId);
+    if (!targetQuest || !targetQuest.completed) {
+      throwAppError(
+        'VALIDATION_ERROR',
+        "Cette quête n'est pas encore terminée aujourd'hui."
+      );
+    }
+
+    // Idempotent XP transaction check
+    const alreadyHasTx = txs.some(
+      (tx) => tx.reason === 'daily_quest' && tx.targetId === questKey
+    );
+    if (!alreadyHasTx) {
+      await ctx.db.insert('xpTransactions', {
+        userId: auth.appUser._id,
+        reason: 'daily_quest',
+        targetId: questKey,
+        amount: blueprint.xpReward,
+        createdAt: now,
+      });
+    }
+
+    const nextClaimedKeys = Array.from(
+      new Set([...(existingDoc?.claimedQuestKeys ?? []), questKey])
+    ).slice(-45);
+
+    if (existingDoc) {
+      await ctx.db.patch('userGamification', existingDoc._id, {
+        claimedQuestKeys: nextClaimedKeys,
+        updatedAt: now,
+      });
+    } else {
+      await ctx.db.insert('userGamification', {
+        userId: auth.appUser._id,
+        currentStreak: Math.max(1, auth.appUser.streakDays ?? 1),
+        longestStreak: Math.max(1, auth.appUser.streakDays ?? 1),
+        lastActiveDate: todayKey,
+        activeDates: [todayKey],
+        shieldedDates: [],
+        streakShields: 1,
+        claimedQuestKeys: nextClaimedKeys,
+        defeatedBossQuizIds: [],
+        updatedAt: now,
+      });
+    }
+
+    await recordUserGamificationActivity(ctx, {
+      userId: auth.appUser._id,
+      now,
+    });
+
+    return {
+      claimed: true,
+      alreadyClaimed: false,
+      xpAwarded: blueprint.xpReward,
+      questTitle: blueprint.title,
+    };
   },
 });

@@ -8,6 +8,8 @@ export const XP_REWARD_AMOUNTS: Record<XpReason, number> = {
   project_done: 200,
   challenge_done: 75,
   community_contribution: 20,
+  daily_quest: 35,
+  boss_defeated: 120,
   admin_bonus: 50,
 };
 
@@ -19,6 +21,8 @@ export const XP_DAILY_CAPS: Record<XpReason, number> = {
   project_done: 400,
   challenge_done: 225,
   community_contribution: 100,
+  daily_quest: 150,
+  boss_defeated: 360,
   admin_bonus: 500,
 };
 

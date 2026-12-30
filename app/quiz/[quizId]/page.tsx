@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowRight, BookOpen, Check, Clock, Lightbulb, Loader2, Lock, Sparkles, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, Clock, Crown, Lightbulb, Loader2, Lock, Sparkles, Swords, X } from 'lucide-react';
 import { useMutation } from 'convex/react';
 import { toast } from 'sonner';
 import { api } from '@/convex/_generated/api';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
+import { GamificationVisual } from '@/components/gamification/GamificationVisual';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import {
   type AppState,
@@ -498,8 +499,21 @@ function QuizRunnerInner({
             </CardContent>
           </Card>
         ) : finalResult ? (
-          <Card className="rounded-3xl border border-border ring-0 py-0 shadow-none bg-white">
+          <Card className="rounded-3xl border border-border ring-0 py-0 shadow-none bg-card">
             <CardContent className="p-10 sm:p-14 space-y-8 text-center">
+              {quiz.isFinalTest && finalResult.result.passed && (
+                <div className="flex flex-col items-center gap-3">
+                  <GamificationVisual slot="boss-victory" size="lg" />
+                  <Badge
+                    variant="secondary"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-extrabold uppercase tracking-wider h-auto"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    Boss de fin de module vaincu
+                  </Badge>
+                </div>
+              )}
+
               <Badge
                 variant="secondary"
                 className={`px-4 py-1.5 rounded-full text-xs font-bold h-auto ${
@@ -508,7 +522,11 @@ function QuizRunnerInner({
                     : 'bg-[#FEECEE] text-[#D9383A]'
                 }`}
               >
-                {finalResult.result.passed ? 'Quiz réussi !' : 'Score insuffisant — essaie encore'}
+                {finalResult.result.passed
+                  ? quiz.isFinalTest
+                    ? 'Mission finale accomplie !'
+                    : 'Quiz réussi !'
+                  : 'Score insuffisant — essaie encore'}
               </Badge>
 
               <div className="space-y-2">
@@ -616,6 +634,56 @@ function QuizRunnerInner({
         ) : (
           currentQuestion && (
             <div className="space-y-8">
+              {/* Boss Challenge Banner when quiz is a module final test */}
+              {quiz.isFinalTest && (
+                <div className="rounded-2xl bg-[#141413] text-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-white/10">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-10 h-10 rounded-xl bg-[#FF5218]/20 text-[#FF5218] flex items-center justify-center shrink-0">
+                      <Swords className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218]">
+                        DÉFI BOSS · FIN DE MODULE
+                      </p>
+                      <p className="text-sm font-extrabold truncate">
+                        Atteins {quiz.passScorePercent}% pour vaincre le Boss (+50 XP bonus)
+                      </p>
+                    </div>
+                  </div>
+                  <div className="sm:w-48 space-y-1.5 shrink-0">
+                    <div className="flex items-center justify-between text-[11px] font-mono">
+                      <span className="text-[#A6A199]">Énergie du Boss</span>
+                      <span className="font-bold text-[#FF5218] tabular-nums">
+                        {Math.max(
+                          0,
+                          Math.round(
+                            ((quiz.questions.length - scorePoints) /
+                              Math.max(1, quiz.questions.length)) *
+                              100
+                          )
+                        )}
+                        %
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#FF5218] to-amber-400 transition-all duration-500"
+                        style={{
+                          width: `${Math.max(
+                            0,
+                            Math.round(
+                              ((quiz.questions.length - scorePoints) /
+                                Math.max(1, quiz.questions.length)) *
+                                100
+                            )
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Progress Bar & Question Counter */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between text-xs sm:text-sm font-medium text-muted-foreground">
