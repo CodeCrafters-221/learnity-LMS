@@ -96,6 +96,102 @@ export const COURSES: Course[] = [
             videoHeadline: '<!DOCTYPE html>',
             summary:
               'Une page web repose sur des balises HTML qui donnent du sens au contenu : titres, paragraphes, liens et images.',
+            contentBlocks: [
+              {
+                type: 'story_scenario',
+                title: 'Mission terrain : la vitrine du resto Teranga',
+                character: 'Moussa · Fondateur',
+                context:
+                  'Tu crées la première page web du restaurant Teranga à Dakar. Le texte s’affiche, mais les accents apparaissent en symboles bizarres ("ThiÃ©boudienne") et Google ne comprend pas quel est le titre principal.',
+                question: 'Par quoi commences-tu pour remettre la page d’équerre ?',
+                choices: [
+                  {
+                    id: 'hc_sc_1',
+                    label: 'Ajouter <meta charset="UTF-8" /> dans <head> et un seul <h1> pour le titre',
+                    outcome:
+                      'Parfait ! UTF-8 corrige immédiatement tous les accents français, et une balise <h1> unique indique clairement le sujet principal aux navigateurs et à Google.',
+                    isRecommended: true,
+                  },
+                  {
+                    id: 'hc_sc_2',
+                    label: 'Mettre tout le texte en gras avec <b> et agrandir la police',
+                    outcome:
+                      'Le style visuel ne règle ni l’encodage des accents ni la hiérarchie sémantique comprise par les moteurs de recherche.',
+                    isRecommended: false,
+                  },
+                  {
+                    id: 'hc_sc_3',
+                    label: 'Supprimer les balises <head> et <body> pour simplifier',
+                    outcome:
+                      'Sans <head> et <body>, le navigateur ne sait plus distinguer les métadonnées (titre d’onglet, UTF-8) du contenu visible.',
+                    isRecommended: false,
+                  },
+                ],
+              },
+              {
+                type: 'markdown',
+                title: 'L’anatomie d’une page HTML5 propre',
+                content:
+                  'Chaque page web moderne démarre par `<!DOCTYPE html>`, puis sépare les **métadonnées** dans `<head>` (titre de l’onglet, encodage UTF-8) et le **contenu visible** dans `<body>` (`<h1>`, `<p>`, `<a>`, `<img>`).',
+              },
+              {
+                type: 'micro_check',
+                title: 'Check-in express',
+                question: 'Dans quelle balise place-t-on <meta charset="UTF-8" /> et <title> ?',
+                options: [
+                  { id: 'mc1', text: 'Dans <head>' },
+                  { id: 'mc2', text: 'Dans <body>' },
+                  { id: 'mc3', text: 'Dans <footer>' },
+                  { id: 'mc4', text: 'Après </html>' },
+                ],
+                correctOptionId: 'mc1',
+                explanation:
+                  '<head> regroupe les informations techniques pour le navigateur et les moteurs de recherche ; elles ne s’affichent pas directement dans la page.',
+              },
+              {
+                type: 'spot_the_bug',
+                title: 'Trouve le bug dans cette page HTML',
+                language: 'HTML',
+                prompt: 'Une ligne empêche le lien de fonctionner correctement. Clique dessus pour la repérer.',
+                code: `<!DOCTYPE html>
+<html lang="fr">
+  <body>
+    <h1>Bienvenue chez Teranga</h1>
+    <p>Découvre notre menu du jour :</p>
+    <a src="https://learnity.sn">Voir la carte</a>
+  </body>
+</html>`,
+                bugLine: 6,
+                hint: 'Regarde attentivement l’attribut utilisé sur la balise <a>.',
+                explanation:
+                  'Pour un lien `<a>`, l’adresse de destination se définit avec `href="..."`, pas `src="..."` (qui sert pour les images `<img>` ou scripts).',
+                fixedLine: '    <a href="https://learnity.sn">Voir la carte</a>',
+              },
+              {
+                type: 'flashcards_deck',
+                title: 'Flashcards éclair · HTML5',
+                cards: [
+                  {
+                    id: 'hc_fc_1',
+                    front: 'À quoi sert <!DOCTYPE html> tout en haut du fichier ?',
+                    back: 'Il indique au navigateur d’interpréter la page en mode HTML5 standard.',
+                    example: '<!DOCTYPE html>',
+                  },
+                  {
+                    id: 'hc_fc_2',
+                    front: 'Pourquoi ajoute-t-on <meta charset="UTF-8" /> ?',
+                    back: 'Pour afficher correctement tous les accents (é, è, à, ç) et caractères spéciaux.',
+                    example: '<meta charset="UTF-8" />',
+                  },
+                  {
+                    id: 'hc_fc_3',
+                    front: 'Combien de balises <h1> recommande-t-on par page ?',
+                    back: 'Une seule balise <h1> pour le titre principal, puis <h2> et <h3> pour les sous-sections.',
+                    example: '<h1>Bonjour Dakar !</h1>',
+                  },
+                ],
+              },
+            ],
             codeLanguage: 'HTML',
             codeSnippet: `<!DOCTYPE html>
 <html lang="fr">
