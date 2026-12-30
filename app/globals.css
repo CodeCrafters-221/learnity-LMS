@@ -264,6 +264,11 @@
   :where(.dark) .bg-\[\#FAF8F5\]\/80 {
     background-color: rgba(33, 31, 29, 0.86);
   }
+  :where(.dark) .bg-\[\#FAF8F5\]\/70,
+  :where(.dark) .bg-\[\#FAF8F5\]\/60,
+  :where(.dark) .bg-\[\#FAF8F5\]\/50 {
+    background-color: rgba(48, 45, 41, 0.72);
+  }
   :where(.dark) .bg-white,
   :where(.dark) .bg-\[\#FFFFFF\] {
     background-color: var(--card);
@@ -275,6 +280,10 @@
   :where(.dark) .bg-white\/80,
   :where(.dark) .bg-white\/70 {
     background-color: rgba(42, 39, 36, 0.92);
+  }
+  :where(.dark) .bg-white\/60,
+  :where(.dark) .bg-white\/50 {
+    background-color: rgba(42, 39, 36, 0.72);
   }
   :where(.dark) .bg-\[\#F7F4EE\] {
     background-color: var(--sidebar);
