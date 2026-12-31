@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useConvexAuth, useMutation } from 'convex/react';
 import {
   Award,
   BookOpen,
@@ -12,8 +13,10 @@ import {
   Eye,
   FolderGit2,
   MapPin,
+  UploadCloud,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { api } from '@/convex/_generated/api';
 import { LearnerShell } from '@/components/layout/LearnerShell';
 import { useAppState } from '@/components/providers/AppProvider';
 import type { ProjectSubmission, WorkspaceFiles } from '@/lib/core/lab-types';
@@ -49,8 +52,26 @@ function buildPreviewSrcDoc(files: WorkspaceFiles): string {
 </html>`;
 }
 
+function normalizePortfolioUrl(raw: string): string {
+  const trimmed = raw.trim().slice(0, 200);
+  if (!trimmed) return '';
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
 export default function PortfolioPage() {
-  const { state, setStateDirect } = useAppState();
+  const { state, setStateDirect, updateState } = useAppState();
+  const { isAuthenticated: isConvexAuthenticated } = useConvexAuth();
+  const updateMyPortfolioConvex = useMutation(api.studentPortfolios.updateMyPortfolio);
+  const saveProjectProgressConvex = useMutation(api.projects.saveProjectProgress);
   const user = state?.user;
   const profile = state?.portfolioProfile;
   const projectSubs = useMemo(
@@ -59,6 +80,15 @@ export default function PortfolioPage() {
   );
   const publishedProjects = useMemo(
     () => projectSubs.filter((p) => p.publishedToPortfolio),
+    [projectSubs]
+  );
+  const completedUnpublishedProjects = useMemo(
+    () =>
+      projectSubs.filter(
+        (p) =>
+          !p.publishedToPortfolio &&
+          ((p.totalTests > 0 && p.testsPassed >= p.totalTests) || p.xpAwarded > 0)
+      ),
     [projectSubs]
   );
   const exerciseSubs = useMemo(
@@ -110,6 +140,56 @@ export default function PortfolioPage() {
   const [previewProject, setPreviewProject] = useState<ProjectSubmission | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [publishingSlug, setPublishingSlug] = useState<string | null>(null);
+
+  const handlePublishSubmission = async (proj: ProjectSubmission) => {
+    setPublishingSlug(proj.projectSlug);
+    try {
+      let convexSaved = false;
+      if (isConvexAuthenticated) {
+        try {
+          await saveProjectProgressConvex({
+            projectSlug: proj.projectSlug,
+            title: proj.title,
+            summary: proj.summary,
+            skills: proj.skills,
+            files: proj.files,
+            testsPassed: proj.testsPassed,
+            totalTests: proj.totalTests,
+            publishToPortfolio: true,
+          });
+          convexSaved = true;
+        } catch {
+          // Fall back to /api/lab sync below
+        }
+      }
+
+      const res = await fetch('/api/lab', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_project',
+          projectSlug: proj.projectSlug,
+          title: proj.title,
+          summary: proj.summary,
+          skills: proj.skills,
+          files: proj.files,
+          publishToPortfolio: true,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok && !convexSaved) {
+        toast.error(data?.error ?? 'Impossible de publier ce projet sur le portfolio.');
+        return;
+      }
+      if (data?.state) setStateDirect(data.state);
+      toast.success(`« ${proj.title} » est maintenant publié sur ton portfolio !`);
+    } catch {
+      toast.error('Erreur réseau lors de la publication du projet.');
+    } finally {
+      setPublishingSlug(null);
+    }
+  };
 
   const [headline, setHeadline] = useState('');
   const [bio, setBio] = useState('');
@@ -139,30 +219,60 @@ export default function PortfolioPage() {
       const customSkills = skillsText
         .split(',')
         .map((s) => s.trim())
-        .filter(Boolean);
+        .filter(Boolean)
+        .slice(0, 16);
+      const cleanPayload = {
+        headline: headline.trim().slice(0, 140),
+        bio: bio.trim().slice(0, 600),
+        location: location.trim().slice(0, 80),
+        githubUrl: normalizePortfolioUrl(githubUrl),
+        linkedinUrl: normalizePortfolioUrl(linkedinUrl),
+        websiteUrl: normalizePortfolioUrl(websiteUrl),
+        availableForWork,
+        customSkills,
+      };
+
+      let convexSaved = false;
+      if (isConvexAuthenticated) {
+        await updateMyPortfolioConvex(cleanPayload);
+        convexSaved = true;
+      }
+
       const res = await fetch('/api/lab', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'update_portfolio',
-          headline,
-          bio,
-          location,
-          githubUrl,
-          linkedinUrl,
-          websiteUrl,
-          availableForWork,
-          customSkills,
+          ...cleanPayload,
         }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error ?? 'Impossible de mettre à jour le portfolio.');
+      }).catch(() => null);
+
+      const data = res ? await res.json().catch(() => null) : null;
+      if ((!res || !res.ok) && !convexSaved) {
+        toast.error(data?.error ?? 'Impossible de mettre à jour le portfolio.');
         return;
       }
-      if (data.state) setStateDirect(data.state);
-      toast.success('Portfolio mis à jour.');
+
+      if (data?.state) {
+        setStateDirect(data.state);
+      } else if (user) {
+        updateState((prev) =>
+          prev
+            ? {
+                ...prev,
+                portfolioProfile: {
+                  userId: user.id,
+                  ...cleanPayload,
+                  updatedAt: new Date().toISOString(),
+                },
+              }
+            : prev
+        );
+      }
+      toast.success('Portfolio mis à jour et synchronisé.');
       setEditOpen(false);
+    } catch {
+      toast.error('Impossible de synchroniser le portfolio.');
     } finally {
       setSaving(false);
     }
@@ -232,6 +342,16 @@ export default function PortfolioPage() {
                       className="inline-flex items-center gap-1 font-semibold text-foreground hover:text-[#FF5218]"
                     >
                       LinkedIn <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                  {profile?.websiteUrl && (
+                    <a
+                      href={profile.websiteUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-foreground hover:text-[#FF5218]"
+                    >
+                      Site web <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
                 </div>
@@ -321,6 +441,70 @@ export default function PortfolioPage() {
               Gérer mes projets →
             </Link>
           </div>
+
+          {completedUnpublishedProjects.length > 0 && (
+            <Card className="rounded-2xl border border-success-border bg-success-subtle/40 ring-0 py-0 shadow-none">
+              <CardContent className="p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-extrabold text-foreground flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-[#059669]" />
+                      {completedUnpublishedProjects.length === 1
+                        ? '1 projet réussi prêt à être publié'
+                        : `${completedUnpublishedProjects.length} projets réussis prêts à être publiés`}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Tu as validé les tests de ce projet : publie-le en un clic pour l’afficher sur ton portfolio.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {completedUnpublishedProjects.map((proj) => (
+                    <div
+                      key={proj.id}
+                      className="rounded-xl border border-border bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-extrabold text-foreground truncate">
+                            {proj.title}
+                          </p>
+                          <span className="text-[11px] font-mono text-[#059669] font-bold shrink-0 tabular-nums">
+                            {proj.testsPassed}/{proj.totalTests} tests
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground line-clamp-1">
+                          {proj.summary}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setPreviewProject(proj)}
+                          className="h-8 px-2.5 rounded-lg border-border bg-white text-xs font-bold cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5 mr-1" />
+                          Aperçu
+                        </Button>
+                        <Button
+                          type="button"
+                          disabled={publishingSlug === proj.projectSlug}
+                          onClick={() => void handlePublishSubmission(proj)}
+                          className="h-8 px-3 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer"
+                        >
+                          <UploadCloud className="w-3.5 h-3.5 mr-1.5" />
+                          {publishingSlug === proj.projectSlug
+                            ? 'Publication...'
+                            : 'Publier'}
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {publishedProjects.length === 0 ? (
             <Card className="rounded-2xl border border-dashed border-input bg-white ring-0 py-0 shadow-none">
@@ -552,6 +736,15 @@ export default function PortfolioPage() {
                   className="h-9 rounded-xl border-border text-xs"
                 />
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold">Site web / Portfolio externe (optionnel)</Label>
+              <Input
+                value={websiteUrl}
+                onChange={(e) => setWebsiteUrl(e.target.value)}
+                placeholder="https://mon-site.dev"
+                className="h-9 rounded-xl border-border text-xs"
+              />
             </div>
             <label className="flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
               <input

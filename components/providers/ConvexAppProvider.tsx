@@ -207,6 +207,10 @@ function ConvexAppSync() {
     api.projects.listMyProjectSubmissions,
     canQueryUser ? {} : 'skip'
   );
+  const myPortfolio = useQuery(
+    api.studentPortfolios.getMyPortfolio,
+    canQueryUser ? {} : 'skip'
+  );
 
   // ── Map Convex user (or Better Auth session fallback) → legacy User shape ─
   const legacyUser = useMemo(() => {
@@ -666,6 +670,29 @@ function ConvexAppSync() {
                 return Array.from(merged.values());
               })()
             : prev.projectSubmissions,
+        portfolioProfile: (() => {
+          if (!myPortfolio?.profile || !resolvedMe) return prev.portfolioProfile;
+          const incomingUpdatedAt = new Date(myPortfolio.profile.updatedAt).toISOString();
+          if (
+            prev.portfolioProfile &&
+            prev.portfolioProfile.updatedAt &&
+            prev.portfolioProfile.updatedAt > incomingUpdatedAt
+          ) {
+            return prev.portfolioProfile;
+          }
+          return {
+            userId: String(resolvedMe._id),
+            headline: myPortfolio.profile.headline,
+            bio: myPortfolio.profile.bio,
+            location: myPortfolio.profile.location,
+            githubUrl: myPortfolio.profile.githubUrl,
+            linkedinUrl: myPortfolio.profile.linkedinUrl,
+            websiteUrl: myPortfolio.profile.websiteUrl,
+            availableForWork: myPortfolio.profile.availableForWork,
+            customSkills: myPortfolio.profile.customSkills,
+            updatedAt: incomingUpdatedAt,
+          };
+        })(),
         portfolioAchievements:
           portfolioAchievements.length > 0
             ? portfolioAchievements
@@ -796,6 +823,8 @@ function ConvexAppSync() {
     projects,
     myExerciseSubmissions,
     myProjectSubmissions,
+    myPortfolio,
+    resolvedMe,
     portfolioAchievements,
     legacyAiStudentAnalysis,
     legacyAiRecommendations,

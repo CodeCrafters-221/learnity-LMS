@@ -203,7 +203,11 @@ export function PracticeStudioHeader({
             type="button"
             onClick={onPublishProject}
             disabled={publishing}
-            className="hidden md:inline-flex h-8 px-3 rounded-lg bg-[#262522] hover:bg-[#32302B] text-[#FAF8F5] border border-[#3B3932] text-xs font-semibold"
+            className={`hidden md:inline-flex h-8 px-3 rounded-lg text-xs font-semibold border transition-colors ${
+              isAlreadyPassed && !isPublishedToPortfolio
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500'
+                : 'bg-[#262522] hover:bg-[#32302B] text-[#FAF8F5] border-[#3B3932]'
+            }`}
           >
             <UploadCloud className="w-3.5 h-3.5 mr-1.5" />
             {isPublishedToPortfolio ? 'Mettre à jour' : 'Publier'}

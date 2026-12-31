@@ -49,6 +49,11 @@
   --info-subtle: #EFF6FF;
   --info-border: #BFDBFE;
   --info-foreground: #1D4ED8;
+  --highlight-surface: #FCE068;
+  --highlight-surface-to: #FCE068;
+  --highlight-border: #EBD055;
+  --highlight-eyebrow: #6E5C14;
+  --highlight-muted: #4B4010;
 }
 
 .dark {
@@ -97,6 +102,11 @@
   --info-subtle: rgba(96, 165, 250, 0.14);
   --info-border: rgba(96, 165, 250, 0.32);
   --info-foreground: #93C5FD;
+  --highlight-surface: #35312C;
+  --highlight-surface-to: #2B2824;
+  --highlight-border: rgba(239, 234, 226, 0.16);
+  --highlight-eyebrow: #E8D27C;
+  --highlight-muted: #BEB7AC;
 }
 
 @theme inline {
@@ -108,6 +118,11 @@
   --color-ink: #141413;
   --color-ink-muted: #6E6B65;
   --color-highlight: #FCE068;
+  --color-highlight-surface: var(--highlight-surface);
+  --color-highlight-surface-to: var(--highlight-surface-to);
+  --color-highlight-border: var(--highlight-border);
+  --color-highlight-eyebrow: var(--highlight-eyebrow);
+  --color-highlight-muted: var(--highlight-muted);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -442,17 +457,15 @@
     background-color: rgba(192, 132, 252, 0.14);
   }
 
-  /* Large yellow brand banners (UNCHK, Newsletter) -> smoky warm stone ("blanc sombre") */
-  :where(.dark) .rounded-3xl.bg-\[\#FCE068\] {
-    background: linear-gradient(135deg, #35312C 0%, #2B2824 100%);
-    border-color: rgba(239, 234, 226, 0.16);
+  /* Highlight brand surfaces (Abonnement, UNCHK, Newsletter): subtle dark-mode sheen & nested card elevation */
+  :where(.dark) .bg-highlight-surface {
     box-shadow: inset 0 1px 0 rgba(239, 234, 226, 0.09);
   }
-  :where(.dark) .rounded-3xl.bg-\[\#FCE068\] .bg-white {
+  :where(.dark) .bg-highlight-surface .bg-white {
     background-color: #24211E;
     border-color: #423E38;
   }
-  :where(.dark) .rounded-3xl.bg-\[\#FCE068\] .bg-white .bg-white {
+  :where(.dark) .bg-highlight-surface .bg-white .bg-white {
     background-color: #2D2A26;
     border-color: #4C4741;
   }

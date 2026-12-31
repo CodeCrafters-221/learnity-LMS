@@ -18,13 +18,16 @@ import {
   detectLanguageFromPath,
   normalizeWorkspaceFilePath,
 } from '@/lib/core/lesson-workspace';
+import { isStaffRole } from '@/lib/core/rbac';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
+  hydrateUserAiAndLabStateFromConvex,
   syncLabDraftDeleteToConvex,
   syncLabDraftSaveToConvex,
   syncPortfolioToConvex,
   syncProjectSubmissionToConvex,
 } from '@/lib/server/convex-sync';
+import { hydrateStoreLabFromConvex } from '@/lib/server/lab-catalog-sync';
 import {
   getSessionUser,
   serializeClientState,
@@ -45,8 +48,9 @@ function sanitizeSafeHttpUrl(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const trimmed = raw.trim().slice(0, 220);
   if (!trimmed) return '';
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
-    const parsed = new URL(trimmed);
+    const parsed = new URL(candidate);
     if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
       return parsed.toString();
     }
@@ -205,7 +209,16 @@ export async function POST(req: NextRequest) {
 
   if (action === 'save_project') {
     const projectSlug = typeof body.projectSlug === 'string' ? body.projectSlug : '';
-    const project = store.guidedProjects.find((p) => p.slug === projectSlug);
+    const isStaff = isStaffRole(user.role);
+    await Promise.all([
+      hydrateStoreLabFromConvex(store, { isStaff }),
+      hydrateUserAiAndLabStateFromConvex(store, user),
+    ]);
+    let project = store.guidedProjects.find((p) => p.slug === projectSlug);
+    if (!project) {
+      await hydrateStoreLabFromConvex(store, { isStaff, force: true });
+      project = store.guidedProjects.find((p) => p.slug === projectSlug);
+    }
     if (!project) {
       return NextResponse.json({ error: 'Projet introuvable.' }, { status: 404 });
     }

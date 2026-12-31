@@ -451,10 +451,10 @@ export function HomeLanding({
 
       {/* RENFORCEMENT UNCHK BANNER (Page 1 & Mobile Page 26) */}
       <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8">
-        <div className="rounded-3xl bg-[#FCE068] p-6 sm:p-10 lg:p-12 border border-[#EBD055]">
+        <div className="rounded-3xl bg-highlight-surface bg-linear-to-br from-highlight-surface to-highlight-surface-to p-6 sm:p-10 lg:p-12 border border-highlight-border">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-6 space-y-5">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-[#6E5C14]">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-highlight-eyebrow">
                 RENFORCEMENT · UNCHK
               </p>
               <h2 className="text-2xl sm:text-[34px] font-extrabold tracking-tight leading-[1.12] text-foreground">
@@ -479,7 +479,7 @@ export function HomeLanding({
                 </li>
               </ul>
 
-              <p className="text-xs text-[#6E5C14] leading-relaxed pt-1">
+              <p className="text-xs text-highlight-muted leading-relaxed pt-1">
                 Learnity est indépendant de l&apos;UNCHK. Cours conçus par l&apos;équipe Learnity en
                 suivant le programme.
               </p>

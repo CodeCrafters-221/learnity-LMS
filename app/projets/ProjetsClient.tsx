@@ -54,6 +54,18 @@ export default function ProjetsPage() {
           </Button>
         </div>
 
+        {projects.length === 0 ? (
+          <Card className="rounded-2xl border border-dashed border-input bg-white ring-0 py-0 shadow-none">
+            <CardContent className="p-8 text-center space-y-2">
+              <p className="text-sm font-bold text-foreground">
+                Aucun projet guidé publié pour le moment
+              </p>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                Les projets apparaîtront ici dès qu’un projet sera publié dans le catalogue.
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {projects.map((proj) => {
             const sub = subBySlug.get(proj.slug);
@@ -172,6 +184,7 @@ export default function ProjetsPage() {
             );
           })}
         </div>
+        )}
       </div>
     </LearnerShell>
   );
