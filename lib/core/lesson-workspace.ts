@@ -5,6 +5,7 @@ import type {
   WorkspaceFileLanguage,
 } from './lab-types';
 import type { LiveCodingAtelierBlock } from './lesson-blocks';
+import { buildPreviewNavigationGuardBody } from './preview-sandbox';
 import type { Course, Lesson } from './types';
 
 export type WorkspaceTab = 'html' | 'css' | 'js';
@@ -1407,16 +1408,10 @@ function buildPreviewRuntimeBridge(params: {
       return null;
     }
 
-    document.addEventListener('click', function(ev) {
-      var el = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
-      if (!el) return;
-      var href = el.getAttribute('href') || '';
-      var targetHtml = resolveHtmlLink(href);
-      if (targetHtml) {
-        ev.preventDefault();
-        window.parent.postMessage({ channel: channel, type: 'navigate', path: targetHtml }, '*');
-      }
-    });
+${buildPreviewNavigationGuardBody({
+  hasWorkspaceRouter: true,
+  hasConsoleRelay: true,
+})}
   })();
 </script>`;
 }
