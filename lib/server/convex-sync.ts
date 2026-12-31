@@ -1085,13 +1085,18 @@ export async function syncPortfolioToConvex(params: {
   websiteUrl?: string;
   availableForWork: boolean;
   customSkills: string[];
-}): Promise<void> {
+}): Promise<boolean> {
   try {
     const convexServer = await getAuthedServer();
-    if (!convexServer) return;
+    if (!convexServer) return false;
     await convexServer.fetchAuthMutation(api.studentPortfolios.syncFromServer, params);
-  } catch {
-    // best-effort
+    return true;
+  } catch (err) {
+    console.warn(
+      '[convex-sync] Échec syncPortfolioToConvex:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
   }
 }
 

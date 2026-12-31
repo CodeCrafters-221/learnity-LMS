@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useConvexAuth, useMutation } from 'convex/react';
 import {
   Award,
   BookOpen,
@@ -15,6 +16,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { api } from '@/convex/_generated/api';
 import { LearnerShell } from '@/components/layout/LearnerShell';
 import { useAppState } from '@/components/providers/AppProvider';
 import type { ProjectSubmission, WorkspaceFiles } from '@/lib/core/lab-types';
@@ -50,8 +52,26 @@ function buildPreviewSrcDoc(files: WorkspaceFiles): string {
 </html>`;
 }
 
+function normalizePortfolioUrl(raw: string): string {
+  const trimmed = raw.trim().slice(0, 200);
+  if (!trimmed) return '';
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
 export default function PortfolioPage() {
-  const { state, setStateDirect } = useAppState();
+  const { state, setStateDirect, updateState } = useAppState();
+  const { isAuthenticated: isConvexAuthenticated } = useConvexAuth();
+  const updateMyPortfolioConvex = useMutation(api.studentPortfolios.updateMyPortfolio);
+  const saveProjectProgressConvex = useMutation(api.projects.saveProjectProgress);
   const user = state?.user;
   const profile = state?.portfolioProfile;
   const projectSubs = useMemo(
@@ -125,6 +145,25 @@ export default function PortfolioPage() {
   const handlePublishSubmission = async (proj: ProjectSubmission) => {
     setPublishingSlug(proj.projectSlug);
     try {
+      let convexSaved = false;
+      if (isConvexAuthenticated) {
+        try {
+          await saveProjectProgressConvex({
+            projectSlug: proj.projectSlug,
+            title: proj.title,
+            summary: proj.summary,
+            skills: proj.skills,
+            files: proj.files,
+            testsPassed: proj.testsPassed,
+            totalTests: proj.totalTests,
+            publishToPortfolio: true,
+          });
+          convexSaved = true;
+        } catch {
+          // Fall back to /api/lab sync below
+        }
+      }
+
       const res = await fetch('/api/lab', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -138,12 +177,12 @@ export default function PortfolioPage() {
           publishToPortfolio: true,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error ?? 'Impossible de publier ce projet sur le portfolio.');
+      const data = await res.json().catch(() => null);
+      if (!res.ok && !convexSaved) {
+        toast.error(data?.error ?? 'Impossible de publier ce projet sur le portfolio.');
         return;
       }
-      if (data.state) setStateDirect(data.state);
+      if (data?.state) setStateDirect(data.state);
       toast.success(`« ${proj.title} » est maintenant publié sur ton portfolio !`);
     } catch {
       toast.error('Erreur réseau lors de la publication du projet.');
@@ -180,30 +219,60 @@ export default function PortfolioPage() {
       const customSkills = skillsText
         .split(',')
         .map((s) => s.trim())
-        .filter(Boolean);
+        .filter(Boolean)
+        .slice(0, 16);
+      const cleanPayload = {
+        headline: headline.trim().slice(0, 140),
+        bio: bio.trim().slice(0, 600),
+        location: location.trim().slice(0, 80),
+        githubUrl: normalizePortfolioUrl(githubUrl),
+        linkedinUrl: normalizePortfolioUrl(linkedinUrl),
+        websiteUrl: normalizePortfolioUrl(websiteUrl),
+        availableForWork,
+        customSkills,
+      };
+
+      let convexSaved = false;
+      if (isConvexAuthenticated) {
+        await updateMyPortfolioConvex(cleanPayload);
+        convexSaved = true;
+      }
+
       const res = await fetch('/api/lab', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'update_portfolio',
-          headline,
-          bio,
-          location,
-          githubUrl,
-          linkedinUrl,
-          websiteUrl,
-          availableForWork,
-          customSkills,
+          ...cleanPayload,
         }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error ?? 'Impossible de mettre à jour le portfolio.');
+      }).catch(() => null);
+
+      const data = res ? await res.json().catch(() => null) : null;
+      if ((!res || !res.ok) && !convexSaved) {
+        toast.error(data?.error ?? 'Impossible de mettre à jour le portfolio.');
         return;
       }
-      if (data.state) setStateDirect(data.state);
-      toast.success('Portfolio mis à jour.');
+
+      if (data?.state) {
+        setStateDirect(data.state);
+      } else if (user) {
+        updateState((prev) =>
+          prev
+            ? {
+                ...prev,
+                portfolioProfile: {
+                  userId: user.id,
+                  ...cleanPayload,
+                  updatedAt: new Date().toISOString(),
+                },
+              }
+            : prev
+        );
+      }
+      toast.success('Portfolio mis à jour et synchronisé.');
       setEditOpen(false);
+    } catch {
+      toast.error('Impossible de synchroniser le portfolio.');
     } finally {
       setSaving(false);
     }
@@ -273,6 +342,16 @@ export default function PortfolioPage() {
                       className="inline-flex items-center gap-1 font-semibold text-foreground hover:text-[#FF5218]"
                     >
                       LinkedIn <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                  {profile?.websiteUrl && (
+                    <a
+                      href={profile.websiteUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-foreground hover:text-[#FF5218]"
+                    >
+                      Site web <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
                 </div>
@@ -657,6 +736,15 @@ export default function PortfolioPage() {
                   className="h-9 rounded-xl border-border text-xs"
                 />
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold">Site web / Portfolio externe (optionnel)</Label>
+              <Input
+                value={websiteUrl}
+                onChange={(e) => setWebsiteUrl(e.target.value)}
+                placeholder="https://mon-site.dev"
+                className="h-9 rounded-xl border-border text-xs"
+              />
             </div>
             <label className="flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
               <input
