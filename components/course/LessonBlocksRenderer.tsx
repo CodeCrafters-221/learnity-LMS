@@ -162,6 +162,42 @@ interface LessonBlocksRendererProps {
   onOpenInIde?: (snippetCode?: string) => void;
 }
 
+function getBlockSectionLabel(block: LessonContentBlock, index: number): string {
+  if ('title' in block && typeof block.title === 'string' && block.title.trim()) {
+    return block.title.trim();
+  }
+  switch (block.type) {
+    case 'markdown':
+      return `Section ${index + 1}`;
+    case 'code':
+      return `Code ${block.language}`;
+    case 'table':
+      return `Tableau ${index + 1}`;
+    case 'comparison':
+      return `Comparaison ${index + 1}`;
+    case 'zones':
+      return `Zones clés ${index + 1}`;
+    case 'callout':
+      return block.title || `Point clé ${index + 1}`;
+    case 'live_coding_atelier':
+      return block.title || `Atelier ${index + 1}`;
+    case 'checklist':
+      return block.title || `Checklist ${index + 1}`;
+    case 'spaced_repetition':
+      return block.title || `Révision espacée ${index + 1}`;
+    case 'image':
+      return block.alt || `Illustration ${index + 1}`;
+    case 'story_scenario':
+      return block.title || `Scénario ${index + 1}`;
+    case 'flashcards_deck':
+      return block.title || `Flashcards ${index + 1}`;
+    case 'spot_the_bug':
+      return block.title || `Trouve le bug ${index + 1}`;
+    case 'micro_check':
+      return block.title || `Check-in ${index + 1}`;
+  }
+}
+
 export function LessonBlocksRenderer({
   blocks,
   lessonId,
@@ -179,22 +215,24 @@ export function LessonBlocksRenderer({
     <div className="space-y-6">
       {blocks.map((block, index) => {
         const blockKey = `${lessonId}-blk-${index}`;
+        const sectionId = `block-${index}`;
+        const sectionLabel = getBlockSectionLabel(block, index);
 
-        if (block.type === 'markdown') {
-          return (
-            <div
-              key={blockKey}
-              className="rounded-2xl bg-white border border-border p-5 sm:p-6 space-y-3"
-            >
-              {block.title && (
-                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-foreground">
-                  {block.title}
-                </h2>
-              )}
-              <AiRichResponse content={block.content} />
-            </div>
-          );
-        }
+        const renderBlockContent = (): React.ReactNode => {
+          if (block.type === 'markdown') {
+            return (
+              <div
+                className="rounded-2xl bg-white border border-border p-5 sm:p-6 space-y-3"
+              >
+                {block.title && (
+                  <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-foreground">
+                    {block.title}
+                  </h2>
+                )}
+                <AiRichResponse content={block.content} sectionIdPrefix={`${sectionId}-md`} />
+              </div>
+            );
+          }
 
         if (block.type === 'code') {
           return (
@@ -656,6 +694,21 @@ export function LessonBlocksRenderer({
         }
 
         return null;
+        };
+
+        const rendered = renderBlockContent();
+        if (!rendered) return null;
+
+        return (
+          <section
+            key={blockKey}
+            data-section-id={sectionId}
+            data-section-label={sectionLabel}
+            className="scroll-mt-28 rounded-2xl transition-all duration-300"
+          >
+            {rendered}
+          </section>
+        );
       })}
 
       {zoomedImage && (

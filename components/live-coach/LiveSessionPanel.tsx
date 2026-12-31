@@ -32,13 +32,24 @@ import {
   LIVE_CONNECT_FALLBACK_TIMEOUT_MS,
   LIVE_MODELS,
   getFallbackReasonLabel,
+  type LiveModelId,
   type LiveSessionContext,
   type LiveSessionGranted,
 } from '@/lib/live/types';
+import {
+  LIVE_VISUAL_TOOL_DECLARATIONS,
+  LIVE_VISUAL_TOOL_NAMES,
+  LiveVisualGuardrail,
+  validateFocusLessonSectionArgs,
+  validateShowDiagramArgs,
+  validateShowTableArgs,
+  type LiveVisualToolCallPayload,
+} from '@/lib/live/visual-tools';
 
 export interface LiveSessionControls {
   toggleMic: () => void;
   endSession: () => void;
+  switchLanguage?: (nextLanguage: 'fr' | 'en') => void;
   sendCodeContext: (params: {
     fileName: string;
     language: string;
@@ -50,9 +61,12 @@ export interface LiveSessionControls {
 export interface LiveSessionStatusSnapshot {
   micEnabled: boolean;
   hasMicStream: boolean;
+  micLevel: number;
   aiSpeaking: boolean;
   remainingSec: number;
   connected: boolean;
+  language: string;
+  model: LiveModelId;
 }
 
 export interface LiveSessionPanelProps {
@@ -61,6 +75,13 @@ export interface LiveSessionPanelProps {
   variant?: 'default' | 'compact';
   onSessionReplace: (next: LiveSessionGranted) => void;
   onSessionEnd: (reason?: string) => void;
+  onSwitchLanguage?: (nextLanguage: 'fr' | 'en') => Promise<void> | void;
+  onVisualToolCall?: (payload: LiveVisualToolCallPayload) => {
+    ok: boolean;
+    message: string;
+  };
+  onToolCallCancellation?: (ids: string[]) => void;
+  onBargeIn?: () => void;
   controlsRef?: React.MutableRefObject<LiveSessionControls | null>;
   onLiveStatusChange?: (status: LiveSessionStatusSnapshot | null) => void;
 }
@@ -80,6 +101,13 @@ interface LiveSessionHandle {
     turns?: Array<{ role: string; parts: Array<{ text: string }> }>;
     turnComplete?: boolean;
   }) => void;
+  sendToolResponse?: (params: {
+    functionResponses: Array<{
+      id?: string;
+      name: string;
+      response: Record<string, unknown>;
+    }>;
+  }) => void;
 }
 
 function formatCountdown(seconds: number): string {
@@ -95,6 +123,10 @@ export function LiveSessionPanel({
   variant = 'default',
   onSessionReplace,
   onSessionEnd,
+  onSwitchLanguage,
+  onVisualToolCall,
+  onToolCallCancellation,
+  onBargeIn,
   controlsRef,
   onLiveStatusChange,
 }: LiveSessionPanelProps) {
@@ -125,6 +157,11 @@ export function LiveSessionPanel({
   const contextRef = useRef<LiveSessionContext | undefined>(context);
   const onSessionReplaceRef = useRef(onSessionReplace);
   const onSessionEndRef = useRef(onSessionEnd);
+  const onSwitchLanguageRef = useRef(onSwitchLanguage);
+  const onVisualToolCallRef = useRef(onVisualToolCall);
+  const onToolCallCancellationRef = useRef(onToolCallCancellation);
+  const onBargeInRef = useRef(onBargeIn);
+  const visualGuardrailRef = useRef<LiveVisualGuardrail>(new LiveVisualGuardrail());
   const micStreamRef = useRef<MediaStream | null>(null);
   const videoStreamRef = useRef<MediaStream | null>(null);
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
@@ -280,19 +317,28 @@ export function LiveSessionPanel({
     contextRef.current = context;
     onSessionReplaceRef.current = onSessionReplace;
     onSessionEndRef.current = onSessionEnd;
+    onSwitchLanguageRef.current = onSwitchLanguage;
+    onVisualToolCallRef.current = onVisualToolCall;
+    onToolCallCancellationRef.current = onToolCallCancellation;
+    onBargeInRef.current = onBargeIn;
     handleEndSessionRef.current = handleEndSession;
     triggerSilentFallbackRef.current = triggerSilentFallbackToLive1;
   }, [
     context,
     handleEndSession,
+    onBargeIn,
     onSessionEnd,
     onSessionReplace,
+    onSwitchLanguage,
+    onToolCallCancellation,
+    onVisualToolCall,
     triggerSilentFallbackToLive1,
   ]);
 
   useEffect(() => {
     releasedRef.current = false;
     fallbackAttemptedRef.current = false;
+    visualGuardrailRef.current.reset();
   }, [session.sessionId]);
 
   useEffect(() => {
@@ -490,6 +536,7 @@ export function LiveSessionPanel({
             responseModalities: [Modality.AUDIO],
             inputAudioTranscription: {},
             outputAudioTranscription: {},
+            tools: [{ functionDeclarations: LIVE_VISUAL_TOOL_DECLARATIONS }],
           },
           callbacks: {
             onopen: () => {
@@ -504,12 +551,157 @@ export function LiveSessionPanel({
             },
             onmessage: (msg) => {
               if (cancelled) return;
+
+              // 1. Handle tool call cancellations (e.g. triggered by barge-in interruption)
+              const cancelledIds = msg.toolCallCancellation?.ids;
+              if (cancelledIds && cancelledIds.length > 0) {
+                onToolCallCancellationRef.current?.(cancelledIds);
+              }
+
+              // 2. Handle client-side Function Calling (focus_lesson_section, show_diagram, show_table)
+              const functionCalls = msg.toolCall?.functionCalls;
+              if (functionCalls && functionCalls.length > 0) {
+                const responses: Array<{
+                  id?: string;
+                  name: string;
+                  response: Record<string, unknown>;
+                }> = [];
+
+                for (const fc of functionCalls) {
+                  const name = fc.name ?? '';
+                  const callId = fc.id;
+                  const rawArgs = fc.args as Record<string, unknown> | undefined;
+
+                  if (name === LIVE_VISUAL_TOOL_NAMES.FOCUS_LESSON_SECTION) {
+                    const validated = validateFocusLessonSectionArgs(rawArgs);
+                    if (!validated.ok) {
+                      responses.push({
+                        id: callId,
+                        name,
+                        response: { ok: false, error: validated.error },
+                      });
+                      continue;
+                    }
+                    const dedupeKey = `${validated.value.sectionId}::${validated.value.highlightText ?? ''}`;
+                    const guard = visualGuardrailRef.current.check(name, dedupeKey);
+                    if (!guard.allowed) {
+                      responses.push({
+                        id: callId,
+                        name,
+                        response: {
+                          ok: false,
+                          throttled: true,
+                          retryAfterMs: guard.retryAfterMs,
+                          message: guard.reason,
+                        },
+                      });
+                      continue;
+                    }
+                    const outcome = onVisualToolCallRef.current?.({
+                      name,
+                      id: callId,
+                      args: validated.value,
+                    }) ?? {
+                      ok: false,
+                      message: 'Pilotage de section indisponible sur cette vue.',
+                    };
+                    responses.push({ id: callId, name, response: outcome });
+                    continue;
+                  }
+
+                  if (name === LIVE_VISUAL_TOOL_NAMES.SHOW_DIAGRAM) {
+                    const validated = validateShowDiagramArgs(rawArgs);
+                    if (!validated.ok) {
+                      responses.push({
+                        id: callId,
+                        name,
+                        response: { ok: false, error: validated.error },
+                      });
+                      continue;
+                    }
+                    const guard = visualGuardrailRef.current.check(name);
+                    if (!guard.allowed) {
+                      responses.push({
+                        id: callId,
+                        name,
+                        response: {
+                          ok: false,
+                          throttled: true,
+                          retryAfterMs: guard.retryAfterMs,
+                          message: guard.reason,
+                        },
+                      });
+                      continue;
+                    }
+                    const outcome = onVisualToolCallRef.current?.({
+                      name,
+                      id: callId,
+                      args: validated.value,
+                    }) ?? {
+                      ok: false,
+                      message: 'Tableau blanc indisponible sur cette vue.',
+                    };
+                    responses.push({ id: callId, name, response: outcome });
+                    continue;
+                  }
+
+                  if (name === LIVE_VISUAL_TOOL_NAMES.SHOW_TABLE) {
+                    const validated = validateShowTableArgs(rawArgs);
+                    if (!validated.ok) {
+                      responses.push({
+                        id: callId,
+                        name,
+                        response: { ok: false, error: validated.error },
+                      });
+                      continue;
+                    }
+                    const guard = visualGuardrailRef.current.check(name);
+                    if (!guard.allowed) {
+                      responses.push({
+                        id: callId,
+                        name,
+                        response: {
+                          ok: false,
+                          throttled: true,
+                          retryAfterMs: guard.retryAfterMs,
+                          message: guard.reason,
+                        },
+                      });
+                      continue;
+                    }
+                    const outcome = onVisualToolCallRef.current?.({
+                      name,
+                      id: callId,
+                      args: validated.value,
+                    }) ?? {
+                      ok: false,
+                      message: 'Tableau blanc indisponible sur cette vue.',
+                    };
+                    responses.push({ id: callId, name, response: outcome });
+                    continue;
+                  }
+
+                  responses.push({
+                    id: callId,
+                    name: name || 'unknown_tool',
+                    response: { ok: false, error: `Outil non supporté: ${name}` },
+                  });
+                }
+
+                if (responses.length > 0) {
+                  liveClientSessionRef.current?.sendToolResponse?.({
+                    functionResponses: responses,
+                  });
+                }
+              }
+
               const serverContent = msg.serverContent;
               if (!serverContent) return;
 
-              // Full-duplex barge-in: immediately stop AI speech when user interrupts
+              // Full-duplex barge-in: immediately stop AI speech and notify visual sync
               if (serverContent.interrupted) {
                 audioPlayerRef.current?.interrupt();
+                onBargeInRef.current?.();
               }
 
               // Play incoming PCM audio chunks from Gemini Live
@@ -807,22 +999,41 @@ export function LiveSessionPanel({
       endSession: () => {
         void handleEndSession('user_ended');
       },
+      switchLanguage: (nextLanguage: 'fr' | 'en') => {
+        stopMediaAndSocket();
+        void releaseOnServer('language_switch', false).then(() => {
+          void onSwitchLanguageRef.current?.(nextLanguage);
+        });
+      },
       sendCodeContext,
     };
     return () => {
       controlsRef.current = null;
     };
-  }, [controlsRef, handleEndSession, sendCodeContext]);
+  }, [controlsRef, handleEndSession, releaseOnServer, sendCodeContext, stopMediaAndSocket]);
 
   useEffect(() => {
     onLiveStatusChange?.({
       micEnabled,
       hasMicStream,
+      micLevel,
       aiSpeaking,
       remainingSec,
       connected: connectionState === 'connected',
+      language: session.language,
+      model: session.model,
     });
-  }, [micEnabled, hasMicStream, aiSpeaking, remainingSec, connectionState, onLiveStatusChange]);
+  }, [
+    micEnabled,
+    hasMicStream,
+    micLevel,
+    aiSpeaking,
+    remainingSec,
+    connectionState,
+    session.language,
+    session.model,
+    onLiveStatusChange,
+  ]);
 
   useEffect(() => {
     return () => {

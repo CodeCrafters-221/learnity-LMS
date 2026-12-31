@@ -1,9 +1,47 @@
 'use client';
 
 /**
- * Captures both structured DOM context from the current Learnity LMS page
- * and JPEG video frames from screen/tab sharing or camera for Gemini Live multimodal vision.
+ * Captures both structured DOM context (including data-section-id anchors)
+ * from the current Learnity LMS page and JPEG video frames from screen/tab
+ * sharing or camera for Gemini Live multimodal vision & visual guidance.
  */
+
+export interface PageSectionSummary {
+  sectionId: string;
+  label: string;
+  excerpt: string;
+}
+
+/**
+ * Lists all focusable lesson/page sections carrying a `data-section-id` attribute.
+ */
+export function listPageSections(maxSections = 24): PageSectionSummary[] {
+  if (typeof document === 'undefined') return [];
+
+  const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-section-id]')).filter(
+    (el) => !el.closest('[data-live-coach-panel]') && !el.closest('[aria-hidden="true"]')
+  );
+
+  const seen = new Set<string>();
+  const results: PageSectionSummary[] = [];
+
+  for (const el of nodes) {
+    const sectionId = el.getAttribute('data-section-id')?.trim();
+    if (!sectionId || seen.has(sectionId)) continue;
+    seen.add(sectionId);
+
+    const explicitLabel = el.getAttribute('data-section-label')?.trim();
+    const heading = el.querySelector('h1, h2, h3, h4, p')?.textContent?.trim();
+    const rawText = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+    const label = (explicitLabel || heading || sectionId).slice(0, 80);
+    const excerpt = rawText.slice(0, 140);
+
+    results.push({ sectionId, label, excerpt });
+    if (results.length >= maxSections) break;
+  }
+
+  return results;
+}
 
 export function captureLearnityPageSnapshot(maxChars = 1800): string {
   if (typeof document === 'undefined') return '';
@@ -24,6 +62,14 @@ export function captureLearnityPageSnapshot(maxChars = 1800): string {
     parts.push(`Titres visibles: ${headings.join(' | ')}`);
   }
 
+  const sections = listPageSections(20);
+  if (sections.length > 0) {
+    const sectionLines = sections.map(
+      (s) => `- ${s.sectionId} ("${s.label}"): ${s.excerpt.slice(0, 90)}`
+    );
+    parts.push(`[Sections disponibles pour focus_lesson_section]\n${sectionLines.join('\n')}`);
+  }
+
   const mainRoot = document.querySelector('main') ?? document.body;
   if (mainRoot) {
     const clone = mainRoot.cloneNode(true) as HTMLElement;
@@ -38,7 +84,7 @@ export function captureLearnityPageSnapshot(maxChars = 1800): string {
     }
   }
 
-  return parts.join('\n\n').slice(0, maxChars + 400);
+  return parts.join('\n\n').slice(0, maxChars + 1400);
 }
 
 /**
