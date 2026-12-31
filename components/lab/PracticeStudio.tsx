@@ -335,6 +335,35 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
     toast.info(`Code restauré à « ${activeCheckpoint.label} ».`);
   }, [activeCheckpoint]);
 
+  const handlePublishProject = useCallback(async () => {
+    if (props.mode !== 'project') return;
+    setPublishing(true);
+    try {
+      const res = await fetch('/api/lab', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_project',
+          projectSlug: props.targetSlug,
+          title: props.title,
+          summary: props.description,
+          skills: props.skills ?? [],
+          files,
+          publishToPortfolio: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? 'Publication impossible.');
+        return;
+      }
+      if (data.state) setStateDirect(data.state);
+      toast.success('Projet publié sur ton portfolio étudiant !');
+    } finally {
+      setPublishing(false);
+    }
+  }, [props.mode, props.targetSlug, props.title, props.description, props.skills, files, setStateDirect]);
+
   const runInSandbox = useCallback(
     async (submit: boolean) => {
       setRunning(true);
@@ -376,11 +405,21 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         } else if (submit) {
           setOutputTab('tests');
           if (result.allPassed) {
-            toast.success(
+            const msg =
               data.xpGained > 0
                 ? `Bravo ! Tous les tests sont validés (+${data.xpGained} XP).`
-                : 'Tous les tests sont validés !'
-            );
+                : 'Tous les tests sont validés !';
+            if (props.mode === 'project' && !isPublishedToPortfolio) {
+              toast.success(msg, {
+                description: 'Tu peux maintenant publier ce projet sur ton portfolio.',
+                action: {
+                  label: 'Publier au portfolio',
+                  onClick: () => void handlePublishProject(),
+                },
+              });
+            } else {
+              toast.success(msg);
+            }
           } else {
             toast.warning(`${result.passedCount}/${result.totalTests} test(s) validé(s).`);
           }
@@ -393,7 +432,17 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         setRunning(false);
       }
     },
-    [props.primaryLanguage, props.mode, props.targetSlug, files, activeTab, isWebPreview, setStateDirect]
+    [
+      props.primaryLanguage,
+      props.mode,
+      props.targetSlug,
+      files,
+      activeTab,
+      isWebPreview,
+      isPublishedToPortfolio,
+      handlePublishProject,
+      setStateDirect,
+    ]
   );
 
   const handleSaveDraft = useCallback(async () => {
@@ -441,35 +490,6 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
     }
     toast.info('Code réinitialisé au départ.');
   }, [props.starterFiles, props.targetId, setStateDirect]);
-
-  const handlePublishProject = useCallback(async () => {
-    if (props.mode !== 'project') return;
-    setPublishing(true);
-    try {
-      const res = await fetch('/api/lab', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'save_project',
-          projectSlug: props.targetSlug,
-          title: props.title,
-          summary: props.description,
-          skills: props.skills ?? [],
-          files,
-          publishToPortfolio: true,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error ?? 'Publication impossible.');
-        return;
-      }
-      if (data.state) setStateDirect(data.state);
-      toast.success('Projet publié sur ton portfolio étudiant !');
-    } finally {
-      setPublishing(false);
-    }
-  }, [props.mode, props.targetSlug, props.title, props.description, props.skills, files, setStateDirect]);
 
   const handleAskCodeAssistant = useCallback(
     async (

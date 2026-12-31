@@ -887,12 +887,22 @@ export async function hydrateUserAiAndLabStateFromConvex(
   const convexServer = await getAuthedServer();
   if (!convexServer) return false;
 
-  const [quotaRes, prefsRes, pathRes, draftsRes, workspacesRes] = await Promise.all([
+  const [
+    quotaRes,
+    prefsRes,
+    pathRes,
+    draftsRes,
+    workspacesRes,
+    projectSubsRes,
+    portfolioRes,
+  ] = await Promise.all([
     convexServer.fetchAuthQuery(api.aiConversations.getQuotaStatus, {}).catch(() => null),
     convexServer.fetchAuthQuery(api.aiConversations.getPreferences, {}).catch(() => null),
     convexServer.fetchAuthQuery(api.aiLearningPaths.getMyLearningPath, {}).catch(() => null),
     convexServer.fetchAuthQuery(api.labDrafts.listMyDrafts, {}).catch(() => null),
     convexServer.fetchAuthQuery(api.courseWorkspaces.listMyWorkspaces, {}).catch(() => null),
+    convexServer.fetchAuthQuery(api.projects.listMyProjectSubmissions, {}).catch(() => null),
+    convexServer.fetchAuthQuery(api.studentPortfolios.getMyPortfolio, {}).catch(() => null),
   ]);
 
   if (quotaRes) {
@@ -959,6 +969,61 @@ export async function hydrateUserAiAndLabStateFromConvex(
       version: w.version,
       updatedAt: new Date(w.updatedAt).toISOString(),
     }));
+  }
+
+  if (Array.isArray(projectSubsRes)) {
+    if (!Array.isArray(store.projectSubmissions)) store.projectSubmissions = [];
+    const otherSubs = store.projectSubmissions.filter((s) => s.userId !== user.id);
+    const localBySlug = new Map(
+      store.projectSubmissions
+        .filter((s) => s.userId === user.id)
+        .map((s) => [s.projectSlug, s])
+    );
+
+    for (const row of projectSubsRes) {
+      const existing = localBySlug.get(row.projectSlug);
+      const incomingUpdatedAt = new Date(row.updatedAt).toISOString();
+      localBySlug.set(row.projectSlug, {
+        id: String(row._id),
+        userId: user.id,
+        projectId: String(row.projectId),
+        projectSlug: row.projectSlug,
+        title: row.title,
+        summary: row.summary,
+        skills: row.skills,
+        files: row.files,
+        testsPassed: Math.max(existing?.testsPassed ?? 0, row.testsPassed),
+        totalTests: Math.max(existing?.totalTests ?? 0, row.totalTests),
+        publishedToPortfolio:
+          row.publishedToPortfolio || Boolean(existing?.publishedToPortfolio),
+        xpAwarded: Math.max(existing?.xpAwarded ?? 0, row.xpAwarded),
+        updatedAt:
+          existing && existing.updatedAt > incomingUpdatedAt
+            ? existing.updatedAt
+            : incomingUpdatedAt,
+        publishedAt: row.publishedAt
+          ? new Date(row.publishedAt).toISOString()
+          : existing?.publishedAt,
+      });
+    }
+
+    store.projectSubmissions = [...otherSubs, ...Array.from(localBySlug.values())];
+  }
+
+  if (portfolioRes?.profile) {
+    if (!store.portfolioProfiles) store.portfolioProfiles = {};
+    store.portfolioProfiles[user.id] = {
+      userId: user.id,
+      headline: portfolioRes.profile.headline,
+      bio: portfolioRes.profile.bio,
+      location: portfolioRes.profile.location,
+      githubUrl: portfolioRes.profile.githubUrl,
+      linkedinUrl: portfolioRes.profile.linkedinUrl,
+      websiteUrl: portfolioRes.profile.websiteUrl,
+      availableForWork: portfolioRes.profile.availableForWork,
+      customSkills: portfolioRes.profile.customSkills,
+      updatedAt: new Date(portfolioRes.profile.updatedAt).toISOString(),
+    };
   }
 
   return true;

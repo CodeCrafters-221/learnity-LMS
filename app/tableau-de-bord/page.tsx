@@ -461,11 +461,11 @@ export default function TableauDeBordPage() {
         </Card>
 
         {/* Yellow RENFORCEMENT · UNCHK · IDA Block */}
-        <Card className="rounded-3xl bg-[#FCE068] border border-[#EBD055] ring-0 py-0 shadow-none">
+        <Card className="rounded-3xl bg-highlight-surface bg-linear-to-br from-highlight-surface to-highlight-surface-to border border-highlight-border ring-0 py-0 shadow-none">
           <CardContent className="p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E5C14]">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-highlight-eyebrow">
                   RENFORCEMENT · UNCHK · IDA
                 </p>
                 <h2 className="text-xl font-extrabold text-foreground mt-0.5">
@@ -527,7 +527,7 @@ export default function TableauDeBordPage() {
             </div>
 
             {nextLive && (
-              <p className="text-xs text-[#3D330B]">
+              <p className="text-xs text-highlight-muted">
                 Prochaine séance live :{' '}
                 <span className="font-bold">
                   {nextLive.ueTitle} · {nextLive.title}

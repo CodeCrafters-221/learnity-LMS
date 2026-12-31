@@ -83,16 +83,16 @@ export function NewsletterBanner({
 
   return (
     <div id={id} className="space-y-3 scroll-mt-24">
-      <div className="rounded-3xl bg-[#FCE068] border border-[#EBD055] p-7 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div className="rounded-3xl bg-highlight-surface bg-linear-to-br from-highlight-surface to-highlight-surface-to border border-highlight-border p-7 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-2 max-w-xl">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#6E5C14]">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-highlight-eyebrow">
             <Mail className="w-3.5 h-3.5" aria-hidden="true" />
             <span>NEWSLETTER LEARNITY</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight">
             Un tutoriel tech chaque semaine
           </h2>
-          <p className="text-sm text-[#5E4E10]">
+          <p className="text-sm text-highlight-muted">
             Dans ta boîte mail, le dimanche soir. Désinscription en un clic.
           </p>
           {showBlogLink && (

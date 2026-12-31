@@ -212,10 +212,10 @@ export default function AbonnementPage() {
             </CardContent>
           </Card>
 
-          <Card className="lg:col-span-4 rounded-2xl bg-[#FCE068] border border-[#EBD055] ring-0 py-0 shadow-none">
+          <Card className="lg:col-span-4 rounded-2xl bg-highlight-surface bg-linear-to-br from-highlight-surface to-highlight-surface-to border border-highlight-border ring-0 py-0 shadow-none">
             <CardContent className="p-6 h-full flex flex-col justify-between space-y-5">
               <div className="space-y-2.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E5C14]">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-highlight-eyebrow">
                   {hasBothBundles ? 'ACCÈS COMPLET ACTIF' : 'FORMULE RECOMMANDÉE'}
                 </p>
                 <h2 className="text-lg font-extrabold text-foreground leading-snug">
@@ -223,7 +223,7 @@ export default function AbonnementPage() {
                     ? 'Tu profites de toutes les formations et du renforcement'
                     : `${upsellPlan.name} · ${formatFcfa(upsellPlan.priceFcfa)} ${upsellPlan.periodLabel}`}
                 </h2>
-                <p className="text-xs text-[#4B4010] leading-relaxed">
+                <p className="text-xs text-highlight-muted leading-relaxed">
                   {hasBothBundles
                     ? 'Ton compte cumule les formations tech et les UE de renforcement UNCHK.'
                     : upsellPlan.description}

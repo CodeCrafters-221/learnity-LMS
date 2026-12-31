@@ -13,6 +13,7 @@ import {
   syncExerciseSubmissionToConvex,
   syncProjectSubmissionToConvex,
 } from '@/lib/server/convex-sync';
+import { hydrateStoreLabFromConvex } from '@/lib/server/lab-catalog-sync';
 import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
@@ -130,6 +131,28 @@ export async function POST(req: NextRequest) {
   let xpReward = 30;
   let serverTests: AutomatedTestCase[] = [];
   let matchedProject: (typeof store.guidedProjects)[number] | undefined;
+
+  if (body.targetType && body.targetSlug) {
+    const isStaff = isStaffRole(sessionUser.role);
+    await hydrateStoreLabFromConvex(store, { isStaff });
+
+    const findTarget = () => {
+      if (body.targetType === 'exercise') {
+        return store.codingExercises.find((e) => e.slug === body.targetSlug);
+      }
+      if (body.targetType === 'challenge') {
+        return store.codingChallenges.find((c) => c.slug === body.targetSlug);
+      }
+      if (body.targetType === 'project') {
+        return store.guidedProjects.find((p) => p.slug === body.targetSlug);
+      }
+      return undefined;
+    };
+
+    if (!findTarget()) {
+      await hydrateStoreLabFromConvex(store, { isStaff, force: true });
+    }
+  }
 
   if (body.targetType === 'exercise' && body.targetSlug) {
     const ex = store.codingExercises.find((e) => e.slug === body.targetSlug);
