@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import { fetchQuery } from 'convex/nextjs';
 import { api } from '@/convex/_generated/api';
@@ -144,7 +145,8 @@ export async function buildStaticRouteMetadata(
   });
 }
 
-export async function getCourseSeoData(slug: string): Promise<CourseSeoRecord | null> {
+export const getCourseSeoData = cache(
+  async (slug: string): Promise<CourseSeoRecord | null> => {
   const live = await safeConvexQuery(() =>
     fetchQuery(api.seo.getCourseSeoBySlug, { slug })
   );
@@ -193,7 +195,7 @@ export async function getCourseSeoData(slug: string): Promise<CourseSeoRecord | 
   } catch {
     return null;
   }
-}
+});
 
 export async function getBlogSeoData(slug: string): Promise<BlogSeoRecord | null> {
   const live = await safeConvexQuery(() =>

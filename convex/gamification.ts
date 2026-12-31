@@ -170,11 +170,39 @@ export const recordXpTransactionInternal = internalMutation({
       createdAt: now,
     });
 
+    await addUserDenormalizedXp(ctx, {
+      userId: args.userId,
+      deltaXp: baseAmount,
+      now,
+    });
+
     return { awarded: true, amount: baseAmount, txId };
   },
 });
 
 const LEADERBOARD_LIMIT = 50;
+const LEADERBOARD_TX_SCAN_CAP = 5000;
+
+/**
+ * Increments denormalized `totalXp` on `userGamification` when XP is awarded,
+ * enabling O(50) global leaderboard reads via the `by_total_xp` index.
+ */
+export async function addUserDenormalizedXp(
+  ctx: MutationCtx,
+  params: { userId: Id<'users'>; deltaXp: number; now: number }
+) {
+  if (params.deltaXp <= 0) return;
+  const existing = await ctx.db
+    .query('userGamification')
+    .withIndex('by_user', (q) => q.eq('userId', params.userId))
+    .unique();
+  if (existing) {
+    await ctx.db.patch('userGamification', existing._id, {
+      totalXp: (existing.totalXp ?? 0) + params.deltaXp,
+      updatedAt: params.now,
+    });
+  }
+}
 
 export const getLeaderboard = query({
   args: {
@@ -190,87 +218,131 @@ export const getLeaderboard = query({
           ? now - 30 * 24 * 60 * 60 * 1000
           : 0;
 
-    // Collect all active users (bounded: limit to prevent runaway scans)
-    const allUsers = await ctx.db
-      .query('users')
-      .filter((q) => q.eq(q.field('isActive'), true))
-      .take(500);
+    // 1. Aggregate XP with a single bounded indexed query (no 1,500-query N+1 loops).
+    const xpByUser = new Map<Id<'users'>, number>();
 
-    // Per-user XP aggregation using the by_user index — avoids a single global scan
-    const userStats = new Map<
-      string,
-      { xp: number; badgeCount: number; completedCourses: number }
-    >();
-    for (const u of allUsers) {
-      userStats.set(String(u._id), { xp: 0, badgeCount: 0, completedCourses: 0 });
-    }
+    if (cutoff === 0 && !args.courseId) {
+      // Fast path for global leaderboard: read denormalized totalXp via by_total_xp index (O(50)).
+      const topGamification = await ctx.db
+        .query('userGamification')
+        .withIndex('by_total_xp')
+        .order('desc')
+        .take(LEADERBOARD_LIMIT * 2);
 
-    // XP: iterate per user to stay index-bound when a cutoff or courseId filter is active
-    if (cutoff > 0 || args.courseId) {
-      for (const u of allUsers) {
-        const txs = await ctx.db
-          .query('xpTransactions')
-          .withIndex('by_user', (q) => q.eq('userId', u._id))
-          .collect();
-        let xp = 0;
-        for (const tx of txs) {
-          if (cutoff > 0 && tx.createdAt < cutoff) continue;
-          if (args.courseId && tx.courseId !== args.courseId) continue;
-          xp += tx.amount;
+      for (const g of topGamification) {
+        if ((g.totalXp ?? 0) > 0) {
+          xpByUser.set(g.userId, g.totalXp ?? 0);
         }
-        userStats.get(String(u._id))!.xp = xp;
+      }
+
+      // Fallback for legacy/unbackfilled deployments: single bounded indexed scan.
+      if (xpByUser.size < LEADERBOARD_LIMIT) {
+        const recentTxs = await ctx.db
+          .query('xpTransactions')
+          .withIndex('by_created_at')
+          .order('desc')
+          .take(LEADERBOARD_TX_SCAN_CAP);
+        const scannedByUser = new Map<Id<'users'>, number>();
+        for (const tx of recentTxs) {
+          scannedByUser.set(tx.userId, (scannedByUser.get(tx.userId) ?? 0) + tx.amount);
+        }
+        for (const [uid, scannedXp] of scannedByUser.entries()) {
+          xpByUser.set(uid, Math.max(xpByUser.get(uid) ?? 0, scannedXp));
+        }
+      }
+    } else if (args.courseId) {
+      const courseId = args.courseId;
+      const txs = await ctx.db
+        .query('xpTransactions')
+        .withIndex('by_course_created', (q) =>
+          cutoff > 0
+            ? q.eq('courseId', courseId).gte('createdAt', cutoff)
+            : q.eq('courseId', courseId)
+        )
+        .order('desc')
+        .take(LEADERBOARD_TX_SCAN_CAP);
+      for (const tx of txs) {
+        xpByUser.set(tx.userId, (xpByUser.get(tx.userId) ?? 0) + tx.amount);
       }
     } else {
-      // Global period: one pass over xpTransactions table is acceptable
-      const allTxs = await ctx.db.query('xpTransactions').collect();
-      for (const tx of allTxs) {
-        const stats = userStats.get(String(tx.userId));
-        if (stats) stats.xp += tx.amount;
+      const txs = await ctx.db
+        .query('xpTransactions')
+        .withIndex('by_created_at', (q) => q.gte('createdAt', cutoff))
+        .order('desc')
+        .take(LEADERBOARD_TX_SCAN_CAP);
+      for (const tx of txs) {
+        xpByUser.set(tx.userId, (xpByUser.get(tx.userId) ?? 0) + tx.amount);
       }
     }
 
-    // Badges: per user via by_user index
-    for (const u of allUsers) {
-      const achievements = await ctx.db
-        .query('achievements')
-        .withIndex('by_user', (q) => q.eq('userId', u._id))
-        .collect();
-      userStats.get(String(u._id))!.badgeCount = achievements.length;
+    // 2. Fetch user profiles ONLY for top candidates (at most 2x LEADERBOARD_LIMIT to account for inactive users).
+    const sortedCandidateIds = Array.from(xpByUser.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, LEADERBOARD_LIMIT * 2)
+      .map(([uid]) => uid);
+
+    const candidateDocs = await Promise.all(
+      sortedCandidateIds.map((uid) => ctx.db.get('users', uid))
+    );
+
+    const activeUsers = candidateDocs.filter(
+      (u): u is NonNullable<typeof u> => Boolean(u && u.isActive)
+    );
+
+    // Pad with top-streak active users if fewer than LEADERBOARD_LIMIT have XP in this window.
+    if (activeUsers.length < LEADERBOARD_LIMIT) {
+      const seen = new Set<string>(activeUsers.map((u) => String(u._id)));
+      const fallbackUsers = await ctx.db
+        .query('users')
+        .withIndex('by_active_streak', (q) => q.eq('isActive', true))
+        .order('desc')
+        .take(LEADERBOARD_LIMIT);
+      for (const u of fallbackUsers) {
+        if (activeUsers.length >= LEADERBOARD_LIMIT) break;
+        if (!seen.has(String(u._id))) {
+          seen.add(String(u._id));
+          activeUsers.push(u);
+        }
+      }
     }
 
-    // Completed courses: per user via by_user index
-    for (const u of allUsers) {
-      const enrollments = await ctx.db
-        .query('enrollments')
-        .withIndex('by_user', (q) => q.eq('userId', u._id))
-        .collect();
-      userStats.get(String(u._id))!.completedCourses = enrollments.filter(
-        (e) => e.status === 'completed'
-      ).length;
-    }
+    // Keep top LEADERBOARD_LIMIT sorted by XP then streak before enriching badges/courses.
+    const finalists = activeUsers
+      .map((u) => ({ user: u, xp: xpByUser.get(u._id) ?? 0 }))
+      .sort((a, b) => b.xp - a.xp || b.user.streakDays - a.user.streakDays)
+      .slice(0, LEADERBOARD_LIMIT);
 
-    const ranked = allUsers
-      .map((u) => {
-        const stats = userStats.get(String(u._id)) ?? {
-          xp: 0,
-          badgeCount: 0,
-          completedCourses: 0,
-        };
+    // 3. Enrich badges & completed courses in parallel ONLY for the <=50 finalists.
+    const enriched = await Promise.all(
+      finalists.map(async ({ user: u, xp }) => {
+        const [achievements, enrollments] = await Promise.all([
+          ctx.db
+            .query('achievements')
+            .withIndex('by_user', (q) => q.eq('userId', u._id))
+            .take(200),
+          ctx.db
+            .query('enrollments')
+            .withIndex('by_user', (q) => q.eq('userId', u._id))
+            .take(200),
+        ]);
+        const completedCoursesCount = enrollments.filter(
+          (e) => e.status === 'completed'
+        ).length;
+
         return {
           userId: String(u._id),
           userName: u.name,
           initials: u.initials,
           avatarColor: u.avatarColor ?? '#FF5218',
-          xp: stats.xp,
+          xp,
           streakDays: u.streakDays,
-          completedCoursesCount: stats.completedCourses,
-          badgeCount: stats.badgeCount,
+          completedCoursesCount,
+          badgeCount: achievements.length,
         };
       })
-      .sort((a, b) => b.xp - a.xp || b.streakDays - a.streakDays)
-      .slice(0, LEADERBOARD_LIMIT);
+    );
 
-    return ranked.map((item, idx) => ({ ...item, rank: idx + 1 }));
+    return enriched.map((item, idx) => ({ ...item, rank: idx + 1 }));
   },
 });
 
@@ -522,6 +594,11 @@ export const claimDailyQuest = mutation({
         targetId: questKey,
         amount: blueprint.xpReward,
         createdAt: now,
+      });
+      await addUserDenormalizedXp(ctx, {
+        userId: auth.appUser._id,
+        deltaXp: blueprint.xpReward,
+        now,
       });
     }
 

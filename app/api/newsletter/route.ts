@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
@@ -9,6 +10,17 @@ import {
 export async function POST(req: NextRequest) {
   if (!verifySameOriginRequest(req)) {
     return NextResponse.json({ error: 'Origine de requête non autorisée.' }, { status: 403 });
+  }
+
+  const rl = checkRateLimit(`newsletter:${getClientIp(req)}`, {
+    max: 10,
+    windowMs: 10 * 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de soumissions. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
   }
 
   let body: Record<string, unknown>;

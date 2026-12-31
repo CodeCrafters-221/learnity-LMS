@@ -10,6 +10,7 @@ import {
 } from '@/lib/core/ai-quota';
 import { generateAiLearningPathWithGemini } from '@/lib/server/gemini-ai';
 import { GeminiConfigError } from '@/lib/server/gemini-quiz';
+import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
@@ -39,11 +40,22 @@ function buildAnalyticsInputForUser(
   };
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const store = await loadStoreAsync();
   const actor = await getSessionUser(store);
   if (!actor) {
     return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
+  const rl = checkRateLimit(`ai-lp:get:${actor.id}:${getClientIp(req)}`, {
+    max: 30,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de requêtes. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
   }
 
   let learningPath = store.aiLearningPaths[actor.id] ?? null;
@@ -80,6 +92,17 @@ export async function POST(req: NextRequest) {
   const actor = await getSessionUser(store);
   if (!actor) {
     return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
+  const rl = checkRateLimit(`ai-lp:post:${actor.id}:${getClientIp(req)}`, {
+    max: 15,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de générations de parcours IA. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
   }
 
   const useAi = body.useAi !== false;
@@ -205,6 +228,17 @@ export async function PATCH(req: NextRequest) {
   const actor = await getSessionUser(store);
   if (!actor) {
     return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
+  const rl = checkRateLimit(`ai-lp:patch:${actor.id}:${getClientIp(req)}`, {
+    max: 30,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de mises à jour. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
   }
 
   const stepId = String(body.stepId ?? '').trim();

@@ -18,6 +18,29 @@ export interface AiStreamParams {
 }
 
 const GROQ_STREAM_MODELS = ['llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'];
+const UPSTREAM_TIMEOUT_MS = 30_000;
+const STREAM_TIMEOUT_MS = 60_000;
+
+function createTimeoutSignal(callerSignal?: AbortSignal, timeoutMs = UPSTREAM_TIMEOUT_MS): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  if (!callerSignal) return timeoutSignal;
+  if (typeof AbortSignal.any === 'function') {
+    return AbortSignal.any([callerSignal, timeoutSignal]);
+  }
+  return callerSignal;
+}
+
+function withPromiseTimeout<T>(promise: Promise<T>, timeoutMs = UPSTREAM_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise.finally(() => {
+      if (timer) clearTimeout(timer);
+    }),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Upstream AI timeout after ${timeoutMs}ms`)), timeoutMs);
+    }),
+  ]);
+}
 
 function isAbortError(err: unknown): boolean {
   return err instanceof Error && (err.name === 'AbortError' || /abort/i.test(err.message));
@@ -44,7 +67,7 @@ async function* streamGroqCompletion(
         { role: 'user', content: params.userPrompt },
       ],
     }),
-    signal: params.abortSignal,
+    signal: createTimeoutSignal(params.abortSignal, STREAM_TIMEOUT_MS),
   });
 
   if (!res.ok || !res.body) {
@@ -113,7 +136,7 @@ export async function* streamAiWithFailover(params: AiStreamParams): AsyncGenera
           systemInstruction: params.systemInstruction,
           temperature: params.temperature ?? 0.7,
           ...(params.maxOutputTokens ? { maxOutputTokens: params.maxOutputTokens } : {}),
-          ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
+          abortSignal: createTimeoutSignal(params.abortSignal, STREAM_TIMEOUT_MS),
         },
       });
       for await (const chunk of stream) {
@@ -196,7 +219,7 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
         };
       }
 
-      const interaction = await ai.interactions.create(callArgs as never);
+      const interaction = await withPromiseTimeout(ai.interactions.create(callArgs as never));
       const text = interaction.output_text?.trim();
       if (text) {
         return params.jsonSchema ? stripJsonCodeFences(text) : text;
@@ -211,6 +234,7 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
           config: {
             systemInstruction: params.systemInstruction,
             temperature: params.temperature ?? 0.7,
+            abortSignal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
             ...(params.jsonSchema
               ? {
                   responseMimeType: 'application/json',
@@ -266,6 +290,7 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(body),
+          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
         });
         if (res.ok) {
           const data = (await res.json()) as {
@@ -286,6 +311,7 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
       // Dynamic discovery fallback from Groq /models
       const modelsRes = await fetch('https://api.groq.com/openai/v1/models', {
         headers: { Authorization: `Bearer ${groqKey}` },
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
       if (modelsRes.ok) {
         const modelsData = (await modelsRes.json()) as {
@@ -310,6 +336,7 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
               'Content-Type': 'application/json',
             },
             body: JSON.stringify(body),
+            signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
           });
           if (res.ok) {
             const data = (await res.json()) as {

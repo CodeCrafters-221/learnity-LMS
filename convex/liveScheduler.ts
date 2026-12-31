@@ -123,16 +123,18 @@ async function cleanupAndPromoteInternal(
     }
   }
 
-  const allLive1 = await ctx.db.query('liveStandardSessions').collect();
-  for (const s of allLive1) {
-    if (now >= s.sessionExpiresAt) {
-      const effectiveEnd = Math.min(now, s.sessionExpiresAt);
-      const deltaSec = Math.ceil(Math.max(0, effectiveEnd - s.lastAccountedAt) / 1000);
-      if (deltaSec > 0) {
-        await addDailyUsage(ctx, s.userId, deltaSec, effectiveEnd, dailyQuotaSec);
-      }
-      await ctx.db.delete(s._id);
+  // Use by_session_expires index so active Live-1 sessions are never scanned or added to OCC read-set.
+  const expiredLive1 = await ctx.db
+    .query('liveStandardSessions')
+    .withIndex('by_session_expires', (q) => q.lte('sessionExpiresAt', now))
+    .take(200);
+  for (const s of expiredLive1) {
+    const effectiveEnd = Math.min(now, s.sessionExpiresAt);
+    const deltaSec = Math.ceil(Math.max(0, effectiveEnd - s.lastAccountedAt) / 1000);
+    if (deltaSec > 0) {
+      await addDailyUsage(ctx, s.userId, deltaSec, effectiveEnd, dailyQuotaSec);
     }
+    await ctx.db.delete(s._id);
   }
 
   const allQueue = await ctx.db
@@ -229,8 +231,8 @@ export const startLive1Session = mutation({
     const dailyQuotaSec = clampDailyQuotaSec(args.dailyQuotaSec);
     const maxDurationSec = clampDurationSec(args.maxDurationSec, dailyQuotaSec);
 
-    await cleanupAndPromoteInternal(ctx, now, DEFAULT_MAX_CONCURRENT, maxDurationSec, dailyQuotaSec);
-
+    // Do NOT run global cleanupAndPromoteInternal here: Live-1 sessions are independent
+    // of Duplex leases/queue; expired sessions are evicted by the 2-min cron.
     const quota = await readDailyQuota(ctx, userId, now, dailyQuotaSec);
     if (quota.remainingSec <= 0) {
       return {
@@ -491,15 +493,16 @@ export const pollQueueStatus = mutation({
     const dailyQuotaSec = clampDailyQuotaSec(args.dailyQuotaSec);
     const maxDurationSec = clampDurationSec(args.maxDurationSec, dailyQuotaSec);
 
-    const { activeLeases, activeQueue } = await cleanupAndPromoteInternal(
-      ctx,
-      now,
-      maxConcurrent,
-      maxDurationSec,
-      dailyQuotaSec
+    // Targeted per-user index lookups avoid full 3-table OCC read-set conflicts across concurrent pollers.
+    // Expired leases/queue entries and promotions are handled by releaseSlot and the 2-min cleanupExpired cron.
+    const userLeases = await ctx.db
+      .query('liveDuplexLeases')
+      .withIndex('by_user_id', (q) => q.eq('userId', userId))
+      .collect();
+    const existingLease = userLeases.find(
+      (l) => now < l.sessionExpiresAt && now < l.leaseExpiresAt
     );
 
-    const existingLease = activeLeases.find((l) => l.userId === userId);
     if (existingLease) {
       const quota = await readDailyQuota(ctx, userId, now, dailyQuotaSec);
       const nextLeaseExpiresAt = Math.min(
@@ -528,10 +531,18 @@ export const pollQueueStatus = mutation({
       };
     }
 
-    const idx = activeQueue.findIndex(
-      (q) => q.userId === userId && (!args.queueId || q.queueId === args.queueId)
+    const userQueueEntries = await ctx.db
+      .query('liveDuplexQueue')
+      .withIndex('by_user_id', (q) => q.eq('userId', userId))
+      .collect();
+    const entry = userQueueEntries.find(
+      (q) => !args.queueId || q.queueId === args.queueId
     );
-    if (idx < 0) {
+
+    if (!entry || now >= entry.expiresAt) {
+      if (entry && now >= entry.expiresAt) {
+        await ctx.db.delete(entry._id);
+      }
       return {
         status: args.queueId ? ('expired' as const) : ('not_found' as const),
         reason: args.queueId
@@ -542,26 +553,41 @@ export const pollQueueStatus = mutation({
 
     const quota = await readDailyQuota(ctx, userId, now, dailyQuotaSec);
     if (quota.remainingSec <= 0) {
-      await ctx.db.delete(activeQueue[idx]._id);
+      await ctx.db.delete(entry._id);
       return {
         status: 'expired' as const,
         reason: `Quota vocal Live atteint (${Math.round(quota.limitSec / 60)} min / jour).`,
       };
     }
 
-    const entry = activeQueue[idx];
-    const nextExpiresAt = now + QUEUE_ENTRY_TTL_MS;
-    await ctx.db.patch(entry._id, {
-      lastPolledAt: now,
-      expiresAt: nextExpiresAt,
-    });
+    // Throttle queue TTL patches to cut write contention by ~2x while keeping full liveness margin.
+    let nextExpiresAt = entry.expiresAt;
+    if (entry.expiresAt - now < QUEUE_ENTRY_TTL_MS * 0.6) {
+      nextExpiresAt = now + QUEUE_ENTRY_TTL_MS;
+      await ctx.db.patch(entry._id, {
+        lastPolledAt: now,
+        expiresAt: nextExpiresAt,
+      });
+    }
 
-    const position = idx + 1;
+    const aheadEntries = await ctx.db
+      .query('liveDuplexQueue')
+      .withIndex('by_enqueued_at', (q) => q.lte('enqueuedAt', entry.enqueuedAt))
+      .take(200);
+    const activeAhead = aheadEntries.filter((q) => now < q.expiresAt);
+    const position = Math.max(1, activeAhead.length);
+
+    const boundedLeases = await ctx.db
+      .query('liveDuplexLeases')
+      .withIndex('by_lease_expires', (q) => q.gt('leaseExpiresAt', now))
+      .take(maxConcurrent);
+    const activeLeases = boundedLeases.filter((l) => now < l.sessionExpiresAt);
+
     return {
       status: 'queued' as const,
       queueId: entry.queueId,
       position,
-      queueLength: activeQueue.length,
+      queueLength: position,
       estimatedWaitSec: computeEstimatedWaitSec(
         activeLeases,
         position,
@@ -590,8 +616,7 @@ export const heartbeatLease = mutation({
     const dailyQuotaSec = clampDailyQuotaSec(args.dailyQuotaSec);
     const maxDurationSec = clampDurationSec(args.maxDurationSec, dailyQuotaSec);
 
-    await cleanupAndPromoteInternal(ctx, now, maxConcurrent, maxDurationSec, dailyQuotaSec);
-
+    // Avoid global cleanupAndPromoteInternal on normal heartbeats; only promote when a lease terminates.
     const lease = await ctx.db
       .query('liveDuplexLeases')
       .withIndex('by_session_id', (q) => q.eq('sessionId', args.sessionId))

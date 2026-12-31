@@ -2,10 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { pollDuplexQueueStatus } from '@/lib/live/server-session';
 import type { LiveSessionContext } from '@/lib/live/types';
 import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
-import { getSessionUser } from '@/lib/server/session';
+import { getSessionUser, hasActiveSession } from '@/lib/server/session';
 import { loadStoreAsync } from '@/lib/server/store';
 
 export async function GET(req: NextRequest) {
+  if (!(await hasActiveSession())) {
+    return NextResponse.json(
+      { error: 'Authentification requise.' },
+      { status: 401, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   const store = await loadStoreAsync();
   const actor = await getSessionUser(store);
   if (!actor) {

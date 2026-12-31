@@ -7,6 +7,7 @@ import {
 } from '@/lib/server/convex-sync';
 import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import { hydrateStoreLabFromConvex } from '@/lib/server/lab-catalog-sync';
+import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { loadStoreAsync } from '@/lib/server/store';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 
@@ -14,10 +15,21 @@ export async function GET(req: NextRequest) {
   const store = await loadStoreAsync();
   const user = await getSessionUser(store);
 
-  // ?force=1 bypasses the in-memory TTL cache so a fresh Convex read is forced
-  // (used by the PDF import workspace when switching to the "stored PDFs" tab)
-  const force = req.nextUrl.searchParams.get('force') === '1';
+  const rlKey = user ? `state:u:${user.id}` : `state:ip:${getClientIp(req)}`;
+  const rl = checkRateLimit(rlKey, {
+    max: 120,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de requêtes d'état. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
+  }
+
+  // Only authenticated staff/admin may bypass the in-memory TTL cache via ?force=1
   const isStaff = isStaffRole(user?.role);
+  const force = isStaff && req.nextUrl.searchParams.get('force') === '1';
 
   await Promise.all([
     hydrateStoreCoursesFromConvex(store, { isStaff, force }),

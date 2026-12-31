@@ -46,9 +46,11 @@ interface RemoteCourseCatalogEntry {
 // through invalidateCourseCatalogCache() where freshness matters.
 const HYDRATE_TTL_MS = 60_000;
 
+type AuthScope = 'staff' | 'public';
+
 interface SyncCache {
-  lastSyncedAt: number;
-  lastAuthScope: 'staff' | 'public' | null;
+  lastSyncedAt: Record<AuthScope, number>;
+  inFlight: Record<AuthScope, Promise<boolean> | null>;
 }
 
 const globalForSync = globalThis as unknown as {
@@ -58,8 +60,8 @@ const globalForSync = globalThis as unknown as {
 function getSyncCache(): SyncCache {
   if (!globalForSync.__learnityCourseCatalogSyncCache) {
     globalForSync.__learnityCourseCatalogSyncCache = {
-      lastSyncedAt: 0,
-      lastAuthScope: null,
+      lastSyncedAt: { staff: 0, public: 0 },
+      inFlight: { staff: null, public: null },
     };
   }
   return globalForSync.__learnityCourseCatalogSyncCache;
@@ -67,8 +69,8 @@ function getSyncCache(): SyncCache {
 
 export function invalidateCourseCatalogCache(): void {
   const cache = getSyncCache();
-  cache.lastSyncedAt = 0;
-  cache.lastAuthScope = null;
+  cache.lastSyncedAt.staff = 0;
+  cache.lastSyncedAt.public = 0;
 }
 
 function mergeCourseCatalogEntries(
@@ -317,17 +319,21 @@ export async function hydrateStoreCoursesFromConvex(
   const convexUrl = getConvexUrl();
   if (!convexUrl) return false;
 
-  const authScope: 'staff' | 'public' = options?.isStaff ? 'staff' : 'public';
+  const authScope: AuthScope = options?.isStaff ? 'staff' : 'public';
   const cache = getSyncCache();
   const now = Date.now();
   if (
     !options?.force &&
-    cache.lastAuthScope === authScope &&
-    now - cache.lastSyncedAt < HYDRATE_TTL_MS
+    now - cache.lastSyncedAt[authScope] < HYDRATE_TTL_MS
   ) {
     return false;
   }
 
+  if (!options?.force && cache.inFlight[authScope]) {
+    return cache.inFlight[authScope]!;
+  }
+
+  const run = (async (): Promise<boolean> => {
   try {
     // ── 1. Load courses from native Convex tables ──────────────────────────
     type ConvexCourseRow = {
@@ -675,8 +681,7 @@ export async function hydrateStoreCoursesFromConvex(
       if (mergeCatalogEntities(store, entities)) changed = true;
     }
 
-    cache.lastSyncedAt = now;
-    cache.lastAuthScope = authScope;
+    cache.lastSyncedAt[authScope] = Date.now();
 
     if (changed) {
       saveStore(store);
@@ -689,6 +694,14 @@ export async function hydrateStoreCoursesFromConvex(
     );
     return false;
   }
+  })();
+
+  cache.inFlight[authScope] = run;
+  return run.finally(() => {
+    if (cache.inFlight[authScope] === run) {
+      cache.inFlight[authScope] = null;
+    }
+  });
 }
 
 export async function uploadPdfToConvexStorage(

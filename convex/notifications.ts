@@ -1,8 +1,11 @@
 import { v } from 'convex/values';
-import { mutation, query } from './_generated/server';
+import { internalMutation, mutation, query } from './_generated/server';
+import { internal } from './_generated/api';
 import { notificationTypeValidator } from './schema';
 import { getOptionalAuthUser, requireAuthUser, requirePermission } from './lib/rbac';
 import { throwAppError } from './lib/errors';
+
+const BROADCAST_BATCH_SIZE = 150;
 
 export const myNotifications = query({
   args: {
@@ -102,9 +105,10 @@ export const adminBroadcast = mutation({
       return { sentCount: 1 };
     }
 
-    const activeUsers = (await ctx.db.query('users').collect()).filter(
-      (u) => u.isActive
-    );
+    const firstPage = await ctx.db
+      .query('users')
+      .paginate({ cursor: null, numItems: BROADCAST_BATCH_SIZE });
+    const activeUsers = firstPage.page.filter((u) => u.isActive);
     await Promise.all(
       activeUsers.map((u) =>
         ctx.db.insert('notifications', {
@@ -118,6 +122,65 @@ export const adminBroadcast = mutation({
         })
       )
     );
-    return { sentCount: activeUsers.length };
+
+    if (!firstPage.isDone) {
+      await ctx.scheduler.runAfter(0, internal.notifications.adminBroadcastBatch, {
+        title,
+        message,
+        type: args.type,
+        linkUrl: args.linkUrl,
+        cursor: firstPage.continueCursor,
+        createdAt: now,
+      });
+    }
+
+    return { sentCount: activeUsers.length, queued: !firstPage.isDone };
+  },
+});
+
+export const adminBroadcastBatch = internalMutation({
+  args: {
+    title: v.string(),
+    message: v.string(),
+    type: notificationTypeValidator,
+    linkUrl: v.optional(v.string()),
+    cursor: v.union(v.string(), v.null()),
+    createdAt: v.number(),
+  },
+  returns: v.object({
+    sentCount: v.number(),
+    isDone: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const page = await ctx.db
+      .query('users')
+      .paginate({ cursor: args.cursor, numItems: BROADCAST_BATCH_SIZE });
+    const activeUsers = page.page.filter((u) => u.isActive);
+    await Promise.all(
+      activeUsers.map((u) =>
+        ctx.db.insert('notifications', {
+          userId: u._id,
+          type: args.type,
+          title: args.title,
+          message: args.message,
+          linkUrl: args.linkUrl,
+          read: false,
+          createdAt: args.createdAt,
+        })
+      )
+    );
+
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.notifications.adminBroadcastBatch, {
+        title: args.title,
+        message: args.message,
+        type: args.type,
+        linkUrl: args.linkUrl,
+        cursor: page.continueCursor,
+        createdAt: args.createdAt,
+      });
+    }
+
+    return { sentCount: activeUsers.length, isDone: page.isDone };
   },
 });

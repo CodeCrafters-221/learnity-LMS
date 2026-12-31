@@ -11,7 +11,6 @@ import { NavigationProgress } from '@/components/shared/NavigationProgress';
 import { PwaInstallPrompt } from '@/components/shared/PwaInstallPrompt';
 import { Toaster } from '@/components/ui/sonner';
 import { isConvexConfigured } from '@/lib/convex/config';
-import { getConvexAuthNextServer } from '@/lib/convex/server';
 import {
   absoluteUrl,
   DEFAULT_KEYWORDS,
@@ -124,16 +123,8 @@ export const viewport: Viewport = {
   ],
 };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   const convexReady = isConvexConfigured();
-  let initialToken: string | null = null;
-  if (convexReady) {
-    try {
-      initialToken = (await getConvexAuthNextServer()?.getToken()) ?? null;
-    } catch {
-      initialToken = null;
-    }
-  }
 
   return (
     <html
@@ -153,7 +144,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <NavigationProgress />
           </Suspense>
           <JsonLd data={[buildOrganizationJsonLd(), buildWebsiteJsonLd()]} />
-          <ConvexClientProvider initialToken={initialToken}>
+          <ConvexClientProvider>
             {convexReady ? (
               // Convex configured: live reactive data from the real backend.
               <ConvexAppProvider>

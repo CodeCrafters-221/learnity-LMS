@@ -10,7 +10,7 @@ import { runAiTutorTurn, streamAiTutorTurn } from '@/lib/server/gemini-ai';
 import { GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
-import { getSessionUser, serializeClientState } from '@/lib/server/session';
+import { getSessionUser, hasActiveSession, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import {
   hydrateUserAiAndLabStateFromConvex,
@@ -35,6 +35,10 @@ function getOrDefaultPreferences(userId: string, map: Record<string, AiPreferenc
 }
 
 export async function GET() {
+  if (!(await hasActiveSession())) {
+    return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
   const store = await loadStoreAsync();
   const actor = await getSessionUser(store);
   if (!actor) {
@@ -68,6 +72,10 @@ export async function PATCH(req: NextRequest) {
     body = (await req.json()) as Record<string, unknown>;
   } catch {
     return NextResponse.json({ error: 'Requête JSON invalide.' }, { status: 400 });
+  }
+
+  if (!(await hasActiveSession())) {
+    return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
   }
 
   const store = await loadStoreAsync();
@@ -124,6 +132,10 @@ export async function POST(req: NextRequest) {
     body = (await req.json()) as Record<string, unknown>;
   } catch {
     return NextResponse.json({ error: 'Requête JSON invalide.' }, { status: 400 });
+  }
+
+  if (!(await hasActiveSession())) {
+    return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
   }
 
   const store = await loadStoreAsync();

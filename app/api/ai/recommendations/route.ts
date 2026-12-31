@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { computeRecommendations } from '@/lib/core/ai-analysis';
+import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync } from '@/lib/server/store';
@@ -24,11 +25,22 @@ function buildRecommendationsForUser(
   });
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const store = await loadStoreAsync();
   const actor = await getSessionUser(store);
   if (!actor) {
     return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
+  const rl = checkRateLimit(`ai-rec:get:${actor.id}:${getClientIp(req)}`, {
+    max: 30,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de requêtes. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
   }
 
   const recommendations = buildRecommendationsForUser(store, actor);
@@ -44,6 +56,17 @@ export async function POST(req: NextRequest) {
   const actor = await getSessionUser(store);
   if (!actor) {
     return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
+  const rl = checkRateLimit(`ai-rec:post:${actor.id}:${getClientIp(req)}`, {
+    max: 20,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de requêtes. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
   }
 
   const recommendations = buildRecommendationsForUser(store, actor);

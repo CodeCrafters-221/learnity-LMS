@@ -154,14 +154,31 @@ export function LiveCoachButton({
     };
   }, [leaveQueue, queuedState]);
 
-  // Poll queue status until promoted or cancelled
+  // Poll queue status until promoted or cancelled (recursive setTimeout with jitter + backoff;
+  // depends on primitives so queue position updates do not tear down/recreate the timer).
+  const activeQueueId = queuedState?.queueId ?? null;
+  const basePollIntervalSec = Math.max(2, queuedState?.pollIntervalSec ?? 3);
+
   useEffect(() => {
-    if (!queuedState) return;
+    if (!activeQueueId) return;
     let cancelled = false;
+    let timeoutId: number | null = null;
+    let consecutiveErrors = 0;
+
+    const scheduleNext = (delaySec: number) => {
+      if (cancelled) return;
+      // Add +/-15% jitter so queued clients do not stampede /api/live/queue-status in lockstep
+      const jitterFactor = 0.85 + Math.random() * 0.3;
+      const delayMs = Math.max(1500, Math.round(delaySec * 1000 * jitterFactor));
+      timeoutId = window.setTimeout(() => {
+        void poll();
+      }, delayMs);
+    };
 
     const poll = async () => {
+      if (cancelled) return;
       try {
-        const params = new URLSearchParams({ queueId: queuedState.queueId });
+        const params = new URLSearchParams({ queueId: activeQueueId });
         if (context?.surface) params.set('surface', context.surface);
         if (context?.title) params.set('title', context.title);
 
@@ -169,32 +186,42 @@ export function LiveCoachButton({
           cache: 'no-store',
         });
         const data = (await res.json().catch(() => null)) as LiveQueueStatusResponse | null;
-        if (cancelled || !data) return;
+        if (cancelled) return;
 
+        if (!res.ok || !data) {
+          consecutiveErrors += 1;
+          const backoffSec = Math.min(15, basePollIntervalSec * Math.pow(1.5, consecutiveErrors));
+          scheduleNext(backoffSec);
+          return;
+        }
+
+        consecutiveErrors = 0;
         if (data.status === 'granted') {
           setQueuedState(null);
           setActiveSession(data);
           toast.success('Votre slot Gemini Live Duplex est prêt !');
         } else if (data.status === 'queued') {
           setQueuedState(data);
+          scheduleNext(Math.max(2, data.pollIntervalSec || basePollIntervalSec));
         } else {
           setQueuedState(null);
           toast.info(data.reason || 'Place en file d’attente expirée.');
         }
       } catch {
-        // Retry on next tick
+        consecutiveErrors += 1;
+        const backoffSec = Math.min(15, basePollIntervalSec * Math.pow(1.5, consecutiveErrors));
+        scheduleNext(backoffSec);
       }
     };
 
-    const interval = window.setInterval(
-      () => void poll(),
-      Math.max(2, queuedState.pollIntervalSec) * 1000
-    );
+    scheduleNext(basePollIntervalSec);
     return () => {
       cancelled = true;
-      window.clearInterval(interval);
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+      }
     };
-  }, [context?.surface, context?.title, queuedState]);
+  }, [activeQueueId, basePollIntervalSec, context?.surface, context?.title]);
 
   const requestSession = async (options?: { forceFallback?: boolean }) => {
     setRequesting(true);

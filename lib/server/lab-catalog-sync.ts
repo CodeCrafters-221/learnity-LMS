@@ -16,9 +16,11 @@ import { saveStore, type ServerStore } from './store';
 
 const LAB_HYDRATE_TTL_MS = 60_000;
 
+type LabAuthScope = 'staff' | 'public';
+
 interface LabSyncCache {
-  lastSyncedAt: number;
-  lastAuthScope: 'staff' | 'public' | null;
+  lastSyncedAt: Record<LabAuthScope, number>;
+  inFlight: Record<LabAuthScope, Promise<boolean> | null>;
 }
 
 const globalForLabSync = globalThis as unknown as {
@@ -28,8 +30,8 @@ const globalForLabSync = globalThis as unknown as {
 function getLabSyncCache(): LabSyncCache {
   if (!globalForLabSync.__learnityLabCatalogSyncCache) {
     globalForLabSync.__learnityLabCatalogSyncCache = {
-      lastSyncedAt: 0,
-      lastAuthScope: null,
+      lastSyncedAt: { staff: 0, public: 0 },
+      inFlight: { staff: null, public: null },
     };
   }
   return globalForLabSync.__learnityLabCatalogSyncCache;
@@ -37,8 +39,8 @@ function getLabSyncCache(): LabSyncCache {
 
 export function invalidateLabCatalogCache(): void {
   const cache = getLabSyncCache();
-  cache.lastSyncedAt = 0;
-  cache.lastAuthScope = null;
+  cache.lastSyncedAt.staff = 0;
+  cache.lastSyncedAt.public = 0;
 }
 
 function mapConvexExercise(doc: {
@@ -197,7 +199,7 @@ export async function hydrateStoreLabFromConvex(
   store: ServerStore,
   options?: { force?: boolean; isStaff?: boolean }
 ): Promise<boolean> {
-  const authScope: 'staff' | 'public' = options?.isStaff ? 'staff' : 'public';
+  const authScope: LabAuthScope = options?.isStaff ? 'staff' : 'public';
   const cache = getLabSyncCache();
   const now = Date.now();
 
@@ -210,11 +212,16 @@ export async function hydrateStoreLabFromConvex(
   if (
     !options?.force &&
     !needsInitialSeed &&
-    cache.lastAuthScope === authScope &&
-    now - cache.lastSyncedAt < LAB_HYDRATE_TTL_MS
+    now - cache.lastSyncedAt[authScope] < LAB_HYDRATE_TTL_MS
   ) {
     return false;
   }
+
+  if (!options?.force && cache.inFlight[authScope]) {
+    return cache.inFlight[authScope]!;
+  }
+
+  const run = (async (): Promise<boolean> => {
 
   let convexExercises: CodingExercise[] | null = null;
   let convexChallenges: CodingChallenge[] | null = null;
@@ -315,11 +322,18 @@ export async function hydrateStoreLabFromConvex(
     changed = true;
   }
 
-  cache.lastSyncedAt = now;
-  cache.lastAuthScope = authScope;
+  cache.lastSyncedAt[authScope] = Date.now();
 
   if (changed) {
     saveStore(store);
   }
   return changed;
+  })();
+
+  cache.inFlight[authScope] = run;
+  return run.finally(() => {
+    if (cache.inFlight[authScope] === run) {
+      cache.inFlight[authScope] = null;
+    }
+  });
 }
