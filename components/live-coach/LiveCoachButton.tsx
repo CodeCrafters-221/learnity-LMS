@@ -24,6 +24,7 @@ import {
   type LiveSessionQueued,
   type LiveSessionResponse,
 } from '@/lib/live/types';
+import type { LiveVisualToolCallPayload } from '@/lib/live/visual-tools';
 import {
   LiveSessionPanel,
   type LiveSessionControls,
@@ -38,6 +39,12 @@ export interface LiveCoachButtonProps {
   onSessionStateChange?: (active: boolean) => void;
   controlsRef?: React.MutableRefObject<LiveSessionControls | null>;
   onLiveStatusChange?: (status: LiveSessionStatusSnapshot | null) => void;
+  onVisualToolCall?: (payload: LiveVisualToolCallPayload) => {
+    ok: boolean;
+    message: string;
+  };
+  onToolCallCancellation?: (ids: string[]) => void;
+  onBargeIn?: () => void;
 }
 
 export function LiveCoachButton({
@@ -48,6 +55,9 @@ export function LiveCoachButton({
   onSessionStateChange,
   controlsRef,
   onLiveStatusChange,
+  onVisualToolCall,
+  onToolCallCancellation,
+  onBargeIn,
 }: LiveCoachButtonProps) {
   const [optInDuplex, setOptInDuplex] = useState<boolean>(false);
   const [language, setLanguage] = useState<'fr' | 'en'>(defaultLanguage);
@@ -196,7 +206,11 @@ export function LiveCoachButton({
     };
   }, [context?.surface, context?.title, queuedState]);
 
-  const requestSession = async (options?: { forceFallback?: boolean }) => {
+  const requestSession = async (options?: {
+    forceFallback?: boolean;
+    languageOverride?: 'fr' | 'en';
+  }) => {
+    const targetLanguage = options?.languageOverride ?? language;
     setRequesting(true);
     try {
       const res = await fetch('/api/live/request-session', {
@@ -206,7 +220,7 @@ export function LiveCoachButton({
           optInDuplex: options?.forceFallback ? false : optInDuplex,
           forceFallback: options?.forceFallback === true,
           fallbackReason: options?.forceFallback ? 'user_requested_fallback' : undefined,
-          language,
+          language: targetLanguage,
           context,
         }),
       });
@@ -248,6 +262,14 @@ export function LiveCoachButton({
           variant={variant}
           controlsRef={controlsRef}
           onLiveStatusChange={onLiveStatusChange}
+          onVisualToolCall={onVisualToolCall}
+          onToolCallCancellation={onToolCallCancellation}
+          onBargeIn={onBargeIn}
+          onSwitchLanguage={async (nextLanguage) => {
+            setLanguage(nextLanguage);
+            setActiveSession(null);
+            await requestSession({ languageOverride: nextLanguage });
+          }}
           onSessionReplace={(next) => {
             setDailyQuota(next.dailyQuota);
             setActiveSession(next);

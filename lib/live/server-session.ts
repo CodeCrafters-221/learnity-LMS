@@ -24,6 +24,7 @@ import {
   setInMemoryLiveConfigOverride,
   type DuplexLeaseRecord,
 } from './scheduler';
+import { LIVE_VISUAL_TOOL_DECLARATIONS } from './visual-tools';
 
 export type QuotaExceededError = {
   status: 'quota_exceeded';
@@ -242,14 +243,17 @@ function buildLiveSystemInstruction(
         : `The learner is using the Learnity AI Tutor${context?.title ? ` on "${context.title}"` : ''}. Keep answers concise, encouraging, and pedagogical.`;
 
   const visionNote =
-    'You receive the visible text of the current Learnity LMS page and may receive live screen-share or camera frames. Actively refer to what you see on the site (lesson content, code editor, errors, UI) when coaching the learner.';
+    'You receive the visible text of the current Learnity LMS page, a map of [Sections disponibles] with their exact data-section-id values, and optionally live screen-share or camera frames. Actively refer to what you see on the site (lesson content, code editor, errors, UI) when coaching the learner.';
+
+  const visualToolsNote =
+    'You can visually guide the learner using three client tools: (1) focus_lesson_section(sectionId, highlightText?) to scroll smoothly to a section from [Sections disponibles] and highlight a short verbatim passage you are explaining; (2) show_diagram(title, mermaidCode) to draw a clean Mermaid diagram on the Whiteboard drawer; (3) show_table(title, headers, rows) to show a compact comparison table on the Whiteboard. Use these tools sparingly and naturally synced with your speech — never spam multiple visual actions in a row, and only reference sectionId values present on the page.';
 
   const duplexNote =
     model === LIVE_MODELS.DUPLEX
       ? 'You are running in full-duplex voice mode: stay concise, natural, and responsive to interruptions.'
       : 'Speak clearly and concisely in turn-based live voice mode.';
 
-  return `You are Learnity Live Coach. Respond in ${langLabel}. ${surfaceHint} ${visionNote} ${duplexNote}`;
+  return `You are Learnity Live Coach. Respond in ${langLabel}. ${surfaceHint} ${visionNote} ${visualToolsNote} ${duplexNote}`;
 }
 
 /**
@@ -300,6 +304,7 @@ export async function mintLiveEphemeralToken(params: {
               params.language,
               params.context
             ),
+            tools: [{ functionDeclarations: LIVE_VISUAL_TOOL_DECLARATIONS }],
           },
         },
         lockAdditionalFields: [],

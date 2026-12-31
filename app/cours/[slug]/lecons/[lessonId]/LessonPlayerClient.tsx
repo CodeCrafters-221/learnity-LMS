@@ -24,7 +24,16 @@ import {
   LessonMobileProgrammeList,
   LessonSidebar,
 } from '@/components/course/LessonSidebar';
+import {
+  LiveCoachMiniBar,
+  LiveLessonFocusBar,
+  LiveWhiteboardDrawer,
+  type LiveSessionControls,
+  type LiveSessionStatusSnapshot,
+} from '@/components/live-coach';
 import { useAppState } from '@/components/providers/AppProvider';
+import { useLiveLessonSync } from '@/hooks/use-live-lesson-sync';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
@@ -128,11 +137,24 @@ export default function LessonPlayerPage() {
   const [showLiveCoach, setShowLiveCoach] = useState(false);
   const [liveCoachMounted, setLiveCoachMounted] = useState(false);
   const [liveCoachActive, setLiveCoachActive] = useState(false);
+  const [liveStatus, setLiveStatus] = useState<LiveSessionStatusSnapshot | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState('');
+  const liveControlsRef = useRef<LiveSessionControls | null>(null);
+  const isMobile = useIsMobile();
 
-  useEffect(() => {
-    if (showLiveCoach) setLiveCoachMounted(true);
-  }, [showLiveCoach]);
+  const liveSync = useLiveLessonSync({
+    active: liveCoachActive,
+    onEnsureLessonTabVisible: () => setTab('resume'),
+  });
+
+  const handleLiveSessionStateChange = (active: boolean) => {
+    setLiveCoachActive((prev) => {
+      if (active && !prev && isMobile) {
+        setShowLiveCoach(false);
+      }
+      return active;
+    });
+  };
   const [resyncDoneKey, setResyncDoneKey] = useState<string | null>(null);
   const resyncStartedKeyRef = useRef<string | null>(null);
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
@@ -939,7 +961,13 @@ export default function LessonPlayerPage() {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setShowLiveCoach((prev) => !prev)}
+                    onClick={() => {
+                      setShowLiveCoach((prev) => {
+                        const next = !prev;
+                        if (next) setLiveCoachMounted(true);
+                        return next;
+                      });
+                    }}
                     className={`px-4 h-10 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                       showLiveCoach || liveCoachActive
                         ? 'border-[#FF5218] bg-[#FF5218]/10 text-[#FF5218] hover:bg-[#FF5218]/15'
@@ -983,7 +1011,12 @@ export default function LessonPlayerPage() {
                           lessonId: currentLesson.id,
                           title: `${course.title} · ${currentLesson.title}`,
                         }}
-                        onSessionStateChange={setLiveCoachActive}
+                        controlsRef={liveControlsRef}
+                        onLiveStatusChange={setLiveStatus}
+                        onSessionStateChange={handleLiveSessionStateChange}
+                        onVisualToolCall={liveSync.handleVisualToolCall}
+                        onToolCallCancellation={liveSync.handleToolCallCancellation}
+                        onBargeIn={liveSync.handleBargeIn}
                       />
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/50 px-3.5 py-2.5 text-xs">
@@ -1013,6 +1046,18 @@ export default function LessonPlayerPage() {
                   <p className="text-xs font-semibold text-[#1D9A56]">{feedbackMsg}</p>
                 )}
               </div>
+
+              <LiveLessonFocusBar
+                activeFocus={liveSync.activeFocus}
+                isAutoFollow={liveSync.isAutoFollow}
+                whiteboardCount={liveSync.whiteboardItems.length}
+                whiteboardOpen={liveSync.whiteboardOpen}
+                onResumeAutoFollow={liveSync.resumeAutoFollow}
+                onClearFocus={liveSync.clearFocus}
+                onToggleWhiteboard={() =>
+                  liveSync.setWhiteboardOpen(!liveSync.whiteboardOpen)
+                }
+              />
 
               <Tabs
                 value={tab}
@@ -1060,9 +1105,15 @@ export default function LessonPlayerPage() {
 
                 <TabsContent value="resume" className="space-y-6 mt-0">
                   {currentLesson.summary && (
-                    <p className="text-sm sm:text-base text-[#3D3B37] leading-relaxed">
-                      {currentLesson.summary}
-                    </p>
+                    <div
+                      data-section-id="lesson-summary"
+                      data-section-label="Résumé de la leçon"
+                      className="scroll-mt-28 rounded-xl p-2 -mx-2 transition-all duration-300"
+                    >
+                      <p className="text-sm sm:text-base text-[#3D3B37] leading-relaxed">
+                        {currentLesson.summary}
+                      </p>
+                    </div>
                   )}
 
                   {currentLesson.contentBlocks && currentLesson.contentBlocks.length > 0 ? (
@@ -1077,14 +1128,25 @@ export default function LessonPlayerPage() {
                     />
                   ) : (
                     currentLesson.contentMarkdown && (
-                      <div className="rounded-2xl bg-white border border-border p-5 sm:p-7">
-                        <AiRichResponse content={currentLesson.contentMarkdown} />
+                      <div
+                        data-section-id="lesson-content"
+                        data-section-label="Contenu du cours"
+                        className="scroll-mt-28 rounded-2xl bg-white border border-border p-5 sm:p-7 transition-all duration-300"
+                      >
+                        <AiRichResponse
+                          content={currentLesson.contentMarkdown}
+                          sectionIdPrefix="lesson-md"
+                        />
                       </div>
                     )
                   )}
 
                   {currentLesson.codeSnippet && (
-                    <div className="space-y-2">
+                    <div
+                      data-section-id="lesson-code-snippet"
+                      data-section-label={`Exemple de code (${currentLesson.codeLanguage ?? 'Code'})`}
+                      className="scroll-mt-28 space-y-2 rounded-2xl transition-all duration-300"
+                    >
                       {showCodingLab && (
                         <div className="flex items-center justify-end gap-1.5">
                           <Link
@@ -1105,7 +1167,11 @@ export default function LessonPlayerPage() {
                   )}
 
                   {currentLesson.keyTakeaway && (
-                    <Card className="rounded-2xl bg-muted border border-border ring-0 py-0 shadow-none">
+                    <Card
+                      data-section-id="lesson-key-takeaway"
+                      data-section-label="À retenir"
+                      className="scroll-mt-28 rounded-2xl bg-muted border border-border ring-0 py-0 shadow-none transition-all duration-300"
+                    >
                       <CardContent className="p-5 space-y-1.5">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
                           À RETENIR
@@ -1118,14 +1184,20 @@ export default function LessonPlayerPage() {
                   )}
 
                   {currentLesson.exercise && (
-                    <LessonInlineExerciseCard
-                      key={currentLesson.id}
-                      course={course}
-                      lesson={currentLesson}
-                      showCodingLab={showCodingLab}
-                      isExerciseDone={isExerciseDone}
-                      onCompleteExercise={handleCompleteExercise}
-                    />
+                    <div
+                      data-section-id="lesson-exercise"
+                      data-section-label="Exercice pratique"
+                      className="scroll-mt-28 rounded-2xl transition-all duration-300"
+                    >
+                      <LessonInlineExerciseCard
+                        key={currentLesson.id}
+                        course={course}
+                        lesson={currentLesson}
+                        showCodingLab={showCodingLab}
+                        isExerciseDone={isExerciseDone}
+                        onCompleteExercise={handleCompleteExercise}
+                      />
+                    </div>
                   )}
 
                   <LessonRelatedPractice
@@ -1173,6 +1245,34 @@ export default function LessonPlayerPage() {
           )}
         </main>
       </div>
+
+      {isUnlocked && (
+        <>
+          <LiveWhiteboardDrawer
+            open={liveSync.whiteboardOpen}
+            items={liveSync.whiteboardItems}
+            activeItemId={liveSync.activeWhiteboardId}
+            onSelectItem={liveSync.setActiveWhiteboardId}
+            onClose={() => liveSync.setWhiteboardOpen(false)}
+            onClear={liveSync.clearWhiteboard}
+          />
+
+          <LiveCoachMiniBar
+            visible={liveCoachActive && !showLiveCoach}
+            status={liveStatus}
+            whiteboardCount={liveSync.whiteboardItems.length}
+            onToggleMic={() => liveControlsRef.current?.toggleMic()}
+            onToggleLanguage={() => {
+              const currentLang = (liveStatus?.language ?? 'fr').toLowerCase();
+              const nextLang = currentLang.startsWith('en') ? 'fr' : 'en';
+              liveControlsRef.current?.switchLanguage?.(nextLang);
+            }}
+            onOpenWhiteboard={() => liveSync.setWhiteboardOpen(true)}
+            onExpand={() => setShowLiveCoach(true)}
+            onEndSession={() => liveControlsRef.current?.endSession()}
+          />
+        </>
+      )}
 
       {isUnlocked && (
         <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-background/95 backdrop-blur-md border-t border-border px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center gap-2">
