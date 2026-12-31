@@ -8,6 +8,9 @@ import { buildStaticRouteMetadata } from '@/lib/seo/server';
 import { getFormationsPageData } from '@/lib/server/formations-page';
 import FormationsClient from './FormationsClient';
 
+export const dynamic = 'force-static';
+export const revalidate = 60;
+
 export async function generateMetadata(): Promise<Metadata> {
   return buildStaticRouteMetadata('/formations');
 }

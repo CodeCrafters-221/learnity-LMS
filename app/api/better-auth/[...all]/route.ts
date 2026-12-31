@@ -1,7 +1,8 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { toNextJsHandler } from "better-auth/next-js";
 import { auth } from "@/lib/auth/server";
 import { getConvexAuthNextServer } from "@/lib/convex/server";
+import { checkRateLimit, getClientIp } from "@/lib/server/rate-limit";
 
 const localHandler = toNextJsHandler(auth.handler);
 
@@ -43,5 +44,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const rl = checkRateLimit(`better-auth:${getClientIp(req)}`, {
+    max: 30,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de tentatives d'authentification. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+    );
+  }
   return proxyToConvexAuth(req, "POST");
 }

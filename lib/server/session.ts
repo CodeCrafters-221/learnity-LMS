@@ -44,6 +44,23 @@ export function setSessionCookie(
   });
 }
 
+export async function hasActiveSession(): Promise<boolean> {
+  try {
+    if (isConvexAuthConfigured()) {
+      const convexServer = getConvexAuthNextServer();
+      if (!convexServer) return false;
+      return await convexServer.isAuthenticated().catch(() => false);
+    }
+
+    const cookieStore = await cookies();
+    const rawCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    const uid = verifySignedValue(rawCookie);
+    return Boolean(uid && uid !== 'guest');
+  } catch {
+    return false;
+  }
+}
+
 export async function getSessionUser(store: ServerStore): Promise<User | null> {
   try {
     // When Convex Auth is configured, it is the single source of truth for sessions.
@@ -148,6 +165,7 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
             const res = await fetch(`${convexSiteUrl}${basePath}/get-session`, {
               headers: { cookie: cookieHeader },
               cache: 'no-store',
+              signal: AbortSignal.timeout(8_000),
             });
             if (res.ok) {
               const data = (await res.json()) as {

@@ -39,7 +39,7 @@ function ConvexAppSync() {
   const ensureProfile = useMutation(api.users.ensureProfile);
   const saveMyWorkspaceMutation = useMutation(api.courseWorkspaces.saveMyWorkspace);
   const ensuredForSessionRef = useRef(false);
-  const lastSyncedUserIdRef = useRef<string | null>(null);
+  const lastSyncedUserIdRef = useRef<string | null | undefined>(undefined);
 
   // ── Core user ──────────────────────────────────────────────────────────────
   const canQueryAuth = !authLoading && !baPending && isAuthenticated && Boolean(baSession);
@@ -80,15 +80,22 @@ function ConvexAppSync() {
     }
   }, [canQueryAuth, me, ensureProfile, refreshState]);
 
-  // Re-sync /api/state whenever the Convex authenticated user changes
+  // Re-sync /api/state only on post-mount auth transitions (login / logout / switch).
+  // Initial mount hydration is already performed once by AppProvider with the browser's
+  // current session cookies, avoiding a duplicate GET /api/state burst on every page load.
   useEffect(() => {
+    if (authLoading || baPending) return;
     if (canQueryAuth && me === undefined) return;
     const currentId = resolvedMe ? String(resolvedMe._id) : null;
+    if (lastSyncedUserIdRef.current === undefined) {
+      lastSyncedUserIdRef.current = currentId;
+      return;
+    }
     if (currentId !== lastSyncedUserIdRef.current) {
       lastSyncedUserIdRef.current = currentId;
       void refreshState();
     }
-  }, [canQueryAuth, me, resolvedMe, refreshState]);
+  }, [authLoading, baPending, canQueryAuth, me, resolvedMe, refreshState]);
 
   // Only subscribe to authenticated queries when both Better Auth & Convex auth
   // are actively authenticated and `me` has resolved — avoids UNAUTHENTICATED
@@ -106,9 +113,6 @@ function ConvexAppSync() {
     api.quizAttempts.myAttempts,
     canQueryUser ? {} : 'skip'
   );
-
-  // ── Leaderboard ────────────────────────────────────────────────────────────
-  const leaderboard = useQuery(api.gamification.getLeaderboard, { period: 'weekly' });
 
   // ── My XP Summary & Learning State (live Convex sync) ─────────────────────
   const myXpSummary = useQuery(
@@ -193,7 +197,10 @@ function ConvexAppSync() {
   );
   const codingChallenges = isConvexAdmin && adminChallenges ? adminChallenges : publishedChallenges;
 
-  const publishedProjects = useQuery(api.projects.listPublishedProjects, {});
+  const publishedProjects = useQuery(
+    api.projects.listPublishedProjects,
+    canQueryUser ? {} : 'skip'
+  );
   const adminProjects = useQuery(
     api.projects.listAllForAdmin,
     isConvexAdmin ? {} : 'skip'
@@ -294,25 +301,6 @@ function ConvexAppSync() {
       date: new Date(a.submittedAt).toISOString(),
     }));
   }, [quizAttempts]);
-
-  // ── Map Convex leaderboard → legacy LeaderboardEntry shape ─────────────────
-  const legacyLeaderboard = useMemo(() => {
-    if (!leaderboard) return null;
-    const myId = me ? String(me._id) : null;
-    return leaderboard.map((row) => ({
-      userId: row.userId,
-      userName: row.userName,
-      name: row.userName,
-      initials: row.initials,
-      avatarColor: row.avatarColor,
-      xp: row.xp,
-      rank: row.rank,
-      streakDays: row.streakDays,
-      completedCoursesCount: row.completedCoursesCount,
-      badgeCount: row.badgeCount,
-      isCurrentUser: myId !== null && row.userId === myId,
-    }));
-  }, [leaderboard, me]);
 
   // ── Entitlements ───────────────────────────────────────────────────────────
   const legacyEntitlements = useMemo<AppState['entitlements'] | null>(() => {
@@ -571,10 +559,6 @@ function ConvexAppSync() {
           legacyQuizAttempts.length > 0
             ? (legacyQuizAttempts as AppState['quizAttempts'])
             : prev.quizAttempts,
-        leaderboard:
-          legacyLeaderboard !== null
-            ? (legacyLeaderboard as AppState['leaderboard'])
-            : prev.leaderboard,
         codingExercises:
           codingExercises && codingExercises.length > 0
             ? (codingExercises.map((e) => ({
@@ -815,7 +799,6 @@ function ConvexAppSync() {
     renfoSubStatus,
     subSummary,
     legacyQuizAttempts,
-    legacyLeaderboard,
     myXpSummary,
     myLearningState,
     codingExercises,

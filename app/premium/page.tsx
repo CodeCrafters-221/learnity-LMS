@@ -7,6 +7,8 @@ import { buildBreadcrumbJsonLd, buildFaqJsonLd } from '@/lib/seo/jsonld';
 import { buildStaticRouteMetadata } from '@/lib/seo/server';
 import PremiumClient from './PremiumClient';
 
+export const revalidate = 60;
+
 export async function generateMetadata(): Promise<Metadata> {
   return buildStaticRouteMetadata('/premium');
 }

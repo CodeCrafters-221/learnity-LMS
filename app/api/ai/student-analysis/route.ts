@@ -8,6 +8,7 @@ import {
 import { isStaffRole } from '@/lib/core/rbac';
 import { enrichStudentAnalysisWithGemini } from '@/lib/server/gemini-ai';
 import { GeminiConfigError } from '@/lib/server/gemini-quiz';
+import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
@@ -42,6 +43,17 @@ export async function GET(req: NextRequest) {
   const actor = await getSessionUser(store);
   if (!actor) {
     return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
+  const rl = checkRateLimit(`ai-analysis:get:${actor.id}:${getClientIp(req)}`, {
+    max: 30,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de requêtes d'analyse. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
   }
 
   const scope = req.nextUrl.searchParams.get('scope');
@@ -84,6 +96,17 @@ export async function POST(req: NextRequest) {
   const actor = await getSessionUser(store);
   if (!actor) {
     return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
+  }
+
+  const rl = checkRateLimit(`ai-analysis:post:${actor.id}:${getClientIp(req)}`, {
+    max: 15,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de demandes de bilan IA. Réessaie dans ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
   }
 
   const analysis = computeAnalysisForUser(store, actor);

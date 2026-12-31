@@ -339,14 +339,23 @@ export const listPendingForReconciliationInternal = internalQuery({
   handler: async (ctx, args) => {
     const max = Math.min(Math.max(args.limit ?? 50, 1), 200);
     const cutoff = Date.now() - 7 * DAY_MS;
-    const rows = await ctx.db
-      .query('payments')
-      .withIndex('by_status', (q) => q.eq('status', 'pending'))
-      .collect();
-    return rows
+    const [paydunyaRows, waveRows] = await Promise.all([
+      ctx.db
+        .query('payments')
+        .withIndex('by_provider_status', (q) =>
+          q.eq('provider', 'paydunya').eq('status', 'pending')
+        )
+        .take(max),
+      ctx.db
+        .query('payments')
+        .withIndex('by_provider_status', (q) =>
+          q.eq('provider', 'wave').eq('status', 'pending')
+        )
+        .take(max),
+    ]);
+    return [...paydunyaRows, ...waveRows]
       .filter(
         (p) =>
-          (p.provider === 'paydunya' || p.provider === 'wave') &&
           p.externalTransactionId !== undefined &&
           p.createdAt >= cutoff
       )

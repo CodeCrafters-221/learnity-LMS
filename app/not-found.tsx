@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Navbar } from '@/components/layout/Navbar';
-import { FooterServer } from '@/components/layout/FooterServer';
+import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { createNoIndexMetadata } from '@/lib/seo/metadata';
@@ -54,7 +54,7 @@ export default function NotFound() {
           </div>
         </Card>
       </main>
-      <FooterServer />
+      <Footer />
     </div>
   );
 }

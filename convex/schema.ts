@@ -217,7 +217,8 @@ export default defineSchema({
   })
     .index('by_auth_user_id', ['authUserId'])
     .index('by_email', ['email'])
-    .index('by_role', ['roleName']),
+    .index('by_role', ['roleName'])
+    .index('by_active_streak', ['isActive', 'streakDays']),
 
   // 2. roles
   roles: defineTable({
@@ -964,7 +965,9 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index('by_user', ['userId'])
-    .index('by_user_reason', ['userId', 'reason']),
+    .index('by_user_reason', ['userId', 'reason'])
+    .index('by_created_at', ['createdAt'])
+    .index('by_course_created', ['courseId', 'createdAt']),
 
   // 31. badges (Phase 4)
   badges: defineTable({
@@ -1474,7 +1477,8 @@ export default defineSchema({
     maxDurationSec: v.number(),
   })
     .index('by_session_id', ['sessionId'])
-    .index('by_user_id', ['userId']),
+    .index('by_user_id', ['userId'])
+    .index('by_session_expires', ['sessionExpiresAt']),
 
   // 61. liveConfig (Admin-configurable Live AI quotas, duration & model IDs)
   liveConfig: defineTable({
@@ -1485,6 +1489,8 @@ export default defineSchema({
     maxDurationSec: v.number(),
     duplexUpstreamModel: v.string(),
     standardUpstreamModel: v.string(),
+    duplexVoiceName: v.optional(v.string()),
+    standardVoiceName: v.optional(v.string()),
     updatedAt: v.number(),
     updatedBy: v.string(),
   }).index('by_key', ['key']),
@@ -1500,8 +1506,11 @@ export default defineSchema({
     streakShields: v.number(),
     claimedQuestKeys: v.array(v.string()),
     defeatedBossQuizIds: v.array(v.string()),
+    totalXp: v.optional(v.number()),
     updatedAt: v.number(),
-  }).index('by_user', ['userId']),
+  })
+    .index('by_user', ['userId'])
+    .index('by_total_xp', ['totalXp']),
 
   // 63. labDrafts (Per-user auto-saved coding exercise/challenge/project drafts)
   labDrafts: defineTable({

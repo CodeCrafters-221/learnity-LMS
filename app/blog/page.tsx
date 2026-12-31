@@ -4,6 +4,8 @@ import { buildBreadcrumbJsonLd } from '@/lib/seo/jsonld';
 import { buildStaticRouteMetadata } from '@/lib/seo/server';
 import BlogClient from './BlogClient';
 
+export const revalidate = 60;
+
 export async function generateMetadata(): Promise<Metadata> {
   return buildStaticRouteMetadata('/blog');
 }

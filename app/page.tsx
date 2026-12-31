@@ -5,6 +5,9 @@ import { HomeLanding } from '@/components/home/HomeLanding';
 import { getFormationsPageData } from '@/lib/server/formations-page';
 import { buildStaticRouteMetadata } from '@/lib/seo/server';
 
+export const dynamic = 'force-static';
+export const revalidate = 60;
+
 export async function generateMetadata(): Promise<Metadata> {
   return buildStaticRouteMetadata('/', { absoluteTitle: true });
 }

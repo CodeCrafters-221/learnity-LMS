@@ -18,6 +18,7 @@ import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import {
   getSessionUser,
+  hasActiveSession,
   serializeClientState,
 } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
@@ -59,6 +60,13 @@ export async function POST(req: NextRequest) {
     body.language === 'typescript'
       ? body.language
       : 'javascript';
+
+  if (!(await hasActiveSession())) {
+    return NextResponse.json(
+      { error: 'Connecte-toi pour exécuter et évaluer ton code sur le serveur.' },
+      { status: 401 }
+    );
+  }
 
   const files = sanitizeFiles(body.files);
   const store = await loadStoreAsync();
