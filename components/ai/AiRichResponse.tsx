@@ -209,12 +209,10 @@ export function AiRichResponse({
   content,
   className = '',
   variant = 'light',
-  sectionIdPrefix,
 }: {
   content: string;
   className?: string;
   variant?: 'light' | 'dark';
-  sectionIdPrefix?: string;
 }) {
   const [zoomedImage, setZoomedImage] = useState<{ url: string; alt: string } | null>(null);
   const blocks = parseMarkdownBlocks(content);
@@ -232,22 +230,10 @@ export function AiRichResponse({
       } ${className}`}
     >
       {blocks.map((block, idx) => {
-        const sectionAttrs = sectionIdPrefix
-          ? {
-              'data-section-id': `${sectionIdPrefix}-${idx}`,
-              'data-section-label':
-                block.type === 'heading'
-                  ? block.text.slice(0, 80)
-                  : block.type === 'code'
-                    ? `Code ${block.language}`
-                    : undefined,
-            }
-          : {};
-
         switch (block.type) {
           case 'code':
             return (
-              <div key={idx} className="my-2 scroll-mt-28" {...sectionAttrs}>
+              <div key={idx} className="my-2">
                 <CodeBlock language={block.language} code={block.code} />
               </div>
             );
@@ -296,8 +282,7 @@ export function AiRichResponse({
               return (
                 <h3
                   key={idx}
-                  {...sectionAttrs}
-                  className={`scroll-mt-28 text-sm sm:text-base font-extrabold pt-1 pb-0.5 border-b ${
+                  className={`text-sm sm:text-base font-extrabold pt-1 pb-0.5 border-b ${
                     isDark
                       ? 'text-[#FAF8F5] border-[#2E2C27]'
                       : 'text-foreground border-border'
@@ -311,8 +296,7 @@ export function AiRichResponse({
               return (
                 <h4
                   key={idx}
-                  {...sectionAttrs}
-                  className={`scroll-mt-28 text-[13px] sm:text-sm font-extrabold flex items-center gap-2 pt-1 ${
+                  className={`text-[13px] sm:text-sm font-extrabold flex items-center gap-2 pt-1 ${
                     isDark ? 'text-[#FAF8F5]' : 'text-foreground'
                   }`}
                 >
@@ -324,8 +308,7 @@ export function AiRichResponse({
             return (
               <h5
                 key={idx}
-                {...sectionAttrs}
-                className={`scroll-mt-28 text-xs sm:text-[13px] font-bold pt-0.5 ${
+                className={`text-xs sm:text-[13px] font-bold pt-0.5 ${
                   isDark ? 'text-[#FAF8F5]' : 'text-foreground'
                 }`}
               >
