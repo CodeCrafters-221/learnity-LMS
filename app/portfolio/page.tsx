@@ -18,8 +18,9 @@ import {
 import { toast } from 'sonner';
 import { api } from '@/convex/_generated/api';
 import { LearnerShell } from '@/components/layout/LearnerShell';
+import { ProjectPreviewDialog } from '@/components/portfolio/ProjectPreviewDialog';
 import { useAppState } from '@/components/providers/AppProvider';
-import type { ProjectSubmission, WorkspaceFiles } from '@/lib/core/lab-types';
+import type { ProjectSubmission } from '@/lib/core/lab-types';
 import { calculateCourseProgress } from '@/lib/core/xp';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -34,23 +35,6 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-
-function buildPreviewSrcDoc(files: WorkspaceFiles): string {
-  const safeJs = (files.js ?? '').replace(/<\/script>/gi, '<\\/script>');
-  const safeCss = (files.css ?? '').replace(/<\/style>/gi, '<\\/style>');
-  return `<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;" />
-  <style>${safeCss}</style>
-</head>
-<body>
-  ${files.html ?? ''}
-  <script>${safeJs}</script>
-</body>
-</html>`;
-}
 
 function normalizePortfolioUrl(raw: string): string {
   const trimmed = raw.trim().slice(0, 200);
@@ -183,6 +167,15 @@ export default function PortfolioPage() {
         return;
       }
       if (data?.state) setStateDirect(data.state);
+      setPreviewProject((prev) =>
+        prev && prev.projectSlug === proj.projectSlug
+          ? {
+              ...prev,
+              publishedToPortfolio: true,
+              publishedAt: new Date().toISOString(),
+            }
+          : prev
+      );
       toast.success(`« ${proj.title} » est maintenant publié sur ton portfolio !`);
     } catch {
       toast.error('Erreur réseau lors de la publication du projet.');
@@ -650,27 +643,17 @@ export default function PortfolioPage() {
         </div>
       </div>
 
-      {/* Sandboxed Project Live Preview Dialog */}
-      <Dialog
+      {/* Sandboxed Project Live Preview Studio Dialog */}
+      <ProjectPreviewDialog
+        project={previewProject}
         open={Boolean(previewProject)}
         onOpenChange={(open) => !open && setPreviewProject(null)}
-      >
-        <DialogContent className="max-w-3xl bg-white border-border p-0 overflow-hidden">
-          <DialogHeader className="px-5 py-3.5 border-b border-border">
-            <DialogTitle className="text-sm font-extrabold text-foreground">
-              Aperçu isolé · {previewProject?.title}
-            </DialogTitle>
-          </DialogHeader>
-          {previewProject && (
-            <iframe
-              title={`Aperçu projet ${previewProject.title}`}
-              sandbox="allow-scripts"
-              srcDoc={buildPreviewSrcDoc(previewProject.files)}
-              className="w-full h-[460px] bg-white border-0"
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+        onPublish={(proj) => void handlePublishSubmission(proj)}
+        publishing={
+          Boolean(previewProject) &&
+          publishingSlug === previewProject?.projectSlug
+        }
+      />
 
       {/* Edit Portfolio Modal */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>

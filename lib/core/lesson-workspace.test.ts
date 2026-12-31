@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import type { Course, Lesson } from './types';
 import {
   addWorkspaceFile,
@@ -17,6 +18,7 @@ import {
   restoreWorkspacePreviousSnapshot,
   updateWorkspaceFileContent,
 } from './lesson-workspace.ts';
+import { buildSandboxedSrcDoc } from './preview-sandbox.ts';
 
 function buildCoraMockCourse(): { course: Course; section1: Lesson; section2: Lesson } {
   const section1: Lesson = {
@@ -612,4 +614,198 @@ test('prevents and heals case-insensitive duplicate workspace files like SCRIPT.
     ).length,
     1
   );
+});
+
+test('preview runtime intercepts external, unknown relative, hash, and form navigations to prevent iframe crash', () => {
+  const doc = buildMultiFilePreviewDocument({
+    files: [
+      {
+        path: 'index.html',
+        language: 'html',
+        content:
+          '<a href="catalogue.html">Cat</a><a href="https://learnity.sn">Ext</a><a href="/a-propos">Rel</a><a href="#projets">Hash</a>',
+        updatedAt: '',
+      },
+      {
+        path: 'catalogue.html',
+        language: 'html',
+        content: '<h1>Catalogue</h1>',
+        updatedAt: '',
+      },
+    ],
+    entryHtmlPath: 'index.html',
+    useTailwind: false,
+    channelId: 'chan-nav-guard',
+  });
+
+  const scriptMatches = [...doc.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scriptMatches.length > 0, 'Expected preview bridge script');
+  const bridgeCode = scriptMatches[0][1];
+
+  const listeners: Record<string, Array<(ev: unknown) => void>> = {};
+  const postedMessages: unknown[] = [];
+  let scrolledIntoView = false;
+
+  const mockDocument = {
+    body: { appendChild: () => {} },
+    addEventListener: (type: string, fn: (ev: unknown) => void) => {
+      listeners[type] = listeners[type] ?? [];
+      listeners[type].push(fn);
+    },
+    getElementById: (id: string) =>
+      id === 'projets'
+        ? {
+            scrollIntoView: () => {
+              scrolledIntoView = true;
+            },
+          }
+        : null,
+    querySelector: () => null,
+    createElement: () => ({
+      id: '',
+      style: {},
+      setAttribute: () => {},
+      appendChild: () => {},
+    }),
+  };
+
+  const mockWindow: Record<string, unknown> = {
+    parent: {
+      postMessage: (msg: unknown) => postedMessages.push(msg),
+    },
+    addEventListener: () => {},
+    scrollTo: () => {},
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+  };
+
+  vm.runInNewContext(bridgeCode, {
+    window: mockWindow,
+    document: mockDocument,
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+  });
+
+  const simulateAnchorClick = (href: string) => {
+    let prevented = false;
+    const anchor = {
+      getAttribute: (name: string) => (name === 'href' ? href : null),
+    };
+    const ev = {
+      defaultPrevented: false,
+      preventDefault() {
+        prevented = true;
+        this.defaultPrevented = true;
+      },
+      target: {
+        closest: () => anchor,
+      },
+    };
+    for (const fn of listeners.click ?? []) fn(ev);
+    return prevented;
+  };
+
+  // 1. Existing workspace HTML file navigates via postMessage
+  assert.equal(simulateAnchorClick('catalogue.html'), true);
+  assert.ok(
+    postedMessages.some(
+      (m) =>
+        typeof m === 'object' &&
+        m !== null &&
+        (m as { type?: string; path?: string }).type === 'navigate' &&
+        (m as { path?: string }).path === 'catalogue.html'
+    )
+  );
+
+  // 2. External URL MUST be prevented so sandboxed iframe never loads learnity.sn -> GlobalError
+  assert.equal(
+    simulateAnchorClick('https://learnity.sn'),
+    true,
+    'External link click must call preventDefault()'
+  );
+
+  // 3. Unknown relative URL MUST be prevented so sandboxed iframe never loads /a-propos -> GlobalError
+  assert.equal(
+    simulateAnchorClick('/a-propos'),
+    true,
+    'Relative link click must call preventDefault()'
+  );
+
+  // 4. Unknown local HTML file MUST be prevented
+  assert.equal(
+    simulateAnchorClick('contact.html'),
+    true,
+    'Missing workspace HTML link click must call preventDefault()'
+  );
+
+  // 5. In-page hash anchor MUST be prevented and scroll to target element
+  assert.equal(
+    simulateAnchorClick('#projets'),
+    true,
+    'Hash link click must call preventDefault()'
+  );
+  assert.equal(scrolledIntoView, true, 'Hash link must scroll target into view');
+
+  // 6. Unhandled form submit MUST be prevented
+  let formPrevented = false;
+  const submitEv = {
+    defaultPrevented: false,
+    preventDefault() {
+      formPrevented = true;
+      this.defaultPrevented = true;
+    },
+  };
+  for (const fn of listeners.submit ?? []) fn(submitEv);
+  assert.equal(formPrevented, true, 'Unhandled form submit must call preventDefault()');
+});
+
+test('buildSandboxedSrcDoc intercepts external/relative links and unhandled form submits', () => {
+  const doc = buildSandboxedSrcDoc({
+    html: '<a href="https://learnity.sn">Learnity</a><a href="/cours">Cours</a>',
+    css: 'body { color: red; }',
+    js: '',
+    ts: '',
+  });
+  const scriptMatches = [...doc.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scriptMatches.length > 0);
+  const listeners: Record<string, Array<(ev: unknown) => void>> = {};
+  const mockDocument = {
+    body: { appendChild: () => {} },
+    addEventListener: (type: string, fn: (ev: unknown) => void) => {
+      listeners[type] = listeners[type] ?? [];
+      listeners[type].push(fn);
+    },
+    getElementById: () => null,
+    querySelector: () => null,
+    createElement: () => ({
+      id: '',
+      style: {},
+      setAttribute: () => {},
+      appendChild: () => {},
+    }),
+  };
+  vm.runInNewContext(scriptMatches[0][1], {
+    window: {
+      scrollTo: () => {},
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+    },
+    document: mockDocument,
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+  });
+
+  for (const href of ['https://learnity.sn', '/cours', 'mailto:test@learnity.sn', '#']) {
+    let prevented = false;
+    const ev = {
+      defaultPrevented: false,
+      preventDefault() {
+        prevented = true;
+        this.defaultPrevented = true;
+      },
+      target: {
+        closest: () => ({ getAttribute: () => href }),
+      },
+    };
+    for (const fn of listeners.click ?? []) fn(ev);
+    assert.equal(prevented, true, `Expected preventDefault() for href="${href}"`);
+  }
 });

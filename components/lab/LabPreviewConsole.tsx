@@ -9,50 +9,8 @@ import {
   Terminal,
   XCircle,
 } from 'lucide-react';
-import type { ExecutionResult, WorkspaceFiles } from '@/lib/core/lab-types';
-
-export function buildSandboxedSrcDoc(
-  files: WorkspaceFiles,
-  transpiledJs?: string
-): string {
-  const safeJs = (transpiledJs ?? files.js ?? '').replace(
-    /<\/script>/gi,
-    '<\\/script>'
-  );
-  const safeCss = (files.css ?? '').replace(/<\/style>/gi, '<\\/style>');
-  const safeHtml = files.html ?? '';
-
-  return `<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;" />
-  <style>
-    body { font-family: system-ui, -apple-system, sans-serif; color: #141413; }
-    ${safeCss}
-  </style>
-</head>
-<body>
-  ${safeHtml}
-  <script>
-    (function () {
-      try {
-        ${safeJs}
-      } catch (err) {
-        var box = document.createElement('pre');
-        box.style.color = '#B91C1C';
-        box.style.background = '#FEF2F2';
-        box.style.padding = '8px 12px';
-        box.style.borderRadius = '8px';
-        box.style.fontSize = '12px';
-        box.textContent = 'Erreur aperçu : ' + (err && err.message ? err.message : String(err));
-        document.body.appendChild(box);
-      }
-    })();
-  </script>
-</body>
-</html>`;
-}
+import type { ExecutionResult } from '@/lib/core/lab-types';
+export { buildSandboxedSrcDoc } from '@/lib/core/preview-sandbox';
 
 export type LabOutputTab = 'preview' | 'console' | 'tests';
 
