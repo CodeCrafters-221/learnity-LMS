@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -24,7 +24,12 @@ import { SidebarAccountMenu } from '@/components/layout/SidebarAccountMenu';
 import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
-import { LEARNER_ACCOUNT_LINKS, LEARNER_NAV_ENTRIES } from '@/lib/navigation/learner-nav';
+import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
+import {
+  getLearnerNavEntries,
+  LEARNER_ACCOUNT_LINKS,
+} from '@/lib/navigation/learner-nav';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getContrastTextColor } from '@/lib/utils';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -72,10 +77,23 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
   };
 
   const user = state?.user;
+  const canSeeUnchk = canAccessUnchk(user);
+  const navEntries = useMemo(() => getLearnerNavEntries(canSeeUnchk), [canSeeUnchk]);
   const totalXp = state?.totalXp ?? 0;
   const streakDays = user?.streakDays ?? 1;
   const avatarColor = user?.avatarColor || '#141413';
   const initials = user?.initials ?? user?.name?.slice(0, 2).toUpperCase() ?? 'LN';
+
+  useEffect(() => {
+    if (
+      user &&
+      !isStaffRole(user.role) &&
+      user.onboardingCompleted === false &&
+      pathname !== '/onboarding'
+    ) {
+      router.replace('/onboarding');
+    }
+  }, [user, pathname, router]);
 
   const handleLogout = async () => {
     if (loggingOut) return;
@@ -207,7 +225,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
             <SidebarNav
-              entries={LEARNER_NAV_ENTRIES}
+              entries={navEntries}
               pathname={pathname}
               surface="light"
               collapsed={collapsed}
@@ -312,7 +330,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
                 <SidebarNav
-                  entries={LEARNER_NAV_ENTRIES}
+                  entries={navEntries}
                   pathname={pathname}
                   surface="light"
                   onNavigate={() => setMobileMenuOpen(false)}

@@ -9,7 +9,13 @@ import {
   lessonTypeValidator,
   questionTypeValidator,
 } from './schema';
-import { getOptionalAuthUser, isAdminRole, requirePermission } from './lib/rbac';
+import {
+  canAuthAccessUnchk,
+  getOptionalAuthUser,
+  isAdminRole,
+  requireCourseManager,
+  requirePermission,
+} from './lib/rbac';
 import { throwAppError } from './lib/errors';
 import { isStaffRole } from '../lib/core/rbac';
 
@@ -23,9 +29,21 @@ export const listQuizzesForState = query({
   handler: async (ctx) => {
     const auth = await getOptionalAuthUser(ctx);
     const effectiveIsStaff = Boolean(auth && isStaffRole(auth.role));
+    const allowUnchk = canAuthAccessUnchk(auth);
 
-    const quizzes = await ctx.db.query('quizzes').collect();
-    const visible = effectiveIsStaff ? quizzes : quizzes.filter((q) => q.isPublished);
+    const [quizzes, courses] = await Promise.all([
+      ctx.db.query('quizzes').collect(),
+      ctx.db.query('courses').collect(),
+    ]);
+
+    const courseById = new Map(courses.map((c) => [c._id.toString(), c]));
+    const visible = quizzes.filter((q) => {
+      const course = courseById.get(q.courseId.toString());
+      if (!course) return false;
+      if (course.kind === 'reinforcement' && !allowUnchk) return false;
+      if (effectiveIsStaff) return true;
+      return q.isPublished && course.status === 'Publié';
+    });
 
     return Promise.all(
       visible.map(async (quiz) => {
@@ -212,7 +230,11 @@ export const upsertCourseFull = mutation({
     }
 
     const accessType =
-      args.lifetimePriceFcfa === 0 ? ('free' as const) : ('freemium' as const);
+      args.kind === 'reinforcement'
+        ? ('premium' as const)
+        : args.lifetimePriceFcfa === 0
+          ? ('free' as const)
+          : ('freemium' as const);
 
     if (courseId) {
       const existing = await ctx.db.get('courses', courseId);
@@ -501,15 +523,11 @@ export const upsertQuizFull = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'quiz:manage');
     const courseId = ctx.db.normalizeId('courses', args.courseId);
     if (!courseId) {
       throwAppError('NOT_FOUND', 'Formation associée introuvable dans Convex.');
     }
-    const course = await ctx.db.get('courses', courseId);
-    if (!course) {
-      throwAppError('NOT_FOUND', 'Formation associée introuvable dans Convex.');
-    }
+    const { auth, course } = await requireCourseManager(ctx, courseId, 'quiz:manage');
 
     const chapterId = args.chapterId
       ? ctx.db.normalizeId('chapters', args.chapterId) ?? undefined
@@ -521,6 +539,9 @@ export const upsertQuizFull = mutation({
     if (quizId) {
       const existing = await ctx.db.get('quizzes', quizId);
       if (!existing) throwAppError('NOT_FOUND', 'Quiz introuvable.');
+      if (existing.courseId !== courseId) {
+        await requireCourseManager(ctx, existing.courseId, 'quiz:manage');
+      }
       await ctx.db.patch('quizzes', quizId, {
         courseId,
         chapterId: args.isFinalTest ? undefined : chapterId,
@@ -531,6 +552,7 @@ export const upsertQuizFull = mutation({
         passScorePercent: Math.min(100, Math.max(10, args.passScorePercent)),
         xpReward: Math.max(10, args.xpReward),
         isFinalTest: args.isFinalTest,
+        ...(course.kind === 'reinforcement' ? { isFreePreview: false } : {}),
         updatedAt: now,
       });
 
@@ -552,7 +574,7 @@ export const upsertQuizFull = mutation({
         passScorePercent: Math.min(100, Math.max(10, args.passScorePercent)),
         xpReward: Math.max(10, args.xpReward),
         isFinalTest: args.isFinalTest,
-        isFreePreview: course.accessType === 'free',
+        isFreePreview: course.kind !== 'reinforcement' && course.accessType === 'free',
         isPublished: true,
         createdBy: auth.appUser._id,
         createdAt: now,
@@ -596,11 +618,17 @@ export const upsertQuizFull = mutation({
 export const deleteQuizFull = mutation({
   args: { quizId: v.string() },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'quiz:manage');
     const quizId = ctx.db.normalizeId('quizzes', args.quizId);
-    if (!quizId) return { deleted: false };
+    if (!quizId) {
+      await requirePermission(ctx, 'quiz:manage');
+      return { deleted: false };
+    }
     const quiz = await ctx.db.get('quizzes', quizId);
-    if (!quiz) return { deleted: false };
+    if (!quiz) {
+      await requirePermission(ctx, 'quiz:manage');
+      return { deleted: false };
+    }
+    await requireCourseManager(ctx, quiz.courseId, 'quiz:manage');
 
     const questions = await ctx.db
       .query('questions')

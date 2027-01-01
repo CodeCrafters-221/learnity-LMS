@@ -37,11 +37,6 @@ export function Footer({ domains }: { domains?: string[] }) {
                   </Link>
                 </li>
               ))}
-              <li>
-                <Link href="/renforcement" className="hover:text-white transition-colors">
-                  Renforcement UNCHK
-                </Link>
-              </li>
             </ul>
           </div>
 

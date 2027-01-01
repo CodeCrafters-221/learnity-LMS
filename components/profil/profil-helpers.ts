@@ -13,7 +13,13 @@ export const AVATAR_COLORS = [
   { hex: '#D97706', label: 'Ambre' },
 ];
 
-export const UNIVERSITIES = ['UNCHK', 'UCAD', 'UGB', 'Autre'];
+export const UNIVERSITIES = [
+  'UNCHK — Université numérique Cheikh Hamidou Kane',
+  'UNCHK',
+  'UCAD',
+  'UGB',
+  'Autre',
+];
 
 export const SEMESTERS_BY_LEVEL: Record<'L1' | 'L2' | 'L3', ('S1' | 'S2' | 'S3' | 'S4' | 'S5')[]> = {
   L1: ['S1', 'S2'],
@@ -44,5 +50,6 @@ export function mapConvexUserToLegacy(
     academic: me.academic,
     streakDays: me.streakDays,
     notifications: me.notifications,
+    onboardingCompleted: me.onboardingCompleted,
   };
 }

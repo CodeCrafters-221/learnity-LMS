@@ -6,8 +6,10 @@ import { useRouter } from 'next/navigation';
 import { ChevronRight } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
+import { UnchkAccessGate } from '@/components/renforcement/UnchkAccessGate';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { useAppState } from '@/components/providers/AppProvider';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import {
   formatFcfa,
   getPlanCtaLabel,
@@ -115,6 +117,30 @@ export default function RenforcementPage() {
   const ues = (state?.ueDirectory ?? []).filter(
     (u) => u.level === level && u.semester === semester
   );
+
+  if (!state) {
+    return (
+      <div className="min-h-screen flex flex-col bg-background">
+        <Navbar />
+        <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-12 text-sm text-muted-foreground">
+          Chargement…
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (!canAccessUnchk(state.user)) {
+    return (
+      <div className="min-h-screen flex flex-col bg-background">
+        <Navbar />
+        <main className="flex-1">
+          <UnchkAccessGate user={state.user} callbackURL="/renforcement" />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-background">

@@ -5,14 +5,41 @@ import { authComponent } from './auth';
 import { courseLevelValidator, roleNameValidator } from './schema';
 import {
   getOptionalAuthUser,
+  isStaffRole,
   requireAuthUser,
   requirePermission,
   ROLE_DEFINITIONS,
 } from './lib/rbac';
+import { isUnchkEmail } from '../lib/core/unchk-access';
 import { throwAppError } from './lib/errors';
 import { cascadeDeleteUserAccount } from './lib/accountDeletion';
 
 const SUPER_ADMIN_EMAILS = new Set<string>(['code.crafters221@gmail.com']);
+const MAX_NAME_LEN = 80;
+const MAX_GOAL_LEN = 160;
+const MAX_TECH_LEN = 40;
+const MAX_ACADEMIC_FIELD_LEN = 120;
+
+function sanitizeTechnologies(list: string[], maxItems: number): string[] {
+  return Array.from(
+    new Set(
+      list
+        .map((t) => t.trim().slice(0, MAX_TECH_LEN))
+        .filter(Boolean)
+    )
+  ).slice(0, maxItems);
+}
+
+function timingSafeEqualStrings(a: string, b: string): boolean {
+  const maxLen = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    const ca = i < a.length ? a.charCodeAt(i) : 0;
+    const cb = i < b.length ? b.charCodeAt(i) : 0;
+    diff |= ca ^ cb;
+  }
+  return diff === 0;
+}
 
 function isAllowlistedSuperAdminEmail(email: string, emailVerified: boolean): boolean {
   if (!emailVerified) return false;
@@ -121,6 +148,7 @@ export const ensureProfile = mutation({
 
     // Bind SuperAdmin role for verified allowlisted admin email, otherwise least-privilege Student role.
     const assignedRole = await ensureRoleDoc(targetRoleName);
+    const unchkEmail = isUnchkEmail(email);
 
     const userId = await ctx.db.insert('users', {
       authUserId,
@@ -134,15 +162,19 @@ export const ensureProfile = mutation({
       emailVerified,
       goal: args.goal?.trim() || 'Découvrir la tech',
       level: 'Débutant',
-      technologies: ['HTML/CSS', 'JavaScript'],
+      technologies: [],
+      onboardingCompleted: shouldBeSuperAdmin ? true : false,
+      ...(shouldBeSuperAdmin ? { onboardingCompletedAt: now } : {}),
       academic: {
-        isStudent: args.isStudent ?? true,
-        university:
-          args.university?.trim() || 'UNCHK — Université numérique Cheikh Hamidou Kane',
-        filiere:
-          args.filiere?.trim() || "Informatique, Développement d'Applications (IDA)",
-        level: args.academicLevel ?? 'L3',
-        semester: args.semester ?? 'S5',
+        isStudent: unchkEmail,
+        university: unchkEmail
+          ? 'UNCHK — Université numérique Cheikh Hamidou Kane'
+          : '',
+        filiere: unchkEmail
+          ? args.filiere?.trim() || "Informatique, Développement d'Applications (IDA)"
+          : '',
+        level: args.academicLevel ?? 'L1',
+        semester: args.semester ?? 'S1',
       },
       streakDays: 1,
       notifications: {
@@ -194,6 +226,8 @@ export const me = query({
     }
     return {
       ...auth.appUser,
+      emailVerified: auth.emailVerified,
+      storedEmailVerified: Boolean(auth.appUser.emailVerified),
       ...(avatarUrl ? { avatarUrl } : {}),
       permissions: ROLE_DEFINITIONS[auth.role].permissions,
     };
@@ -234,8 +268,14 @@ export const updateMyProfile = mutation({
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
     const trimmedName = args.name?.trim();
-    if (args.name !== undefined && (!trimmedName || trimmedName.length < 2)) {
-      throwAppError('VALIDATION_ERROR', 'Le nom doit contenir au moins 2 caractères.');
+    if (
+      args.name !== undefined &&
+      (!trimmedName || trimmedName.length < 2 || trimmedName.length > MAX_NAME_LEN)
+    ) {
+      throwAppError(
+        'VALIDATION_ERROR',
+        `Le nom doit contenir entre 2 et ${MAX_NAME_LEN} caractères.`
+      );
     }
 
     const trimmedColor = args.avatarColor?.trim();
@@ -245,19 +285,105 @@ export const updateMyProfile = mutation({
       throwAppError('VALIDATION_ERROR', "Couleur d'avatar invalide.");
     }
 
-    await ctx.db.patch(auth.appUser._id, {
+    const canEditAcademic = isUnchkEmail(auth.email) || isStaffRole(auth.role);
+    const sanitizedGoal =
+      args.goal !== undefined ? args.goal.trim().slice(0, MAX_GOAL_LEN) : undefined;
+    const sanitizedTechnologies =
+      args.technologies !== undefined
+        ? sanitizeTechnologies(args.technologies, 12)
+        : undefined;
+    const sanitizedAcademic =
+      canEditAcademic && args.academic !== undefined
+        ? {
+            ...args.academic,
+            university: args.academic.university.trim().slice(0, MAX_ACADEMIC_FIELD_LEN),
+            filiere: args.academic.filiere.trim().slice(0, MAX_ACADEMIC_FIELD_LEN),
+          }
+        : undefined;
+
+    await ctx.db.patch('users', auth.appUser._id, {
       ...(trimmedName
         ? { name: trimmedName, initials: computeInitials(trimmedName) }
         : {}),
       ...(isValidHex ? { avatarColor: trimmedColor } : {}),
-      ...(args.goal !== undefined ? { goal: args.goal.trim() } : {}),
+      ...(sanitizedGoal !== undefined ? { goal: sanitizedGoal } : {}),
       ...(args.level !== undefined ? { level: args.level } : {}),
-      ...(args.technologies !== undefined ? { technologies: args.technologies } : {}),
-      ...(args.academic !== undefined ? { academic: args.academic } : {}),
+      ...(sanitizedTechnologies !== undefined
+        ? { technologies: sanitizedTechnologies }
+        : {}),
+      ...(sanitizedAcademic !== undefined ? { academic: sanitizedAcademic } : {}),
       ...(args.notifications !== undefined ? { notifications: args.notifications } : {}),
       updatedAt: Date.now(),
     });
     return auth.appUser._id;
+  },
+});
+
+export const completeOnboarding = mutation({
+  args: {
+    technologies: v.array(v.string()),
+    level: courseLevelValidator,
+    goal: v.string(),
+    academic: v.optional(
+      v.object({
+        filiere: v.string(),
+        level: v.union(v.literal('L1'), v.literal('L2'), v.literal('L3')),
+        semester: v.union(
+          v.literal('S1'),
+          v.literal('S2'),
+          v.literal('S3'),
+          v.literal('S4'),
+          v.literal('S5')
+        ),
+      })
+    ),
+    /**
+     * Set when the learner clicked « Je ne sais pas encore — passer » : onboarding
+     * completes with an empty technology list (same state as a fresh profile) and the
+     * adaptive engine recommends beginner-friendly content until they pick some.
+     */
+    skipTechnologies: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const cleanedTechs = args.skipTechnologies
+      ? []
+      : sanitizeTechnologies(args.technologies, 8);
+    if (cleanedTechs.length === 0 && !args.skipTechnologies) {
+      throwAppError(
+        'VALIDATION_ERROR',
+        'Choisis au moins une technologie pour personnaliser ton parcours.'
+      );
+    }
+    const cleanedGoal = args.goal.trim().slice(0, MAX_GOAL_LEN);
+    if (cleanedGoal.length < 2) {
+      throwAppError('VALIDATION_ERROR', 'Choisis ton objectif principal.');
+    }
+
+    const unchkAllowed = isUnchkEmail(auth.email) || isStaffRole(auth.role);
+    const now = Date.now();
+
+    await ctx.db.patch('users', auth.appUser._id, {
+      technologies: cleanedTechs,
+      level: args.level,
+      goal: cleanedGoal,
+      onboardingCompleted: true,
+      onboardingCompletedAt: auth.appUser.onboardingCompletedAt ?? now,
+      ...(unchkAllowed && args.academic
+        ? {
+            academic: {
+              isStudent: true,
+              university: 'UNCHK — Université numérique Cheikh Hamidou Kane',
+              filiere: args.academic.filiere.trim().slice(0, MAX_ACADEMIC_FIELD_LEN),
+              level: args.academic.level,
+              semester: args.academic.semester,
+            },
+          }
+        : {}),
+      updatedAt: now,
+    });
+
+    return await ctx.db.get('users', auth.appUser._id);
   },
 });
 
@@ -280,11 +406,17 @@ export const listForAdmin = query({
     return await Promise.all(
       users.map(async (u) => {
         let avatarUrl = u.avatarUrl;
-        if (!avatarUrl && u.authUserId) {
+        let emailVerified = Boolean(u.emailVerified);
+        if ((!avatarUrl || !emailVerified) && u.authUserId) {
           try {
             const baUser = await authComponent.getAnyUserById(ctx, u.authUserId);
-            if (baUser && typeof baUser.image === 'string' && baUser.image.trim()) {
-              avatarUrl = baUser.image.trim();
+            if (baUser) {
+              if (!avatarUrl && typeof baUser.image === 'string' && baUser.image.trim()) {
+                avatarUrl = baUser.image.trim();
+              }
+              if (!emailVerified && Boolean(baUser.emailVerified)) {
+                emailVerified = true;
+              }
             }
           } catch {
             // ignore missing Better Auth record
@@ -297,7 +429,7 @@ export const listForAdmin = query({
           avatarColor: u.avatarColor,
           avatarUrl,
           email: u.email,
-          emailVerified: u.emailVerified,
+          emailVerified,
           roleName: u.roleName,
           goal: u.goal,
           level: u.level,
@@ -393,12 +525,20 @@ export const bootstrapSuperAdmin = mutation({
     if (!authUser) {
       throwAppError('UNAUTHENTICATED', 'Connexion email/mot de passe requise.');
     }
+    if (!authUser.emailVerified) {
+      throwAppError(
+        'FORBIDDEN',
+        'Vérification de ton adresse e-mail requise avant toute promotion administrateur.'
+      );
+    }
 
     const authUserId = String(authUser._id);
     const email = String(authUser.email ?? '').trim().toLowerCase();
     const displayName = String(
       args.name?.trim() || authUser.name || email.split('@')[0] || 'SuperAdmin'
-    ).trim();
+    )
+      .trim()
+      .slice(0, MAX_NAME_LEN);
 
     const superAdmins = await ctx.db
       .query('users')
@@ -420,7 +560,9 @@ export const bootstrapSuperAdmin = mutation({
     const envPasscode = process.env.ADMIN_ACCESS_PASSCODE?.trim();
     const providedPasscode = args.passcode?.trim();
     const passcodeValid = Boolean(
-      envPasscode && providedPasscode && providedPasscode === envPasscode
+      envPasscode &&
+        providedPasscode &&
+        timingSafeEqualStrings(providedPasscode, envPasscode)
     );
 
     if (realSuperAdminExists && !passcodeValid) {
@@ -451,10 +593,12 @@ export const bootstrapSuperAdmin = mutation({
     }
 
     if (existing) {
-      await ctx.db.patch(existing._id, {
+      await ctx.db.patch('users', existing._id, {
         roleName: 'SuperAdmin',
         roleId: superAdminRole?._id,
         emailVerified: true,
+        onboardingCompleted: true,
+        onboardingCompletedAt: existing.onboardingCompletedAt ?? now,
         updatedAt: now,
       });
       return { userId: existing._id, roleName: 'SuperAdmin' as const };
@@ -472,6 +616,8 @@ export const bootstrapSuperAdmin = mutation({
       goal: 'Administrer la plateforme Learnity',
       level: 'Avancé',
       technologies: ['React', 'Next.js', 'TypeScript'],
+      onboardingCompleted: true,
+      onboardingCompletedAt: now,
       academic: {
         isStudent: false,
         university: 'Learnity',

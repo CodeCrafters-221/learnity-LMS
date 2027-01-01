@@ -2,7 +2,9 @@ import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { reviewStatusValidator } from './schema';
 import {
+  canAuthAccessUnchk,
   getOptionalAuthUser,
+  isAdminRole,
   requireAuthUser,
   requirePermission,
 } from './lib/rbac';
@@ -11,6 +13,20 @@ import { throwAppError } from './lib/errors';
 export const listPublishedByCourse = query({
   args: { courseId: v.id('courses') },
   handler: async (ctx, args) => {
+    const course = await ctx.db.get(args.courseId);
+    if (!course) return [];
+
+    const auth = await getOptionalAuthUser(ctx);
+    if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+      return [];
+    }
+    if (
+      course.status !== 'Publié' &&
+      !(auth && (isAdminRole(auth.role) || course.ownerId === auth.appUser._id))
+    ) {
+      return [];
+    }
+
     const reviews = await ctx.db
       .query('reviews')
       .withIndex('by_course_status', (q) =>
@@ -45,8 +61,14 @@ export const submit = mutation({
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
     const course = await ctx.db.get(args.courseId);
-    if (!course) {
+    if (!course || course.status !== 'Publié') {
       throwAppError('NOT_FOUND', 'Formation introuvable.');
+    }
+    if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+      throwAppError(
+        'FORBIDDEN',
+        'Cette formation UNCHK est réservée aux étudiants UNCHK vérifiés.'
+      );
     }
 
     const rating = Math.round(args.rating);
@@ -129,6 +151,10 @@ export const myReviewForCourse = query({
   handler: async (ctx, args) => {
     const auth = await getOptionalAuthUser(ctx);
     if (!auth) return null;
+    const course = await ctx.db.get(args.courseId);
+    if (!course || (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth))) {
+      return null;
+    }
     const mine = await ctx.db
       .query('reviews')
       .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))

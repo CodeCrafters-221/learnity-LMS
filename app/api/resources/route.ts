@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAccess } from '@/lib/core/access';
 import { isStaffRole } from '@/lib/core/rbac';
 import { validateResourceUrl } from '@/lib/core/resource';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import { hydrateUserSubscriptionsFromConvex } from '@/lib/server/convex-sync';
 import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import { loadStoreAsync } from '@/lib/server/store';
@@ -23,7 +24,11 @@ export async function GET(req: NextRequest) {
   const store = await loadStoreAsync();
   const user = await getSessionUser(store);
 
-  await hydrateStoreCoursesFromConvex(store, { isStaff: isStaffRole(user?.role) });
+  const allowUnchk = canAccessUnchk(user);
+  await hydrateStoreCoursesFromConvex(store, {
+    isStaff: isStaffRole(user?.role),
+    canAccessUnchk: allowUnchk,
+  });
   await hydrateUserSubscriptionsFromConvex(store, user);
 
   const courseId = req.nextUrl.searchParams.get('courseId')?.trim() ?? '';
@@ -31,7 +36,9 @@ export async function GET(req: NextRequest) {
   const resourceId = req.nextUrl.searchParams.get('resourceId')?.trim() ?? '';
   const ueCode = req.nextUrl.searchParams.get('ueCode')?.trim().toUpperCase() ?? '';
 
-  const allCourses = [...store.courses, ...store.renforcementCourses];
+  const allCourses = allowUnchk
+    ? [...store.courses, ...store.renforcementCourses]
+    : [...store.courses];
   const course = courseId
     ? allCourses.find((c) => c.id === courseId)
     : ueCode

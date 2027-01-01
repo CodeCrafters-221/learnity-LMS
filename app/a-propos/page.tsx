@@ -13,8 +13,8 @@ export async function generateMetadata(): Promise<Metadata> {
 const TEAM = [
   { name: 'Bicomaru Shøgunaï', role: 'Co-fondateur · Architecture & Backend' },
   { name: 'Abdoul Aziz Diallo', role: 'Co-fondatrice · Front-end & UI' },
-  { name: 'Cheikh M Ciss', role: 'Co-fondateur · Formateur Mobile & Renforcement IDA' },
-  { name: 'Joseph J Sagna', role: 'Co-fondateur · Pédagogie & Prépa Examens UNCHK' },
+  { name: 'Cheikh M Ciss', role: 'Co-fondateur · Formateur Mobile & Projets pratiques' },
+  { name: 'Joseph J Sagna', role: 'Co-fondateur · Pédagogie & Accompagnement étudiant' },
 ];
 
 export default function AProposPage() {
@@ -39,10 +39,10 @@ export default function AProposPage() {
           rendre la tech accessible en français, avec des cours concrets et un vrai suivi.
         </p>
         <p className="text-sm text-muted-foreground leading-relaxed max-w-2xl">
-          De nos premières séances d&apos;entraide sur Google Meet avec les promotions de
-          l&apos;UNCHK jusqu&apos;aux formations pratiques en React, Next.js, Node.js et Flutter,
-          notre mission reste la même : expliquer simplement, avec du code réel, et accompagner
-          chaque apprenant jusqu&apos;à son premier projet ou la réussite de ses examens.
+          De nos premières séances d&apos;entraide entre étudiants jusqu&apos;aux formations
+          pratiques en React, Next.js, Node.js et Flutter, notre mission reste la même : expliquer
+          simplement, avec du code réel, et accompagner chaque apprenant jusqu&apos;à son premier
+          projet concret.
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4">

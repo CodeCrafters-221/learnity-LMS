@@ -8,9 +8,11 @@ import { Clock, Lock } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { FlashcardDeck } from '@/components/renforcement/FlashcardDeck';
+import { UnchkAccessGate } from '@/components/renforcement/UnchkAccessGate';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { useAppState } from '@/components/providers/AppProvider';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import type { QuizSubmissionResult } from '@/lib/core/quiz';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -30,7 +32,11 @@ export default function PrepaExamenPage() {
       ? requestedTab
       : 'examen';
   const { state, setStateDirect } = useAppState();
-  const learningState = useQuery(api.learning.getMyLearningState, {});
+  const hasUnchkAccess = canAccessUnchk(state?.user);
+  const learningState = useQuery(
+    api.learning.getMyLearningState,
+    hasUnchkAccess ? {} : 'skip'
+  );
   const markProbableMutation = useMutation(api.learning.markProbableQuestion).withOptimisticUpdate(
     (store, args) => {
       const current = store.getQuery(api.learning.getMyLearningState, {});
@@ -120,7 +126,7 @@ export default function PrepaExamenPage() {
   const activeSecondsLeft = secondsLeft ?? effectiveDuration;
 
   useEffect(() => {
-    if (examResult || tab !== 'examen' || !mockExam) return;
+    if (!hasUnchkAccess || examResult || tab !== 'examen' || !mockExam) return;
     const id = setInterval(() => {
       setSecondsLeft((s) => {
         const base = s ?? effectiveDuration;
@@ -128,7 +134,7 @@ export default function PrepaExamenPage() {
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [examResult, tab, mockExam, effectiveDuration]);
+  }, [hasUnchkAccess, examResult, tab, mockExam, effectiveDuration]);
 
   const allPqs = state?.probableQuestions ?? [];
   const probableQuestions = ueItem
@@ -149,6 +155,21 @@ export default function PrepaExamenPage() {
         <Navbar />
         <main className="flex-1 max-w-[1140px] mx-auto px-6 py-12 text-sm text-muted-foreground">
           Chargement…
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (!hasUnchkAccess) {
+    return (
+      <div className="min-h-screen flex flex-col bg-background">
+        <Navbar />
+        <main className="flex-1">
+          <UnchkAccessGate
+            user={state.user}
+            callbackURL={`/renforcement/ue/${encodeURIComponent(ueCodeParam)}/prepa`}
+          />
         </main>
         <Footer />
       </div>

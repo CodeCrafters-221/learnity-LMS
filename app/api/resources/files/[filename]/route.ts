@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAccess } from '@/lib/core/access';
+import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import { hydrateUserSubscriptionsFromConvex } from '@/lib/server/convex-sync';
 import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import { loadStoreAsync } from '@/lib/server/store';
 import { getSessionUser } from '@/lib/server/session';
-import { isStaffRole } from '@/lib/core/rbac';
 import { resolveLocalResourceFile } from '@/lib/server/resource-storage';
 
 export async function GET(
@@ -14,31 +15,44 @@ export async function GET(
   context: { params: Promise<{ filename: string }> }
 ) {
   const { filename } = await context.params;
-  const resolved = await resolveLocalResourceFile(filename);
-
-  if (!resolved) {
-    return NextResponse.json({ error: 'Support introuvable.' }, { status: 404 });
-  }
-
   const store = await loadStoreAsync();
   const user = await getSessionUser(store);
 
-  await hydrateStoreCoursesFromConvex(store, { isStaff: isStaffRole(user?.role) });
-  await hydrateUserSubscriptionsFromConvex(store, user);
+  if (!user) {
+    return NextResponse.json(
+      { error: 'Authentification requise.' },
+      { status: 401 }
+    );
+  }
+
+  const isStaff = isStaffRole(user.role);
+  const allowUnchk = canAccessUnchk(user);
+
+  await Promise.all([
+    hydrateStoreCoursesFromConvex(store, {
+      isStaff,
+      canAccessUnchk: allowUnchk,
+    }),
+    hydrateUserSubscriptionsFromConvex(store, user),
+  ]);
 
   let downloadName = filename;
-  let allowed = isStaffRole(user?.role);
+  let matched = isStaff;
+  let allowed = isStaff;
 
   const targetPath = `/api/resources/files/${filename}`;
-  const allCourses = [...store.courses, ...store.renforcementCourses];
+  const visibleCourses = allowUnchk
+    ? [...store.courses, ...store.renforcementCourses]
+    : [...store.courses];
 
-  for (const course of allCourses) {
+  for (const course of visibleCourses) {
     const access = getAccess(user, store.entitlements, course);
     for (const ch of course.chapters) {
       for (const lesson of ch.lessons) {
-        const matched = lesson.resources?.find((r) => r.fileUrl === targetPath);
-        if (matched) {
-          downloadName = matched.fileName || filename;
+        const matchedResource = lesson.resources?.find((r) => r.fileUrl === targetPath);
+        if (matchedResource) {
+          matched = true;
+          downloadName = matchedResource.fileName || filename;
           if (access.canDownloadResources) {
             allowed = true;
           }
@@ -50,11 +64,21 @@ export async function GET(
     if (allowed) break;
   }
 
+  if (!matched) {
+    return NextResponse.json({ error: 'Support introuvable.' }, { status: 404 });
+  }
+
   if (!allowed) {
     return NextResponse.json(
       { error: 'Téléchargement réservé aux membres disposant d’un accès actif.' },
       { status: 403 }
     );
+  }
+
+  const resolved = await resolveLocalResourceFile(filename);
+
+  if (!resolved) {
+    return NextResponse.json({ error: 'Support introuvable.' }, { status: 404 });
   }
 
   const safeAttachmentName = downloadName.replace(/["\r\n/\\]/g, '_');

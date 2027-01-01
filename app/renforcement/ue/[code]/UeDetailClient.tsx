@@ -1,17 +1,19 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { CalendarPlus, FileText, Lock, Play, Video } from 'lucide-react';
 import { useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
+import { UnchkAccessGate } from '@/components/renforcement/UnchkAccessGate';
 import { CodeBlock } from '@/components/shared/CodeBlock';
 import { VideoPlayer } from '@/components/shared/VideoPlayer';
 import { useAppState } from '@/components/providers/AppProvider';
 import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import { formatFcfa, getRenforcementMonthlyPlan } from '@/lib/core/plans';
 import {
   buildGoogleCalendarAddUrl,
@@ -38,9 +40,21 @@ function UeDetailContent({
   initialData: UeDetailPageData | null;
 }) {
   const params = useParams<{ code: string }>();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { state } = useAppState();
-  const learningState = useQuery(api.learning.getMyLearningState, {});
+  const user = state?.user;
+  const hasUnchkAccess = canAccessUnchk(user);
+
+  useEffect(() => {
+    if (user && !isStaffRole(user.role) && user.onboardingCompleted === false) {
+      router.replace('/onboarding');
+    }
+  }, [user, router]);
+  const learningState = useQuery(
+    api.learning.getMyLearningState,
+    hasUnchkAccess ? {} : 'skip'
+  );
 
   const initialTab =
     (searchParams.get('tab') as 'cours' | 'ressources' | 'quiz' | 'prepa' | 'live') || 'cours';
@@ -50,6 +64,24 @@ function UeDetailContent({
   const [activeReplay, setActiveReplay] = useState<LiveSession | null>(null);
 
   const codeParam = decodeURIComponent(params.code ?? '').trim().toUpperCase();
+
+  if (!state) {
+    return (
+      <div className="max-w-[1140px] mx-auto px-6 py-12 text-sm text-muted-foreground">
+        Chargement…
+      </div>
+    );
+  }
+
+  if (!hasUnchkAccess) {
+    return (
+      <UnchkAccessGate
+        user={state.user}
+        callbackURL={`/renforcement/ue/${encodeURIComponent(codeParam)}`}
+      />
+    );
+  }
+
   const ueItem =
     state?.ueDirectory.find((u) => u.code.toUpperCase() === codeParam) ??
     (initialData?.ueItem.code.toUpperCase() === codeParam ? initialData.ueItem : undefined);

@@ -2,9 +2,12 @@ import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAccess } from '@/lib/core/access';
+import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
+import { hydrateUserSubscriptionsFromConvex } from '@/lib/server/convex-sync';
+import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import { loadStoreAsync } from '@/lib/server/store';
 import { getSessionUser } from '@/lib/server/session';
-import { isStaffRole } from '@/lib/core/rbac';
 import { resolveLocalVideoFile } from '@/lib/server/video-storage';
 
 export async function GET(
@@ -12,27 +15,38 @@ export async function GET(
   context: { params: Promise<{ filename: string }> }
 ) {
   const { filename } = await context.params;
-  const resolved = await resolveLocalVideoFile(filename);
-
-  if (!resolved) {
-    return NextResponse.json({ error: 'Vidéo introuvable.' }, { status: 404 });
-  }
-
   const store = await loadStoreAsync();
   const user = await getSessionUser(store);
 
-  if (!isStaffRole(user?.role)) {
+  const isStaff = isStaffRole(user?.role);
+  const allowUnchk = canAccessUnchk(user);
+
+  await Promise.all([
+    hydrateStoreCoursesFromConvex(store, {
+      isStaff,
+      canAccessUnchk: allowUnchk,
+    }),
+    hydrateUserSubscriptionsFromConvex(store, user),
+  ]);
+
+  if (!isStaff) {
     const targetPath = `/api/videos/${filename}`;
+    let matched = false;
     let allowed = false;
 
-    const allCourses = [...store.courses, ...store.renforcementCourses];
-    for (const course of allCourses) {
+    const visibleCourses = allowUnchk
+      ? [...store.courses, ...store.renforcementCourses]
+      : [...store.courses];
+    for (const course of visibleCourses) {
       const access = getAccess(user, store.entitlements, course);
       for (const ch of course.chapters) {
         for (const lesson of ch.lessons) {
-          if (lesson.videoUrl === targetPath && access.canAccessLesson(lesson)) {
-            allowed = true;
-            break;
+          if (lesson.videoUrl === targetPath) {
+            matched = true;
+            if (access.canAccessLesson(lesson)) {
+              allowed = true;
+              break;
+            }
           }
         }
         if (allowed) break;
@@ -40,11 +54,12 @@ export async function GET(
       if (allowed) break;
     }
 
-    if (!allowed) {
+    if (!allowed && allowUnchk) {
       const matchingReplay = store.liveSessions.find(
         (s) => s.replayUrl === targetPath
       );
       if (matchingReplay) {
+        matched = true;
         const renfoCourse = store.renforcementCourses[0];
         if (renfoCourse) {
           const renfoAccess = getAccess(user, store.entitlements, renfoCourse);
@@ -54,11 +69,26 @@ export async function GET(
     }
 
     if (!allowed) {
+      if (!user) {
+        return NextResponse.json(
+          { error: 'Authentification requise.' },
+          { status: 401 }
+        );
+      }
+      if (!matched) {
+        return NextResponse.json({ error: 'Vidéo introuvable.' }, { status: 404 });
+      }
       return NextResponse.json(
         { error: 'Accès réservé aux membres autorisés.' },
         { status: 403 }
       );
     }
+  }
+
+  const resolved = await resolveLocalVideoFile(filename);
+
+  if (!resolved) {
+    return NextResponse.json({ error: 'Vidéo introuvable.' }, { status: 404 });
   }
 
   const rangeHeader = req.headers.get('range');

@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAccess } from '@/lib/core/access';
+import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import {
   buildAiQuotaSummary,
   checkAiQuotaAllowance,
   estimateTokens,
 } from '@/lib/core/ai-quota';
 import type { AiConversation, AiPreferences, AiTutorMode } from '@/lib/core/ai-types';
+import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import { runAiTutorTurn, streamAiTutorTurn } from '@/lib/server/gemini-ai';
 import { GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
@@ -15,6 +18,7 @@ import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import {
   hydrateUserAiAndLabStateFromConvex,
   hydrateUserAiQuotaFromConvex,
+  hydrateUserSubscriptionsFromConvex,
   syncAiConversationArchiveToConvex,
   syncAiPreferencesToConvex,
   syncAiQuotaUsageToConvex,
@@ -45,14 +49,17 @@ export async function GET() {
     return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
   }
 
-  await hydrateUserAiAndLabStateFromConvex(store, actor);
+  await Promise.all([
+    hydrateUserAiAndLabStateFromConvex(store, actor),
+    hydrateUserSubscriptionsFromConvex(store, actor),
+    hydrateUserAiQuotaFromConvex(store, actor),
+  ]);
 
   const conversations = store.aiConversations
     .filter((c) => c.userId === actor.id && !c.archived)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
   const preferences = getOrDefaultPreferences(actor.id, store.aiPreferences);
-  await hydrateUserAiQuotaFromConvex(store, actor);
   const quota = buildAiQuotaSummary({
     user: actor,
     entitlements: store.entitlements,
@@ -168,10 +175,24 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === 'create_conversation') {
+    const allowUnchk = canAccessUnchk(actor);
+    await Promise.all([
+      hydrateStoreCoursesFromConvex(store, {
+        isStaff: isStaffRole(actor.role),
+        canAccessUnchk: allowUnchk,
+      }),
+      hydrateUserSubscriptionsFromConvex(store, actor),
+    ]);
+
     const courseId = typeof body.courseId === 'string' ? body.courseId.trim() : undefined;
     const lessonId = typeof body.lessonId === 'string' ? body.lessonId.trim() : undefined;
-    const allCourses = [...store.courses, ...store.renforcementCourses];
+    const allCourses = allowUnchk
+      ? [...store.courses, ...store.renforcementCourses]
+      : [...store.courses];
     const course = courseId ? allCourses.find((c) => c.id === courseId) : undefined;
+    if (courseId && !course) {
+      return NextResponse.json({ error: 'Formation introuvable.' }, { status: 404 });
+    }
     const lesson =
       course && lessonId
         ? course.chapters.flatMap((ch) => ch.lessons).find((l) => l.id === lessonId)
@@ -254,7 +275,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Veuillez saisir une question pour le Tuteur IA.' }, { status: 400 });
   }
 
-  await hydrateUserAiQuotaFromConvex(store, actor);
+  const allowUnchk = canAccessUnchk(actor);
+  await Promise.all([
+    hydrateStoreCoursesFromConvex(store, {
+      isStaff: isStaffRole(actor.role),
+      canAccessUnchk: allowUnchk,
+    }),
+    hydrateUserSubscriptionsFromConvex(store, actor),
+    hydrateUserAiQuotaFromConvex(store, actor),
+  ]);
   const quota = buildAiQuotaSummary({
     user: actor,
     entitlements: store.entitlements,
@@ -293,8 +322,13 @@ export async function POST(req: NextRequest) {
       ? body.lessonId.trim()
       : conv?.lessonId;
 
-  const allCourses = [...store.courses, ...store.renforcementCourses];
+  const allCourses = allowUnchk
+    ? [...store.courses, ...store.renforcementCourses]
+    : [...store.courses];
   const course = courseId ? allCourses.find((c) => c.id === courseId) : undefined;
+  if (courseId && !course) {
+    return NextResponse.json({ error: 'Formation introuvable.' }, { status: 404 });
+  }
   const lesson =
     course && lessonId
       ? course.chapters.flatMap((ch) => ch.lessons).find((l) => l.id === lessonId)

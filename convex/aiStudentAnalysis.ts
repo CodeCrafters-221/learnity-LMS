@@ -1,6 +1,11 @@
 import { v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
-import { getOptionalAuthUser, requireAuthUser, requirePermission } from './lib/rbac';
+import {
+  canAuthAccessUnchk,
+  getOptionalAuthUser,
+  requireAuthUser,
+  requirePermission,
+} from './lib/rbac';
 
 export const getMyAnalysis = query({
   args: {},
@@ -38,10 +43,14 @@ export const computeAndStoreMyAnalysis = mutation({
       .withIndex('by_user', (q) => q.eq('userId', user._id))
       .collect();
 
-    const publishedCourses = await ctx.db
+    const allowUnchk = canAuthAccessUnchk(auth);
+    const allPublishedCourses = await ctx.db
       .query('courses')
       .withIndex('by_status', (q) => q.eq('status', 'Publié'))
       .collect();
+    const publishedCourses = allowUnchk
+      ? allPublishedCourses
+      : allPublishedCourses.filter((c) => c.kind !== 'reinforcement');
 
     let totalPublishedLessons = 0;
     const masteredSkills = new Set<string>();
@@ -81,7 +90,9 @@ export const computeAndStoreMyAnalysis = mutation({
     for (const attempt of quizAttempts) {
       if (attempt.passed && attempt.scorePercent >= 75) {
         const course = await ctx.db.get(attempt.courseId);
-        if (course) masteredSkills.add(course.technology);
+        if (course && (allowUnchk || course.kind !== 'reinforcement')) {
+          masteredSkills.add(course.technology);
+        }
       }
     }
 
@@ -98,6 +109,7 @@ export const computeAndStoreMyAnalysis = mutation({
     for (const failed of failedQuizzes.slice(0, 4)) {
       const course = await ctx.db.get(failed.courseId);
       if (!course) continue;
+      if (course.kind === 'reinforcement' && !allowUnchk) continue;
       const lessons = await ctx.db
         .query('lessons')
         .withIndex('by_course', (q) => q.eq('courseId', course._id))

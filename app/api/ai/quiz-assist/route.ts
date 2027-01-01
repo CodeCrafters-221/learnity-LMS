@@ -7,9 +7,11 @@ import {
 } from '@/lib/core/ai-quota';
 import { isStaffRole } from '@/lib/core/rbac';
 import { canAccessQuizForCourse, evaluateQuestion } from '@/lib/core/quiz';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import {
   hydrateUserAiQuotaFromConvex,
+  hydrateUserSubscriptionsFromConvex,
   syncAiQuotaUsageToConvex,
 } from '@/lib/server/convex-sync';
 import {
@@ -55,13 +57,19 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const allowUnchk = canAccessUnchk(user);
   await Promise.all([
     hydrateStoreCoursesFromConvex(store, {
       isStaff: isStaffRole(user.role),
+      canAccessUnchk: allowUnchk,
     }),
+    hydrateUserSubscriptionsFromConvex(store, user),
     hydrateUserAiQuotaFromConvex(store, user),
   ]);
-  const allCourses = [...store.courses, ...store.renforcementCourses];
+  const allCourses = allowUnchk
+    ? [...store.courses, ...store.renforcementCourses]
+    : [...store.courses];
+  const visibleCourseIds = new Set(allCourses.map((c) => c.id));
 
   const scope = body.scope === 'exercise' ? 'exercise' : 'quiz';
   const action = body.action === 'explain' ? 'explain' : 'hint';
@@ -142,7 +150,9 @@ export async function POST(req: NextRequest) {
   // Quiz scope
   const quizId = String(body.quizId ?? '').trim();
   const questionId = String(body.questionId ?? '').trim();
-  const quiz = store.quizzes.find((q) => q.id === quizId);
+  const quiz = store.quizzes.find(
+    (q) => q.id === quizId && visibleCourseIds.has(q.courseId)
+  );
   if (!quiz) {
     return NextResponse.json({ error: 'Quiz introuvable.' }, { status: 404 });
   }

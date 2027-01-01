@@ -1,7 +1,12 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { courseKindValidator, courseStatusValidator } from './schema';
-import { getOptionalAuthUser, isAdminRole, requirePermission } from './lib/rbac';
+import {
+  canAuthAccessUnchk,
+  getOptionalAuthUser,
+  isAdminRole,
+  requirePermission,
+} from './lib/rbac';
 import { throwAppError } from './lib/errors';
 
 const MAX_COURSE_PAYLOAD_BYTES = 950_000;
@@ -18,11 +23,16 @@ export const listForServer = query({
     const isStaff = Boolean(
       auth && (isAdminRole(auth.role) || auth.role === 'Instructor')
     );
+    const allowUnchk = canAuthAccessUnchk(auth);
 
     const rows = await ctx.db.query('courseCatalog').collect();
 
     return rows
-      .filter((row) => isStaff || row.isDeleted || row.status === 'Publié')
+      .filter(
+        (row) =>
+          (allowUnchk || row.kind !== 'reinforcement') &&
+          (isStaff || row.isDeleted || row.status === 'Publié')
+      )
       .map((row) => ({
         courseId: row.courseId,
         slug: row.slug,
@@ -44,7 +54,7 @@ export const upsert = mutation({
     payloadJson: v.string(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(
+    const auth = await requirePermission(
       ctx,
       'course:create',
       'Accès réservé à l’équipe pédagogique et aux administrateurs.'
@@ -66,6 +76,53 @@ export const upsert = mutation({
       .query('courseCatalog')
       .withIndex('by_course_id', (q) => q.eq('courseId', courseId))
       .unique();
+
+    if (!isAdminRole(auth.role)) {
+      const normalizedCourseId = ctx.db.normalizeId('courses', courseId);
+      const nativeCourse = normalizedCourseId
+        ? await ctx.db.get('courses', normalizedCourseId)
+        : args.slug.trim()
+          ? await ctx.db
+              .query('courses')
+              .withIndex('by_slug', (q) => q.eq('slug', args.slug.trim()))
+              .unique()
+          : null;
+
+      if (nativeCourse) {
+        if (nativeCourse.ownerId !== auth.appUser._id) {
+          throwAppError(
+            'FORBIDDEN',
+            "Un formateur ne peut modifier que les formations dont il est propriétaire."
+          );
+        }
+      } else if (existing?.payloadJson) {
+        let existingOwnerId: string | undefined;
+        try {
+          existingOwnerId = (JSON.parse(existing.payloadJson) as { ownerId?: string })?.ownerId;
+        } catch {
+          existingOwnerId = undefined;
+        }
+        if (existingOwnerId !== String(auth.appUser._id)) {
+          throwAppError(
+            'FORBIDDEN',
+            "Un formateur ne peut modifier que les formations dont il est propriétaire."
+          );
+        }
+      } else {
+        let payloadOwnerId: string | undefined;
+        try {
+          payloadOwnerId = (JSON.parse(args.payloadJson) as { ownerId?: string })?.ownerId;
+        } catch {
+          payloadOwnerId = undefined;
+        }
+        if (payloadOwnerId && payloadOwnerId !== String(auth.appUser._id)) {
+          throwAppError(
+            'FORBIDDEN',
+            "Un formateur ne peut créer un cours qu'en son propre nom."
+          );
+        }
+      }
+    }
 
     if (existing) {
       await ctx.db.patch(existing._id, {
@@ -149,11 +206,17 @@ export const upsertMany = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    await requirePermission(
+    const auth = await requirePermission(
       ctx,
       'course:create',
       'Accès réservé à l’équipe pédagogique et aux administrateurs.'
     );
+    if (!isAdminRole(auth.role)) {
+      throwAppError(
+        'FORBIDDEN',
+        'La synchronisation globale du catalogue est réservée aux administrateurs.'
+      );
+    }
 
     const now = Date.now();
     let count = 0;

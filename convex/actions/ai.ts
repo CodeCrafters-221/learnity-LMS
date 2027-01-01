@@ -158,7 +158,8 @@ export const askAiTutor = action({
       v.literal('socratic')
     ),
     courseContext: v.optional(v.string()),
-    tier: v.union(v.literal('free'), v.literal('premium'), v.literal('staff')),
+    // Kept optional for backwards-compatible callers; authoritative tier is always computed server-side.
+    tier: v.optional(v.union(v.literal('free'), v.literal('premium'), v.literal('staff'))),
   },
   handler: async (ctx, args): Promise<{ reply: string; model: string }> => {
     const identity = await ctx.auth.getUserIdentity();
@@ -166,18 +167,31 @@ export const askAiTutor = action({
       throwAppError('UNAUTHENTICATED', 'Authentification requise.');
     }
 
-    const thread = (await ctx.runQuery(
+    const thread = await ctx.runQuery(
       internal.aiConversations.getConversationContextInternal,
       {
         authUserId: identity.subject,
         conversationId: args.conversationId,
       }
-    )) as {
-      user: { _id: never };
-      recentMessages: Array<{ role: string; content: string }>;
-    } | null;
+    );
     if (!thread) {
       throwAppError('NOT_FOUND', 'Profil utilisateur introuvable.');
+    }
+
+    if (args.message.trim().length > thread.maxPromptChars) {
+      throwAppError(
+        'VALIDATION_ERROR',
+        `Votre message dépasse la limite autorisée (${thread.maxPromptChars} caractères max pour le palier ${thread.tier}).`
+      );
+    }
+
+    if (thread.quotaExceeded) {
+      throwAppError(
+        'FORBIDDEN',
+        thread.tier === 'free'
+          ? `Quota gratuit atteint (${thread.requestsLimit} requêtes/jour). Passez Premium pour débloquer jusqu'à 80 requêtes/jour.`
+          : `Quota journalier IA atteint (${thread.requestsLimit} requêtes/jour). Réessayez demain.`
+      );
     }
 
     const historyLines = thread.recentMessages
@@ -205,7 +219,7 @@ export const askAiTutor = action({
       assistantContent: reply,
       mode: args.mode,
       tokensEstimated: estimateTokens(args.message) + estimateTokens(reply),
-      tier: args.tier,
+      tier: thread.tier,
     });
 
     return { reply, model };
@@ -267,13 +281,14 @@ export const generateVerifiedQuizDraft = action({
       throwAppError('UNAUTHENTICATED', 'Authentification requise.');
     }
 
-    const ctxInfo = (await ctx.runQuery(
-      internal.aiConversations.getConversationContextInternal,
-      { authUserId: identity.subject }
-    )) as { user: { _id: never } } | null;
-    if (!ctxInfo) {
-      throwAppError('NOT_FOUND', 'Utilisateur introuvable.');
-    }
+    const managerCheck = await ctx.runQuery(
+      internal.aiQuizGenerator.verifyQuizDraftManagerInternal,
+      {
+        authUserId: identity.subject,
+        courseId: args.courseId,
+        chapterId: args.chapterId,
+      }
+    );
 
     const safeCount = Math.min(8, Math.max(1, Math.round(args.count)));
 
@@ -349,7 +364,7 @@ export const generateVerifiedQuizDraft = action({
       chapterTitle: args.chapterTitle,
       title: args.title,
       focus: args.focus,
-      createdBy: ctxInfo.user._id,
+      createdBy: managerCheck.userId,
       questions: normalized,
     });
 

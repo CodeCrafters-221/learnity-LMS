@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { lessonTypeValidator } from './schema';
 import {
+  canAuthAccessUnchk,
   canViewLessonWithAccess,
   evaluateCourseAccess,
   getOptionalAuthUser,
@@ -21,6 +22,9 @@ export const get = query({
     if (!course) return null;
 
     const auth = await getOptionalAuthUser(ctx);
+    if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+      return null;
+    }
     const canSeeUnpublished = Boolean(
       auth && (isAdminRole(auth.role) || course.ownerId === auth.appUser._id)
     );

@@ -2,7 +2,12 @@ import { v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
 import { internalMutation, mutation, query, type MutationCtx } from './_generated/server';
 import { throwAppError } from './lib/errors';
-import { getOptionalAuthUser, requireAuthUser } from './lib/rbac';
+import {
+  canAuthAccessUnchk,
+  getOptionalAuthUser,
+  isAdminRole,
+  requireAuthUser,
+} from './lib/rbac';
 import { XP_DAILY_CAPS, XP_REWARD_AMOUNTS } from '../lib/core/gamification-engine';
 import {
   buildLast7DaysCalendar,
@@ -210,6 +215,21 @@ export const getLeaderboard = query({
     courseId: v.optional(v.id('courses')),
   },
   handler: async (ctx, args) => {
+    if (args.courseId) {
+      const course = await ctx.db.get('courses', args.courseId);
+      if (!course) return [];
+      const auth = await getOptionalAuthUser(ctx);
+      if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+        return [];
+      }
+      if (
+        course.status !== 'Publié' &&
+        !(auth && (isAdminRole(auth.role) || course.ownerId === auth.appUser._id))
+      ) {
+        return [];
+      }
+    }
+
     const now = Date.now();
     const cutoff =
       args.period === 'weekly'

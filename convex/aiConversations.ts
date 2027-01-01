@@ -2,7 +2,14 @@ import { v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
 import { internalMutation, internalQuery, mutation, query } from './_generated/server';
 import { throwAppError } from './lib/errors';
-import { requireAuthUser } from './lib/rbac';
+import {
+  canAuthAccessUnchk,
+  getOptionalAuthUser,
+  isAdminRole,
+  isConvexSubscriptionActive,
+  normalizeRole,
+  requireAuthUser,
+} from './lib/rbac';
 import { AI_TIER_LIMITS, getTodayDateKey } from '../lib/core/ai-quota';
 
 const aiModuleValidator = v.union(v.literal('aiTutor'), v.literal('aiCodeAssistant'));
@@ -17,7 +24,8 @@ const aiModeValidator = v.union(
 export const getPreferences = query({
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return null;
     const pref = await ctx.db
       .query('aiPreferences')
       .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
@@ -83,7 +91,8 @@ export const listMyConversations = query({
     includeArchived: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return [];
     const all = await ctx.db
       .query('aiConversations')
       .withIndex('by_user_updated', (q) => q.eq('userId', auth.appUser._id))
@@ -135,16 +144,58 @@ export const createConversation = mutation({
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
     const now = Date.now();
+    const allowUnchk = canAuthAccessUnchk(auth);
+
     const course = args.courseId ? await ctx.db.get(args.courseId) : null;
+    if (args.courseId) {
+      if (
+        !course ||
+        (course.status !== 'Publié' &&
+          !isAdminRole(auth.role) &&
+          course.ownerId !== auth.appUser._id)
+      ) {
+        throwAppError('NOT_FOUND', 'Formation introuvable.');
+      }
+      if (course.kind === 'reinforcement' && !allowUnchk) {
+        throwAppError(
+          'FORBIDDEN',
+          'Cette formation UNCHK est réservée aux étudiants UNCHK vérifiés.'
+        );
+      }
+    }
+
     const lesson = args.lessonId ? await ctx.db.get(args.lessonId) : null;
+    if (args.lessonId) {
+      if (!lesson) {
+        throwAppError('NOT_FOUND', 'Leçon introuvable.');
+      }
+      if (course && lesson.courseId !== course._id) {
+        throwAppError('VALIDATION_ERROR', 'Cette leçon n’appartient pas à cette formation.');
+      }
+      const lessonCourse = course ?? (await ctx.db.get(lesson.courseId));
+      if (
+        !lessonCourse ||
+        (lessonCourse.status !== 'Publié' &&
+          !isAdminRole(auth.role) &&
+          lessonCourse.ownerId !== auth.appUser._id)
+      ) {
+        throwAppError('NOT_FOUND', 'Formation associée introuvable.');
+      }
+      if (lessonCourse.kind === 'reinforcement' && !allowUnchk) {
+        throwAppError(
+          'FORBIDDEN',
+          'Cette leçon UNCHK est réservée aux étudiants UNCHK vérifiés.'
+        );
+      }
+    }
 
     const id = await ctx.db.insert('aiConversations', {
       userId: auth.appUser._id,
       module: args.module,
       title: args.title.trim().slice(0, 120) || 'Session Tuteur IA',
-      courseId: args.courseId,
+      courseId: course?._id,
       courseTitle: course?.title,
-      lessonId: args.lessonId,
+      lessonId: lesson?._id,
       lessonTitle: lesson?.title,
       exerciseSlug: args.exerciseSlug,
       mode: args.mode,
@@ -174,7 +225,8 @@ export const archiveConversation = mutation({
 export const getQuotaStatus = query({
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return null;
     const dateKey = getTodayDateKey();
     const subs = await ctx.db
       .query('subscriptions')
@@ -311,6 +363,12 @@ export const syncTurnFromServer = mutation({
 
     let convId: Id<'aiConversations'>;
     if (existing) {
+      if (existing.userId !== auth.appUser._id) {
+        throwAppError(
+          'FORBIDDEN',
+          'Accès refusé : cette conversation appartient à un autre utilisateur.'
+        );
+      }
       convId = existing._id;
       await ctx.db.patch(existing._id, { updatedAt: now, mode: args.mode });
     } else {
@@ -449,10 +507,40 @@ export const getConversationContextInternal = internalQuery({
       .query('users')
       .withIndex('by_auth_user_id', (q) => q.eq('authUserId', args.authUserId))
       .unique();
-    if (!user) return null;
+    if (!user || !user.isActive) return null;
+
+    const now = Date.now();
+    const role = normalizeRole(user.roleName);
+    const subs = await ctx.db
+      .query('subscriptions')
+      .withIndex('by_user', (q) => q.eq('userId', user._id))
+      .collect();
+    const hasActiveSub = subs.some((s) => isConvexSubscriptionActive(s, now));
+    const tier: 'free' | 'premium' | 'staff' =
+      role !== 'Student' ? 'staff' : hasActiveSub ? 'premium' : 'free';
+    const limits = AI_TIER_LIMITS[tier];
+    const dateKey = getTodayDateKey(new Date(now));
+    const quotaEntry = await ctx.db
+      .query('aiUsageQuotas')
+      .withIndex('by_user_date', (q) =>
+        q.eq('userId', user._id).eq('dateKey', dateKey)
+      )
+      .unique();
+    const requestsUsed = quotaEntry?.requestsUsed ?? 0;
+    const tokensUsed = quotaEntry?.tokensUsed ?? 0;
+    const quotaExceeded =
+      requestsUsed >= limits.requestsPerDay || tokensUsed >= limits.tokensPerDay;
 
     if (!args.conversationId) {
-      return { user, conversation: null, recentMessages: [] };
+      return {
+        user,
+        conversation: null,
+        recentMessages: [],
+        tier,
+        quotaExceeded,
+        requestsLimit: limits.requestsPerDay,
+        maxPromptChars: limits.maxPromptChars,
+      };
     }
 
     const conv = await ctx.db.get(args.conversationId);
@@ -465,6 +553,14 @@ export const getConversationContextInternal = internalQuery({
       .order('asc')
       .collect();
 
-    return { user, conversation: conv, recentMessages: messages.slice(-10) };
+    return {
+      user,
+      conversation: conv,
+      recentMessages: messages.slice(-10),
+      tier,
+      quotaExceeded,
+      requestsLimit: limits.requestsPerDay,
+      maxPromptChars: limits.maxPromptChars,
+    };
   },
 });

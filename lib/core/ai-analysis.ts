@@ -1,5 +1,6 @@
 import { getAccess } from './access';
 import { canAccessQuizForCourse } from './quiz';
+import { matchesAnyTechnology } from './technologies';
 import type {
   AiLearningPath,
   AiLearningPathStep,
@@ -219,23 +220,33 @@ export function computeStudentAnalysis(input: StudentAnalyticsInput): AiStudentA
   }
 
   // 7. Next recommended steps
+  const userTechs = input.user.technologies ?? [];
   const nextRecommendedSteps: string[] = [];
   if (uncomprehendedLessons[0]) {
     nextRecommendedSteps.push(
       `Revoir la leçon « ${uncomprehendedLessons[0].lessonTitle} » (${uncomprehendedLessons[0].courseTitle}).`
     );
   }
-  const nextExercise = input.codingExercises.find(
+  const unpublishedExercises = input.codingExercises.filter(
     (ex) => ex.isPublished && !passedExerciseIds.has(ex.id)
   );
+  const nextExercise =
+    unpublishedExercises.find((ex) =>
+      matchesAnyTechnology([ex.category, ex.primaryLanguage, ex.title], userTechs)
+    ) ?? unpublishedExercises[0];
   if (nextExercise) {
     nextRecommendedSteps.push(
       `Valider l'exercice pratique « ${nextExercise.title} » dans le laboratoire Monaco.`
     );
   }
-  const nextProject = input.guidedProjects.find(
-    (p) => p.isPublished && !input.projectSubmissions.some((s) => s.projectSlug === p.slug && s.publishedToPortfolio)
+  const availableProjects = input.guidedProjects.filter(
+    (p) =>
+      p.isPublished &&
+      !input.projectSubmissions.some((s) => s.projectSlug === p.slug && s.publishedToPortfolio)
   );
+  const nextProject =
+    availableProjects.find((p) => matchesAnyTechnology([...p.skills, p.title], userTechs)) ??
+    availableProjects[0];
   if (nextProject) {
     nextRecommendedSteps.push(
       `Construire et publier le projet « ${nextProject.title} » sur votre portfolio.`
@@ -271,14 +282,25 @@ export function computeStudentAnalysis(input: StudentAnalyticsInput): AiStudentA
 
 export function computeRecommendations(input: StudentAnalyticsInput): AiRecommendationItem[] {
   const analysis = computeStudentAnalysis(input);
+  const userTechs = input.user.technologies ?? [];
   const completedSet = new Set(input.completedLessonIds);
   const passedExSet = new Set(
     input.exerciseSubmissions.filter((s) => s.passed).map((s) => s.targetId)
   );
+  const publishedCourses = input.courses.filter((c) => c.status === 'Publié');
+  const seenLessonIds = new Set<string>();
 
   const items: AiRecommendationItem[] = [];
 
   for (const lesson of analysis.uncomprehendedLessons.slice(0, 2)) {
+    const course = publishedCourses.find((c) => c.id === lesson.courseId);
+    const techMatch = course
+      ? matchesAnyTechnology(
+          [course.technology, course.domain, course.title, ...course.tags],
+          userTechs
+        )
+      : false;
+    seenLessonIds.add(lesson.lessonId);
     items.push({
       id: `rec_lesson_${lesson.lessonId}`,
       kind: 'lesson',
@@ -286,84 +308,135 @@ export function computeRecommendations(input: StudentAnalyticsInput): AiRecommen
       subtitle: lesson.courseTitle,
       reason: lesson.reason,
       impactXp: 15,
-      priorityScore: 95,
+      priorityScore: techMatch ? 98 : 95,
       href: lesson.href,
     });
+  }
+
+  // Course / entry-lesson recommendations aligned with user.technologies and user.level
+  const courseLessonCandidates: (AiRecommendationItem & { lessonId: string })[] = [];
+  for (const course of publishedCourses) {
+    const access = getAccess(input.user, input.entitlements, course, input.now);
+    if (!access.canViewMeta) continue;
+    const allLessons = course.chapters.flatMap((ch) => ch.lessons);
+    const nextLesson =
+      allLessons.find(
+        (l) => l.type !== 'Quiz' && !completedSet.has(l.id) && access.canAccessLesson(l)
+      ) ?? allLessons.find((l) => !completedSet.has(l.id) && access.canAccessLesson(l));
+    if (!nextLesson || seenLessonIds.has(nextLesson.id)) continue;
+
+    const techMatch = matchesAnyTechnology(
+      [course.technology, course.domain, course.title, ...course.tags],
+      userTechs
+    );
+    const levelMatch = course.level === input.user.level;
+    const favBonus = input.favoriteCourseIds.includes(course.id) ? 1 : 0;
+    const priorityScore = (techMatch && levelMatch ? 96 : techMatch ? 92 : 74) + favBonus;
+
+    courseLessonCandidates.push({
+      lessonId: nextLesson.id,
+      id: `rec_course_${course.id}_${nextLesson.id}`,
+      kind: 'lesson',
+      title: nextLesson.title,
+      subtitle: course.title,
+      reason: techMatch
+        ? `Aligné sur ton choix ${course.technology} (${input.user.level}).`
+        : `Prochaine étape accessible pour progresser en ${course.technology}.`,
+      impactXp: nextLesson.xpReward || 15,
+      priorityScore,
+      href: `/cours/${course.slug}/lecons/${nextLesson.id}`,
+    });
+  }
+
+  for (const candidate of courseLessonCandidates
+    .sort((a, b) => b.priorityScore - a.priorityScore)
+    .slice(0, 2)) {
+    seenLessonIds.add(candidate.lessonId);
+    const { lessonId: _lessonId, ...rec } = candidate;
+    items.push(rec);
   }
 
   const passedQuizIds = new Set(
     input.quizAttempts.filter((a) => a.passed).map((a) => a.quizId)
   );
+  const quizCandidates: AiRecommendationItem[] = [];
   for (const quiz of input.quizzes) {
     if (passedQuizIds.has(quiz.id)) continue;
-    const course = input.courses.find((c) => c.id === quiz.courseId);
-    if (!course || course.status !== 'Publié') continue;
+    const course = publishedCourses.find((c) => c.id === quiz.courseId);
+    if (!course) continue;
     if (!canAccessQuizForCourse(input.user, input.entitlements, course, quiz, input.now)) continue;
-    items.push({
+
+    const techMatch = matchesAnyTechnology(
+      [course.technology, course.domain, quiz.title, quiz.courseLabel, ...course.tags],
+      userTechs
+    );
+    quizCandidates.push({
       id: `rec_quiz_${quiz.id}`,
       kind: 'quiz',
       title: quiz.title,
       subtitle: quiz.courseLabel,
-      reason: 'Valider vos acquis et identifier les chapitres à renforcer.',
+      reason: techMatch
+        ? `Aligné sur ton choix ${course.technology} pour valider tes acquis.`
+        : 'Valider vos acquis et identifier les chapitres à renforcer.',
       impactXp: quiz.xpReward,
-      priorityScore: 86,
+      priorityScore: 74 + (techMatch ? 15 : 0),
       href: `/quiz/${quiz.id}`,
     });
-    if (items.filter((i) => i.kind === 'quiz').length >= 2) break;
+  }
+  for (const quizRec of quizCandidates
+    .sort((a, b) => b.priorityScore - a.priorityScore)
+    .slice(0, 2)) {
+    items.push(quizRec);
   }
 
-  const candidateExercises = input.codingExercises
+  const exerciseCandidates: AiRecommendationItem[] = input.codingExercises
     .filter((ex) => ex.isPublished && !passedExSet.has(ex.id))
+    .map((ex) => {
+      const techMatch = matchesAnyTechnology(
+        [ex.category, ex.primaryLanguage, ex.title],
+        userTechs
+      );
+      return {
+        id: `rec_ex_${ex.id}`,
+        kind: 'exercise' as const,
+        title: ex.title,
+        subtitle: `${ex.category} · ${ex.difficulty}`,
+        reason: techMatch
+          ? `Pratique ciblée sur ${ex.category} (${input.user.level}) en lien avec tes technologies.`
+          : 'Pratique guidée recommandée pour ancrer la syntaxe en conditions réelles.',
+        impactXp: ex.xpReward,
+        priorityScore: 72 + (techMatch ? 18 : 0),
+        href: `/pratique/${ex.slug}`,
+      };
+    })
+    .sort((a, b) => b.priorityScore - a.priorityScore)
     .slice(0, 2);
-  for (const ex of candidateExercises) {
-    items.push({
-      id: `rec_ex_${ex.id}`,
-      kind: 'exercise',
-      title: ex.title,
-      subtitle: `${ex.category} · ${ex.difficulty}`,
-      reason: 'Pratique guidée recommandée pour ancrer la syntaxe en conditions réelles.',
-      impactXp: ex.xpReward,
-      priorityScore: 82,
-      href: `/pratique/${ex.slug}`,
-    });
-  }
+  items.push(...exerciseCandidates);
 
-  const unpubProject = input.guidedProjects.find(
-    (p) => p.isPublished && !input.projectSubmissions.some((s) => s.projectSlug === p.slug && s.publishedToPortfolio)
-  );
-  if (unpubProject) {
-    items.push({
-      id: `rec_proj_${unpubProject.id}`,
-      kind: 'project',
-      title: unpubProject.title,
-      subtitle: `${unpubProject.difficulty} · ${unpubProject.estimatedHours}`,
-      reason: 'Projet concret valorisable sur votre portfolio étudiant.',
-      impactXp: unpubProject.xpReward,
-      priorityScore: 76,
-      href: `/projets/${unpubProject.slug}`,
-    });
-  }
-
-  if (items.length === 0) {
-    for (const course of input.courses.filter((c) => c.status === 'Publié')) {
-      const access = getAccess(input.user, input.entitlements, course, input.now);
-      const next = course.chapters
-        .flatMap((ch) => ch.lessons)
-        .find((l) => !completedSet.has(l.id) && access.canAccessLesson(l));
-      if (next) {
-        items.push({
-          id: `rec_next_${next.id}`,
-          kind: 'lesson',
-          title: next.title,
-          subtitle: course.title,
-          reason: 'Prochaine étape accessible selon votre abonnement.',
-          impactXp: next.xpReward,
-          priorityScore: 70,
-          href: `/cours/${course.slug}/lecons/${next.id}`,
-        });
-        break;
-      }
-    }
+  const projectCandidate = input.guidedProjects
+    .filter(
+      (p) =>
+        p.isPublished &&
+        !input.projectSubmissions.some((s) => s.projectSlug === p.slug && s.publishedToPortfolio)
+    )
+    .map((p) => {
+      const techMatch = matchesAnyTechnology([...p.skills, p.title], userTechs);
+      return {
+        id: `rec_proj_${p.id}`,
+        kind: 'project' as const,
+        title: p.title,
+        subtitle: `${p.difficulty} · ${p.estimatedHours}`,
+        reason: techMatch
+          ? `Projet concret aligné sur ${p.skills.slice(0, 2).join(', ')} pour ton portfolio.`
+          : 'Projet concret valorisable sur votre portfolio étudiant.',
+        impactXp: p.xpReward,
+        priorityScore: 68 + (techMatch ? 16 : 0),
+        href: `/projets/${p.slug}`,
+      };
+    })
+    .sort((a, b) => b.priorityScore - a.priorityScore)[0];
+  if (projectCandidate) {
+    items.push(projectCandidate);
   }
 
   return items.sort((a, b) => b.priorityScore - a.priorityScore).slice(0, 6);
@@ -394,6 +467,11 @@ export function buildAdaptiveLearningPath(input: StudentAnalyticsInput): AiLearn
     ])
   ).slice(0, 5);
 
+  const techSummary =
+    input.user.technologies.length > 0
+      ? ` centré sur ${input.user.technologies.slice(0, 3).join(', ')}`
+      : '';
+
   return {
     id: `path_${input.user.id}`,
     userId: input.user.id,
@@ -401,8 +479,8 @@ export function buildAdaptiveLearningPath(input: StudentAnalyticsInput): AiLearn
     currentLevel: input.user.level,
     summary:
       analysis.recurringDifficulties.length > 0
-        ? `Parcours ciblé pour consolider ${analysis.recurringDifficulties[0].topic} et progresser vers votre objectif « ${input.user.goal} ».`
-        : `Parcours progressif aligné sur votre niveau ${input.user.level} et votre objectif « ${input.user.goal} ».`,
+        ? `Parcours ciblé${techSummary} pour consolider ${analysis.recurringDifficulties[0].topic} et progresser vers votre objectif « ${input.user.goal} ».`
+        : `Parcours progressif${techSummary} aligné sur votre niveau ${input.user.level} et votre objectif « ${input.user.goal} ».`,
     focusSkills,
     steps,
     generatedBy: 'adaptive_engine',

@@ -20,6 +20,7 @@ import type { Id } from '@/convex/_generated/dataModel';
 import { LearnerShell } from '@/components/layout/LearnerShell';
 import { useAppState } from '@/components/providers/AppProvider';
 import { isAdminRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -49,6 +50,7 @@ const CATEGORIES: Category[] = ['Général', 'Entraide', 'Projet', 'Bug', 'Resso
 
 export default function CommunityPage() {
   const { state } = useAppState();
+  const showUnchk = canAccessUnchk(state?.user);
   const [selectedCategory, setSelectedCategory] = useState<'Tous' | Category>('Tous');
   const [creatingPost, setCreatingPost] = useState(false);
   const [submittingPost, setSubmittingPost] = useState(false);
@@ -235,7 +237,7 @@ export default function CommunityPage() {
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 rounded-full bg-[#FFF4EE] px-3 py-1 text-xs font-bold text-[#FF5218]">
               <Users className="w-3.5 h-3.5" />
-              <span>COMMUNAUTÉ LEARNITY &amp; UNCHK</span>
+              <span>{showUnchk ? 'COMMUNAUTÉ LEARNITY & UNCHK' : 'COMMUNAUTÉ LEARNITY'}</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
               Espace d’Entraide &amp; Discussions

@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { slug } = await params;
   const course = await getCourseSeoData(slug);
 
-  if (!course) {
+  if (!course || course.kind === 'reinforcement') {
     return buildMetadata({
       title: 'Formation introuvable',
       description: 'Cette formation n’est pas disponible sur Learnity.',
@@ -73,6 +73,9 @@ export default async function CourseDetailPage({ params }: PageProps) {
     notFound();
   }
 
+  const safeSeoCourse =
+    seoCourse && seoCourse.kind !== 'reinforcement' ? seoCourse : null;
+
   const isCourseUnavailable =
     course.status === 'Bientôt' || !course.isAvailable;
   const flatLessonsForResume = course.chapters.flatMap((ch) =>
@@ -97,27 +100,27 @@ export default async function CourseDetailPage({ params }: PageProps) {
 
   return (
     <>
-      {seoCourse && (
+      {safeSeoCourse && (
         <JsonLd
           data={[
             buildCourseJsonLd({
-              slug: seoCourse.slug,
-              title: seoCourse.title,
-              description: seoCourse.subtitle,
-              level: seoCourse.level,
-              technology: seoCourse.technology,
-              domain: seoCourse.domain,
-              totalDuration: seoCourse.totalDuration,
-              lifetimePriceFcfa: seoCourse.lifetimePriceFcfa,
-              lessonCount: seoCourse.lessonCount,
-              ratingValue: seoCourse.ratingValue,
-              reviewCount: seoCourse.reviewCount,
-              ueCode: seoCourse.ueCode,
+              slug: safeSeoCourse.slug,
+              title: safeSeoCourse.title,
+              description: safeSeoCourse.subtitle,
+              level: safeSeoCourse.level,
+              technology: safeSeoCourse.technology,
+              domain: safeSeoCourse.domain,
+              totalDuration: safeSeoCourse.totalDuration,
+              lifetimePriceFcfa: safeSeoCourse.lifetimePriceFcfa,
+              lessonCount: safeSeoCourse.lessonCount,
+              ratingValue: safeSeoCourse.ratingValue,
+              reviewCount: safeSeoCourse.reviewCount,
+              ueCode: safeSeoCourse.ueCode,
             }),
             buildBreadcrumbJsonLd([
               { name: 'Accueil', path: '/' },
               { name: 'Formations', path: '/formations' },
-              { name: seoCourse.title, path: `/cours/${seoCourse.slug}` },
+              { name: safeSeoCourse.title, path: `/cours/${safeSeoCourse.slug}` },
             ]),
           ]}
         />

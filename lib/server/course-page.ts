@@ -1,6 +1,7 @@
 import { getAccess, isEntitlementActive } from '@/lib/core/access';
 import { computeCourseRealStats } from '@/lib/core/course-stats';
 import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import type { CourseReview, Lesson } from '@/lib/core/types';
 import { calculateCourseProgress } from '@/lib/core/xp';
 import {
@@ -99,9 +100,13 @@ export async function getCourseDetailPageData(
   ]);
   await hydrateUserSubscriptionsFromConvex(store, user);
 
-  const allCourses = [...(store.courses ?? []), ...(store.renforcementCourses ?? [])];
+  const allowUnchk = canAccessUnchk(user);
+  const allCourses = allowUnchk
+    ? [...(store.courses ?? []), ...(store.renforcementCourses ?? [])]
+    : [...(store.courses ?? [])];
   const course = allCourses.find((c) => c.slug === slug || c.id === slug);
   if (!course) return null;
+  if (course.kind === 'reinforcement' && !allowUnchk) return null;
 
   const access = getAccess(user, store.entitlements, course);
   const isCourseBlocked = course.status === 'Bientôt' || course.isAvailable === false;

@@ -48,7 +48,8 @@ export function getAuthOptions() {
       },
     },
     emailVerification: {
-      sendOnSignUp: false,
+      sendOnSignUp: true,
+      autoSignInAfterVerification: true,
       sendVerificationEmail: async ({
         user,
         url,

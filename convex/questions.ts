@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { questionTypeValidator } from './schema';
 import {
+  canAuthAccessUnchk,
   evaluateCourseAccess,
   getOptionalAuthUser,
   requireCourseManager,
@@ -31,8 +32,17 @@ export const getHint = query({
     if (!quiz || !course) throwAppError('NOT_FOUND', 'Quiz introuvable.');
 
     const auth = await getOptionalAuthUser(ctx);
+    if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+      throwAppError(
+        'FORBIDDEN',
+        'Ce quiz de renforcement UNCHK est réservé aux étudiants UNCHK vérifiés.'
+      );
+    }
     const access = await evaluateCourseAccess(ctx, auth, course);
-    if (!access.canAccessQuiz && !quiz.isFreePreview) {
+    const canAccess =
+      access.canAccessQuiz ||
+      (course.kind !== 'reinforcement' && quiz.isFreePreview);
+    if (!canAccess) {
       throwAppError('FORBIDDEN', 'Accès au quiz requis pour consulter l’indice.');
     }
 

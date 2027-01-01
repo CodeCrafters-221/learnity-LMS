@@ -25,7 +25,7 @@ export default function NotFound() {
           </h1>
           <p className="text-sm text-muted-foreground max-w-md mx-auto leading-relaxed">
             Ce lien ne correspond à aucune page publiée sur Learnity. Tu peux explorer nos
-            formations tech, le renforcement UNCHK ou le blog.
+            formations tech ou consulter le blog.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <Button
@@ -34,14 +34,6 @@ export default function NotFound() {
               className="px-5 h-10 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold"
             >
               Explorer les formations
-            </Button>
-            <Button
-              nativeButton={false}
-              variant="outline"
-              render={<Link href="/renforcement" />}
-              className="px-5 h-10 rounded-xl border-input hover:bg-background text-foreground text-xs font-bold"
-            >
-              Renforcement UNCHK
             </Button>
             <Button
               nativeButton={false}

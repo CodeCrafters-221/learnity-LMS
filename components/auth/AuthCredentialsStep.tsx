@@ -6,11 +6,13 @@ import {
   Check,
   Eye,
   EyeOff,
+  GraduationCap,
   Lock,
   Mail,
   ShieldCheck,
   User as UserIcon,
 } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
@@ -32,12 +34,15 @@ interface AuthCredentialsStepProps {
   email: string;
   password: string;
   showPassword: boolean;
+  detectedUnchk?: boolean;
+  acceptTerms?: boolean;
   fieldErrors: AuthFieldErrors;
   passwordMetrics: PasswordMetrics;
   onNameChange: (value: string) => void;
   onEmailChange: (value: string) => void;
   onPasswordChange: (value: string) => void;
   onToggleShowPassword: () => void;
+  onAcceptTermsChange?: (checked: boolean) => void;
 }
 
 export function AuthCredentialsStep({
@@ -46,12 +51,15 @@ export function AuthCredentialsStep({
   email,
   password,
   showPassword,
+  detectedUnchk = false,
+  acceptTerms = false,
   fieldErrors,
   passwordMetrics,
   onNameChange,
   onEmailChange,
   onPasswordChange,
   onToggleShowPassword,
+  onAcceptTermsChange,
 }: AuthCredentialsStepProps) {
   return (
     <div className="space-y-4">
@@ -106,7 +114,13 @@ export function AuthCredentialsStep({
             autoComplete="email"
             value={email}
             aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={fieldErrors.email ? 'auth-email-error' : undefined}
+            aria-describedby={
+              fieldErrors.email
+                ? 'auth-email-error'
+                : mode === 'register' && detectedUnchk
+                  ? 'auth-email-unchk-badge'
+                  : undefined
+            }
             onChange={(e) => onEmailChange(e.target.value)}
             placeholder="aminata@exemple.com"
             className="h-11 pl-10 pr-3.5 rounded-xl bg-white border-input text-sm"
@@ -120,6 +134,22 @@ export function AuthCredentialsStep({
             <AlertCircle className="w-3.5 h-3.5 shrink-0" />
             <span>{fieldErrors.email}</span>
           </p>
+        )}
+        {mode === 'register' && detectedUnchk && (
+          <div
+            id="auth-email-unchk-badge"
+            role="status"
+            className="flex items-start gap-2.5 rounded-xl bg-[#EAF7EF] border border-[#C9EBD5] px-3 py-2.5 text-xs text-[#15803D]"
+          >
+            <GraduationCap className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-0.5">
+              <p className="font-bold leading-snug">Compte étudiant UNCHK détecté</p>
+              <p className="text-[11px] leading-snug opacity-90">
+                Confirme ton e-mail @unchk.edu.sn après l&apos;inscription pour activer ton
+                espace Renforcement UNCHK.
+              </p>
+            </div>
+          </div>
         )}
       </div>
 
@@ -238,6 +268,46 @@ export function AuthCredentialsStep({
           </div>
         )}
       </div>
+
+      {mode === 'register' && onAcceptTermsChange && (
+        <div className="space-y-1.5 pt-1">
+          <div className="flex items-start gap-2.5 text-xs text-[#5C5953]">
+            <Checkbox
+              id="auth-terms"
+              checked={acceptTerms}
+              aria-invalid={Boolean(fieldErrors.terms)}
+              onCheckedChange={(checked) => onAcceptTermsChange(Boolean(checked))}
+              className="mt-0.5 cursor-pointer"
+            />
+            <Label
+              htmlFor="auth-terms"
+              className="text-xs font-normal text-[#5C5953] leading-relaxed cursor-pointer block"
+            >
+              J&apos;accepte les{' '}
+              <Link
+                href="/cgu"
+                className="text-[#D94312] font-medium underline underline-offset-2"
+              >
+                conditions d&apos;utilisation
+              </Link>{' '}
+              et la{' '}
+              <Link
+                href="/confidentialite"
+                className="text-[#D94312] font-medium underline underline-offset-2"
+              >
+                politique de confidentialité
+              </Link>
+              .
+            </Label>
+          </div>
+          {fieldErrors.terms && (
+            <p className="flex items-center gap-1.5 text-xs font-medium text-[#D9383A]">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{fieldErrors.terms}</span>
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

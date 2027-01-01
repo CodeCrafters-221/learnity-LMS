@@ -1,21 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowLeft, BookOpen, Check } from 'lucide-react';
+import { ArrowLeft, Check, GraduationCap, Sparkles } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/BrandLogo';
-import { getShortFiliere, getShortUniversity } from './auth-constants';
 
 interface AuthEditorialPanelProps {
   mode: 'register' | 'login';
   previewInitials: string;
   previewName: string;
   previewEmail: string;
-  goal: string;
-  isStudent: boolean;
-  university: string;
-  filiere: string;
-  level: 'L1' | 'L2' | 'L3';
-  semester: 'S1' | 'S2' | 'S3' | 'S4' | 'S5';
+  detectedUnchk: boolean;
 }
 
 export function AuthEditorialPanel({
@@ -23,12 +17,7 @@ export function AuthEditorialPanel({
   previewInitials,
   previewName,
   previewEmail,
-  goal,
-  isStudent,
-  university,
-  filiere,
-  level,
-  semester,
+  detectedUnchk,
 }: AuthEditorialPanelProps) {
   return (
     <aside className="hidden lg:flex lg:col-span-5 bg-[#141413] text-white p-10 xl:p-12 flex-col justify-between relative overflow-hidden">
@@ -55,7 +44,11 @@ export function AuthEditorialPanel({
       <div className="relative z-10 space-y-8 my-auto py-8">
         <div className="space-y-3">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#FF7A4D]">
-            {mode === 'register' ? 'Inscription gratuite · Sans carte' : 'Espace apprenant & UNCHK'}
+            {mode === 'register'
+              ? detectedUnchk
+                ? 'Inscription gratuite · Étudiant UNCHK'
+                : 'Inscription gratuite · Sans carte'
+              : 'Espace apprenant Learnity'}
           </p>
           <h2 className="text-3xl xl:text-[34px] font-extrabold leading-[1.12] tracking-tight text-balance">
             {mode === 'register' ? (
@@ -87,26 +80,33 @@ export function AuthEditorialPanel({
                 </p>
               </div>
             </div>
-            <span className="font-mono text-[11px] font-semibold text-[#FCE068] whitespace-nowrap shrink-0 tabular-nums">
-              {mode === 'register' ? 'JOUR 1' : 'ACTIF'}
-            </span>
+            {detectedUnchk ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-[#FCE068]/15 border border-[#FCE068]/35 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#FCE068] whitespace-nowrap shrink-0">
+                <GraduationCap className="w-3 h-3" />
+                <span>UNCHK</span>
+              </span>
+            ) : (
+              <span className="font-mono text-[11px] font-semibold text-[#FCE068] whitespace-nowrap shrink-0 tabular-nums">
+                {mode === 'register' ? 'JOUR 1' : 'ACTIF'}
+              </span>
+            )}
           </div>
 
           <div className="border-t border-[#2E2C29] pt-3.5 grid grid-cols-2 gap-3 text-xs">
             <div className="space-y-1">
-              <span className="block text-[11px] text-[#A6A199]">Objectif</span>
+              <span className="block text-[11px] text-[#A6A199]">Parcours</span>
               <span className="block font-semibold text-white truncate">
-                {mode === 'register' ? goal : 'Cours & Quiz'}
+                {mode === 'register' ? 'Sur mesure par IA' : 'Cours, Labo & Quiz'}
               </span>
             </div>
             <div className="space-y-1">
-              <span className="block text-[11px] text-[#A6A199]">Parcours</span>
-              <span className="block font-mono font-semibold text-[#E8E5DE] truncate tabular-nums">
-                {mode === 'register'
-                  ? isStudent
-                    ? `${getShortUniversity(university)} · ${getShortFiliere(filiere)} · ${level} ${semester}`
-                    : 'Apprenant indépendant'
-                  : 'Web · Mobile · UNCHK'}
+              <span className="block text-[11px] text-[#A6A199]">Espace</span>
+              <span className="block font-mono font-semibold text-[#E8E5DE] truncate">
+                {detectedUnchk
+                  ? 'Learnity + UNCHK'
+                  : mode === 'register'
+                    ? 'Apprenant Learnity'
+                    : 'Web · Mobile · IA'}
               </span>
             </div>
           </div>
@@ -121,10 +121,20 @@ export function AuthEditorialPanel({
             <Check className="w-4 h-4 text-[#FF5218] shrink-0 mt-0.5" />
             <span>Extraits de code prêts à copier, exercices pratiques et quiz corrigés</span>
           </li>
-          <li className="flex items-start gap-3">
-            <BookOpen className="w-4 h-4 text-[#FCE068] shrink-0 mt-0.5" />
-            <span>Fiches UE, annales et lives dédiés au renforcement UNCHK</span>
-          </li>
+          {detectedUnchk ? (
+            <li className="flex items-start gap-3">
+              <GraduationCap className="w-4 h-4 text-[#FCE068] shrink-0 mt-0.5" />
+              <span>
+                Espace privé Renforcement UNCHK activé dès confirmation de ton adresse
+                @unchk.edu.sn
+              </span>
+            </li>
+          ) : (
+            <li className="flex items-start gap-3">
+              <Sparkles className="w-4 h-4 text-[#FCE068] shrink-0 mt-0.5" />
+              <span>Parcours IA adaptatif généré dès le Jour 1 selon tes technologies</span>
+            </li>
+          )}
         </ul>
       </div>
 

@@ -1,5 +1,6 @@
 import { v } from 'convex/values';
 import { query } from './_generated/server';
+import { canAuthAccessUnchk, getOptionalAuthUser } from './lib/rbac';
 
 /**
  * Public read: lightweight SEO payload for a course detail page.
@@ -14,6 +15,13 @@ export const getCourseSeoBySlug = query({
       .withIndex('by_slug', (q) => q.eq('slug', args.slug))
       .unique();
     if (course) {
+      if (course.kind === 'reinforcement') {
+        const auth = await getOptionalAuthUser(ctx);
+        if (!canAuthAccessUnchk(auth)) {
+          return null;
+        }
+      }
+
       const publishedReviews = await ctx.db
         .query('reviews')
         .withIndex('by_course_status', (q) =>
@@ -64,6 +72,13 @@ export const getCourseSeoBySlug = query({
     const activeRow = catalogRows.find((r) => !r.isDeleted && r.payloadJson);
     if (!activeRow || !activeRow.payloadJson) return null;
 
+    if (activeRow.kind === 'reinforcement') {
+      const auth = await getOptionalAuthUser(ctx);
+      if (!canAuthAccessUnchk(auth)) {
+        return null;
+      }
+    }
+
     try {
       const parsed = JSON.parse(activeRow.payloadJson) as {
         id?: string;
@@ -86,10 +101,18 @@ export const getCourseSeoBySlug = query({
         credits?: number;
       };
 
+      const resolvedKind = parsed.kind ?? activeRow.kind;
+      if (resolvedKind === 'reinforcement') {
+        const auth = await getOptionalAuthUser(ctx);
+        if (!canAuthAccessUnchk(auth)) {
+          return null;
+        }
+      }
+
       return {
         id: parsed.id ?? activeRow.courseId,
         slug: parsed.slug ?? activeRow.slug,
-        kind: parsed.kind ?? activeRow.kind,
+        kind: resolvedKind,
         title: parsed.title ?? activeRow.slug,
         subtitle: parsed.subtitle ?? '',
         domain: parsed.domain ?? 'Développement',
@@ -126,6 +149,11 @@ export const getUeSeoByCode = query({
     code: v.string(),
   },
   handler: async (ctx, args) => {
+    const auth = await getOptionalAuthUser(ctx);
+    if (!canAuthAccessUnchk(auth)) {
+      return null;
+    }
+
     const normalized = args.code.trim().toLowerCase();
     const candidates = await ctx.db
       .query('courses')
@@ -226,6 +254,12 @@ export const getLessonSeo = query({
       .withIndex('by_slug', (q) => q.eq('slug', args.courseSlug))
       .unique();
     if (!course) return null;
+    if (course.kind === 'reinforcement') {
+      const auth = await getOptionalAuthUser(ctx);
+      if (!canAuthAccessUnchk(auth)) {
+        return null;
+      }
+    }
 
     const lessons = await ctx.db
       .query('lessons')
@@ -365,9 +399,7 @@ export const getSitemapData = query({
   handler: async (ctx) => {
     const [
       publishedTraining,
-      publishedReinforcement,
       catalogTraining,
-      catalogReinforcement,
       publishedPosts,
       publishedExercises,
       publishedProjects,
@@ -379,19 +411,9 @@ export const getSitemapData = query({
         )
         .take(500),
       ctx.db
-        .query('courses')
-        .withIndex('by_kind_status', (q) =>
-          q.eq('kind', 'reinforcement').eq('status', 'Publié')
-        )
-        .take(200),
-      ctx.db
         .query('courseCatalog')
         .withIndex('by_kind', (q) => q.eq('kind', 'training'))
         .take(500),
-      ctx.db
-        .query('courseCatalog')
-        .withIndex('by_kind', (q) => q.eq('kind', 'reinforcement'))
-        .take(200),
       ctx.db
         .query('blogPosts')
         .withIndex('by_status', (q) => q.eq('status', 'published'))
@@ -427,59 +449,13 @@ export const getSitemapData = query({
       }
     }
 
-    const noIndexUeCodes = new Set<string>();
-    const uesByCode = new Map<
-      string,
-      { slug: string; ueCode: string; updatedAt: number }
-    >();
-    for (const c of publishedReinforcement) {
-      const code = (c.ueCode ?? c.slug).toUpperCase();
-      if (c.seo?.noIndex) {
-        noIndexUeCodes.add(code);
-        continue;
-      }
-      uesByCode.set(code, {
-        slug: c.slug,
-        ueCode: c.ueCode ?? c.slug,
-        updatedAt: c.updatedAt,
-      });
-    }
-    for (const row of catalogReinforcement) {
-      if (row.isDeleted) {
-        if (row.payloadJson) {
-          try {
-            const p = JSON.parse(row.payloadJson) as { ueCode?: string };
-            if (p.ueCode) uesByCode.delete(p.ueCode.toUpperCase());
-          } catch {
-            // ignore
-          }
-        }
-        uesByCode.delete(row.slug.toUpperCase());
-        continue;
-      }
-      if (row.status !== 'Publié' || !row.payloadJson) continue;
-      let ueCode = row.slug;
-      try {
-        const parsed = JSON.parse(row.payloadJson) as { ueCode?: string };
-        if (parsed.ueCode) ueCode = parsed.ueCode;
-      } catch {
-        continue;
-      }
-      const key = ueCode.toUpperCase();
-      if (noIndexUeCodes.has(key)) continue;
-      const existing = uesByCode.get(key);
-      if (!existing || row.updatedAt > existing.updatedAt) {
-        uesByCode.set(key, {
-          slug: row.slug,
-          ueCode,
-          updatedAt: row.updatedAt,
-        });
-      }
-    }
-
     return {
       courses: Array.from(coursesBySlug.values()),
-      reinforcementUes: Array.from(uesByCode.values()),
+      reinforcementUes: [] as Array<{
+        slug: string;
+        ueCode: string;
+        updatedAt: number;
+      }>,
       blogPosts: publishedPosts
         .filter((p) => !p.seo?.noIndex)
         .map((p) => ({

@@ -140,6 +140,7 @@ export interface User {
   academic: AcademicProfile;
   streakDays: number;
   notifications: NotificationPrefs;
+  onboardingCompleted?: boolean;
 }
 
 export interface Entitlement {

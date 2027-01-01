@@ -1,13 +1,16 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
+import { UnchkAccessGate } from '@/components/renforcement/UnchkAccessGate';
 import { useAppState } from '@/components/providers/AppProvider';
+import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import { calculateCourseProgress } from '@/lib/core/xp';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -24,7 +27,18 @@ function MonSemestreContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { state } = useAppState();
-  const learningState = useQuery(api.learning.getMyLearningState, {});
+  const user = state?.user;
+  const hasUnchkAccess = canAccessUnchk(user);
+
+  useEffect(() => {
+    if (user && !isStaffRole(user.role) && user.onboardingCompleted === false) {
+      router.replace('/onboarding');
+    }
+  }, [user, router]);
+  const learningState = useQuery(
+    api.learning.getMyLearningState,
+    hasUnchkAccess ? {} : 'skip'
+  );
 
   const rawLevel = searchParams.get('level');
   const initialLevel: 'L1' | 'L2' | 'L3' =
@@ -106,6 +120,23 @@ function MonSemestreContent() {
       scroll: false,
     });
   };
+
+  if (!state) {
+    return (
+      <div className="max-w-[1140px] mx-auto px-4 sm:px-6 py-12 text-sm text-muted-foreground">
+        Chargement…
+      </div>
+    );
+  }
+
+  if (!hasUnchkAccess) {
+    return (
+      <UnchkAccessGate
+        user={state.user}
+        callbackURL={`/renforcement/mon-semestre?level=${level}&semester=${semester}`}
+      />
+    );
+  }
 
   return (
     <div className="max-w-[1140px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">

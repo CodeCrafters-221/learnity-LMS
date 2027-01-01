@@ -6,6 +6,7 @@ import {
   estimateTokens,
 } from '@/lib/core/ai-quota';
 import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import { enrichStudentAnalysisWithGemini } from '@/lib/server/gemini-ai';
 import { GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
@@ -22,11 +23,17 @@ function computeAnalysisForUser(
   store: Awaited<ReturnType<typeof loadStoreAsync>>,
   user: NonNullable<Awaited<ReturnType<typeof getSessionUser>>>
 ) {
+  const allowUnchk = canAccessUnchk(user);
+  const courses = allowUnchk
+    ? [...store.courses, ...store.renforcementCourses]
+    : [...store.courses];
+  const allowedCourseIds = new Set(courses.map((c) => c.id));
+
   return computeStudentAnalysis({
     user,
     entitlements: store.entitlements,
-    courses: [...store.courses, ...store.renforcementCourses],
-    quizzes: store.quizzes,
+    courses,
+    quizzes: store.quizzes.filter((q) => allowedCourseIds.has(q.courseId)),
     quizAttempts: store.quizAttempts.filter((qa) => qa.userId === user.id),
     completedLessonIds: store.completedLessonIds[user.id] ?? [],
     favoriteCourseIds: store.favoriteCourseIds[user.id] ?? [],

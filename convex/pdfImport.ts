@@ -9,6 +9,7 @@ import { v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
 import {
+  canAuthAccessUnchk,
   canViewLessonWithAccess,
   evaluateCourseAccess,
   getOptionalAuthUser,
@@ -277,7 +278,12 @@ export const importCoursePublic = mutation({
         format: args.meta.format ?? 'Texte',
         status: args.meta.status ?? 'Brouillon',
         isAvailable: true,
-        accessType: (args.meta.lifetimePriceFcfa ?? 0) === 0 ? 'free' : 'freemium',
+        accessType:
+          (args.meta.kind ?? 'training') === 'reinforcement'
+            ? 'premium'
+            : (args.meta.lifetimePriceFcfa ?? 0) === 0
+              ? 'free'
+              : 'freemium',
         isNew: true,
         lifetimePriceFcfa: args.meta.lifetimePriceFcfa ?? 0,
         accentVariant: args.meta.accentVariant ?? 'orange',
@@ -458,13 +464,18 @@ export const listCoursesForState = query({
   handler: async (ctx) => {
     const auth = await getOptionalAuthUser(ctx);
     const effectiveIsStaff = Boolean(auth && isStaffRole(auth.role));
+    const allowUnchk = canAuthAccessUnchk(auth);
 
-    const courses = effectiveIsStaff
+    const allCourses = effectiveIsStaff
       ? await ctx.db.query('courses').collect()
       : await ctx.db
           .query('courses')
           .withIndex('by_status', (q) => q.eq('status', 'Publié'))
           .collect();
+
+    const courses = allowUnchk
+      ? allCourses
+      : allCourses.filter((c) => c.kind !== 'reinforcement');
 
     return Promise.all(
       courses.map(async (course) => {
@@ -533,7 +544,7 @@ export const listCoursesForState = query({
                   duration: l.duration,
                   previewRank: l.previewRank,
                   xpReward: l.xpReward,
-                  summary: l.summary,
+                  summary: canView ? l.summary : '',
                   contentMarkdown: canView ? l.contentMarkdown : undefined,
                   contentBlocksJson: canView ? l.contentBlocksJson : undefined,
                   codeLanguage: l.codeLanguage,

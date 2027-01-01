@@ -1,7 +1,8 @@
 import { v } from 'convex/values';
 import { internalMutation, internalQuery, mutation, query } from './_generated/server';
-import { requireAuthUser } from './lib/rbac';
+import { canAuthAccessUnchk, getOptionalAuthUser, requireAuthUser } from './lib/rbac';
 import { throwAppError } from './lib/errors';
+import { isReinforcementPlan } from '../lib/core/unchk-access';
 
 // ─── Public ──────────────────────────────────────────────────────────────────
 
@@ -30,7 +31,18 @@ export const listAll = query({
     })
   ),
   handler: async (ctx) => {
-    return ctx.db.query('plans').withIndex('by_plan_id').order('asc').collect();
+    const auth = await getOptionalAuthUser(ctx);
+    const allowUnchk = canAuthAccessUnchk(auth);
+    const plans = await ctx.db.query('plans').withIndex('by_plan_id').order('asc').collect();
+    if (allowUnchk) return plans;
+    return plans.filter(
+      (p) =>
+        !isReinforcementPlan({
+          id: p.planId,
+          scopes: p.scopes,
+          displayOn: p.displayOn,
+        })
+    );
   },
 });
 
@@ -60,12 +72,22 @@ export const getByPlanId = query({
     v.null()
   ),
   handler: async (ctx, args) => {
-    return (
-      (await ctx.db
-        .query('plans')
-        .withIndex('by_plan_id', (q) => q.eq('planId', args.planId))
-        .unique()) ?? null
-    );
+    const plan = await ctx.db
+      .query('plans')
+      .withIndex('by_plan_id', (q) => q.eq('planId', args.planId))
+      .unique();
+    if (!plan) return null;
+    if (
+      isReinforcementPlan({
+        id: plan.planId,
+        scopes: plan.scopes,
+        displayOn: plan.displayOn,
+      })
+    ) {
+      const auth = await getOptionalAuthUser(ctx);
+      if (!canAuthAccessUnchk(auth)) return null;
+    }
+    return plan;
   },
 });
 

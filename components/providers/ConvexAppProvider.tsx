@@ -26,7 +26,20 @@ import type { AppState } from '@/components/providers/AppProvider';
 import { LEARNITY_PLANS } from '@/lib/core/plans';
 import { getSubscriptionStatus } from '@/lib/core/subscription';
 import type { Plan, PlanId } from '@/lib/core/types';
+import {
+  canAccessUnchk,
+  isReinforcementPlan,
+  isUnchkEmail,
+} from '@/lib/core/unchk-access';
 import { registerConvexWorkspaceSaver } from '@/lib/client/convex-workspace-bridge';
+
+const FREE_SUB_STATUS: AppState['trainingSubStatus'] = {
+  status: 'free',
+  daysRemaining: 0,
+  graceDaysRemaining: 0,
+  needsReminderJ3: false,
+  inGraceBanner: false,
+};
 
 // ---------------------------------------------------------------------------
 // Inner sync component — lives inside AppProvider so it can merge Convex data
@@ -39,6 +52,7 @@ function ConvexAppSync() {
   const ensureProfile = useMutation(api.users.ensureProfile);
   const saveMyWorkspaceMutation = useMutation(api.courseWorkspaces.saveMyWorkspace);
   const ensuredForSessionRef = useRef(false);
+  const syncedEmailVerifiedKeyRef = useRef<string | null>(null);
   const lastSyncedUserIdRef = useRef<string | null | undefined>(undefined);
 
   // ── Core user ──────────────────────────────────────────────────────────────
@@ -80,20 +94,55 @@ function ConvexAppSync() {
     }
   }, [canQueryAuth, me, ensureProfile, refreshState]);
 
-  // Re-sync /api/state only on post-mount auth transitions (login / logout / switch).
+  // Keep Convex `users.emailVerified` persisted when Better Auth updates
+  // verification status (e.g., after clicking a Brevo verification link).
+  useEffect(() => {
+    if (!canQueryAuth || !me || !baSession?.user) {
+      syncedEmailVerifiedKeyRef.current = null;
+      return;
+    }
+    const baVerified = Boolean(baSession.user.emailVerified);
+    const liveVerified = Boolean(me.emailVerified);
+    const storedVerified =
+      'storedEmailVerified' in me
+        ? Boolean(me.storedEmailVerified)
+        : liveVerified;
+    if (baVerified === storedVerified && liveVerified === storedVerified) {
+      syncedEmailVerifiedKeyRef.current = null;
+      return;
+    }
+    const syncKey = `${String(me._id)}:${baVerified}:${liveVerified}:${storedVerified}`;
+    if (syncedEmailVerifiedKeyRef.current === syncKey) return;
+    syncedEmailVerifiedKeyRef.current = syncKey;
+    void ensureProfile({})
+      .then((userId) => {
+        if (!userId) {
+          syncedEmailVerifiedKeyRef.current = null;
+          return;
+        }
+        return refreshState({ force: true });
+      })
+      .catch(() => {
+        syncedEmailVerifiedKeyRef.current = null;
+      });
+  }, [canQueryAuth, me, baSession, ensureProfile, refreshState]);
+
+  // Re-sync /api/state only on post-mount auth transitions (login / logout / switch / verification flip).
   // Initial mount hydration is already performed once by AppProvider with the browser's
   // current session cookies, avoiding a duplicate GET /api/state burst on every page load.
   useEffect(() => {
     if (authLoading || baPending) return;
     if (canQueryAuth && me === undefined) return;
-    const currentId = resolvedMe ? String(resolvedMe._id) : null;
+    const currentKey = resolvedMe
+      ? `${String(resolvedMe._id)}:${Boolean(resolvedMe.emailVerified)}`
+      : null;
     if (lastSyncedUserIdRef.current === undefined) {
-      lastSyncedUserIdRef.current = currentId;
+      lastSyncedUserIdRef.current = currentKey;
       return;
     }
-    if (currentId !== lastSyncedUserIdRef.current) {
-      lastSyncedUserIdRef.current = currentId;
-      void refreshState();
+    if (currentKey !== lastSyncedUserIdRef.current) {
+      lastSyncedUserIdRef.current = currentKey;
+      void refreshState({ force: true });
     }
   }, [authLoading, baPending, canQueryAuth, me, resolvedMe, refreshState]);
 
@@ -243,6 +292,7 @@ function ConvexAppSync() {
         academic: me.academic,
         streakDays: me.streakDays,
         notifications: me.notifications,
+        onboardingCompleted: me.onboardingCompleted,
       };
     }
 
@@ -253,6 +303,7 @@ function ConvexAppSync() {
         parts.length >= 2
           ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
           : displayName.slice(0, 2).toUpperCase();
+      const unchkEmail = isUnchkEmail(baSession.user.email);
       return {
         id: baSession.user.id,
         name: displayName,
@@ -264,13 +315,17 @@ function ConvexAppSync() {
         role: 'learner' as const,
         goal: 'Découvrir la tech',
         level: 'Débutant' as const,
-        technologies: ['HTML/CSS', 'JavaScript'],
+        technologies: [] as string[],
         academic: {
-          isStudent: true,
-          university: 'UNCHK — Université numérique Cheikh Hamidou Kane',
-          filiere: "Informatique, Développement d'Applications (IDA)",
-          level: 'L3' as const,
-          semester: 'S5' as const,
+          isStudent: unchkEmail,
+          university: unchkEmail
+            ? 'UNCHK — Université numérique Cheikh Hamidou Kane'
+            : '',
+          filiere: unchkEmail
+            ? "Informatique, Développement d'Applications (IDA)"
+            : '',
+          level: 'L1' as const,
+          semester: 'S1' as const,
         },
         streakDays: 1,
         notifications: {
@@ -279,6 +334,7 @@ function ConvexAppSync() {
           weeklyTip: false,
           questionReplies: true,
         },
+        onboardingCompleted: undefined,
       };
     }
 
@@ -514,80 +570,170 @@ function ConvexAppSync() {
     const loggedIn = isAuthenticated || Boolean(baSession?.user);
     updateState((prev) => {
       if (!prev) return prev;
+
+      const nextUser = loggedIn ? (legacyUser ?? prev.user) : null;
+      const prevUserId = prev.user?.id ?? null;
+      const nextUserId = nextUser?.id ?? null;
+      const identityChanged = prevUserId !== nextUserId;
+      const allowUnchk = canAccessUnchk(nextUser);
+      const canMergeUserData =
+        loggedIn && Boolean(resolvedMe) && nextUser?.id === String(resolvedMe?._id);
+
+      const base: AppState =
+        identityChanged || !loggedIn
+          ? {
+              ...prev,
+              user: nextUser,
+              totalXp: 0,
+              courseXpByCourseId: {},
+              entitlements: [],
+              trainingSubStatus: FREE_SUB_STATUS,
+              renfoSubStatus: FREE_SUB_STATUS,
+              payments: [],
+              quizAttempts: [],
+              exerciseSubmissions: [],
+              projectSubmissions: [],
+              labDrafts: [],
+              courseWorkspaces: [],
+              completedLessonIds: [],
+              completedExerciseIds: [],
+              favoriteCourseIds: [],
+              lastLessonsByCourse: {},
+              knownQuestionIds: [],
+              reviewQuestionIds: [],
+              prepaChecklistIds: [],
+              aiQuota: undefined,
+              aiPreferences: null,
+              aiLearningPath: null,
+              aiStudentAnalysis: null,
+              aiRecommendations: [],
+              aiConversations: [],
+              aiQuizDrafts: [],
+              notifications: [],
+              certificates: [],
+              portfolioProfile: null,
+              portfolioAchievements: [],
+              allUsers: [],
+              allReviews: [],
+              allEntitlements: [],
+              auditLogs: [],
+              contactMessages: [],
+              reviews: (prev.reviews ?? []).filter(
+                (r) => !r.status || r.status === 'Publié'
+              ),
+              roles: isConvexAdmin ? prev.roles : [],
+            }
+          : {
+              ...prev,
+              user: nextUser,
+            };
+
+      const renfoCourseIds =
+        !allowUnchk && base.renforcementCourses.length > 0
+          ? new Set(base.renforcementCourses.map((c) => c.id))
+          : null;
+
+      const unchkPurge: Partial<AppState> = !allowUnchk
+        ? {
+            renforcementCourses: [],
+            ueDirectory: [],
+            filieres: [],
+            liveSessions: [],
+            probableQuestions: [],
+            flashcards: [],
+            knownQuestionIds: [],
+            reviewQuestionIds: [],
+            prepaChecklistIds: [],
+            plans: (base.plans ?? []).filter((p) => !isReinforcementPlan(p)),
+            ...(renfoCourseIds
+              ? {
+                  quizzes: (base.quizzes ?? []).filter(
+                    (q) => !renfoCourseIds.has(q.courseId)
+                  ),
+                }
+              : {}),
+          }
+        : {};
+
       return {
-        ...prev,
-        user: loggedIn ? (legacyUser ?? prev.user) : null,
+        ...base,
         entitlements:
-          legacyEntitlements !== null ? legacyEntitlements : prev.entitlements,
+          canMergeUserData && legacyEntitlements !== null
+            ? legacyEntitlements
+            : base.entitlements,
         trainingSubStatus:
-          legacyEntitlements !== null ? trainingSubStatus : prev.trainingSubStatus,
+          canMergeUserData && legacyEntitlements !== null
+            ? trainingSubStatus
+            : base.trainingSubStatus,
         renfoSubStatus:
-          legacyEntitlements !== null ? renfoSubStatus : prev.renfoSubStatus,
+          canMergeUserData && legacyEntitlements !== null
+            ? renfoSubStatus
+            : base.renfoSubStatus,
         totalXp:
-          myXpSummary !== undefined && myXpSummary !== null
+          canMergeUserData && myXpSummary !== undefined && myXpSummary !== null
             ? myXpSummary.totalXp
-            : prev.totalXp,
+            : base.totalXp,
         courseXpByCourseId:
-          myXpSummary !== undefined && myXpSummary !== null
+          canMergeUserData && myXpSummary !== undefined && myXpSummary !== null
             ? myXpSummary.courseXpByCourseId
-            : prev.courseXpByCourseId,
+            : base.courseXpByCourseId,
         completedLessonIds:
-          myLearningState !== undefined && myLearningState !== null
+          canMergeUserData && myLearningState !== undefined && myLearningState !== null
             ? myLearningState.completedLessonKeys
-            : prev.completedLessonIds,
+            : base.completedLessonIds,
         completedExerciseIds:
-          myLearningState !== undefined && myLearningState !== null
+          canMergeUserData && myLearningState !== undefined && myLearningState !== null
             ? myLearningState.completedExerciseKeys
-            : prev.completedExerciseIds,
+            : base.completedExerciseIds,
         knownQuestionIds:
-          myLearningState !== undefined && myLearningState !== null
+          canMergeUserData && myLearningState !== undefined && myLearningState !== null
             ? myLearningState.knownQuestionKeys
-            : prev.knownQuestionIds,
+            : base.knownQuestionIds,
         reviewQuestionIds:
-          myLearningState !== undefined && myLearningState !== null
+          canMergeUserData && myLearningState !== undefined && myLearningState !== null
             ? myLearningState.reviewQuestionKeys
-            : prev.reviewQuestionIds,
+            : base.reviewQuestionIds,
         prepaChecklistIds:
-          myLearningState !== undefined && myLearningState !== null
+          canMergeUserData && myLearningState !== undefined && myLearningState !== null
             ? myLearningState.prepaChecklistKeys
-            : prev.prepaChecklistIds,
+            : base.prepaChecklistIds,
         lastLessonsByCourse:
-          myLearningState !== undefined && myLearningState !== null
-            ? (myLearningState.lastLessonsByCourse ?? prev.lastLessonsByCourse ?? {})
-            : prev.lastLessonsByCourse,
+          canMergeUserData && myLearningState !== undefined && myLearningState !== null
+            ? (myLearningState.lastLessonsByCourse ?? base.lastLessonsByCourse ?? {})
+            : base.lastLessonsByCourse,
         quizAttempts:
-          legacyQuizAttempts.length > 0
+          canMergeUserData && legacyQuizAttempts.length > 0
             ? (legacyQuizAttempts as AppState['quizAttempts'])
-            : prev.quizAttempts,
+            : base.quizAttempts,
         codingExercises:
           codingExercises && codingExercises.length > 0
             ? (codingExercises.map((e) => ({
                 ...e,
                 id: String(e._id),
               })) as AppState['codingExercises'])
-            : prev.codingExercises,
+            : base.codingExercises,
         codingChallenges:
           codingChallenges && codingChallenges.length > 0
             ? (codingChallenges.map((c) => ({
                 ...c,
                 id: String(c._id),
               })) as AppState['codingChallenges'])
-            : prev.codingChallenges,
+            : base.codingChallenges,
         guidedProjects:
           projects && projects.length > 0
             ? (projects.map((p) => ({
                 ...p,
                 id: String(p._id),
               })) as AppState['guidedProjects'])
-            : prev.guidedProjects,
+            : base.guidedProjects,
         exerciseSubmissions:
-          myExerciseSubmissions && myExerciseSubmissions.length > 0
+          canMergeUserData && myExerciseSubmissions && myExerciseSubmissions.length > 0
             ? (() => {
                 const merged = new Map<
                   string,
                   NonNullable<AppState['exerciseSubmissions']>[number]
                 >();
-                for (const sub of prev.exerciseSubmissions ?? []) {
+                for (const sub of base.exerciseSubmissions ?? []) {
                   merged.set(sub.id, sub);
                 }
                 for (const row of myExerciseSubmissions) {
@@ -614,15 +760,15 @@ function ConvexAppSync() {
                   b.submittedAt.localeCompare(a.submittedAt)
                 );
               })()
-            : prev.exerciseSubmissions,
+            : base.exerciseSubmissions,
         projectSubmissions:
-          myProjectSubmissions && myProjectSubmissions.length > 0
+          canMergeUserData && myProjectSubmissions && myProjectSubmissions.length > 0
             ? (() => {
                 const merged = new Map<
                   string,
                   NonNullable<AppState['projectSubmissions']>[number]
                 >();
-                for (const sub of prev.projectSubmissions ?? []) {
+                for (const sub of base.projectSubmissions ?? []) {
                   merged.set(sub.projectSlug, sub);
                 }
                 for (const row of myProjectSubmissions) {
@@ -653,16 +799,18 @@ function ConvexAppSync() {
                 }
                 return Array.from(merged.values());
               })()
-            : prev.projectSubmissions,
+            : base.projectSubmissions,
         portfolioProfile: (() => {
-          if (!myPortfolio?.profile || !resolvedMe) return prev.portfolioProfile;
+          if (!canMergeUserData || !myPortfolio?.profile || !resolvedMe) {
+            return base.portfolioProfile;
+          }
           const incomingUpdatedAt = new Date(myPortfolio.profile.updatedAt).toISOString();
           if (
-            prev.portfolioProfile &&
-            prev.portfolioProfile.updatedAt &&
-            prev.portfolioProfile.updatedAt > incomingUpdatedAt
+            base.portfolioProfile &&
+            base.portfolioProfile.updatedAt &&
+            base.portfolioProfile.updatedAt > incomingUpdatedAt
           ) {
-            return prev.portfolioProfile;
+            return base.portfolioProfile;
           }
           return {
             userId: String(resolvedMe._id),
@@ -678,28 +826,36 @@ function ConvexAppSync() {
           };
         })(),
         portfolioAchievements:
-          portfolioAchievements.length > 0
+          canMergeUserData && portfolioAchievements.length > 0
             ? portfolioAchievements
-            : prev.portfolioAchievements,
-        aiStudentAnalysis:
-          (legacyAiStudentAnalysis as AppState['aiStudentAnalysis']) ??
-          prev.aiStudentAnalysis,
+            : base.portfolioAchievements,
+        aiStudentAnalysis: canMergeUserData
+          ? ((legacyAiStudentAnalysis as AppState['aiStudentAnalysis']) ??
+            base.aiStudentAnalysis)
+          : base.aiStudentAnalysis,
         aiRecommendations:
-          legacyAiRecommendations.length > 0
+          canMergeUserData && legacyAiRecommendations.length > 0
             ? (legacyAiRecommendations as AppState['aiRecommendations'])
-            : prev.aiRecommendations,
-        aiLearningPath:
-          (aiLearningPath as AppState['aiLearningPath']) ?? prev.aiLearningPath,
-        roles: legacyRoles !== null ? legacyRoles : prev.roles,
+            : base.aiRecommendations,
+        aiLearningPath: canMergeUserData
+          ? ((aiLearningPath as AppState['aiLearningPath']) ?? base.aiLearningPath)
+          : base.aiLearningPath,
+        roles:
+          canMergeUserData && legacyRoles !== null ? legacyRoles : base.roles,
         notifications:
-          legacyNotifications !== null ? legacyNotifications : prev.notifications,
+          canMergeUserData && legacyNotifications !== null
+            ? legacyNotifications
+            : base.notifications,
         certificates:
-          legacyCertificates !== null ? legacyCertificates : prev.certificates,
+          canMergeUserData && legacyCertificates !== null
+            ? legacyCertificates
+            : base.certificates,
         payments: (() => {
+          if (!canMergeUserData) return base.payments;
           const source = isConvexAdmin ? adminPayments : myPayments;
-          if (!source || source.length === 0) return prev.payments;
+          if (!source || source.length === 0) return base.payments;
           const byRef = new Map<string, AppState['payments'][number]>();
-          for (const existing of prev.payments ?? []) {
+          for (const existing of base.payments ?? []) {
             byRef.set(existing.reference, existing);
           }
           for (const p of source) {
@@ -728,11 +884,11 @@ function ConvexAppSync() {
           return Array.from(byRef.values());
         })(),
         reviews: (() => {
-          if (!isConvexAdmin || !adminReviews || adminReviews.length === 0) {
-            return prev.reviews;
+          if (!canMergeUserData || !isConvexAdmin || !adminReviews || adminReviews.length === 0) {
+            return base.reviews;
           }
           const byId = new Map<string, AppState['reviews'][number]>();
-          for (const existing of prev.reviews ?? []) {
+          for (const existing of base.reviews ?? []) {
             byId.set(existing.id, existing);
           }
           for (const r of adminReviews) {
@@ -749,7 +905,7 @@ function ConvexAppSync() {
           return Array.from(byId.values());
         })(),
         allUsers:
-          isConvexAdmin
+          canMergeUserData && isConvexAdmin
             ? (adminUsers ?? []).map((u) => ({
                 id: String(u._id),
                 name: u.name,
@@ -780,6 +936,7 @@ function ConvexAppSync() {
                 },
               }))
             : [],
+        ...unchkPurge,
       };
     });
   }, [
@@ -848,8 +1005,9 @@ class PlansSyncErrorBoundary extends React.Component<
 }
 
 function ConvexPlansSync() {
-  const { baseVersion, updateState } = useAppState();
+  const { state, baseVersion, updateState } = useAppState();
   const convexPlans = useQuery(api.plans.listAll, {});
+  const allowUnchkPlans = canAccessUnchk(state?.user);
 
   const livePlans = useMemo<Plan[] | null>(() => {
     if (!convexPlans || convexPlans.length === 0) return null;
@@ -887,8 +1045,15 @@ function ConvexPlansSync() {
 
   useEffect(() => {
     if (!livePlans) return;
-    updateState((prev) => (prev ? { ...prev, plans: livePlans } : prev));
-  }, [livePlans, baseVersion, updateState]);
+    updateState((prev) => {
+      if (!prev) return prev;
+      const allowUnchk = canAccessUnchk(prev.user);
+      const scopedPlans = allowUnchk
+        ? livePlans
+        : livePlans.filter((p) => !isReinforcementPlan(p));
+      return { ...prev, plans: scopedPlans };
+    });
+  }, [livePlans, allowUnchkPlans, baseVersion, updateState]);
 
   return null;
 }

@@ -1,12 +1,26 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { courseLevelValidator } from './schema';
-import { requirePermission } from './lib/rbac';
+import { canAuthAccessUnchk, getOptionalAuthUser, requirePermission } from './lib/rbac';
 import { throwAppError } from './lib/errors';
 
 export const listForState = query({
   args: {},
   handler: async (ctx) => {
+    const auth = await getOptionalAuthUser(ctx);
+    if (!canAuthAccessUnchk(auth)) {
+      return {
+        universities: [],
+        filieres: [],
+        semesters: [],
+        ues: [],
+        matieres: [],
+        probableQuestions: [],
+        flashcards: [],
+        liveSessions: [],
+      };
+    }
+
     const [
       universities,
       filieres,

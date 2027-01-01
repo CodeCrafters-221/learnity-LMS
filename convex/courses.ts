@@ -8,6 +8,7 @@ import {
   courseStatusValidator,
 } from './schema';
 import {
+  canAuthAccessUnchk,
   canViewLessonWithAccess,
   evaluateCourseAccess,
   getOptionalAuthUser,
@@ -36,6 +37,12 @@ export const listPublished = query({
     level: v.optional(courseLevelValidator),
   },
   handler: async (ctx, args) => {
+    const auth = await getOptionalAuthUser(ctx);
+    const allowUnchk = canAuthAccessUnchk(auth);
+    if (args.kind === 'reinforcement' && !allowUnchk) {
+      return [];
+    }
+
     const courses = args.kind
       ? await ctx.db
           .query('courses')
@@ -49,6 +56,7 @@ export const listPublished = query({
           .collect();
 
     return courses.filter((c) => {
+      if (c.kind === 'reinforcement' && !allowUnchk) return false;
       if (args.domain && c.domain !== args.domain) return false;
       if (args.level && c.level !== args.level) return false;
       return true;
@@ -90,6 +98,9 @@ export const getBySlugWithCurriculum = query({
     }
 
     const auth = await getOptionalAuthUser(ctx);
+    if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+      return null;
+    }
     const canSeeUnpublished = Boolean(
       auth && (isAdminRole(auth.role) || course.ownerId === auth.appUser._id)
     );

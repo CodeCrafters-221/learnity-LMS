@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
-import { createNoIndexMetadata } from '@/lib/seo/metadata';
 
-export const metadata: Metadata = createNoIndexMetadata(
-  'Mon semestre UNCHK',
-  'Suis ta progression semestrielle et tes unités d’enseignement UNCHK sur Learnity.'
-);
+export const metadata: Metadata = {
+  title: 'Espace UNCHK — Learnity',
+  description: 'Espace privé réservé aux étudiants UNCHK vérifiés sur Learnity.',
+  robots: { index: false, follow: false },
+};
 
 export default function MonSemestreLayout({
   children,

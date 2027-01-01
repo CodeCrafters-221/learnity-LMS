@@ -1,11 +1,12 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { requireAuthUser } from './lib/rbac';
+import { getOptionalAuthUser, requireAuthUser } from './lib/rbac';
 
 export const getMyPortfolio = query({
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthUser(ctx);
+    const auth = await getOptionalAuthUser(ctx);
+    if (!auth) return null;
     const profile = await ctx.db
       .query('studentPortfolios')
       .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { computeRecommendations } from '@/lib/core/ai-analysis';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser, serializeClientState } from '@/lib/server/session';
@@ -9,11 +10,17 @@ function buildRecommendationsForUser(
   store: Awaited<ReturnType<typeof loadStoreAsync>>,
   user: NonNullable<Awaited<ReturnType<typeof getSessionUser>>>
 ) {
+  const allowUnchk = canAccessUnchk(user);
+  const courses = allowUnchk
+    ? [...store.courses, ...store.renforcementCourses]
+    : [...store.courses];
+  const allowedCourseIds = new Set(courses.map((c) => c.id));
+
   return computeRecommendations({
     user,
     entitlements: store.entitlements,
-    courses: [...store.courses, ...store.renforcementCourses],
-    quizzes: store.quizzes,
+    courses,
+    quizzes: store.quizzes.filter((q) => allowedCourseIds.has(q.courseId)),
     quizAttempts: store.quizAttempts.filter((qa) => qa.userId === user.id),
     completedLessonIds: store.completedLessonIds[user.id] ?? [],
     favoriteCourseIds: store.favoriteCourseIds[user.id] ?? [],

@@ -11,7 +11,8 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug, lessonId } = await params;
-  const data = await getLessonSeoData(slug, lessonId);
+  const rawData = await getLessonSeoData(slug, lessonId);
+  const data = rawData && rawData.kind !== 'reinforcement' ? rawData : null;
 
   if (!data) {
     return buildMetadata({
@@ -42,7 +43,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function LessonPlayerPage({ params }: PageProps) {
   const { slug, lessonId } = await params;
-  const data = await getLessonSeoData(slug, lessonId);
+  const rawData = await getLessonSeoData(slug, lessonId);
+  const data = rawData && rawData.kind !== 'reinforcement' ? rawData : null;
 
   return (
     <>

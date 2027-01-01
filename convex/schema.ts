@@ -211,6 +211,8 @@ export default defineSchema({
       weeklyTip: v.boolean(),
       questionReplies: v.boolean(),
     }),
+    onboardingCompleted: v.optional(v.boolean()),
+    onboardingCompletedAt: v.optional(v.number()),
     isActive: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),

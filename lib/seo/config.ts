@@ -2,7 +2,7 @@ export const DEFAULT_SITE_NAME = 'Learnity';
 export const DEFAULT_TITLE_TEMPLATE = '%s | Learnity';
 export const DEFAULT_SITE_TITLE = 'Learnity — Le déclic qui lance ta carrière tech.';
 export const DEFAULT_SITE_DESCRIPTION =
-  'Des cours clairs en vidéo et en texte, du code à copier, des quiz corrigés, des projets concrets et du renforcement universitaire UNCHK. Paiement Wave, Orange Money et Visa.';
+  'Des cours clairs en vidéo et en texte, du code à copier, des quiz corrigés et des projets concrets pour lancer ta carrière tech. Paiement Wave, Orange Money et Visa.';
 export const DEFAULT_OG_IMAGE_PATH = '/opengraph-image';
 export const DEFAULT_LOCALE = 'fr_SN';
 export const DEFAULT_KEYWORDS = [
@@ -14,8 +14,6 @@ export const DEFAULT_KEYWORDS = [
   'React',
   'TypeScript',
   'Python',
-  'UNCHK',
-  'renforcement universitaire',
   'Sénégal',
   'Afrique francophone',
   'cours informatique en français',
@@ -55,22 +53,6 @@ export const STATIC_SEO_ROUTES: StaticRouteSeoPreset[] = [
     ],
     priority: 0.95,
     changeFrequency: 'daily',
-  },
-  {
-    routeKey: '/renforcement',
-    label: 'Renforcement UNCHK',
-    defaultTitle: 'Renforcement universitaire UNCHK (L1, L2, L3)',
-    defaultDescription:
-      'Réussis tes UE à l’UNCHK avec des fiches claires, des TD corrigés, des annales et des préparations d’examens en informatique et mathématiques.',
-    defaultKeywords: [
-      'UNCHK',
-      'renforcement UNCHK',
-      'UE informatique UNCHK',
-      'annales corrigées UNCHK',
-      'licence informatique Sénégal',
-    ],
-    priority: 0.9,
-    changeFrequency: 'weekly',
   },
   {
     routeKey: '/blog',
@@ -142,7 +124,7 @@ export const STATIC_SEO_ROUTES: StaticRouteSeoPreset[] = [
     label: 'Contact',
     defaultTitle: 'Contact & Support',
     defaultDescription:
-      'Une question sur un cours, le renforcement UNCHK ou un paiement Wave/Orange Money ? Contacte l’équipe Learnity.',
+      'Une question sur un cours, un abonnement ou un paiement Wave/Orange Money ? Contacte l’équipe Learnity.',
     priority: 0.6,
     changeFrequency: 'monthly',
   },

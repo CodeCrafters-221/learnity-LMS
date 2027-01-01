@@ -1,6 +1,11 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { getOptionalAuthUser, isAdminRole, requireCourseManager } from './lib/rbac';
+import {
+  canAuthAccessUnchk,
+  getOptionalAuthUser,
+  isAdminRole,
+  requireCourseManager,
+} from './lib/rbac';
 import { throwAppError } from './lib/errors';
 
 export const listByCourse = query({
@@ -9,9 +14,14 @@ export const listByCourse = query({
     const course = await ctx.db.get(args.courseId);
     if (!course) return [];
 
+    const auth = await getOptionalAuthUser(ctx);
+
+    if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+      return [];
+    }
+
     // Unpublished/archived courses are only visible to staff and the course owner.
     if (course.status !== 'Publié') {
-      const auth = await getOptionalAuthUser(ctx);
       const canSeeUnpublished = Boolean(
         auth && (isAdminRole(auth.role) || course.ownerId === auth.appUser._id)
       );

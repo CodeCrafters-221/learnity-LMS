@@ -10,6 +10,11 @@ import { sanitizeQuizForClient } from '@/lib/core/quiz';
 import { computeTotalXp, computeLeaderboard } from '@/lib/core/xp';
 import { getSubscriptionStatus } from '@/lib/core/subscription';
 import { isAdminRole, isStaffRole } from '@/lib/core/rbac';
+import {
+  canAccessUnchk,
+  isReinforcementPlan,
+  isUnchkEmail,
+} from '@/lib/core/unchk-access';
 import type { Course, User } from '@/lib/core/types';
 import type {
   PortfolioAchievement,
@@ -61,6 +66,110 @@ export async function hasActiveSession(): Promise<boolean> {
   }
 }
 
+function mergeStringArrayMapKey(
+  map: Record<string, string[]> | undefined,
+  oldId: string,
+  nextId: string
+): void {
+  if (!map || !Object.prototype.hasOwnProperty.call(map, oldId)) return;
+  const merged = Array.from(new Set([...(map[nextId] ?? []), ...(map[oldId] ?? [])]));
+  map[nextId] = merged;
+  delete map[oldId];
+}
+
+function reconcileUserIdInStore(
+  store: ServerStore,
+  oldId: string,
+  nextId: string
+): void {
+  if (!oldId || !nextId || oldId === nextId) return;
+
+  mergeStringArrayMapKey(store.completedLessonIds, oldId, nextId);
+  mergeStringArrayMapKey(store.completedExerciseIds, oldId, nextId);
+  mergeStringArrayMapKey(store.favoriteCourseIds, oldId, nextId);
+  mergeStringArrayMapKey(store.knownQuestionIds, oldId, nextId);
+  mergeStringArrayMapKey(store.reviewQuestionIds, oldId, nextId);
+  mergeStringArrayMapKey(store.prepaChecklistIds, oldId, nextId);
+
+  if (store.passwordHashes?.[oldId] && !store.passwordHashes[nextId]) {
+    store.passwordHashes[nextId] = store.passwordHashes[oldId];
+    delete store.passwordHashes[oldId];
+  }
+  if (store.labDrafts?.[oldId]) {
+    store.labDrafts[nextId] = store.labDrafts[nextId] ?? store.labDrafts[oldId];
+    delete store.labDrafts[oldId];
+  }
+  if (store.courseWorkspaces?.[oldId]) {
+    store.courseWorkspaces[nextId] =
+      store.courseWorkspaces[nextId] ?? store.courseWorkspaces[oldId];
+    delete store.courseWorkspaces[oldId];
+  }
+  if (store.portfolioProfiles?.[oldId]) {
+    if (!store.portfolioProfiles[nextId]) {
+      store.portfolioProfiles[nextId] = {
+        ...store.portfolioProfiles[oldId],
+        userId: nextId,
+      };
+    }
+    delete store.portfolioProfiles[oldId];
+  }
+  if (store.aiPreferences?.[oldId]) {
+    if (!store.aiPreferences[nextId]) {
+      store.aiPreferences[nextId] = {
+        ...store.aiPreferences[oldId],
+        userId: nextId,
+      };
+    }
+    delete store.aiPreferences[oldId];
+  }
+  if (store.aiLearningPaths?.[oldId]) {
+    if (!store.aiLearningPaths[nextId]) {
+      store.aiLearningPaths[nextId] = {
+        ...store.aiLearningPaths[oldId],
+        userId: nextId,
+      };
+    }
+    delete store.aiLearningPaths[oldId];
+  }
+  if (store.aiStudentAnalyses?.[oldId]) {
+    if (!store.aiStudentAnalyses[nextId]) {
+      store.aiStudentAnalyses[nextId] = {
+        ...store.aiStudentAnalyses[oldId],
+        userId: nextId,
+      };
+    }
+    delete store.aiStudentAnalyses[oldId];
+  }
+
+  for (const ent of store.entitlements ?? []) {
+    if (ent.userId === oldId) ent.userId = nextId;
+  }
+  for (const qa of store.quizAttempts ?? []) {
+    if (qa.userId === oldId) qa.userId = nextId;
+  }
+  for (const ev of store.xpEvents ?? []) {
+    if (ev.userId === oldId) ev.userId = nextId;
+  }
+  for (const p of store.payments ?? []) {
+    if (p.userId === oldId) p.userId = nextId;
+  }
+  for (const s of store.exerciseSubmissions ?? []) {
+    if (s.userId === oldId) s.userId = nextId;
+  }
+  for (const p of store.projectSubmissions ?? []) {
+    if (p.userId === oldId) p.userId = nextId;
+  }
+  for (const c of store.aiConversations ?? []) {
+    if (c.userId === oldId) c.userId = nextId;
+  }
+  for (const u of store.aiUsageQuotas ?? []) {
+    if (u.userId === oldId) u.userId = nextId;
+  }
+  if (store.currentUserId === oldId) {
+    store.currentUserId = nextId;
+  }
+}
+
 export async function getSessionUser(store: ServerStore): Promise<User | null> {
   try {
     // When Convex Auth is configured, it is the single source of truth for sessions.
@@ -106,6 +215,7 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
             academic: convexUser.academic,
             streakDays: convexUser.streakDays,
             notifications: convexUser.notifications,
+            onboardingCompleted: convexUser.onboardingCompleted,
           };
           store.users.push(existing);
           store.completedLessonIds[existing.id] = store.completedLessonIds[existing.id] ?? [];
@@ -115,18 +225,42 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
           store.reviewQuestionIds[existing.id] = store.reviewQuestionIds[existing.id] ?? [];
           store.prepaChecklistIds[existing.id] = store.prepaChecklistIds[existing.id] ?? [];
           dirty = true;
-        } else if (
-          existing.role !== mappedRole ||
-          existing.name !== convexUser.name ||
-          (convexUser.avatarColor && existing.avatarColor !== convexUser.avatarColor) ||
-          (convexUser.avatarUrl && existing.avatarUrl !== convexUser.avatarUrl)
-        ) {
-          existing.role = mappedRole;
-          existing.name = convexUser.name;
-          existing.emailVerified = convexUser.emailVerified;
-          if (convexUser.avatarColor) existing.avatarColor = convexUser.avatarColor;
-          if (convexUser.avatarUrl) existing.avatarUrl = convexUser.avatarUrl;
-          dirty = true;
+        } else {
+          const nextId = String(convexUser._id);
+          if (existing.id !== nextId) {
+            reconcileUserIdInStore(store, existing.id, nextId);
+            existing.id = nextId;
+            dirty = true;
+          }
+          const technologiesChanged =
+            JSON.stringify(existing.technologies) !==
+            JSON.stringify(convexUser.technologies);
+          const academicChanged =
+            JSON.stringify(existing.academic) !== JSON.stringify(convexUser.academic);
+          if (
+            existing.role !== mappedRole ||
+            existing.name !== convexUser.name ||
+            existing.emailVerified !== convexUser.emailVerified ||
+            existing.onboardingCompleted !== convexUser.onboardingCompleted ||
+            existing.goal !== convexUser.goal ||
+            existing.level !== convexUser.level ||
+            technologiesChanged ||
+            academicChanged ||
+            (convexUser.avatarColor && existing.avatarColor !== convexUser.avatarColor) ||
+            (convexUser.avatarUrl && existing.avatarUrl !== convexUser.avatarUrl)
+          ) {
+            existing.role = mappedRole;
+            existing.name = convexUser.name;
+            existing.emailVerified = convexUser.emailVerified;
+            existing.onboardingCompleted = convexUser.onboardingCompleted;
+            existing.goal = convexUser.goal;
+            existing.level = convexUser.level;
+            existing.technologies = [...convexUser.technologies];
+            existing.academic = { ...convexUser.academic };
+            if (convexUser.avatarColor) existing.avatarColor = convexUser.avatarColor;
+            if (convexUser.avatarUrl) existing.avatarUrl = convexUser.avatarUrl;
+            dirty = true;
+          }
         }
 
         if (dirty) {
@@ -211,6 +345,14 @@ export async function getSessionUser(store: ServerStore): Promise<User | null> {
 export function serializeClientState(store: ServerStore, user: User | null) {
   const isAdmin = isAdminRole(user?.role);
   const isStaff = isStaffRole(user?.role);
+  const allowUnchk = canAccessUnchk(user);
+  const scopedRenforcementCourses = allowUnchk
+    ? isStaff
+      ? store.renforcementCourses
+      : store.renforcementCourses.filter(
+          (c) => c.status !== 'Brouillon' && c.status !== 'Archivé'
+        )
+    : [];
 
   // Sanitize courses & lessons server-side via getAccess() (BR-01 / BR-03)
   const sanitizeCourse = (course: Course) => {
@@ -247,8 +389,17 @@ export function serializeClientState(store: ServerStore, user: User | null) {
               ? l.summary
               : 'Contenu réservé aux membres disposant d’un accès actif.',
             contentMarkdown: unlocked ? l.contentMarkdown : undefined,
+            contentBlocks: unlocked ? l.contentBlocks : undefined,
             codeSnippet: unlocked ? l.codeSnippet : undefined,
-            exercise: unlocked ? l.exercise : undefined,
+            sandboxUrl: unlocked ? l.sandboxUrl : undefined,
+            keyTakeaway: unlocked ? l.keyTakeaway : undefined,
+            exercise:
+              unlocked && l.exercise
+                ? {
+                    ...l.exercise,
+                    solutionCode: isStaff ? l.exercise.solutionCode : '',
+                  }
+                : undefined,
           };
         }),
       })),
@@ -271,8 +422,15 @@ export function serializeClientState(store: ServerStore, user: User | null) {
   const renfoSubStatus = getSubscriptionStatus(primaryRenfoEnt);
 
   const validCourseIds = new Set(
-    [...(store.courses ?? []), ...(store.renforcementCourses ?? [])].map((c) => c.id)
+    [...(store.courses ?? []), ...scopedRenforcementCourses].map((c) => c.id)
   );
+  const reinforcementLessonIds = allowUnchk
+    ? new Set<string>()
+    : new Set(
+        (store.renforcementCourses ?? []).flatMap((c) =>
+          c.chapters.flatMap((ch) => ch.lessons.map((l) => l.id))
+        )
+      );
   const validQuizzes = store.quizzes.filter((q) => validCourseIds.has(q.courseId));
   const sanitizedQuizzes = validQuizzes.map((q) => sanitizeQuizForClient(q));
 
@@ -416,7 +574,9 @@ export function serializeClientState(store: ServerStore, user: User | null) {
     ? {
         user,
         entitlements: store.entitlements,
-        courses: [...store.courses, ...store.renforcementCourses],
+        courses: allowUnchk
+          ? [...store.courses, ...scopedRenforcementCourses]
+          : [...store.courses],
         quizzes: validQuizzes,
         quizAttempts: scopedQuizAttempts,
         completedLessonIds: store.completedLessonIds[user.id] ?? [],
@@ -439,7 +599,37 @@ export function serializeClientState(store: ServerStore, user: User | null) {
     : null;
 
   const aiRecommendations = analyticsInput ? computeRecommendations(analyticsInput) : [];
-  const aiLearningPath = uid ? (store.aiLearningPaths?.[uid] ?? null) : null;
+  const rawAiLearningPath = uid ? (store.aiLearningPaths?.[uid] ?? null) : null;
+  const aiLearningPath = (() => {
+    if (!rawAiLearningPath) return null;
+    if (allowUnchk) return rawAiLearningPath;
+    const renfoCourseIds = new Set((store.renforcementCourses ?? []).map((c) => c.id));
+    const renfoCourseSlugs = new Set((store.renforcementCourses ?? []).map((c) => c.slug));
+    const renfoQuizIds = new Set(
+      (store.quizzes ?? [])
+        .filter((q) => renfoCourseIds.has(q.courseId))
+        .map((q) => q.id)
+    );
+    const filteredSteps = rawAiLearningPath.steps
+      .filter((step) => {
+        if (step.href.startsWith('/renforcement')) return false;
+        if (renfoCourseIds.has(step.targetId)) return false;
+        if (step.targetSlug && renfoCourseSlugs.has(step.targetSlug)) return false;
+        if (reinforcementLessonIds.has(step.targetId)) return false;
+        if (renfoQuizIds.has(step.targetId)) return false;
+        for (const slug of renfoCourseSlugs) {
+          if (step.href === `/cours/${slug}` || step.href.startsWith(`/cours/${slug}/`)) {
+            return false;
+          }
+        }
+        return true;
+      })
+      .map((step, idx) => ({ ...step, order: idx + 1 }));
+    return {
+      ...rawAiLearningPath,
+      steps: filteredSteps,
+    };
+  })();
   const aiQuizDrafts = isStaff
     ? (store.aiQuizDrafts ?? []).filter((d) => validCourseIds.has(d.courseId))
     : [];
@@ -454,34 +644,37 @@ export function serializeClientState(store: ServerStore, user: User | null) {
     entitlements: userEntitlements,
     trainingSubStatus,
     renfoSubStatus,
-    plans: store.plans,
+    plans: allowUnchk
+      ? store.plans
+      : store.plans.filter((p) => !isReinforcementPlan(p)),
     categories: store.categories,
     courses: (isStaff
       ? store.courses
       : store.courses.filter((c) => c.status !== 'Brouillon' && c.status !== 'Archivé')
     ).map(sanitizeCourse),
-    renforcementCourses: (isStaff
-      ? store.renforcementCourses
-      : store.renforcementCourses.filter((c) => c.status !== 'Brouillon' && c.status !== 'Archivé')
-    ).map(sanitizeCourse),
-    filieres: store.filieres ?? [],
-    ueDirectory: store.ueDirectory,
+    renforcementCourses: scopedRenforcementCourses.map(sanitizeCourse),
+    filieres: allowUnchk ? (store.filieres ?? []) : [],
+    ueDirectory: allowUnchk ? store.ueDirectory : [],
     quizzes: sanitizedQuizzes,
     quizAttempts: scopedQuizAttempts,
     completedLessonIds: uid ? (store.completedLessonIds[uid] ?? []) : [],
     completedExerciseIds: uid ? (store.completedExerciseIds[uid] ?? []) : [],
     favoriteCourseIds: uid ? (store.favoriteCourseIds[uid] ?? []) : [],
-    knownQuestionIds: uid ? (store.knownQuestionIds[uid] ?? []) : [],
-    reviewQuestionIds: uid ? (store.reviewQuestionIds[uid] ?? []) : [],
-    prepaChecklistIds: uid ? (store.prepaChecklistIds?.[uid] ?? []) : [],
+    knownQuestionIds: allowUnchk && uid ? (store.knownQuestionIds[uid] ?? []) : [],
+    reviewQuestionIds: allowUnchk && uid ? (store.reviewQuestionIds[uid] ?? []) : [],
+    prepaChecklistIds: allowUnchk && uid ? (store.prepaChecklistIds?.[uid] ?? []) : [],
     payments: scopedPayments,
-    reviews: store.reviews.filter((r) => r.status === 'Publié'),
+    reviews: store.reviews.filter(
+      (r) => r.status === 'Publié' && (allowUnchk || validCourseIds.has(r.courseId))
+    ),
     allReviews: isAdmin ? store.reviews : [],
-    lessonQuestions: store.lessonQuestions,
+    lessonQuestions: allowUnchk
+      ? store.lessonQuestions
+      : store.lessonQuestions.filter((lq) => !reinforcementLessonIds.has(lq.lessonId)),
     blogPosts: store.blogPosts,
-    liveSessions: store.liveSessions,
-    probableQuestions: store.probableQuestions,
-    flashcards: store.flashcards,
+    liveSessions: allowUnchk ? store.liveSessions : [],
+    probableQuestions: allowUnchk ? store.probableQuestions : [],
+    flashcards: allowUnchk ? store.flashcards : [],
     leaderboard,
     auditLogs: isAdmin ? store.auditLogs : [],
     contactMessages: isAdmin ? (store.contactMessages ?? []) : [],
@@ -546,7 +739,7 @@ export function upsertExternalAuthUser(
   const shouldBeSuperAdmin = isAllowlistedSuperAdmin(email, isVerified);
   const existing = store.users.find((u) => u.email.toLowerCase() === email);
   if (existing) {
-    existing.emailVerified = isVerified || existing.emailVerified;
+    existing.emailVerified = isVerified;
     if (avatarUrl) existing.avatarUrl = avatarUrl;
     if (shouldBeSuperAdmin) existing.role = 'SuperAdmin';
     return existing;
@@ -559,6 +752,8 @@ export function upsertExternalAuthUser(
       ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
       : displayName.slice(0, 2).toUpperCase();
 
+  const unchkEmail = isUnchkEmail(email);
+
   const newUser: User = {
     id: `user_${Date.now()}`,
     name: displayName,
@@ -570,13 +765,18 @@ export function upsertExternalAuthUser(
     role: shouldBeSuperAdmin ? 'SuperAdmin' : 'learner',
     goal: 'Découvrir la tech',
     level: 'Débutant',
-    technologies: ['HTML/CSS', 'JavaScript'],
+    technologies: [],
+    onboardingCompleted: shouldBeSuperAdmin ? true : false,
     academic: {
-      isStudent: true,
-      university: 'UNCHK — Université numérique Cheikh Hamidou Kane',
-      filiere: "Informatique, Développement d'Applications (IDA)",
-      level: 'L3',
-      semester: 'S5',
+      isStudent: unchkEmail,
+      university: unchkEmail
+        ? 'UNCHK — Université numérique Cheikh Hamidou Kane'
+        : '',
+      filiere: unchkEmail
+        ? "Informatique, Développement d'Applications (IDA)"
+        : '',
+      level: 'L1',
+      semester: 'S1',
     },
     streakDays: 1,
     notifications: {

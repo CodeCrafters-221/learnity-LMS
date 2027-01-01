@@ -28,6 +28,7 @@ import {
   getPlanDiscountPercent,
   getPlansForDisplay,
 } from '@/lib/core/plans';
+import { isReinforcementPlan } from '@/lib/core/unchk-access';
 
 // ─── Données statiques (non gérées par l'admin) ──────────────────────────────
 
@@ -47,9 +48,13 @@ const COMPARISON_ROWS = [
 export default function PremiumPage() {
   const { state } = useAppState();
 
-  const livePublicPlans = getPlansForDisplay(state?.plans, 'public');
+  const livePublicPlans = getPlansForDisplay(state?.plans, 'public').filter(
+    (p) => !isReinforcementPlan(p)
+  );
   const plans = (
-    livePublicPlans.length > 0 ? livePublicPlans : getPlansForDisplay(LEARNITY_PLANS, 'public')
+    livePublicPlans.length > 0
+      ? livePublicPlans
+      : getPlansForDisplay(LEARNITY_PLANS, 'public').filter((p) => !isReinforcementPlan(p))
   )
     .slice()
     .sort((a, b) => a.priceFcfa - b.priceFcfa);

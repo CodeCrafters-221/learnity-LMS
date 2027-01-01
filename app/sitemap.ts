@@ -9,7 +9,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
 
   const staticEntries: MetadataRoute.Sitemap = STATIC_SEO_ROUTES
-    .filter((route) => route.routeKey !== '/pratique')
+    .filter(
+      (route) =>
+        route.routeKey !== '/pratique' && route.routeKey !== '/renforcement'
+    )
     .map((route) => ({
       url: absoluteUrl(route.routeKey),
       lastModified: now,
@@ -22,13 +25,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     lastModified: course.updatedAt ? new Date(course.updatedAt) : now,
     changeFrequency: 'weekly',
     priority: 0.85,
-  }));
-
-  const ueEntries: MetadataRoute.Sitemap = data.reinforcementUes.map((ue) => ({
-    url: absoluteUrl(`/renforcement/ue/${encodeURIComponent(ue.ueCode)}`),
-    lastModified: ue.updatedAt ? new Date(ue.updatedAt) : now,
-    changeFrequency: 'weekly',
-    priority: 0.8,
   }));
 
   const blogEntries: MetadataRoute.Sitemap = data.blogPosts.map((post) => ({
@@ -48,7 +44,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     ...staticEntries,
     ...courseEntries,
-    ...ueEntries,
     ...blogEntries,
     ...projectEntries,
   ];
