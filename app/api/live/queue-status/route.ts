@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { pollDuplexQueueStatus } from '@/lib/live/server-session';
-import type { LiveSessionContext } from '@/lib/live/types';
+import {
+  LIVE_VOICES,
+  type LiveCoachingMode,
+  type LiveSessionContext,
+  type LiveVoiceName,
+} from '@/lib/live/types';
 import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { getSessionUser, hasActiveSession } from '@/lib/server/session';
 import { loadStoreAsync } from '@/lib/server/store';
@@ -42,6 +47,17 @@ export async function GET(req: NextRequest) {
   const queueId = req.nextUrl.searchParams.get('queueId')?.trim() || undefined;
   const surfaceParam = req.nextUrl.searchParams.get('surface');
   const titleParam = req.nextUrl.searchParams.get('title')?.trim().slice(0, 120);
+  const modeParam = req.nextUrl.searchParams.get('coachingMode');
+  const voiceParam = req.nextUrl.searchParams.get('voiceName')?.trim();
+
+  const coachingMode: LiveCoachingMode | undefined =
+    modeParam === 'socratic' || modeParam === 'direct' || modeParam === 'oral_exam'
+      ? modeParam
+      : undefined;
+  const voiceName: LiveVoiceName | undefined =
+    voiceParam && (LIVE_VOICES as readonly string[]).includes(voiceParam)
+      ? (voiceParam as LiveVoiceName)
+      : undefined;
 
   const context: LiveSessionContext | undefined =
     surfaceParam === 'lab' || surfaceParam === 'prepa' || surfaceParam === 'tutor'
@@ -55,6 +71,8 @@ export async function GET(req: NextRequest) {
     userId: actor.id,
     queueId,
     context,
+    coachingMode,
+    voiceName,
   });
 
   const status =

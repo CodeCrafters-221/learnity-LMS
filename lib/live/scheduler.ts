@@ -677,6 +677,7 @@ export class InMemoryLiveScheduler {
 
   public getStats(now: number = Date.now()): {
     activeLeases: number;
+    activeLive1Sessions: number;
     queueLength: number;
     maxConcurrentSessions: number;
     dailyQuotaSec: number;
@@ -687,6 +688,7 @@ export class InMemoryLiveScheduler {
     const cfg = this.getConfig();
     return {
       activeLeases: this.leases.size,
+      activeLive1Sessions: this.live1Sessions.size,
       queueLength: this.queue.length,
       maxConcurrentSessions: cfg.maxConcurrentSessions,
       dailyQuotaSec: cfg.dailyQuotaSec,

@@ -4,17 +4,23 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Check,
+  Copy,
   Eye,
+  Hand,
+  MessageSquareText,
   Mic,
   MicOff,
   Monitor,
   MonitorOff,
   PhoneOff,
   Radio,
+  RefreshCw,
   ShieldCheck,
   Video,
   VideoOff,
   Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -26,14 +32,16 @@ import {
 } from '@/lib/live/audio-pipeline';
 import {
   captureLearnityPageSnapshot,
-  captureVideoFrameBase64,
+  createAdaptiveVideoFrameCapturer,
 } from '@/lib/live/site-vision';
 import {
   LIVE_CONNECT_FALLBACK_TIMEOUT_MS,
   LIVE_MODELS,
   getFallbackReasonLabel,
+  type LiveCoachingMode,
   type LiveSessionContext,
   type LiveSessionGranted,
+  type LiveTranscriptEntry,
 } from '@/lib/live/types';
 
 export interface LiveSessionControls {
@@ -60,12 +68,17 @@ export interface LiveSessionPanelProps {
   context?: LiveSessionContext;
   variant?: 'default' | 'compact';
   onSessionReplace: (next: LiveSessionGranted) => void;
-  onSessionEnd: (reason?: string) => void;
+  onSessionEnd: (reason?: string, transcript?: LiveTranscriptEntry[]) => void;
   controlsRef?: React.MutableRefObject<LiveSessionControls | null>;
   onLiveStatusChange?: (status: LiveSessionStatusSnapshot | null) => void;
 }
 
-type ConnectionState = 'connecting' | 'connected' | 'local_preview' | 'error';
+type ConnectionState =
+  | 'connecting'
+  | 'connected'
+  | 'disconnected'
+  | 'local_preview'
+  | 'error';
 type HeartbeatState = 'ok' | 'syncing' | 'warn';
 type VideoSourceMode = 'none' | 'screen' | 'camera';
 
@@ -87,6 +100,30 @@ function formatCountdown(seconds: number): string {
   const mins = Math.floor(clamped / 60);
   const secs = clamped % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function getCoachingModeLabel(mode?: LiveCoachingMode): string {
+  switch (mode) {
+    case 'direct':
+      return 'Direct';
+    case 'oral_exam':
+      return 'Oral';
+    default:
+      return 'Socratique';
+  }
+}
+
+export function formatTranscriptAsText(entries: LiveTranscriptEntry[]): string {
+  return entries
+    .map((entry) => {
+      const label = entry.role === 'user' ? 'Apprenant' : 'Coach Live IA';
+      const time = new Date(entry.timestamp).toLocaleTimeString('fr-FR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      return `[${time}] ${label} : ${entry.text}`;
+    })
+    .join('\n');
 }
 
 export function LiveSessionPanel({
@@ -111,29 +148,79 @@ export function LiveSessionPanel({
   const [heartbeatState, setHeartbeatState] = useState<HeartbeatState>('ok');
   const [lastHeartbeatTime, setLastHeartbeatTime] = useState<string>('');
   const [micEnabled, setMicEnabled] = useState<boolean>(true);
+  const [pttMode, setPttMode] = useState<boolean>(false);
+  const [pttActive, setPttActive] = useState<boolean>(false);
+  const [speakerMuted, setSpeakerMuted] = useState<boolean>(false);
   const [hasMicStream, setHasMicStream] = useState<boolean>(false);
   const [micLevel, setMicLevel] = useState<number>(0);
   const [aiSpeaking, setAiSpeaking] = useState<boolean>(false);
   const [videoMode, setVideoMode] = useState<VideoSourceMode>('none');
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>('Initialisation audio…');
-  const [lastCoachTranscript, setLastCoachTranscript] = useState<string>('');
+  const [reconnecting, setReconnecting] = useState<boolean>(false);
+  const [transcript, setTranscript] = useState<LiveTranscriptEntry[]>([]);
+  const [showTranscript, setShowTranscript] = useState<boolean>(true);
+  const [copiedTranscript, setCopiedTranscript] = useState<boolean>(false);
 
   const releasedRef = useRef<boolean>(false);
   const fallbackAttemptedRef = useRef<boolean>(false);
+  const autoReconnectAttemptedRef = useRef<boolean>(false);
   const micMutedRef = useRef<boolean>(false);
+  const pttModeRef = useRef<boolean>(false);
+  const pttActiveRef = useRef<boolean>(false);
+  const remainingSecRef = useRef<number>(remainingSec);
+  const transcriptRef = useRef<LiveTranscriptEntry[]>([]);
+  const turnBoundaryRef = useRef<boolean>(false);
   const contextRef = useRef<LiveSessionContext | undefined>(context);
   const onSessionReplaceRef = useRef(onSessionReplace);
   const onSessionEndRef = useRef(onSessionEnd);
   const micStreamRef = useRef<MediaStream | null>(null);
   const videoStreamRef = useRef<MediaStream | null>(null);
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
+  const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
   const audioCaptureRef = useRef<LiveAudioCaptureHandle | null>(null);
   const audioPlayerRef = useRef<LiveAudioPlayer | null>(null);
   const liveClientSessionRef = useRef<LiveSessionHandle | null>(null);
 
   const isDuplex = session.model === LIVE_MODELS.DUPLEX;
   const fallbackNote = getFallbackReasonLabel(session.fallbackReason);
+
+  const appendTranscriptFragment = useCallback(
+    (role: 'user' | 'coach', fragment: string) => {
+      const cleaned = fragment.trim();
+      if (!cleaned) return;
+      setTranscript((prev) => {
+        const last = prev[prev.length - 1];
+        if (last && last.role === role && !turnBoundaryRef.current) {
+          const needsSpace =
+            last.text.length > 0 &&
+            !/[\s(\['’]$/.test(last.text) &&
+            !/^[.,!?;:)\]]/.test(cleaned);
+          const mergedText = `${last.text}${needsSpace ? ' ' : ''}${cleaned}`.trim();
+          const next = [...prev.slice(0, -1), { ...last, text: mergedText }];
+          transcriptRef.current = next;
+          return next;
+        }
+        turnBoundaryRef.current = false;
+        const entry: LiveTranscriptEntry = {
+          id: `${role}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          role,
+          text: cleaned,
+          timestamp: Date.now(),
+        };
+        const next = [...prev, entry].slice(-80);
+        transcriptRef.current = next;
+        return next;
+      });
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (showTranscript && transcriptScrollRef.current) {
+      transcriptScrollRef.current.scrollTop = transcriptScrollRef.current.scrollHeight;
+    }
+  }, [transcript, showTranscript]);
 
   const stopVideoStream = useCallback(() => {
     if (videoStreamRef.current) {
@@ -229,11 +316,11 @@ export function LiveSessionPanel({
           reason === 'max_duration_reached'
             ? 'Temps maximum atteint : session Live terminée automatiquement.'
             : reason === 'lease_expired'
-              ? 'Session Live expirée ou quota de 9 min/jour atteint.'
+              ? 'Session Live expirée ou quota quotidien atteint.'
               : 'Session Live terminée.'
         );
       }
-      onSessionEndRef.current(reason);
+      onSessionEndRef.current(reason, transcriptRef.current);
     },
     [releaseOnServer, stopMediaAndSocket]
   );
@@ -255,6 +342,8 @@ export function LiveSessionPanel({
             forceFallback: true,
             fallbackReason: reason,
             language: session.language,
+            coachingMode: session.coachingMode,
+            voiceName: session.voiceName,
             context: contextRef.current,
           }),
         });
@@ -270,11 +359,66 @@ export function LiveSessionPanel({
       setConnectionState('error');
       setStatusMessage('Impossible de basculer vers Gemini Live 1.');
     },
-    [isDuplex, releaseOnServer, session.language, stopMediaAndSocket]
+    [
+      isDuplex,
+      releaseOnServer,
+      session.coachingMode,
+      session.language,
+      session.voiceName,
+      stopMediaAndSocket,
+    ]
   );
+
+  const handleReconnect = useCallback(async () => {
+    if (reconnecting) return;
+    setReconnecting(true);
+    setConnectionState('connecting');
+    setStatusMessage('Reconnexion au Coach Live en cours…');
+
+    stopMediaAndSocket();
+    await releaseOnServer('reconnect', false);
+
+    try {
+      const res = await fetch('/api/live/request-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          optInDuplex: isDuplex,
+          forceFallback: !isDuplex,
+          language: session.language,
+          coachingMode: session.coachingMode,
+          voiceName: session.voiceName,
+          context: contextRef.current,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as LiveSessionGranted | null;
+      if (res.ok && data && data.status === 'granted') {
+        onSessionReplaceRef.current(data);
+        return;
+      }
+      setConnectionState('error');
+      setStatusMessage(
+        'Reconnexion refusée (quota atteint ou slot indisponible). Relancez une session.'
+      );
+    } catch {
+      setConnectionState('disconnected');
+      setStatusMessage('Erreur réseau lors de la reconnexion. Réessayez.');
+    } finally {
+      setReconnecting(false);
+    }
+  }, [
+    isDuplex,
+    reconnecting,
+    releaseOnServer,
+    session.coachingMode,
+    session.language,
+    session.voiceName,
+    stopMediaAndSocket,
+  ]);
 
   const handleEndSessionRef = useRef(handleEndSession);
   const triggerSilentFallbackRef = useRef(triggerSilentFallbackToLive1);
+  const handleReconnectRef = useRef(handleReconnect);
 
   useEffect(() => {
     contextRef.current = context;
@@ -282,22 +426,86 @@ export function LiveSessionPanel({
     onSessionEndRef.current = onSessionEnd;
     handleEndSessionRef.current = handleEndSession;
     triggerSilentFallbackRef.current = triggerSilentFallbackToLive1;
+    handleReconnectRef.current = handleReconnect;
   }, [
     context,
     handleEndSession,
+    handleReconnect,
     onSessionEnd,
     onSessionReplace,
     triggerSilentFallbackToLive1,
   ]);
 
   useEffect(() => {
-    releasedRef.current = false;
-    fallbackAttemptedRef.current = false;
-  }, [session.sessionId]);
+    remainingSecRef.current = remainingSec;
+  }, [remainingSec]);
 
   useEffect(() => {
-    micMutedRef.current = !micEnabled;
-  }, [micEnabled]);
+    releasedRef.current = false;
+    fallbackAttemptedRef.current = false;
+    autoReconnectAttemptedRef.current = false;
+  }, [session.sessionId]);
+
+  // Synchronize effective mute state (normal mic toggle OR Push-to-Talk)
+  const syncEffectiveMicState = useCallback(
+    (nextMicEnabled: boolean, nextPttMode: boolean, nextPttActive: boolean) => {
+      const effectiveOpen = nextPttMode ? nextPttActive : nextMicEnabled;
+      micMutedRef.current = !effectiveOpen;
+      pttModeRef.current = nextPttMode;
+      pttActiveRef.current = nextPttActive;
+      const stream = micStreamRef.current;
+      if (stream) {
+        for (const track of stream.getAudioTracks()) {
+          track.enabled = effectiveOpen;
+        }
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    syncEffectiveMicState(micEnabled, pttMode, pttActive);
+  }, [micEnabled, pttMode, pttActive, syncEffectiveMicState]);
+
+  // Spacebar Push-to-Talk shortcut (ignored when focus is inside inputs/editors)
+  useEffect(() => {
+    if (!pttMode || !hasMicStream) return;
+
+    const isEditableElement = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (target.isContentEditable) return true;
+      if (target.closest('.monaco-editor')) return true;
+      return false;
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || event.repeat || isEditableElement(event.target)) {
+        return;
+      }
+      event.preventDefault();
+      if (!pttActiveRef.current) {
+        syncEffectiveMicState(micEnabled, true, true);
+        setPttActive(true);
+      }
+    };
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || !pttActiveRef.current) return;
+      event.preventDefault();
+      syncEffectiveMicState(micEnabled, true, false);
+      setPttActive(false);
+      liveClientSessionRef.current?.sendRealtimeInput?.({ audioStreamEnd: true });
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [hasMicStream, micEnabled, pttMode, syncEffectiveMicState]);
 
   // 1. Page unload / tab close & real unmount protection via navigator.sendBeacon
   useEffect(() => {
@@ -396,7 +604,7 @@ export function LiveSessionPanel({
     return () => window.clearInterval(timer);
   }, [session.heartbeatIntervalSec, session.sessionId]);
 
-  // 4. Acquire microphone + wire real-time PCM 16kHz input & PCM 24kHz speaker playback
+  // 4. Acquire microphone + wire real-time PCM 16kHz input (AudioWorklet) & PCM 24kHz speaker playback
   useEffect(() => {
     let cancelled = false;
 
@@ -413,6 +621,7 @@ export function LiveSessionPanel({
           if (!cancelled) setAiSpeaking(speaking);
         },
       });
+      player.setMuted(speakerMuted);
       audioPlayerRef.current = player;
       await player.unlock();
 
@@ -460,7 +669,6 @@ export function LiveSessionPanel({
           session.ephemeralTokenUnavailableReason ??
             'Aucun jeton éphémère Gemini Live : vérifiez GEMINI_API_KEY pour activer le son IA.'
         );
-        // Still start local mic level meter so the user can verify their microphone works
         if (stream) {
           audioCaptureRef.current = await startMicPcmCapture({
             stream,
@@ -488,6 +696,17 @@ export function LiveSessionPanel({
           model: session.upstreamModel || session.model,
           config: {
             responseModalities: [Modality.AUDIO],
+            ...(session.voiceName
+              ? {
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: {
+                        voiceName: session.voiceName,
+                      },
+                    },
+                  },
+                }
+              : {}),
             inputAudioTranscription: {},
             outputAudioTranscription: {},
           },
@@ -510,6 +729,7 @@ export function LiveSessionPanel({
               // Full-duplex barge-in: immediately stop AI speech when user interrupts
               if (serverContent.interrupted) {
                 audioPlayerRef.current?.interrupt();
+                turnBoundaryRef.current = true;
               }
 
               // Play incoming PCM audio chunks from Gemini Live
@@ -524,12 +744,19 @@ export function LiveSessionPanel({
                 }
               }
 
-              // Display live coach subtitles when available
-              const outText = serverContent.outputTranscription?.text?.trim();
+              // Capture bidirectional live transcripts (learner + coach)
+              const inText = serverContent.inputTranscription?.text;
+              if (inText) {
+                appendTranscriptFragment('user', inText);
+              }
+
+              const outText = serverContent.outputTranscription?.text;
               if (outText) {
-                setLastCoachTranscript((prev) =>
-                  `${prev} ${outText}`.trim().slice(-240)
-                );
+                appendTranscriptFragment('coach', outText);
+              }
+
+              if (serverContent.turnComplete) {
+                turnBoundaryRef.current = true;
               }
             },
             onerror: () => {
@@ -538,14 +765,28 @@ export function LiveSessionPanel({
               } else if (!cancelled) {
                 setConnectionState('error');
                 setStatusMessage(
-                  'Erreur de connexion Gemini Live (vérifiez le modèle ou la clé API).'
+                  'Erreur de connexion Gemini Live (vérifiez le modèle ou réessayez).'
                 );
               }
             },
             onclose: () => {
-              if (!cancelled && !releasedRef.current) {
-                setStatusMessage('Connexion Live fermée.');
+              if (cancelled || releasedRef.current) return;
+              liveClientSessionRef.current = null;
+              audioPlayerRef.current?.interrupt();
+              setAiSpeaking(false);
+
+              if (remainingSecRef.current > 15 && !autoReconnectAttemptedRef.current) {
+                autoReconnectAttemptedRef.current = true;
+                setConnectionState('connecting');
+                setStatusMessage('Connexion interrompue — tentative de reconnexion…');
+                void handleReconnectRef.current();
+                return;
               }
+
+              setConnectionState('disconnected');
+              setStatusMessage(
+                'Connexion Live interrompue. Cliquez sur Reconnecter pour reprendre.'
+              );
             },
           },
         });
@@ -593,7 +834,7 @@ export function LiveSessionPanel({
           });
         }
 
-        // Start streaming microphone PCM 16kHz chunks to Gemini Live
+        // Start streaming microphone PCM 16kHz chunks to Gemini Live via AudioWorklet
         if (stream) {
           audioCaptureRef.current = await startMicPcmCapture({
             stream,
@@ -618,7 +859,7 @@ export function LiveSessionPanel({
           return;
         }
         setConnectionState('error');
-        setStatusMessage('La connexion temps réel a échoué. Réessayez dans un instant.');
+        setStatusMessage('La connexion temps réel a échoué. Cliquez sur Reconnecter.');
       }
     };
 
@@ -627,7 +868,9 @@ export function LiveSessionPanel({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    appendTranscriptFragment,
     isDuplex,
     session.apiVersion,
     session.ephemeralToken,
@@ -635,9 +878,10 @@ export function LiveSessionPanel({
     session.model,
     session.sessionId,
     session.upstreamModel,
+    session.voiceName,
   ]);
 
-  // 5. Stream JPEG video frames every 1.5s whenever screen share or camera is active
+  // 5. Stream adaptive JPEG video frames every 1.5s whenever screen share or camera is active
   useEffect(() => {
     if (videoMode === 'none') return;
     const videoEl = videoPreviewRef.current;
@@ -646,11 +890,18 @@ export function LiveSessionPanel({
       void videoEl.play().catch(() => {});
     }
 
+    const capturer = createAdaptiveVideoFrameCapturer({
+      maxWidth: 768,
+      quality: 0.65,
+      minDiffThreshold: 4.5,
+      forceRefreshMs: 12_000,
+    });
+
     const interval = window.setInterval(() => {
       const el = videoPreviewRef.current;
       const liveSession = liveClientSessionRef.current;
       if (!el || !liveSession) return;
-      const frameBase64 = captureVideoFrameBase64(el, { maxWidth: 768, quality: 0.65 });
+      const frameBase64 = capturer.captureIfChanged(el);
       if (frameBase64) {
         liveSession.sendRealtimeInput?.({
           video: { data: frameBase64, mimeType: 'image/jpeg' },
@@ -658,20 +909,59 @@ export function LiveSessionPanel({
       }
     }, 1500);
 
-    return () => window.clearInterval(interval);
+    return () => {
+      window.clearInterval(interval);
+      capturer.reset();
+    };
   }, [videoMode]);
 
-  const toggleMic = () => {
+  const toggleMic = useCallback(() => {
     const stream = micStreamRef.current;
     if (!stream) return;
-    const next = !micEnabled;
-    for (const track of stream.getAudioTracks()) {
-      track.enabled = next;
+    if (pttModeRef.current) {
+      // Exit PTT mode and toggle directly
+      setPttMode(false);
+      setPttActive(false);
+      syncEffectiveMicState(true, false, false);
+      setMicEnabled(true);
+      return;
     }
-    setMicEnabled(next);
-    if (!next) {
+    const nextEnabled = micMutedRef.current;
+    syncEffectiveMicState(nextEnabled, false, false);
+    setMicEnabled(nextEnabled);
+    if (!nextEnabled) {
       liveClientSessionRef.current?.sendRealtimeInput?.({ audioStreamEnd: true });
     }
+  }, [syncEffectiveMicState]);
+
+  const toggleSpeakerMute = () => {
+    const next = !speakerMuted;
+    setSpeakerMuted(next);
+    audioPlayerRef.current?.setMuted(next);
+  };
+
+  const togglePttMode = () => {
+    const nextPtt = !pttMode;
+    setPttMode(nextPtt);
+    setPttActive(false);
+    syncEffectiveMicState(micEnabled, nextPtt, false);
+    if (nextPtt) {
+      liveClientSessionRef.current?.sendRealtimeInput?.({ audioStreamEnd: true });
+      toast.info('Push-to-Talk activé : maintenez Espace ou le bouton pour parler.');
+    }
+  };
+
+  const startPttHold = () => {
+    if (!hasMicStream || !pttMode) return;
+    syncEffectiveMicState(micEnabled, true, true);
+    setPttActive(true);
+  };
+
+  const stopPttHold = () => {
+    if (!pttActiveRef.current) return;
+    syncEffectiveMicState(micEnabled, true, false);
+    setPttActive(false);
+    liveClientSessionRef.current?.sendRealtimeInput?.({ audioStreamEnd: true });
   };
 
   const toggleScreenShare = async () => {
@@ -752,6 +1042,18 @@ export function LiveSessionPanel({
     toast.info('Contexte de la page envoyé au Coach Live.');
   };
 
+  const handleCopyTranscript = async () => {
+    if (transcript.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(formatTranscriptAsText(transcript));
+      setCopiedTranscript(true);
+      toast.success('Transcription copiée dans le presse-papiers.');
+      window.setTimeout(() => setCopiedTranscript(false), 2000);
+    } catch {
+      toast.error('Impossible de copier la transcription.');
+    }
+  };
+
   const sendCodeContext = useCallback(
     (params: {
       fileName: string;
@@ -790,20 +1092,7 @@ export function LiveSessionPanel({
   useEffect(() => {
     if (!controlsRef) return;
     controlsRef.current = {
-      toggleMic: () => {
-        const stream = micStreamRef.current;
-        if (!stream) return;
-        const next = !micMutedRef.current;
-        // micMutedRef is true when muted; toggle it
-        const nextEnabled = !next;
-        for (const track of stream.getAudioTracks()) {
-          track.enabled = nextEnabled;
-        }
-        setMicEnabled(nextEnabled);
-        if (!nextEnabled) {
-          liveClientSessionRef.current?.sendRealtimeInput?.({ audioStreamEnd: true });
-        }
-      },
+      toggleMic,
       endSession: () => {
         void handleEndSession('user_ended');
       },
@@ -812,17 +1101,26 @@ export function LiveSessionPanel({
     return () => {
       controlsRef.current = null;
     };
-  }, [controlsRef, handleEndSession, sendCodeContext]);
+  }, [controlsRef, handleEndSession, sendCodeContext, toggleMic]);
+
+  const effectiveMicOpen = pttMode ? pttActive : micEnabled;
 
   useEffect(() => {
     onLiveStatusChange?.({
-      micEnabled,
+      micEnabled: effectiveMicOpen,
       hasMicStream,
       aiSpeaking,
       remainingSec,
       connected: connectionState === 'connected',
     });
-  }, [micEnabled, hasMicStream, aiSpeaking, remainingSec, connectionState, onLiveStatusChange]);
+  }, [
+    effectiveMicOpen,
+    hasMicStream,
+    aiSpeaking,
+    remainingSec,
+    connectionState,
+    onLiveStatusChange,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -835,6 +1133,8 @@ export function LiveSessionPanel({
     Math.max(0, Math.round((remainingSec / Math.max(1, session.maxDurationSec)) * 100))
   );
   const isCompact = variant === 'compact';
+  const showReconnectAction =
+    connectionState === 'disconnected' || connectionState === 'error';
 
   return (
     <div
@@ -846,14 +1146,14 @@ export function LiveSessionPanel({
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
           <span
             className={`inline-flex h-2.5 w-2.5 rounded-full shrink-0 ${
               connectionState === 'connected'
                 ? 'bg-emerald-500 animate-pulse'
                 : connectionState === 'local_preview'
                   ? 'bg-amber-400 animate-pulse'
-                  : connectionState === 'error'
+                  : connectionState === 'error' || connectionState === 'disconnected'
                     ? 'bg-red-500'
                     : 'bg-[#FF5218] animate-pulse'
             }`}
@@ -878,7 +1178,8 @@ export function LiveSessionPanel({
                 : 'text-[10px] uppercase tracking-wider text-muted-foreground font-semibold'
             }
           >
-            {session.language.toUpperCase()}
+            {session.language.toUpperCase()} · {getCoachingModeLabel(session.coachingMode)}
+            {session.voiceName ? ` · ${session.voiceName}` : ''}
           </span>
         </div>
 
@@ -950,7 +1251,7 @@ export function LiveSessionPanel({
               isCompact ? 'text-[10px] text-[#9C968B]' : 'text-[10px] text-muted-foreground'
             }
           >
-            Micro
+            {pttMode ? (pttActive ? 'Parole…' : 'PTT') : 'Micro'}
           </span>
           <div
             className={
@@ -960,33 +1261,112 @@ export function LiveSessionPanel({
             }
           >
             <div
-              className="h-full bg-emerald-500 transition-all duration-75"
+              className={`h-full transition-all duration-75 ${
+                effectiveMicOpen ? 'bg-emerald-500' : 'bg-muted-foreground/30'
+              }`}
               style={{ width: `${Math.round(micLevel * 100)}%` }}
             />
           </div>
         </div>
       )}
 
-      <p
-        className={
-          isCompact
-            ? 'text-[11px] text-[#C8C3B9] leading-relaxed'
-            : 'text-xs text-muted-foreground leading-relaxed'
-        }
-      >
-        {statusMessage}
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p
+          className={
+            isCompact
+              ? 'text-[11px] text-[#C8C3B9] leading-relaxed'
+              : 'text-xs text-muted-foreground leading-relaxed'
+          }
+        >
+          {statusMessage}
+        </p>
 
-      {lastCoachTranscript && (
+        {showReconnectAction && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={reconnecting}
+            onClick={() => void handleReconnect()}
+            className="h-7 px-2.5 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-semibold cursor-pointer shrink-0"
+          >
+            <RefreshCw className={`w-3 h-3 mr-1 ${reconnecting ? 'animate-spin' : ''}`} />
+            Reconnecter
+          </Button>
+        )}
+      </div>
+
+      {/* Bidirectional Live Transcript */}
+      {transcript.length > 0 && (
         <div
           className={
             isCompact
-              ? 'rounded-lg bg-[#161513] border border-[#2F2D28] px-2.5 py-2 text-[11px] text-[#FAF8F5]'
-              : 'rounded-xl bg-muted/60 border border-border px-3 py-2 text-xs text-foreground'
+              ? 'rounded-lg bg-[#161513] border border-[#2F2D28] overflow-hidden'
+              : 'rounded-xl bg-muted/50 border border-border overflow-hidden'
           }
         >
-          <span className="font-semibold text-[#FF5218] mr-1.5">Coach :</span>
-          {lastCoachTranscript}
+          <div
+            className={
+              isCompact
+                ? 'flex items-center justify-between px-2.5 py-1.5 border-b border-[#2F2D28]'
+                : 'flex items-center justify-between px-3 py-1.5 border-b border-border'
+            }
+          >
+            <button
+              type="button"
+              onClick={() => setShowTranscript((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <MessageSquareText className="w-3 h-3 text-[#FF5218]" />
+              Transcription en direct ({transcript.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyTranscript()}
+              className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+              title="Copier toute la transcription"
+            >
+              {copiedTranscript ? (
+                <>
+                  <Check className="w-3 h-3 text-emerald-500" />
+                  Copié
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3" />
+                  Copier
+                </>
+              )}
+            </button>
+          </div>
+
+          {showTranscript && (
+            <div
+              ref={transcriptScrollRef}
+              className="max-h-36 overflow-y-auto px-2.5 py-2 space-y-1.5"
+            >
+              {transcript.map((item) => (
+                <div
+                  key={item.id}
+                  className={
+                    isCompact
+                      ? 'text-[11px] leading-relaxed text-[#FAF8F5]'
+                      : 'text-xs leading-relaxed text-foreground'
+                  }
+                >
+                  <span
+                    className={
+                      item.role === 'coach'
+                        ? 'font-semibold text-[#FF5218] mr-1.5'
+                        : 'font-semibold text-emerald-600 dark:text-emerald-400 mr-1.5'
+                    }
+                  >
+                    {item.role === 'coach' ? 'Coach :' : 'Vous :'}
+                  </span>
+                  <span>{item.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1027,6 +1407,33 @@ export function LiveSessionPanel({
         </div>
       )}
 
+      {/* Push-to-Talk hold button */}
+      {pttMode && hasMicStream && (
+        <button
+          type="button"
+          onMouseDown={startPttHold}
+          onMouseUp={stopPttHold}
+          onMouseLeave={stopPttHold}
+          onTouchStart={(e) => {
+            e.preventDefault();
+            startPttHold();
+          }}
+          onTouchEnd={stopPttHold}
+          className={`w-full h-9 rounded-xl text-xs font-bold transition-colors select-none cursor-pointer flex items-center justify-center gap-2 ${
+            pttActive
+              ? 'bg-emerald-600 text-white shadow-inner'
+              : isCompact
+                ? 'bg-[#2A2824] border border-[#3B3832] text-[#FAF8F5] hover:bg-[#36332E]'
+                : 'bg-muted border border-border text-foreground hover:bg-accent'
+          }`}
+        >
+          <Mic className={`w-3.5 h-3.5 ${pttActive ? 'animate-pulse' : ''}`} />
+          {pttActive
+            ? 'Parlez maintenant (relâchez pour envoyer)…'
+            : 'Maintenir pour parler (ou barre Espace)'}
+        </button>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <Button
@@ -1041,7 +1448,7 @@ export function LiveSessionPanel({
                 : 'h-8 px-2.5 rounded-lg text-xs cursor-pointer'
             }
           >
-            {micEnabled ? (
+            {effectiveMicOpen ? (
               <>
                 <Mic className="w-3.5 h-3.5 mr-1 text-emerald-500" />
                 Micro
@@ -1051,6 +1458,44 @@ export function LiveSessionPanel({
                 <MicOff className="w-3.5 h-3.5 mr-1 text-red-500" />
                 Muet
               </>
+            )}
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={togglePttMode}
+            disabled={!hasMicStream}
+            title="Mode Push-to-Talk (maintenir Espace pour parler)"
+            className={
+              pttMode
+                ? 'h-8 px-2.5 rounded-lg border-[#FF5218]/60 bg-[#FF5218]/15 text-[#FF5218] text-xs cursor-pointer'
+                : isCompact
+                  ? 'h-8 px-2.5 rounded-lg bg-[#2A2824] border-[#3B3832] text-[#FAF8F5] hover:bg-[#36332E] text-xs cursor-pointer'
+                  : 'h-8 px-2.5 rounded-lg text-xs cursor-pointer'
+            }
+          >
+            <Hand className="w-3.5 h-3.5 mr-1" />
+            PTT
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={toggleSpeakerMute}
+            title={speakerMuted ? 'Réactiver le son du coach' : 'Couper le son du coach'}
+            className={
+              isCompact
+                ? 'h-8 px-2 rounded-lg bg-[#2A2824] border-[#3B3832] text-[#FAF8F5] hover:bg-[#36332E] text-xs cursor-pointer'
+                : 'h-8 px-2 rounded-lg text-xs cursor-pointer'
+            }
+          >
+            {speakerMuted ? (
+              <VolumeX className="w-3.5 h-3.5 text-red-500" />
+            ) : (
+              <Volume2 className="w-3.5 h-3.5" />
             )}
           </Button>
 

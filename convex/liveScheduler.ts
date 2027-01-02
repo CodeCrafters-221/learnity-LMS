@@ -719,12 +719,15 @@ export const pollQueueStatus = mutation({
       });
     }
 
-    const aheadEntries = await ctx.db
+    const activeQueueEntries = await ctx.db
       .query('liveDuplexQueue')
-      .withIndex('by_enqueued_at', (q) => q.lte('enqueuedAt', entry.enqueuedAt))
+      .withIndex('by_expires_at', (q) => q.gt('expiresAt', now))
       .take(200);
-    const activeAhead = aheadEntries.filter((q) => now < q.expiresAt);
+    const activeAhead = activeQueueEntries.filter(
+      (q) => q.enqueuedAt <= entry.enqueuedAt
+    );
     const position = Math.max(1, activeAhead.length);
+    const queueLength = Math.max(position, activeQueueEntries.length);
 
     const boundedLeases = await ctx.db
       .query('liveDuplexLeases')
@@ -736,7 +739,7 @@ export const pollQueueStatus = mutation({
       status: 'queued' as const,
       queueId: entry.queueId,
       position,
-      queueLength: position,
+      queueLength,
       estimatedWaitSec: computeEstimatedWaitSec(
         activeLeases,
         position,
@@ -945,16 +948,17 @@ export const getMyLiveQueueSnapshot = query({
     const userId = String(auth.appUser._id);
     const now = Date.now();
 
-    const leases = await ctx.db.query('liveDuplexLeases').collect();
-    const activeLeases = leases.filter(
-      (l) => now < l.sessionExpiresAt && now < l.leaseExpiresAt
-    );
+    const leases = await ctx.db
+      .query('liveDuplexLeases')
+      .withIndex('by_lease_expires', (q) => q.gt('leaseExpiresAt', now))
+      .take(200);
+    const activeLeases = leases.filter((l) => now < l.sessionExpiresAt);
 
     const queue = await ctx.db
       .query('liveDuplexQueue')
       .withIndex('by_enqueued_at')
       .order('asc')
-      .collect();
+      .take(200);
     const activeQueue = queue.filter((q) => now < q.expiresAt);
 
     const myLease = activeLeases.find((l) => l.userId === userId) ?? null;
@@ -988,6 +992,8 @@ export const getLiveConfig = query({
       maxDurationSec: row.maxDurationSec,
       duplexUpstreamModel: row.duplexUpstreamModel,
       standardUpstreamModel: row.standardUpstreamModel,
+      duplexVoiceName: row.duplexVoiceName,
+      standardVoiceName: row.standardVoiceName,
       updatedAt: row.updatedAt,
       updatedBy: row.updatedBy,
     };
@@ -1002,6 +1008,8 @@ export const updateLiveConfig = mutation({
     maxDurationSec: v.number(),
     duplexUpstreamModel: v.string(),
     standardUpstreamModel: v.string(),
+    duplexVoiceName: v.optional(v.string()),
+    standardVoiceName: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
@@ -1016,6 +1024,8 @@ export const updateLiveConfig = mutation({
       args.duplexUpstreamModel.trim().slice(0, 100) || 'gemini-live-duplex-1';
     const standardUpstreamModel =
       args.standardUpstreamModel.trim().slice(0, 100) || 'gemini-live-1';
+    const duplexVoiceName = args.duplexVoiceName?.trim().slice(0, 40) || undefined;
+    const standardVoiceName = args.standardVoiceName?.trim().slice(0, 40) || undefined;
     const now = Date.now();
 
     const existing = await ctx.db
@@ -1031,12 +1041,14 @@ export const updateLiveConfig = mutation({
       maxDurationSec,
       duplexUpstreamModel,
       standardUpstreamModel,
+      ...(duplexVoiceName ? { duplexVoiceName } : {}),
+      ...(standardVoiceName ? { standardVoiceName } : {}),
       updatedAt: now,
       updatedBy: auth.name,
     };
 
     if (existing) {
-      await ctx.db.patch(existing._id, doc);
+      await ctx.db.patch('liveConfig', existing._id, doc);
     } else {
       await ctx.db.insert('liveConfig', doc);
     }
@@ -1048,6 +1060,8 @@ export const updateLiveConfig = mutation({
       maxDurationSec: doc.maxDurationSec,
       duplexUpstreamModel: doc.duplexUpstreamModel,
       standardUpstreamModel: doc.standardUpstreamModel,
+      duplexVoiceName: doc.duplexVoiceName,
+      standardVoiceName: doc.standardVoiceName,
       updatedAt: doc.updatedAt,
       updatedBy: doc.updatedBy,
     };
@@ -1062,13 +1076,36 @@ export const getLiveRuntimeStats = query({
       throwAppError('FORBIDDEN', 'Réservé aux administrateurs.');
     }
     const now = Date.now();
-    const leases = await ctx.db.query('liveDuplexLeases').collect();
-    const activeDuplexLeases = leases.filter(
-      (l) => now < l.sessionExpiresAt && now < l.leaseExpiresAt
-    ).length;
-    const queue = await ctx.db.query('liveDuplexQueue').collect();
-    const queueLength = queue.filter((q) => now < q.expiresAt).length;
-    return { activeDuplexLeases, queueLength };
+    const [leases, live1Sessions, queue, aiCfg] = await Promise.all([
+      ctx.db
+        .query('liveDuplexLeases')
+        .withIndex('by_lease_expires', (q) => q.gt('leaseExpiresAt', now))
+        .take(200),
+      ctx.db
+        .query('liveStandardSessions')
+        .withIndex('by_session_expires', (q) => q.gt('sessionExpiresAt', now))
+        .take(200),
+      ctx.db
+        .query('liveDuplexQueue')
+        .withIndex('by_expires_at', (q) => q.gt('expiresAt', now))
+        .take(200),
+      loadEffectiveAiQuotaConfig(ctx),
+    ]);
+    const activeDuplexLeases = leases.filter((l) => now < l.sessionExpiresAt).length;
+    const activeLive1Sessions = live1Sessions.length;
+    const queueLength = queue.length;
+    return {
+      activeDuplexLeases,
+      activeLive1Sessions,
+      queueLength,
+      aiKillSwitch: aiCfg.aiKillSwitch,
+      tierQuotasSec: {
+        free: aiCfg.tiers.free.liveAudioSecPerDay,
+        premium: aiCfg.tiers.premium.liveAudioSecPerDay,
+        instructor: aiCfg.tiers.instructor.liveAudioSecPerDay,
+        admin: aiCfg.tiers.admin.liveAudioSecPerDay,
+      },
+    };
   },
 });
 

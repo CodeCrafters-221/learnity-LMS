@@ -7,9 +7,11 @@ import {
   LIVE_HEARTBEAT_INTERVAL_SEC,
   LIVE_MODELS,
   LIVE_QUEUE_POLL_INTERVAL_SEC,
+  LIVE_VOICES,
   type FallbackReason,
   type LiveAdminConfig,
   type LiveAdminStats,
+  type LiveCoachingMode,
   type LiveDailyQuotaSummary,
   type LiveModelId,
   type LiveSessionContext,
@@ -17,6 +19,7 @@ import {
   type LiveSessionQueued,
   type LiveQueueStatusResponse,
   type LiveHeartbeatResponse,
+  type LiveVoiceName,
 } from './types';
 import {
   getInMemoryLiveScheduler,
@@ -41,6 +44,14 @@ function getConfiguredGeminiApiKey(): string | null {
   return key;
 }
 
+function sanitizeVoiceName(raw: unknown): LiveVoiceName | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return (LIVE_VOICES as readonly string[]).includes(trimmed)
+    ? (trimmed as LiveVoiceName)
+    : undefined;
+}
+
 export function getDefaultLiveAdminConfig(): LiveAdminConfig {
   const envCfg = readSchedulerConfigFromEnv();
   return {
@@ -52,6 +63,8 @@ export function getDefaultLiveAdminConfig(): LiveAdminConfig {
       process.env.GEMINI_LIVE_DUPLEX_MODEL?.trim() || LIVE_MODELS.DUPLEX,
     standardUpstreamModel:
       process.env.GEMINI_LIVE_STANDARD_MODEL?.trim() || LIVE_MODELS.STANDARD,
+    duplexVoiceName: sanitizeVoiceName(process.env.GEMINI_LIVE_DUPLEX_VOICE) ?? 'Aoede',
+    standardVoiceName: sanitizeVoiceName(process.env.GEMINI_LIVE_STANDARD_VOICE) ?? 'Aoede',
   };
 }
 
@@ -86,6 +99,11 @@ export function sanitizeLiveAdminConfig(
       ? input.standardUpstreamModel.trim().slice(0, 100)
       : defaults.standardUpstreamModel;
 
+  const duplexVoiceName =
+    sanitizeVoiceName(input.duplexVoiceName) ?? defaults.duplexVoiceName;
+  const standardVoiceName =
+    sanitizeVoiceName(input.standardVoiceName) ?? defaults.standardVoiceName;
+
   return {
     duplexEnabled:
       typeof input.duplexEnabled === 'boolean'
@@ -96,6 +114,8 @@ export function sanitizeLiveAdminConfig(
     maxDurationSec,
     duplexUpstreamModel,
     standardUpstreamModel,
+    duplexVoiceName,
+    standardVoiceName,
     ...(typeof input.updatedAt === 'number' ? { updatedAt: input.updatedAt } : {}),
     ...(typeof input.updatedBy === 'string' ? { updatedBy: input.updatedBy } : {}),
   };
@@ -158,6 +178,8 @@ export async function saveLiveAdminConfig(
           maxDurationSec: next.maxDurationSec,
           duplexUpstreamModel: next.duplexUpstreamModel,
           standardUpstreamModel: next.standardUpstreamModel,
+          duplexVoiceName: next.duplexVoiceName,
+          standardVoiceName: next.standardVoiceName,
         });
       } catch (err) {
         console.warn(
@@ -194,8 +216,12 @@ export async function getLiveAdminRuntimeStats(): Promise<LiveAdminStats> {
         if (remote) {
           return {
             activeDuplexLeases: remote.activeDuplexLeases,
+            activeLive1Sessions: remote.activeLive1Sessions ?? 0,
             queueLength: remote.queueLength,
             maxConcurrentSessions: cfg.maxConcurrentSessions,
+            aiKillSwitch: remote.aiKillSwitch,
+            quotasManagedByTier: true,
+            tierQuotasSec: remote.tierQuotasSec,
           };
         }
       } catch {
@@ -206,8 +232,10 @@ export async function getLiveAdminRuntimeStats(): Promise<LiveAdminStats> {
   const localStats = getInMemoryLiveScheduler().getStats();
   return {
     activeDuplexLeases: localStats.activeLeases,
+    activeLive1Sessions: localStats.activeLive1Sessions,
     queueLength: localStats.queueLength,
     maxConcurrentSessions: cfg.maxConcurrentSessions,
+    quotasManagedByTier: false,
   };
 }
 
@@ -229,28 +257,50 @@ function resolveUpstreamLiveModel(
   );
 }
 
+function resolveVoiceName(
+  model: LiveModelId,
+  requestedVoice?: string,
+  cfg?: LiveAdminConfig
+): LiveVoiceName {
+  const explicit = sanitizeVoiceName(requestedVoice);
+  if (explicit) return explicit;
+  const fromCfg =
+    model === LIVE_MODELS.DUPLEX
+      ? sanitizeVoiceName(cfg?.duplexVoiceName)
+      : sanitizeVoiceName(cfg?.standardVoiceName);
+  return fromCfg ?? 'Aoede';
+}
+
 function buildLiveSystemInstruction(
   model: LiveModelId,
   language: string,
-  context?: LiveSessionContext
+  context?: LiveSessionContext,
+  coachingMode: LiveCoachingMode = 'socratic'
 ): string {
   const langLabel = language.startsWith('en') ? 'English' : 'French';
   const surfaceHint =
     context?.surface === 'lab'
-      ? `The learner is coding in the Learnity interactive practice lab${context.title ? ` (${context.title})` : ''}. Guide them step by step without spoiling the full solution.`
+      ? `The learner is coding in the Learnity interactive practice lab${context.title ? ` (${context.title})` : ''}.`
       : context?.surface === 'prepa'
-        ? `The learner is preparing for an exam${context.title ? ` (${context.title})` : ''}. Conduct an active oral coaching session.`
-        : `The learner is using the Learnity AI Tutor${context?.title ? ` on "${context.title}"` : ''}. Keep answers concise, encouraging, and pedagogical.`;
+        ? `The learner is preparing for an exam${context.title ? ` (${context.title})` : ''}.`
+        : `The learner is using the Learnity AI Tutor${context?.title ? ` on "${context.title}"` : ''}.`;
+
+  const modeHint =
+    coachingMode === 'direct'
+      ? 'Coaching style: Direct & clear explanations. Give concise, well-structured explanations with concrete examples and short next actions.'
+      : coachingMode === 'oral_exam'
+        ? 'Coaching style: Active oral exam trainer. Ask one focused question at a time, wait for the learner to answer, evaluate their reasoning kindly, and correct misconceptions.'
+        : 'Coaching style: Socratic guide. Never spoil the full answer immediately; give progressive hints, ask short guiding questions, and validate each step with the learner.';
 
   const visionNote =
-    'You receive the visible text of the current Learnity LMS page and may receive live screen-share or camera frames. Actively refer to what you see on the site (lesson content, code editor, errors, UI) when coaching the learner.';
+    'You receive the visible text of the current Learnity LMS page and may receive live screen-share, code snapshots, or camera frames. Actively refer to what you see on the site (lesson content, code editor, errors, UI) when coaching the learner.';
 
   const duplexNote =
     model === LIVE_MODELS.DUPLEX
-      ? 'You are running in full-duplex voice mode: stay concise, natural, and responsive to interruptions.'
-      : 'Speak clearly and concisely in turn-based live voice mode.';
+      ? 'You are running in full-duplex voice mode: keep spoken turns short (2-4 sentences), natural, and immediately adapt when interrupted.'
+      : 'Speak clearly and concisely (2-4 sentences per turn unless asked for more detail) in live voice mode.';
 
-  return `You are Learnity Live Coach. Respond in ${langLabel}. ${surfaceHint} ${visionNote} ${duplexNote}`;
+  return `You are Learnity Live Coach. Always respond in ${langLabel}. ${surfaceHint} ${modeHint} ${visionNote} ${duplexNote}`;
 }
 
 /**
@@ -263,13 +313,22 @@ export async function mintLiveEphemeralToken(params: {
   language: string;
   context?: LiveSessionContext;
   config?: LiveAdminConfig;
-}): Promise<{ token: string | null; upstreamModel: string; unavailableReason?: string }> {
+  coachingMode?: LiveCoachingMode;
+  voiceName?: LiveVoiceName;
+}): Promise<{
+  token: string | null;
+  upstreamModel: string;
+  voiceName: LiveVoiceName;
+  unavailableReason?: string;
+}> {
   const upstreamModel = resolveUpstreamLiveModel(params.model, params.config);
+  const voiceName = resolveVoiceName(params.model, params.voiceName, params.config);
   const apiKey = getConfiguredGeminiApiKey();
   if (!apiKey) {
     return {
       token: null,
       upstreamModel,
+      voiceName,
       unavailableReason:
         'GEMINI_API_KEY non configurée sur le serveur (aucun son IA ne peut être généré tant que la clé n’est pas définie).',
     };
@@ -294,12 +353,20 @@ export async function mintLiveEphemeralToken(params: {
           model: upstreamModel,
           config: {
             responseModalities: [Modality.AUDIO],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: {
+                  voiceName,
+                },
+              },
+            },
             inputAudioTranscription: {},
             outputAudioTranscription: {},
             systemInstruction: buildLiveSystemInstruction(
               params.model,
               params.language,
-              params.context
+              params.context,
+              params.coachingMode
             ),
           },
         },
@@ -311,11 +378,12 @@ export async function mintLiveEphemeralToken(params: {
       return {
         token: null,
         upstreamModel,
+        voiceName,
         unavailableReason: 'Jeton éphémère Gemini Live vide.',
       };
     }
 
-    return { token: authToken.name, upstreamModel };
+    return { token: authToken.name, upstreamModel, voiceName };
   } catch (err) {
     console.warn(
       '[live] Failed to mint Gemini ephemeral auth token:',
@@ -324,9 +392,48 @@ export async function mintLiveEphemeralToken(params: {
     return {
       token: null,
       upstreamModel,
+      voiceName,
       unavailableReason: `Impossible de créer un jeton éphémère pour "${upstreamModel}" (vérifiez GEMINI_API_KEY ou définissez GEMINI_LIVE_STANDARD_MODEL / GEMINI_LIVE_DUPLEX_MODEL).`,
     };
   }
+}
+
+export async function testLiveModelConnection(
+  target: 'standard' | 'duplex'
+): Promise<{
+  ok: boolean;
+  target: 'standard' | 'duplex';
+  model: string;
+  voiceName: LiveVoiceName;
+  latencyMs: number;
+  error?: string;
+}> {
+  const cfg = await getEffectiveLiveConfig();
+  const startedAt = Date.now();
+  const res = await mintLiveEphemeralToken({
+    model: target === 'duplex' ? LIVE_MODELS.DUPLEX : LIVE_MODELS.STANDARD,
+    maxDurationSec: 60,
+    language: target === 'duplex' ? 'en' : 'fr',
+    config: cfg,
+  });
+  const latencyMs = Math.max(1, Date.now() - startedAt);
+  if (!res.token) {
+    return {
+      ok: false,
+      target,
+      model: res.upstreamModel,
+      voiceName: res.voiceName,
+      latencyMs,
+      error: res.unavailableReason ?? 'Échec de génération du jeton éphémère.',
+    };
+  }
+  return {
+    ok: true,
+    target,
+    model: res.upstreamModel,
+    voiceName: res.voiceName,
+    latencyMs,
+  };
 }
 
 export async function getLiveDailyQuota(userId: string): Promise<LiveDailyQuotaSummary> {
@@ -350,6 +457,8 @@ export async function buildLive1GrantedResponse(params: {
   language: string;
   fallbackReason: FallbackReason;
   context?: LiveSessionContext;
+  coachingMode?: LiveCoachingMode;
+  voiceName?: LiveVoiceName;
 }): Promise<LiveSessionGranted | QuotaExceededError> {
   const cfg = await getEffectiveLiveConfig();
   let sessionId: string | null = null;
@@ -414,6 +523,8 @@ export async function buildLive1GrantedResponse(params: {
     language: params.language,
     context: params.context,
     config: cfg,
+    coachingMode: params.coachingMode,
+    voiceName: params.voiceName,
   });
 
   return {
@@ -427,6 +538,8 @@ export async function buildLive1GrantedResponse(params: {
     sessionExpiresAt,
     fallbackReason: params.fallbackReason,
     language: params.language,
+    coachingMode: params.coachingMode ?? 'socratic',
+    voiceName: minted.voiceName,
     ephemeralToken: minted.token,
     apiVersion: 'v1alpha',
     dailyQuota,
@@ -440,7 +553,8 @@ async function buildDuplexGrantedResponse(
   lease: DuplexLeaseRecord,
   dailyQuota: LiveDailyQuotaSummary,
   context?: LiveSessionContext,
-  config?: LiveAdminConfig
+  config?: LiveAdminConfig,
+  options?: { coachingMode?: LiveCoachingMode; voiceName?: LiveVoiceName }
 ): Promise<LiveSessionGranted> {
   const remainingSec = Math.max(
     1,
@@ -456,6 +570,8 @@ async function buildDuplexGrantedResponse(
     language: lease.language,
     context,
     config,
+    coachingMode: options?.coachingMode,
+    voiceName: options?.voiceName,
   });
 
   return {
@@ -469,6 +585,8 @@ async function buildDuplexGrantedResponse(
     sessionExpiresAt: lease.sessionExpiresAt,
     fallbackReason: null,
     language: lease.language,
+    coachingMode: options?.coachingMode ?? 'socratic',
+    voiceName: minted.voiceName,
     ephemeralToken: minted.token,
     apiVersion: 'v1alpha',
     dailyQuota,
@@ -502,8 +620,14 @@ export async function acquireDuplexSlotOrQueue(params: {
   userId: string;
   language: string;
   context?: LiveSessionContext;
+  coachingMode?: LiveCoachingMode;
+  voiceName?: LiveVoiceName;
 }): Promise<LiveSessionGranted | LiveSessionQueued | QuotaExceededError> {
   const cfg = await getEffectiveLiveConfig();
+  const speechOptions = {
+    coachingMode: params.coachingMode,
+    voiceName: params.voiceName,
+  };
 
   if (isConvexAuthConfigured()) {
     const convexServer = getConvexAuthNextServer();
@@ -531,7 +655,8 @@ export async function acquireDuplexSlotOrQueue(params: {
             result.lease,
             result.dailyQuota,
             params.context,
-            cfg
+            cfg,
+            speechOptions
           );
         }
 
@@ -562,7 +687,13 @@ export async function acquireDuplexSlotOrQueue(params: {
     };
   }
   if (res.status === 'granted') {
-    return buildDuplexGrantedResponse(res.lease, res.dailyQuota, params.context, cfg);
+    return buildDuplexGrantedResponse(
+      res.lease,
+      res.dailyQuota,
+      params.context,
+      cfg,
+      speechOptions
+    );
   }
 
   return buildQueuedResponse({
@@ -578,8 +709,14 @@ export async function pollDuplexQueueStatus(params: {
   userId: string;
   queueId?: string;
   context?: LiveSessionContext;
+  coachingMode?: LiveCoachingMode;
+  voiceName?: LiveVoiceName;
 }): Promise<LiveQueueStatusResponse> {
   const cfg = await getEffectiveLiveConfig();
+  const speechOptions = {
+    coachingMode: params.coachingMode,
+    voiceName: params.voiceName,
+  };
 
   if (isConvexAuthConfigured()) {
     const convexServer = getConvexAuthNextServer();
@@ -597,7 +734,8 @@ export async function pollDuplexQueueStatus(params: {
             result.lease,
             result.dailyQuota,
             params.context,
-            cfg
+            cfg,
+            speechOptions
           );
         }
         if (result.status === 'queued') {
@@ -622,7 +760,13 @@ export async function pollDuplexQueueStatus(params: {
   const scheduler = getInMemoryLiveScheduler();
   const res = scheduler.pollQueue(params.userId, params.queueId);
   if (res.status === 'granted') {
-    return buildDuplexGrantedResponse(res.lease, res.dailyQuota, params.context, cfg);
+    return buildDuplexGrantedResponse(
+      res.lease,
+      res.dailyQuota,
+      params.context,
+      cfg,
+      speechOptions
+    );
   }
   if (res.status === 'queued') {
     return buildQueuedResponse({

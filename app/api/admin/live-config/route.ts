@@ -5,6 +5,7 @@ import {
   getEffectiveLiveConfig,
   getLiveAdminRuntimeStats,
   saveLiveAdminConfig,
+  testLiveModelConnection,
 } from '@/lib/live/server-session';
 import { syncAuditLogToConvex } from '@/lib/server/convex-sync';
 import { verifySameOriginRequest } from '@/lib/server/security';
@@ -80,6 +81,10 @@ export async function PATCH(req: NextRequest) {
         typeof body.standardUpstreamModel === 'string'
           ? body.standardUpstreamModel
           : undefined,
+      duplexVoiceName:
+        typeof body.duplexVoiceName === 'string' ? body.duplexVoiceName : undefined,
+      standardVoiceName:
+        typeof body.standardVoiceName === 'string' ? body.standardVoiceName : undefined,
     },
     actor.name
   );
@@ -123,6 +128,22 @@ export async function POST(req: NextRequest) {
       { error: 'Accès réservé aux administrateurs.' },
       { status: actor ? 403 : 401 }
     );
+  }
+
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    body = {};
+  }
+
+  if (body.action === 'test_connection') {
+    const target = body.target === 'duplex' ? 'duplex' : 'standard';
+    const testResult = await testLiveModelConnection(target);
+    return NextResponse.json(testResult, {
+      status: testResult.ok ? 200 : 502,
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
 
   const defaults = getDefaultLiveAdminConfig();
