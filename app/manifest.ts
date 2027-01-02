@@ -4,7 +4,7 @@ import { DEFAULT_SITE_DESCRIPTION, DEFAULT_SITE_NAME } from '@/lib/seo/config';
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
-    name: `${DEFAULT_SITE_NAME} — Formations Tech & Renforcement UNCHK`,
+    name: `${DEFAULT_SITE_NAME} — Formations Tech`,
     short_name: DEFAULT_SITE_NAME,
     description: DEFAULT_SITE_DESCRIPTION,
     start_url: '/',

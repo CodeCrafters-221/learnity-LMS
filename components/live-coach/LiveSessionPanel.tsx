@@ -1,32 +1,52 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Check,
+  Copy,
   Eye,
+  Hand,
+  Loader2,
+  MessageSquareText,
   Mic,
   MicOff,
   Monitor,
   MonitorOff,
   PhoneOff,
   Radio,
+  RefreshCw,
   ShieldCheck,
   Video,
   VideoOff,
   Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   LiveAudioPlayer,
+  createPlaybackAudioContext,
   startMicPcmCapture,
   type LiveAudioCaptureHandle,
 } from '@/lib/live/audio-pipeline';
 import {
+  LIVE_ILLUSTRATOR_FUNCTION_DECLARATIONS,
+} from '@/lib/live/illustrator-tools';
+import {
+  publishLiveVoiceState,
+  purgeScheduledGestures,
+  registerLiveVoiceActions,
+  registerPlaybackClock,
+  scheduleToolCall,
+  setInlinePanelVisible,
+} from '@/lib/live/illustrator-bus';
+import {
+  captureLearnityAnchorMap,
   captureLearnityPageSnapshot,
-  captureVideoFrameBase64,
+  createAdaptiveVideoFrameCapturer,
 } from '@/lib/live/site-vision';
 import {
   LIVE_CONNECT_FALLBACK_TIMEOUT_MS,
@@ -34,6 +54,9 @@ import {
   getFallbackReasonLabel,
   type LiveSessionContext,
   type LiveSessionGranted,
+  type LiveSessionQueued,
+  type LiveSessionResponse,
+  type LiveTranscriptEntry,
 } from '@/lib/live/types';
 
 export interface LiveSessionControls {
@@ -47,25 +70,50 @@ export interface LiveSessionControls {
   }) => void;
 }
 
+export type LiveSessionPhase =
+  | 'connecting'
+  | 'listening'
+  | 'thinking'
+  | 'speaking'
+  | 'error';
+
 export interface LiveSessionStatusSnapshot {
   micEnabled: boolean;
   hasMicStream: boolean;
   aiSpeaking: boolean;
   remainingSec: number;
   connected: boolean;
+  phase: LiveSessionPhase;
+  pttMode: boolean;
+  mediaError: string | null;
 }
 
 export interface LiveSessionPanelProps {
   session: LiveSessionGranted;
   context?: LiveSessionContext;
   variant?: 'default' | 'compact';
-  onSessionReplace: (next: LiveSessionGranted) => void;
-  onSessionEnd: (reason?: string) => void;
+  playbackAudioContext?: AudioContext | null;
+  initialMicStream?: MediaStream | null;
+  initialMicError?: string | null;
+  initialTranscript?: LiveTranscriptEntry[];
+  onSessionReplace: (
+    next: LiveSessionGranted,
+    transcript?: LiveTranscriptEntry[],
+    playbackCtx?: AudioContext | null
+  ) => void;
+  onSessionQueued?: (queued: LiveSessionQueued) => void;
+  onSessionEnd: (reason?: string, transcript?: LiveTranscriptEntry[]) => void;
+  onRequestCodeContext?: () => void;
   controlsRef?: React.MutableRefObject<LiveSessionControls | null>;
   onLiveStatusChange?: (status: LiveSessionStatusSnapshot | null) => void;
 }
 
-type ConnectionState = 'connecting' | 'connected' | 'local_preview' | 'error';
+type ConnectionState =
+  | 'connecting'
+  | 'connected'
+  | 'disconnected'
+  | 'local_preview'
+  | 'error';
 type HeartbeatState = 'ok' | 'syncing' | 'warn';
 type VideoSourceMode = 'none' | 'screen' | 'camera';
 
@@ -74,11 +122,20 @@ interface LiveSessionHandle {
   sendRealtimeInput?: (params: {
     audio?: { data: string; mimeType: string };
     video?: { data: string; mimeType: string };
+    text?: string;
     audioStreamEnd?: boolean;
   }) => void;
   sendClientContent?: (params: {
     turns?: Array<{ role: string; parts: Array<{ text: string }> }>;
     turnComplete?: boolean;
+  }) => void;
+  sendToolResponse?: (params: {
+    functionResponses: Array<{
+      id?: string;
+      name?: string;
+      response: Record<string, unknown>;
+      scheduling?: unknown;
+    }>;
   }) => void;
 }
 
@@ -89,12 +146,31 @@ function formatCountdown(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+export function formatTranscriptAsText(entries: LiveTranscriptEntry[]): string {
+  return entries
+    .map((entry) => {
+      const label = entry.role === 'user' ? 'Apprenant' : 'Coach Live IA';
+      const time = new Date(entry.timestamp).toLocaleTimeString('fr-FR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      return `[${time}] ${label} : ${entry.text}`;
+    })
+    .join('\n');
+}
+
 export function LiveSessionPanel({
   session,
   context,
   variant = 'default',
+  playbackAudioContext,
+  initialMicStream,
+  initialMicError,
+  initialTranscript,
   onSessionReplace,
+  onSessionQueued,
   onSessionEnd,
+  onRequestCodeContext,
   controlsRef,
   onLiveStatusChange,
 }: LiveSessionPanelProps) {
@@ -111,29 +187,101 @@ export function LiveSessionPanel({
   const [heartbeatState, setHeartbeatState] = useState<HeartbeatState>('ok');
   const [lastHeartbeatTime, setLastHeartbeatTime] = useState<string>('');
   const [micEnabled, setMicEnabled] = useState<boolean>(true);
+  const [pttMode, setPttMode] = useState<boolean>(false);
+  const [pttActive, setPttActive] = useState<boolean>(false);
+  const [speakerMuted, setSpeakerMuted] = useState<boolean>(false);
+  const [audioSuspended, setAudioSuspended] = useState<boolean>(false);
   const [hasMicStream, setHasMicStream] = useState<boolean>(false);
   const [micLevel, setMicLevel] = useState<number>(0);
   const [aiSpeaking, setAiSpeaking] = useState<boolean>(false);
+  const [aiThinking, setAiThinking] = useState<boolean>(false);
   const [videoMode, setVideoMode] = useState<VideoSourceMode>('none');
-  const [mediaError, setMediaError] = useState<string | null>(null);
+  const supportsScreenShare = useSyncExternalStore(
+    () => () => {},
+    () =>
+      typeof navigator !== 'undefined' &&
+      typeof navigator.mediaDevices?.getDisplayMedia === 'function',
+    () => false
+  );
+  const [mediaError, setMediaError] = useState<string | null>(initialMicError ?? null);
   const [statusMessage, setStatusMessage] = useState<string>('Initialisation audio…');
-  const [lastCoachTranscript, setLastCoachTranscript] = useState<string>('');
+  const [reconnecting, setReconnecting] = useState<boolean>(false);
+  const [transcript, setTranscript] = useState<LiveTranscriptEntry[]>(
+    () => initialTranscript ?? []
+  );
+  const [showTranscript, setShowTranscript] = useState<boolean>(true);
+  const [copiedTranscript, setCopiedTranscript] = useState<boolean>(false);
 
   const releasedRef = useRef<boolean>(false);
   const fallbackAttemptedRef = useRef<boolean>(false);
+  const autoReconnectAttemptedRef = useRef<boolean>(false);
   const micMutedRef = useRef<boolean>(false);
+  const pttModeRef = useRef<boolean>(false);
+  const pttActiveRef = useRef<boolean>(false);
+  const aiSpeakingRef = useRef<boolean>(false);
+  const remainingSecRef = useRef<number>(remainingSec);
+  const transcriptRef = useRef<LiveTranscriptEntry[]>(initialTranscript ?? []);
+  const usageMetadataRef = useRef<unknown>(null);
+  const turnBoundaryRef = useRef<boolean>(false);
   const contextRef = useRef<LiveSessionContext | undefined>(context);
+  const playbackAudioContextRef = useRef<AudioContext | null | undefined>(playbackAudioContext);
+  const initialMicStreamRef = useRef<MediaStream | null | undefined>(initialMicStream);
+  const initialMicErrorRef = useRef<string | null | undefined>(initialMicError);
   const onSessionReplaceRef = useRef(onSessionReplace);
+  const onSessionQueuedRef = useRef(onSessionQueued);
   const onSessionEndRef = useRef(onSessionEnd);
   const micStreamRef = useRef<MediaStream | null>(null);
   const videoStreamRef = useRef<MediaStream | null>(null);
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
+  const panelContainerRef = useRef<HTMLDivElement | null>(null);
+  const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
   const audioCaptureRef = useRef<LiveAudioCaptureHandle | null>(null);
   const audioPlayerRef = useRef<LiveAudioPlayer | null>(null);
   const liveClientSessionRef = useRef<LiveSessionHandle | null>(null);
 
+  useEffect(() => {
+    aiSpeakingRef.current = aiSpeaking;
+  }, [aiSpeaking]);
+
   const isDuplex = session.model === LIVE_MODELS.DUPLEX;
   const fallbackNote = getFallbackReasonLabel(session.fallbackReason);
+
+  const appendTranscriptFragment = useCallback(
+    (role: 'user' | 'coach', fragment: string) => {
+      const cleaned = fragment.trim();
+      if (!cleaned) return;
+      setTranscript((prev) => {
+        const last = prev[prev.length - 1];
+        if (last && last.role === role && !turnBoundaryRef.current) {
+          const needsSpace =
+            last.text.length > 0 &&
+            !/[\s(\['’]$/.test(last.text) &&
+            !/^[.,!?;:)\]]/.test(cleaned);
+          const mergedText = `${last.text}${needsSpace ? ' ' : ''}${cleaned}`.trim();
+          const next = [...prev.slice(0, -1), { ...last, text: mergedText }];
+          transcriptRef.current = next;
+          return next;
+        }
+        turnBoundaryRef.current = false;
+        const entry: LiveTranscriptEntry = {
+          id: `${role}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          role,
+          text: cleaned,
+          timestamp: Date.now(),
+        };
+        const next = [...prev, entry].slice(-80);
+        transcriptRef.current = next;
+        return next;
+      });
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (showTranscript && transcriptScrollRef.current) {
+      transcriptScrollRef.current.scrollTop = transcriptScrollRef.current.scrollHeight;
+    }
+  }, [transcript, showTranscript]);
 
   const stopVideoStream = useCallback(() => {
     if (videoStreamRef.current) {
@@ -183,6 +331,8 @@ export function LiveSessionPanel({
     setHasMicStream(false);
     setMicLevel(0);
     setAiSpeaking(false);
+    setAiThinking(false);
+    setAudioSuspended(false);
     setVideoMode('none');
   }, []);
 
@@ -229,11 +379,11 @@ export function LiveSessionPanel({
           reason === 'max_duration_reached'
             ? 'Temps maximum atteint : session Live terminée automatiquement.'
             : reason === 'lease_expired'
-              ? 'Session Live expirée ou quota de 9 min/jour atteint.'
+              ? 'Session Live expirée ou quota quotidien atteint.'
               : 'Session Live terminée.'
         );
       }
-      onSessionEndRef.current(reason);
+      onSessionEndRef.current(reason, transcriptRef.current);
     },
     [releaseOnServer, stopMediaAndSocket]
   );
@@ -260,7 +410,7 @@ export function LiveSessionPanel({
         });
         const data = (await res.json().catch(() => null)) as LiveSessionGranted | null;
         if (res.ok && data && data.status === 'granted') {
-          onSessionReplaceRef.current(data);
+          onSessionReplaceRef.current(data, transcriptRef.current);
           return;
         }
       } catch {
@@ -270,34 +420,179 @@ export function LiveSessionPanel({
       setConnectionState('error');
       setStatusMessage('Impossible de basculer vers Gemini Live 1.');
     },
-    [isDuplex, releaseOnServer, session.language, stopMediaAndSocket]
+    [
+      isDuplex,
+      releaseOnServer,
+      session.language,
+      stopMediaAndSocket,
+    ]
   );
+
+  const handleReconnect = useCallback(async () => {
+    if (reconnecting) return;
+    // Synchronously unlock a fresh playback AudioContext if triggered by a user click
+    const freshCtx = createPlaybackAudioContext();
+    setReconnecting(true);
+    setConnectionState('connecting');
+    setStatusMessage('Reconnexion au Coach Live en cours…');
+
+    // Do NOT release the valid server lease before reconnecting:
+    // POST /api/live/request-session is idempotent for active Duplex leases (C4).
+    stopMediaAndSocket();
+
+    try {
+      const res = await fetch('/api/live/request-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          optInDuplex: isDuplex,
+          forceFallback: !isDuplex,
+          language: session.language,
+          context: contextRef.current,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as
+        | (LiveSessionResponse & { error?: string })
+        | null;
+
+      if (res.ok && data && data.status === 'granted') {
+        playbackAudioContextRef.current = freshCtx;
+        onSessionReplaceRef.current(data, transcriptRef.current, freshCtx);
+        return;
+      }
+      if (res.ok && data && data.status === 'queued') {
+        if (freshCtx && freshCtx.state !== 'closed') {
+          void freshCtx.close().catch(() => {});
+        }
+        releasedRef.current = true;
+        if (onSessionQueuedRef.current) {
+          onSessionQueuedRef.current(data);
+          return;
+        }
+        setConnectionState('disconnected');
+        setStatusMessage(
+          `Slot Duplex occupé : vous êtes en file d’attente (position #${data.position}).`
+        );
+        return;
+      }
+
+      if (freshCtx && freshCtx.state !== 'closed') {
+        void freshCtx.close().catch(() => {});
+      }
+      setConnectionState('error');
+      setStatusMessage(
+        data?.error ??
+          'Reconnexion refusée (quota atteint ou slot indisponible). Relancez une session.'
+      );
+    } catch {
+      if (freshCtx && freshCtx.state !== 'closed') {
+        void freshCtx.close().catch(() => {});
+      }
+      setConnectionState('disconnected');
+      setStatusMessage('Erreur réseau lors de la reconnexion. Réessayez.');
+    } finally {
+      setReconnecting(false);
+    }
+  }, [
+    isDuplex,
+    reconnecting,
+    session.language,
+    stopMediaAndSocket,
+  ]);
 
   const handleEndSessionRef = useRef(handleEndSession);
   const triggerSilentFallbackRef = useRef(triggerSilentFallbackToLive1);
+  const handleReconnectRef = useRef(handleReconnect);
 
   useEffect(() => {
     contextRef.current = context;
     onSessionReplaceRef.current = onSessionReplace;
+    onSessionQueuedRef.current = onSessionQueued;
     onSessionEndRef.current = onSessionEnd;
     handleEndSessionRef.current = handleEndSession;
     triggerSilentFallbackRef.current = triggerSilentFallbackToLive1;
+    handleReconnectRef.current = handleReconnect;
   }, [
     context,
     handleEndSession,
+    handleReconnect,
     onSessionEnd,
+    onSessionQueued,
     onSessionReplace,
     triggerSilentFallbackToLive1,
   ]);
 
   useEffect(() => {
-    releasedRef.current = false;
-    fallbackAttemptedRef.current = false;
-  }, [session.sessionId]);
+    remainingSecRef.current = remainingSec;
+  }, [remainingSec]);
 
   useEffect(() => {
-    micMutedRef.current = !micEnabled;
-  }, [micEnabled]);
+    releasedRef.current = false;
+    fallbackAttemptedRef.current = false;
+    autoReconnectAttemptedRef.current = false;
+  }, [session.sessionId]);
+
+  // Synchronize effective mute state (normal mic toggle OR Push-to-Talk)
+  const syncEffectiveMicState = useCallback(
+    (nextMicEnabled: boolean, nextPttMode: boolean, nextPttActive: boolean) => {
+      const effectiveOpen = nextPttMode ? nextPttActive : nextMicEnabled;
+      micMutedRef.current = !effectiveOpen;
+      pttModeRef.current = nextPttMode;
+      pttActiveRef.current = nextPttActive;
+      const stream = micStreamRef.current;
+      if (stream) {
+        for (const track of stream.getAudioTracks()) {
+          track.enabled = effectiveOpen;
+        }
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    syncEffectiveMicState(micEnabled, pttMode, pttActive);
+  }, [micEnabled, pttMode, pttActive, syncEffectiveMicState]);
+
+  // Spacebar Push-to-Talk shortcut (ignored when focus is inside inputs/editors)
+  useEffect(() => {
+    if (!pttMode || !hasMicStream) return;
+
+    const isEditableElement = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (target.isContentEditable) return true;
+      if (target.closest('.monaco-editor')) return true;
+      return false;
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || event.repeat || isEditableElement(event.target)) {
+        return;
+      }
+      event.preventDefault();
+      if (!pttActiveRef.current) {
+        syncEffectiveMicState(micEnabled, true, true);
+        setPttActive(true);
+      }
+    };
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || !pttActiveRef.current) return;
+      event.preventDefault();
+      syncEffectiveMicState(micEnabled, true, false);
+      setPttActive(false);
+      setAiThinking(true);
+      liveClientSessionRef.current?.sendRealtimeInput?.({ audioStreamEnd: true });
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [hasMicStream, micEnabled, pttMode, syncEffectiveMicState]);
 
   // 1. Page unload / tab close & real unmount protection via navigator.sendBeacon
   useEffect(() => {
@@ -327,10 +622,12 @@ export function LiveSessionPanel({
       window.removeEventListener('beforeunload', onPageHide);
       stopMediaAndSocket();
       if (!releasedRef.current) {
+        // 0ms macrotask cancels synchronously on React StrictMode remount while avoiding
+        // the 150ms race window with rapid re-open / requestDuplexSlot idempotency (M2).
         const timerId = window.setTimeout(() => {
           pendingUnmountRelease.__learnityLiveUnmountTimers?.delete(session.sessionId);
           void releaseOnServer('unmount', true);
-        }, 150);
+        }, 0);
         pendingUnmountRelease.__learnityLiveUnmountTimers?.set(session.sessionId, timerId);
       }
     };
@@ -396,29 +693,70 @@ export function LiveSessionPanel({
     return () => window.clearInterval(timer);
   }, [session.heartbeatIntervalSec, session.sessionId]);
 
-  // 4. Acquire microphone + wire real-time PCM 16kHz input & PCM 24kHz speaker playback
+  // 4. Acquire microphone + wire real-time PCM 16kHz input (AudioWorklet) & PCM 24kHz speaker playback
   useEffect(() => {
     let cancelled = false;
+    const abortController = new AbortController();
+    const unregisterClock = registerPlaybackClock(
+      () => audioPlayerRef.current?.getPlaybackClock() ?? null
+    );
 
     const connectLive = async () => {
       setConnectionState('connecting');
-      setMediaError(null);
+      setMediaError(initialMicErrorRef.current ?? null);
       setStatusMessage(
         isDuplex ? 'Connexion à Gemini Live Duplex…' : 'Connexion à Gemini Live 1…'
       );
 
-      // Unlock Web Audio playback context immediately
+      // Close any prior playback AudioContext before attaching a new one (M2)
+      if (audioPlayerRef.current) {
+        audioPlayerRef.current.close();
+        audioPlayerRef.current = null;
+      }
+
+      // Reuse the playback AudioContext unlocked synchronously in the user click gesture (C1)
+      const sharedPlaybackCtx = playbackAudioContextRef.current ?? null;
+      playbackAudioContextRef.current = null;
       const player = new LiveAudioPlayer({
+        audioContext: sharedPlaybackCtx,
         onSpeakingChange: (speaking) => {
-          if (!cancelled) setAiSpeaking(speaking);
+          if (!cancelled) {
+            setAiSpeaking(speaking);
+            if (speaking) setAiThinking(false);
+          }
+        },
+        onSuspendedChange: (suspended) => {
+          if (!cancelled) setAudioSuspended(suspended);
+        },
+        onInterrupt: () => {
+          purgeScheduledGestures();
         },
       });
+      player.setMuted(speakerMuted);
       audioPlayerRef.current = player;
       await player.unlock();
+      if (cancelled) {
+        player.close();
+        if (audioPlayerRef.current === player) audioPlayerRef.current = null;
+        return;
+      }
 
-      // Step A: Request microphone audio permission
+      // Step A: Adopt pre-acquired mic stream from click gesture (M3) or request getUserMedia
       let stream: MediaStream | null = null;
-      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+      const preAcquired = initialMicStreamRef.current;
+      initialMicStreamRef.current = null;
+      const preAcquiredErr = initialMicErrorRef.current;
+      initialMicErrorRef.current = null;
+
+      if (preAcquired && preAcquired.getAudioTracks().some((t) => t.readyState === 'live')) {
+        stream = preAcquired;
+        micStreamRef.current = stream;
+        setHasMicStream(true);
+        setMicEnabled(true);
+      } else if (preAcquiredErr) {
+        setMediaError(preAcquiredErr);
+        setMicEnabled(false);
+      } else if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
         try {
           stream = await navigator.mediaDevices.getUserMedia({
             audio: {
@@ -430,13 +768,19 @@ export function LiveSessionPanel({
           });
           if (cancelled) {
             stream.getTracks().forEach((t) => t.stop());
+            player.close();
+            if (audioPlayerRef.current === player) audioPlayerRef.current = null;
             return;
           }
           micStreamRef.current = stream;
           setHasMicStream(true);
           setMicEnabled(true);
         } catch (err) {
-          if (cancelled) return;
+          if (cancelled) {
+            player.close();
+            if (audioPlayerRef.current === player) audioPlayerRef.current = null;
+            return;
+          }
           const name = err instanceof DOMException ? err.name : '';
           if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
             setMediaError(
@@ -451,32 +795,53 @@ export function LiveSessionPanel({
         }
       }
 
-      if (cancelled) return;
+      // Y5: Detect silent OS/Bluetooth microphone disconnection
+      if (stream) {
+        for (const audioTrack of stream.getAudioTracks()) {
+          audioTrack.onended = () => {
+            if (cancelled || releasedRef.current) return;
+            setHasMicStream(false);
+            setMicEnabled(false);
+            setMicLevel(0);
+            setMediaError(
+              'Microphone déconnecté (casque ou appareil débranché). Vérifiez votre micro puis reconnectez.'
+            );
+            toast.error('Microphone déconnecté.');
+          };
+        }
+      }
 
-      // Step B: Connect via ephemeral token (never GEMINI_API_KEY)
+      if (cancelled) {
+        stream?.getTracks().forEach((t) => t.stop());
+        player.close();
+        if (audioPlayerRef.current === player) audioPlayerRef.current = null;
+        return;
+      }
+
+      // Step B: Connect via ephemeral token (never GEMINI_API_KEY; M1: never burn quota in fake preview)
       if (!session.ephemeralToken) {
-        setConnectionState('local_preview');
+        stream?.getTracks().forEach((t) => t.stop());
+        micStreamRef.current = null;
+        player.close();
+        if (audioPlayerRef.current === player) audioPlayerRef.current = null;
+        setConnectionState('error');
         setStatusMessage(
           session.ephemeralTokenUnavailableReason ??
-            'Aucun jeton éphémère Gemini Live : vérifiez GEMINI_API_KEY pour activer le son IA.'
+            'Aucun jeton éphémère Gemini Live disponible. Réessayez plus tard.'
         );
-        // Still start local mic level meter so the user can verify their microphone works
-        if (stream) {
-          audioCaptureRef.current = await startMicPcmCapture({
-            stream,
-            isMuted: () => micMutedRef.current,
-            onPcmChunk: () => {},
-            onLevel: (lvl) => {
-              if (!cancelled) setMicLevel(lvl);
-            },
-          });
-        }
         return;
       }
 
       try {
-        const { GoogleGenAI, Modality } = await import('@google/genai');
-        if (cancelled) return;
+        const { FunctionResponseScheduling, GoogleGenAI, Modality } = await import(
+          '@google/genai'
+        );
+        if (cancelled) {
+          stream?.getTracks().forEach((t) => t.stop());
+          player.close();
+          if (audioPlayerRef.current === player) audioPlayerRef.current = null;
+          return;
+        }
 
         const ai = new GoogleGenAI({
           apiKey: session.ephemeralToken,
@@ -484,16 +849,33 @@ export function LiveSessionPanel({
         });
 
         let timeoutId: number | undefined;
+        let timedOut = false;
         const connectPromise = ai.live.connect({
           model: session.upstreamModel || session.model,
           config: {
             responseModalities: [Modality.AUDIO],
+            ...(session.voiceName
+              ? {
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: {
+                        voiceName: session.voiceName,
+                      },
+                    },
+                  },
+                }
+              : {}),
             inputAudioTranscription: {},
             outputAudioTranscription: {},
+            contextWindowCompression: {
+              slidingWindow: {},
+            },
+            tools: [{ functionDeclarations: LIVE_ILLUSTRATOR_FUNCTION_DECLARATIONS }],
           },
           callbacks: {
             onopen: () => {
               if (!cancelled) {
+                autoReconnectAttemptedRef.current = false;
                 setConnectionState('connected');
                 setStatusMessage(
                   isDuplex
@@ -504,12 +886,64 @@ export function LiveSessionPanel({
             },
             onmessage: (msg) => {
               if (cancelled) return;
+
+              // Track usageMetadata without dropping messages that have no serverContent (#5)
+              if (msg.usageMetadata) {
+                usageMetadataRef.current = msg.usageMetadata;
+              }
+
+              // Handle Gemini Live goAway signal with graceful reconnect (#5)
+              if (msg.goAway) {
+                setStatusMessage(
+                  'Rotation serveur Gemini détectée — reconnexion transparente…'
+                );
+                if (
+                  !releasedRef.current &&
+                  remainingSecRef.current > 15 &&
+                  !autoReconnectAttemptedRef.current
+                ) {
+                  autoReconnectAttemptedRef.current = true;
+                  void handleReconnectRef.current();
+                }
+              }
+
+              // Handle NON_BLOCKING Illustrator tool calls with immediate SILENT ACK (J2/J3)
+              const functionCalls = msg.toolCall?.functionCalls;
+              if (functionCalls && functionCalls.length > 0) {
+                const functionResponses = functionCalls.map((call) => {
+                  const result = scheduleToolCall({
+                    id: call.id,
+                    name: call.name,
+                    args: call.args,
+                  });
+                  return {
+                    id: call.id,
+                    name: call.name,
+                    response: {
+                      output: result.ok
+                        ? { ok: true }
+                        : { ok: false, error: 'invalid_tool_args' },
+                    },
+                    scheduling: FunctionResponseScheduling.SILENT,
+                  };
+                });
+                liveClientSessionRef.current?.sendToolResponse?.({ functionResponses });
+              }
+
+              // Purge cancelled gestures on barge-in / toolCallCancellation (J2/J3)
+              const cancelledIds = msg.toolCallCancellation?.ids;
+              if (cancelledIds && cancelledIds.length > 0) {
+                purgeScheduledGestures(cancelledIds);
+              }
+
               const serverContent = msg.serverContent;
               if (!serverContent) return;
 
               // Full-duplex barge-in: immediately stop AI speech when user interrupts
               if (serverContent.interrupted) {
                 audioPlayerRef.current?.interrupt();
+                setAiThinking(false);
+                turnBoundaryRef.current = true;
               }
 
               // Play incoming PCM audio chunks from Gemini Live
@@ -520,38 +954,80 @@ export function LiveSessionPanel({
                   inlineData?.data &&
                   inlineData.mimeType?.toLowerCase().startsWith('audio/pcm')
                 ) {
+                  setAiThinking(false);
                   audioPlayerRef.current?.enqueuePcm(inlineData.data, inlineData.mimeType);
                 }
               }
 
-              // Display live coach subtitles when available
-              const outText = serverContent.outputTranscription?.text?.trim();
+              // Capture bidirectional live transcripts (learner + coach)
+              const inText = serverContent.inputTranscription?.text;
+              if (inText) {
+                appendTranscriptFragment('user', inText);
+                if (!aiSpeakingRef.current) {
+                  setAiThinking(true);
+                }
+              }
+
+              const outText = serverContent.outputTranscription?.text;
               if (outText) {
-                setLastCoachTranscript((prev) =>
-                  `${prev} ${outText}`.trim().slice(-240)
-                );
+                appendTranscriptFragment('coach', outText);
+              }
+
+              if (serverContent.turnComplete) {
+                setAiThinking(false);
+                turnBoundaryRef.current = true;
               }
             },
             onerror: () => {
               if (!cancelled && isDuplex) {
                 void triggerSilentFallbackRef.current('duplex_connect_error');
               } else if (!cancelled) {
+                setAiThinking(false);
                 setConnectionState('error');
                 setStatusMessage(
-                  'Erreur de connexion Gemini Live (vérifiez le modèle ou la clé API).'
+                  'Erreur de connexion Gemini Live (vérifiez le modèle ou réessayez).'
                 );
               }
             },
             onclose: () => {
-              if (!cancelled && !releasedRef.current) {
-                setStatusMessage('Connexion Live fermée.');
+              if (cancelled || releasedRef.current) return;
+              liveClientSessionRef.current = null;
+              audioPlayerRef.current?.interrupt();
+              setAiSpeaking(false);
+              setAiThinking(false);
+
+              if (remainingSecRef.current > 15 && !autoReconnectAttemptedRef.current) {
+                autoReconnectAttemptedRef.current = true;
+                setConnectionState('connecting');
+                setStatusMessage('Connexion interrompue — tentative de reconnexion…');
+                void handleReconnectRef.current();
+                return;
               }
+
+              setConnectionState('disconnected');
+              setStatusMessage(
+                'Connexion Live interrompue. Cliquez sur Reconnecter pour reprendre.'
+              );
             },
           },
         });
 
+        // M2: Ensure any late-resolving WebSocket after timeout or unmount is closed cleanly
+        void connectPromise
+          .then((lateSession) => {
+            if (cancelled || timedOut) {
+              try {
+                (lateSession as LiveSessionHandle).close?.();
+              } catch {
+                // ignore
+              }
+            }
+          })
+          .catch(() => {});
+
         const timeoutPromise = new Promise<never>((_, reject) => {
           timeoutId = window.setTimeout(() => {
+            timedOut = true;
             reject(new Error('CONNECT_TIMEOUT'));
           }, LIVE_CONNECT_FALLBACK_TIMEOUT_MS);
         });
@@ -564,6 +1040,9 @@ export function LiveSessionPanel({
 
         if (cancelled) {
           liveSession.close?.();
+          stream?.getTracks().forEach((t) => t.stop());
+          player.close();
+          if (audioPlayerRef.current === player) audioPlayerRef.current = null;
           return;
         }
 
@@ -575,9 +1054,38 @@ export function LiveSessionPanel({
             : 'Gemini Live 1 connecté : parlez ou partagez la page du site.'
         );
 
-        // Send initial Learnity page context so the coach immediately knows what is on screen
+        // Send initial Learnity page context (P1-8: resume smoothly without re-greeting on reconnect)
         const pageSnapshot = captureLearnityPageSnapshot();
-        if (pageSnapshot) {
+        const priorTranscript = transcriptRef.current;
+        if (priorTranscript.length > 0) {
+          const recentSummary = priorTranscript
+            .slice(-4)
+            .map((entry) => {
+              const speaker = entry.role === 'user' ? 'Apprenant' : 'Coach';
+              const snippet =
+                entry.text.length > 220 ? `${entry.text.slice(0, 219)}…` : entry.text;
+              return `- ${speaker} : ${snippet}`;
+            })
+            .join('\n');
+          const reconnectPrompt = [
+            '[Reconnexion de la session Live — reprise sans re-saluer]',
+            `Derniers échanges :\n${recentSummary}`,
+            pageSnapshot ? `[Contexte actuel de la page Learnity LMS]\n${pageSnapshot}` : '',
+            "Continue la conversation naturellement sans resaluer l'apprenant.",
+          ]
+            .filter(Boolean)
+            .join('\n\n');
+          liveSession.sendClientContent?.({
+            turns: [
+              {
+                role: 'user',
+                parts: [{ text: reconnectPrompt }],
+              },
+            ],
+            turnComplete: false,
+          });
+        } else if (pageSnapshot) {
+          setAiThinking(true);
           liveSession.sendClientContent?.({
             turns: [
               {
@@ -593,10 +1101,11 @@ export function LiveSessionPanel({
           });
         }
 
-        // Start streaming microphone PCM 16kHz chunks to Gemini Live
+        // Start streaming microphone PCM 16kHz chunks to Gemini Live via AudioWorklet
         if (stream) {
-          audioCaptureRef.current = await startMicPcmCapture({
+          const capture = await startMicPcmCapture({
             stream,
+            signal: abortController.signal,
             isMuted: () => micMutedRef.current,
             onPcmChunk: (base64Pcm16k, mimeType) => {
               liveClientSessionRef.current?.sendRealtimeInput?.({
@@ -607,6 +1116,11 @@ export function LiveSessionPanel({
               if (!cancelled) setMicLevel(lvl);
             },
           });
+          if (cancelled) {
+            capture.stop();
+            return;
+          }
+          audioCaptureRef.current = capture;
         }
       } catch (err) {
         if (cancelled) return;
@@ -617,8 +1131,9 @@ export function LiveSessionPanel({
           );
           return;
         }
+        setAiThinking(false);
         setConnectionState('error');
-        setStatusMessage('La connexion temps réel a échoué. Réessayez dans un instant.');
+        setStatusMessage('La connexion temps réel a échoué. Cliquez sur Reconnecter.');
       }
     };
 
@@ -626,8 +1141,12 @@ export function LiveSessionPanel({
 
     return () => {
       cancelled = true;
+      abortController.abort();
+      unregisterClock();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    appendTranscriptFragment,
     isDuplex,
     session.apiVersion,
     session.ephemeralToken,
@@ -635,9 +1154,10 @@ export function LiveSessionPanel({
     session.model,
     session.sessionId,
     session.upstreamModel,
+    session.voiceName,
   ]);
 
-  // 5. Stream JPEG video frames every 1.5s whenever screen share or camera is active
+  // 5. Stream adaptive JPEG video frames every 1.5s whenever screen share or camera is active
   useEffect(() => {
     if (videoMode === 'none') return;
     const videoEl = videoPreviewRef.current;
@@ -646,11 +1166,18 @@ export function LiveSessionPanel({
       void videoEl.play().catch(() => {});
     }
 
+    const capturer = createAdaptiveVideoFrameCapturer({
+      maxWidth: 768,
+      quality: 0.65,
+      minDiffThreshold: 4.5,
+      forceRefreshMs: 12_000,
+    });
+
     const interval = window.setInterval(() => {
       const el = videoPreviewRef.current;
       const liveSession = liveClientSessionRef.current;
       if (!el || !liveSession) return;
-      const frameBase64 = captureVideoFrameBase64(el, { maxWidth: 768, quality: 0.65 });
+      const frameBase64 = capturer.captureIfChanged(el);
       if (frameBase64) {
         liveSession.sendRealtimeInput?.({
           video: { data: frameBase64, mimeType: 'image/jpeg' },
@@ -658,21 +1185,94 @@ export function LiveSessionPanel({
       }
     }, 1500);
 
-    return () => window.clearInterval(interval);
+    return () => {
+      window.clearInterval(interval);
+      capturer.reset();
+    };
   }, [videoMode]);
 
-  const toggleMic = () => {
+  // 6. Push debounced (700ms) viewport anchor map & user text selection via sendRealtimeInput({ text })
+  //    Never uses sendClientContent so ongoing AI speech is never interrupted on scroll.
+  useEffect(() => {
+    if (connectionState !== 'connected') return;
+    let timerId: number | null = null;
+    let lastSentSnapshot = '';
+
+    const scheduleContextPush = () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        const liveSession = liveClientSessionRef.current;
+        if (!liveSession) return;
+        const anchorMap = captureLearnityAnchorMap();
+        if (!anchorMap || anchorMap === lastSentSnapshot) return;
+        lastSentSnapshot = anchorMap;
+        liveSession.sendRealtimeInput?.({
+          text: `[Mise à jour viewport Learnity]\n${anchorMap}`,
+        });
+      }, 700);
+    };
+
+    // P1-7: capture: true catches internal overflow-y-auto scroll containers (AiTutorWorkspace, Lab drawer)
+    window.addEventListener('scroll', scheduleContextPush, { capture: true, passive: true });
+    document.addEventListener('selectionchange', scheduleContextPush);
+
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      window.removeEventListener('scroll', scheduleContextPush, { capture: true });
+      document.removeEventListener('selectionchange', scheduleContextPush);
+    };
+  }, [connectionState]);
+
+  const toggleMic = useCallback(() => {
     const stream = micStreamRef.current;
     if (!stream) return;
-    const next = !micEnabled;
-    for (const track of stream.getAudioTracks()) {
-      track.enabled = next;
+    if (pttModeRef.current) {
+      // Exit PTT mode and toggle directly
+      setPttMode(false);
+      setPttActive(false);
+      syncEffectiveMicState(true, false, false);
+      setMicEnabled(true);
+      return;
     }
-    setMicEnabled(next);
-    if (!next) {
+    const nextEnabled = micMutedRef.current;
+    syncEffectiveMicState(nextEnabled, false, false);
+    setMicEnabled(nextEnabled);
+    if (!nextEnabled) {
       liveClientSessionRef.current?.sendRealtimeInput?.({ audioStreamEnd: true });
     }
+  }, [syncEffectiveMicState]);
+
+  const toggleSpeakerMute = () => {
+    const next = !speakerMuted;
+    setSpeakerMuted(next);
+    audioPlayerRef.current?.setMuted(next);
   };
+
+  const togglePttMode = () => {
+    const nextPtt = !pttMode;
+    setPttMode(nextPtt);
+    setPttActive(false);
+    syncEffectiveMicState(micEnabled, nextPtt, false);
+    if (nextPtt) {
+      liveClientSessionRef.current?.sendRealtimeInput?.({ audioStreamEnd: true });
+      toast.info('Push-to-Talk activé : maintenez Espace ou le bouton pour parler.');
+    }
+  };
+
+  const startPttHold = useCallback(() => {
+    if (!hasMicStream || !pttModeRef.current) return;
+    syncEffectiveMicState(micEnabled, true, true);
+    setPttActive(true);
+  }, [hasMicStream, micEnabled, syncEffectiveMicState]);
+
+  const stopPttHold = useCallback(() => {
+    if (!pttActiveRef.current) return;
+    syncEffectiveMicState(micEnabled, true, false);
+    setPttActive(false);
+    setAiThinking(true);
+    liveClientSessionRef.current?.sendRealtimeInput?.({ audioStreamEnd: true });
+  }, [micEnabled, syncEffectiveMicState]);
 
   const toggleScreenShare = async () => {
     if (videoMode === 'screen') {
@@ -735,6 +1335,9 @@ export function LiveSessionPanel({
       return;
     }
     void audioPlayerRef.current?.unlock();
+    // M4: Stop any currently playing coach audio before triggering a new turn
+    audioPlayerRef.current?.interrupt();
+    setAiThinking(true);
     const snapshot = captureLearnityPageSnapshot();
     liveSession.sendClientContent?.({
       turns: [
@@ -752,6 +1355,18 @@ export function LiveSessionPanel({
     toast.info('Contexte de la page envoyé au Coach Live.');
   };
 
+  const handleCopyTranscript = async () => {
+    if (transcript.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(formatTranscriptAsText(transcript));
+      setCopiedTranscript(true);
+      toast.success('Transcription copiée dans le presse-papiers.');
+      window.setTimeout(() => setCopiedTranscript(false), 2000);
+    } catch {
+      toast.error('Impossible de copier la transcription.');
+    }
+  };
+
   const sendCodeContext = useCallback(
     (params: {
       fileName: string;
@@ -765,6 +1380,9 @@ export function LiveSessionPanel({
         return;
       }
       void audioPlayerRef.current?.unlock();
+      // M4: Stop any currently playing coach audio before triggering a new turn
+      audioPlayerRef.current?.interrupt();
+      setAiThinking(true);
       const snippet = params.code.slice(0, 4500);
       const errBlock = params.errorMessage
         ? `\n\nDernière erreur console :\n${params.errorMessage}`
@@ -790,20 +1408,7 @@ export function LiveSessionPanel({
   useEffect(() => {
     if (!controlsRef) return;
     controlsRef.current = {
-      toggleMic: () => {
-        const stream = micStreamRef.current;
-        if (!stream) return;
-        const next = !micMutedRef.current;
-        // micMutedRef is true when muted; toggle it
-        const nextEnabled = !next;
-        for (const track of stream.getAudioTracks()) {
-          track.enabled = nextEnabled;
-        }
-        setMicEnabled(nextEnabled);
-        if (!nextEnabled) {
-          liveClientSessionRef.current?.sendRealtimeInput?.({ audioStreamEnd: true });
-        }
-      },
+      toggleMic,
       endSession: () => {
         void handleEndSession('user_ended');
       },
@@ -812,17 +1417,162 @@ export function LiveSessionPanel({
     return () => {
       controlsRef.current = null;
     };
-  }, [controlsRef, handleEndSession, sendCodeContext]);
+  }, [controlsRef, handleEndSession, sendCodeContext, toggleMic]);
+
+  // P0-2: Share current Lab code from unified dock when in Lab surface or explicit callback provided
+  const handleDockShareCode = useCallback(() => {
+    if (onRequestCodeContext) {
+      onRequestCodeContext();
+      return;
+    }
+    const monacoLinesEl =
+      typeof document !== 'undefined'
+        ? document.querySelector<HTMLElement>('.monaco-editor .view-lines')
+        : null;
+    const extractedCode = monacoLinesEl?.innerText?.trim() ?? '';
+    if (extractedCode) {
+      sendCodeContext({
+        fileName: contextRef.current?.exerciseSlug || contextRef.current?.title || 'editeur',
+        language: 'text',
+        code: extractedCode,
+      });
+      return;
+    }
+    handleAnalyzeCurrentPage();
+  }, [onRequestCodeContext, sendCodeContext]);
+
+  const hasCodeSurface = Boolean(onRequestCodeContext) || context?.surface === 'lab';
+
+  useEffect(() => {
+    const unregister = registerLiveVoiceActions({
+      toggleMic,
+      startPttHold,
+      stopPttHold,
+      unlockAudio: () => {
+        void audioPlayerRef.current?.unlock().then((running) => {
+          if (running) setAudioSuspended(false);
+        });
+      },
+      endSession: () => {
+        void handleEndSession('user_ended');
+      },
+      sendRealtimeText: (text: string) => {
+        liveClientSessionRef.current?.sendRealtimeInput?.({ text });
+      },
+      ...(hasCodeSurface ? { shareCode: handleDockShareCode } : {}),
+    });
+    return unregister;
+  }, [
+    handleDockShareCode,
+    handleEndSession,
+    hasCodeSurface,
+    startPttHold,
+    stopPttHold,
+    toggleMic,
+  ]);
+
+  // P1-5: Report inline panel visibility so LiveIllustratorDock hides its redundant pill when visible
+  useEffect(() => {
+    const el = panelContainerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setInlinePanelVisible(false);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setInlinePanelVisible(entry.isIntersecting);
+        }
+      },
+      { threshold: 0.1 }
+    );
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      setInlinePanelVisible(false);
+    };
+  }, []);
+
+  const effectiveMicOpen = pttMode ? pttActive : micEnabled;
+  const phase: LiveSessionPhase =
+    connectionState === 'error' || connectionState === 'disconnected'
+      ? 'error'
+      : connectionState === 'connecting'
+        ? 'connecting'
+        : aiSpeaking
+          ? 'speaking'
+          : aiThinking
+            ? 'thinking'
+            : 'listening';
+
+  const latestCoachSubtitle = (() => {
+    for (let i = transcript.length - 1; i >= 0; i -= 1) {
+      if (transcript[i].role === 'coach') {
+        return transcript[i].text;
+      }
+    }
+    return statusMessage;
+  })();
+
+  useEffect(() => {
+    publishLiveVoiceState({
+      active: true,
+      phase,
+      subtitle: latestCoachSubtitle,
+      micOpen: effectiveMicOpen,
+      pttMode,
+      remainingSec,
+      audioSuspended,
+      mediaError,
+    });
+  }, [
+    phase,
+    latestCoachSubtitle,
+    effectiveMicOpen,
+    pttMode,
+    remainingSec,
+    audioSuspended,
+    mediaError,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      publishLiveVoiceState({
+        active: false,
+        phase: 'idle',
+        subtitle: '',
+        micOpen: false,
+        pttMode: false,
+        remainingSec: null,
+        audioSuspended: false,
+        mediaError: null,
+      });
+    };
+  }, []);
 
   useEffect(() => {
     onLiveStatusChange?.({
-      micEnabled,
+      micEnabled: effectiveMicOpen,
       hasMicStream,
       aiSpeaking,
       remainingSec,
       connected: connectionState === 'connected',
+      phase,
+      pttMode,
+      mediaError,
     });
-  }, [micEnabled, hasMicStream, aiSpeaking, remainingSec, connectionState, onLiveStatusChange]);
+  }, [
+    effectiveMicOpen,
+    hasMicStream,
+    aiSpeaking,
+    remainingSec,
+    connectionState,
+    phase,
+    pttMode,
+    mediaError,
+    onLiveStatusChange,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -835,9 +1585,12 @@ export function LiveSessionPanel({
     Math.max(0, Math.round((remainingSec / Math.max(1, session.maxDurationSec)) * 100))
   );
   const isCompact = variant === 'compact';
+  const showReconnectAction =
+    connectionState === 'disconnected' || connectionState === 'error';
 
   return (
     <div
+      ref={panelContainerRef}
       data-live-coach-panel="true"
       className={
         isCompact
@@ -846,14 +1599,14 @@ export function LiveSessionPanel({
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
           <span
             className={`inline-flex h-2.5 w-2.5 rounded-full shrink-0 ${
               connectionState === 'connected'
                 ? 'bg-emerald-500 animate-pulse'
                 : connectionState === 'local_preview'
                   ? 'bg-amber-400 animate-pulse'
-                  : connectionState === 'error'
+                  : connectionState === 'error' || connectionState === 'disconnected'
                     ? 'bg-red-500'
                     : 'bg-[#FF5218] animate-pulse'
             }`}
@@ -883,12 +1636,17 @@ export function LiveSessionPanel({
         </div>
 
         <div className="flex items-center gap-2">
-          {aiSpeaking && (
+          {aiSpeaking ? (
             <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold bg-[#FF5218]/15 text-[#FF5218]">
               <Volume2 className="w-3 h-3 animate-pulse" />
               Coach parle
             </span>
-          )}
+          ) : aiThinking && connectionState === 'connected' ? (
+            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-300">
+              <Loader2 className="w-3 h-3 animate-spin" />
+              Réflexion…
+            </span>
+          ) : null}
 
           <span
             title={
@@ -950,7 +1708,7 @@ export function LiveSessionPanel({
               isCompact ? 'text-[10px] text-[#9C968B]' : 'text-[10px] text-muted-foreground'
             }
           >
-            Micro
+            {pttMode ? (pttActive ? 'Parole…' : 'PTT') : 'Micro'}
           </span>
           <div
             className={
@@ -960,33 +1718,140 @@ export function LiveSessionPanel({
             }
           >
             <div
-              className="h-full bg-emerald-500 transition-all duration-75"
+              className={`h-full transition-all duration-75 ${
+                effectiveMicOpen ? 'bg-emerald-500' : 'bg-muted-foreground/30'
+              }`}
               style={{ width: `${Math.round(micLevel * 100)}%` }}
             />
           </div>
         </div>
       )}
 
-      <p
-        className={
-          isCompact
-            ? 'text-[11px] text-[#C8C3B9] leading-relaxed'
-            : 'text-xs text-muted-foreground leading-relaxed'
-        }
-      >
-        {statusMessage}
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p
+          className={
+            isCompact
+              ? 'text-[11px] text-[#C8C3B9] leading-relaxed'
+              : 'text-xs text-muted-foreground leading-relaxed'
+          }
+        >
+          {statusMessage}
+        </p>
 
-      {lastCoachTranscript && (
+        {showReconnectAction && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={reconnecting}
+            onClick={() => void handleReconnect()}
+            className="h-7 px-2.5 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-semibold cursor-pointer shrink-0"
+          >
+            <RefreshCw className={`w-3 h-3 mr-1 ${reconnecting ? 'animate-spin' : ''}`} />
+            Reconnecter
+          </Button>
+        )}
+      </div>
+
+      {/* Bidirectional Live Transcript */}
+      {transcript.length > 0 && (
         <div
           className={
             isCompact
-              ? 'rounded-lg bg-[#161513] border border-[#2F2D28] px-2.5 py-2 text-[11px] text-[#FAF8F5]'
-              : 'rounded-xl bg-muted/60 border border-border px-3 py-2 text-xs text-foreground'
+              ? 'rounded-lg bg-[#161513] border border-[#2F2D28] overflow-hidden'
+              : 'rounded-xl bg-muted/50 border border-border overflow-hidden'
           }
         >
-          <span className="font-semibold text-[#FF5218] mr-1.5">Coach :</span>
-          {lastCoachTranscript}
+          <div
+            className={
+              isCompact
+                ? 'flex items-center justify-between px-2.5 py-1.5 border-b border-[#2F2D28]'
+                : 'flex items-center justify-between px-3 py-1.5 border-b border-border'
+            }
+          >
+            <button
+              type="button"
+              onClick={() => setShowTranscript((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <MessageSquareText className="w-3 h-3 text-[#FF5218]" />
+              Transcription en direct ({transcript.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyTranscript()}
+              className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+              title="Copier toute la transcription"
+            >
+              {copiedTranscript ? (
+                <>
+                  <Check className="w-3 h-3 text-emerald-500" />
+                  Copié
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3" />
+                  Copier
+                </>
+              )}
+            </button>
+          </div>
+
+          {showTranscript && (
+            <div
+              ref={transcriptScrollRef}
+              className="max-h-36 overflow-y-auto px-2.5 py-2 space-y-1.5"
+            >
+              {transcript.map((item) => (
+                <div
+                  key={item.id}
+                  className={
+                    isCompact
+                      ? 'text-[11px] leading-relaxed text-[#FAF8F5]'
+                      : 'text-xs leading-relaxed text-foreground'
+                  }
+                >
+                  <span
+                    className={
+                      item.role === 'coach'
+                        ? 'font-semibold text-[#FF5218] mr-1.5'
+                        : 'font-semibold text-emerald-600 dark:text-emerald-400 mr-1.5'
+                    }
+                  >
+                    {item.role === 'coach' ? 'Coach :' : 'Vous :'}
+                  </span>
+                  <span>{item.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {audioSuspended && (
+        <div
+          className={
+            isCompact
+              ? 'rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-2 text-[11px] text-amber-200 flex items-center justify-between gap-2'
+              : 'rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2'
+          }
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <VolumeX className="w-3.5 h-3.5 shrink-0" />
+            Son bloqué par le navigateur.
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              void audioPlayerRef.current?.unlock().then((running) => {
+                if (running) setAudioSuspended(false);
+              });
+            }}
+            className="h-7 px-2.5 rounded-lg bg-[#FF5218] hover:bg-[#E0430F] text-white text-[11px] font-semibold cursor-pointer shrink-0"
+          >
+            <Volume2 className="w-3 h-3 mr-1" />
+            Activer le son
+          </Button>
         </div>
       )}
 
@@ -1027,6 +1892,33 @@ export function LiveSessionPanel({
         </div>
       )}
 
+      {/* Push-to-Talk hold button */}
+      {pttMode && hasMicStream && (
+        <button
+          type="button"
+          onMouseDown={startPttHold}
+          onMouseUp={stopPttHold}
+          onMouseLeave={stopPttHold}
+          onTouchStart={(e) => {
+            e.preventDefault();
+            startPttHold();
+          }}
+          onTouchEnd={stopPttHold}
+          className={`w-full h-9 rounded-xl text-xs font-bold transition-colors select-none cursor-pointer flex items-center justify-center gap-2 ${
+            pttActive
+              ? 'bg-emerald-600 text-white shadow-inner'
+              : isCompact
+                ? 'bg-[#2A2824] border border-[#3B3832] text-[#FAF8F5] hover:bg-[#36332E]'
+                : 'bg-muted border border-border text-foreground hover:bg-accent'
+          }`}
+        >
+          <Mic className={`w-3.5 h-3.5 ${pttActive ? 'animate-pulse' : ''}`} />
+          {pttActive
+            ? 'Parlez maintenant (relâchez pour envoyer)…'
+            : 'Maintenir pour parler (ou barre Espace)'}
+        </button>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <Button
@@ -1041,7 +1933,7 @@ export function LiveSessionPanel({
                 : 'h-8 px-2.5 rounded-lg text-xs cursor-pointer'
             }
           >
-            {micEnabled ? (
+            {effectiveMicOpen ? (
               <>
                 <Mic className="w-3.5 h-3.5 mr-1 text-emerald-500" />
                 Micro
@@ -1058,25 +1950,65 @@ export function LiveSessionPanel({
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => void toggleScreenShare()}
+            onClick={togglePttMode}
+            disabled={!hasMicStream}
+            title="Mode Push-to-Talk (maintenir Espace pour parler)"
             className={
-              isCompact
-                ? 'h-8 px-2.5 rounded-lg bg-[#2A2824] border-[#3B3832] text-[#FAF8F5] hover:bg-[#36332E] text-xs cursor-pointer'
-                : 'h-8 px-2.5 rounded-lg text-xs cursor-pointer'
+              pttMode
+                ? 'h-8 px-2.5 rounded-lg border-[#FF5218]/60 bg-[#FF5218]/15 text-[#FF5218] text-xs cursor-pointer'
+                : isCompact
+                  ? 'h-8 px-2.5 rounded-lg bg-[#2A2824] border-[#3B3832] text-[#FAF8F5] hover:bg-[#36332E] text-xs cursor-pointer'
+                  : 'h-8 px-2.5 rounded-lg text-xs cursor-pointer'
             }
           >
-            {videoMode === 'screen' ? (
-              <>
-                <MonitorOff className="w-3.5 h-3.5 mr-1 text-[#FF5218]" />
-                Arrêter écran
-              </>
+            <Hand className="w-3.5 h-3.5 mr-1" />
+            PTT
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={toggleSpeakerMute}
+            title={speakerMuted ? 'Réactiver le son du coach' : 'Couper le son du coach'}
+            className={
+              isCompact
+                ? 'h-8 px-2 rounded-lg bg-[#2A2824] border-[#3B3832] text-[#FAF8F5] hover:bg-[#36332E] text-xs cursor-pointer'
+                : 'h-8 px-2 rounded-lg text-xs cursor-pointer'
+            }
+          >
+            {speakerMuted ? (
+              <VolumeX className="w-3.5 h-3.5 text-red-500" />
             ) : (
-              <>
-                <Monitor className="w-3.5 h-3.5 mr-1" />
-                Partager le site
-              </>
+              <Volume2 className="w-3.5 h-3.5" />
             )}
           </Button>
+
+          {supportsScreenShare && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void toggleScreenShare()}
+              className={
+                isCompact
+                  ? 'h-8 px-2.5 rounded-lg bg-[#2A2824] border-[#3B3832] text-[#FAF8F5] hover:bg-[#36332E] text-xs cursor-pointer'
+                  : 'h-8 px-2.5 rounded-lg text-xs cursor-pointer'
+              }
+            >
+              {videoMode === 'screen' ? (
+                <>
+                  <MonitorOff className="w-3.5 h-3.5 mr-1 text-[#FF5218]" />
+                  Arrêter écran
+                </>
+              ) : (
+                <>
+                  <Monitor className="w-3.5 h-3.5 mr-1" />
+                  Partager le site
+                </>
+              )}
+            </Button>
+          )}
 
           <Button
             type="button"

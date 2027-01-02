@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { lessonTypeValidator } from './schema';
 import {
+  canAuthAccessUnchk,
   canViewLessonWithAccess,
   evaluateCourseAccess,
   getOptionalAuthUser,
@@ -10,6 +11,15 @@ import {
   requirePermission,
 } from './lib/rbac';
 import { throwAppError } from './lib/errors';
+
+function isValidHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 export const get = query({
   args: { lessonId: v.id('lessons') },
@@ -21,6 +31,9 @@ export const get = query({
     if (!course) return null;
 
     const auth = await getOptionalAuthUser(ctx);
+    if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+      return null;
+    }
     const canSeeUnpublished = Boolean(
       auth && (isAdminRole(auth.role) || course.ownerId === auth.appUser._id)
     );
@@ -107,7 +120,16 @@ export const getMediaFileUrl = query({
   args: { storageId: v.id('_storage') },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'lesson:manage');
+    const auth = await requirePermission(ctx, 'lesson:manage');
+    if (!isAdminRole(auth.role)) {
+      const meta = await ctx.db
+        .query('storedFiles')
+        .withIndex('by_storage_id', (q) => q.eq('storageId', args.storageId))
+        .first();
+      if (!meta || meta.uploadedBy !== auth.appUser._id) {
+        throwAppError('FORBIDDEN', 'Accès refusé à ce fichier média.');
+      }
+    }
     return await ctx.storage.getUrl(args.storageId);
   },
 });
@@ -116,7 +138,16 @@ export const resolveUploadedMediaUrl = mutation({
   args: { storageId: v.id('_storage') },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'lesson:manage');
+    const auth = await requirePermission(ctx, 'lesson:manage');
+    if (!isAdminRole(auth.role)) {
+      const meta = await ctx.db
+        .query('storedFiles')
+        .withIndex('by_storage_id', (q) => q.eq('storageId', args.storageId))
+        .first();
+      if (!meta || meta.uploadedBy !== auth.appUser._id) {
+        throwAppError('FORBIDDEN', 'Accès refusé à ce fichier média.');
+      }
+    }
     return await ctx.storage.getUrl(args.storageId);
   },
 });
@@ -218,6 +249,9 @@ export const create = mutation({
     if (args.videoUrl && !/^https?:\/\//i.test(args.videoUrl) && !args.videoUrl.startsWith('/api/videos/')) {
       throwAppError('VALIDATION_ERROR', 'URL vidéo invalide.');
     }
+    if (args.sandboxUrl?.trim() && !isValidHttpUrl(args.sandboxUrl)) {
+      throwAppError('VALIDATION_ERROR', 'URL sandbox invalide (http:// ou https:// requis).');
+    }
 
     const existing = await ctx.db
       .query('lessons')
@@ -303,6 +337,9 @@ export const update = mutation({
 
     if (args.videoUrl && !/^https?:\/\//i.test(args.videoUrl) && !args.videoUrl.startsWith('/api/videos/')) {
       throwAppError('VALIDATION_ERROR', 'URL vidéo invalide.');
+    }
+    if (args.sandboxUrl?.trim() && !isValidHttpUrl(args.sandboxUrl)) {
+      throwAppError('VALIDATION_ERROR', 'URL sandbox invalide (http:// ou https:// requis).');
     }
 
     await ctx.db.patch(lesson._id, {

@@ -1,5 +1,5 @@
 import type { Chapter, Course, Lesson, QuizQuestion } from '@/lib/core/types';
-import { callAiWithFailover } from './ai-gateway';
+import { callAiWithFailover, type AiUsageReport } from './ai-gateway';
 
 export class GeminiConfigError extends Error {
   status: number;
@@ -77,6 +77,8 @@ export async function generateQuizQuestionsWithAi(params: {
   chapterId?: string;
   count: number;
   focus?: string;
+  maxOutputTokens?: number;
+  onUsage?: (usage: AiUsageReport) => void;
 }): Promise<{ questions: QuizQuestion[]; chapterTitle?: string }> {
   const safeCount = Math.min(8, Math.max(1, Math.round(params.count) || 3));
   const { targetChapter, contextText } = buildCourseQuizContext(params.course, params.chapterId);
@@ -135,6 +137,8 @@ export async function generateQuizQuestionsWithAi(params: {
     systemInstruction,
     userPrompt,
     jsonSchema: schema,
+    maxOutputTokens: params.maxOutputTokens,
+    onUsage: params.onUsage,
   });
 
   if (!rawText) {
@@ -205,6 +209,8 @@ export async function generateQuizHintWithAi(params: {
   course: Course;
   chapterId?: string;
   question: QuizQuestion;
+  maxOutputTokens?: number;
+  onUsage?: (usage: AiUsageReport) => void;
 }): Promise<string> {
   const { contextText } = buildCourseQuizContext(params.course, params.chapterId);
 
@@ -230,7 +236,12 @@ export async function generateQuizHintWithAi(params: {
     'Rappelle simplement le principe clé ou la leçon du chapitre concerné.',
   ].join('\n');
 
-  const hint = await callAiWithFailover({ systemInstruction, userPrompt });
+  const hint = await callAiWithFailover({
+    systemInstruction,
+    userPrompt,
+    maxOutputTokens: params.maxOutputTokens,
+    onUsage: params.onUsage,
+  });
   if (!hint) {
     throw new Error("Impossible d'obtenir un indice pour le moment.");
   }
@@ -243,6 +254,8 @@ export async function generateQuizCorrectionWithAi(params: {
   question: QuizQuestion;
   selectedChoiceIds: string[];
   isCorrect: boolean;
+  maxOutputTokens?: number;
+  onUsage?: (usage: AiUsageReport) => void;
 }): Promise<{ explanation: string; lessonToReview?: { title: string; href: string } }> {
   const { targetChapter, contextText } = buildCourseQuizContext(params.course, params.chapterId);
 
@@ -290,7 +303,12 @@ export async function generateQuizCorrectionWithAi(params: {
     'Si l’apprenant a juste, confirme son raisonnement et ajoute un réflexe pratique issu du cours.',
   ].join('\n');
 
-  const explanation = await callAiWithFailover({ systemInstruction, userPrompt });
+  const explanation = await callAiWithFailover({
+    systemInstruction,
+    userPrompt,
+    maxOutputTokens: params.maxOutputTokens,
+    onUsage: params.onUsage,
+  });
   if (!explanation) {
     throw new Error("Impossible de générer la correction personnalisée.");
   }
@@ -309,10 +327,13 @@ export async function generateQuizCorrectionWithAi(params: {
 
 export async function generateExerciseHintWithAi(params: {
   course: Course;
+  chapterId?: string;
   chapterTitle: string;
   lesson: Lesson;
   action: 'hint' | 'explain';
   learnerAttempt?: string;
+  maxOutputTokens?: number;
+  onUsage?: (usage: AiUsageReport) => void;
 }): Promise<string> {
   const exercise = params.lesson.exercise;
   if (!exercise) {
@@ -342,7 +363,12 @@ export async function generateExerciseHintWithAi(params: {
     .filter(Boolean)
     .join('\n');
 
-  const text = await callAiWithFailover({ systemInstruction, userPrompt });
+  const text = await callAiWithFailover({
+    systemInstruction,
+    userPrompt,
+    maxOutputTokens: params.maxOutputTokens,
+    onUsage: params.onUsage,
+  });
   if (!text) {
     throw new Error("Réponse IA indisponible pour cet exercice.");
   }

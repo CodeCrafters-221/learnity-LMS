@@ -186,7 +186,11 @@ function runLiveSchedulerTests() {
     assert.equal(s2.ok, true);
     if (s2.ok) {
       assert.equal(s2.session.maxDurationSec, 240);
-      // Consume remaining 240s
+      // Periodic heartbeats keep the Live 1 lease alive until the remaining 240s are consumed
+      for (const offset of [60, 120, 180]) {
+        const hb = scheduler.heartbeatLive1('user_quota', s2.session.sessionId, baseTime + (310 + offset) * 1000);
+        assert.equal(hb.ok, true);
+      }
       const hbEnd = scheduler.heartbeatLive1('user_quota', s2.session.sessionId, baseTime + 550_000);
       assert.equal(hbEnd.ok, false);
     }
@@ -204,6 +208,141 @@ function runLiveSchedulerTests() {
     if (s4.status === 'granted') {
       assert.equal(s4.dailyQuota.remainingSec, 540);
     }
+  }
+
+  // 7. C2: Ghost Live 1 session (crash without /release) is capped at leaseExpiresAt (+75s), not full 540s
+  {
+    const scheduler = new InMemoryLiveScheduler({
+      maxConcurrentSessions: 1,
+      maxDurationSec: 540,
+      dailyQuotaSec: 540,
+      heartbeatGraceSec: 75,
+      queueEntryTtlSec: 45,
+    });
+
+    const s1 = scheduler.startLive1Session('user_crash', 'fr', baseTime);
+    assert.equal(s1.ok, true);
+    if (s1.ok) {
+      assert.equal(s1.session.leaseExpiresAt, baseTime + 75_000);
+      // One heartbeat at +30s extends leaseExpiresAt to +105s
+      const hb = scheduler.heartbeatLive1('user_crash', s1.session.sessionId, baseTime + 30_000);
+      assert.equal(hb.ok, true);
+      if (hb.ok) {
+        assert.equal(hb.leaseExpiresAt, baseTime + 105_000);
+      }
+      // App crashes at +30s; cleanup runs 10 minutes later (+600s)
+      scheduler.cleanupAndPromote(baseTime + 600_000);
+      const quotaAfter = scheduler.getDailyQuota('user_crash', baseTime + 600_000);
+      // Billed only up to leaseExpiresAt (+105s), NOT full 540s!
+      assert.equal(quotaAfter.usedSec, 105);
+      assert.equal(quotaAfter.remainingSec, 435);
+      assert.equal(scheduler.getStats(baseTime + 600_000).activeLive1Sessions, 0);
+    }
+  }
+
+  // 8. Uniqueness: 1 active session max per userId across Duplex + Live 1 (starting one evicts the other with billing)
+  {
+    const scheduler = new InMemoryLiveScheduler({
+      maxConcurrentSessions: 1,
+      maxDurationSec: 540,
+      dailyQuotaSec: 540,
+      heartbeatGraceSec: 75,
+      queueEntryTtlSec: 45,
+    });
+
+    const live1 = scheduler.startLive1Session('user_u', 'fr', baseTime);
+    assert.equal(live1.ok, true);
+    assert.equal(scheduler.getStats(baseTime).activeLive1Sessions, 1);
+
+    // At +20s, same user starts Duplex -> Live 1 is evicted & billed 20s
+    const duplex = scheduler.requestSlot('user_u', 'en', baseTime + 20_000);
+    assert.equal(duplex.status, 'granted');
+    assert.equal(scheduler.getStats(baseTime + 20_000).activeLive1Sessions, 0);
+    assert.equal(scheduler.getStats(baseTime + 20_000).activeLeases, 1);
+    assert.equal(scheduler.getDailyQuota('user_u', baseTime + 20_000).usedSec, 20);
+
+    // Another user queues for Duplex
+    const qB = scheduler.requestSlot('user_b', 'en', baseTime + 25_000);
+    assert.equal(qB.status, 'queued');
+
+    // At +50s, user_u switches back to Live 1 -> Duplex is evicted & billed 30s (total 50s), and user_b is promoted!
+    const live1Again = scheduler.startLive1Session('user_u', 'fr', baseTime + 50_000);
+    assert.equal(live1Again.ok, true);
+    assert.equal(scheduler.getDailyQuota('user_u', baseTime + 50_000).usedSec, 50);
+    assert.equal(scheduler.getStats(baseTime + 50_000).activeLive1Sessions, 1);
+    const pollB = scheduler.pollQueue('user_b', undefined, baseTime + 51_000);
+    assert.equal(pollB.status, 'granted');
+  }
+
+  // 9. C5: Promoted Duplex lease bills 0s if unclaimed & only starts billing at claimedAt
+  {
+    const scheduler = new InMemoryLiveScheduler({
+      maxConcurrentSessions: 1,
+      maxDurationSec: 540,
+      dailyQuotaSec: 540,
+      heartbeatGraceSec: 75,
+      queueEntryTtlSec: 45,
+    });
+
+    const sA = scheduler.requestSlot('user_a', 'en', baseTime);
+    const qB = scheduler.requestSlot('user_b', 'en', baseTime + 1_000);
+    assert.equal(sA.status, 'granted');
+    assert.equal(qB.status, 'queued');
+
+    // User A releases at +20s -> User B is promoted (unclaimed)
+    if (sA.status === 'granted') {
+      scheduler.release('user_a', { sessionId: sA.lease.sessionId }, baseTime + 20_000);
+    }
+
+    // Case A: User B never claims -> promoted lease expires after 45s (+65s) with 0s billed!
+    scheduler.cleanupAndPromote(baseTime + 70_000);
+    assert.equal(scheduler.getDailyQuota('user_b', baseTime + 70_000).usedSec, 0);
+    assert.equal(scheduler.getStats(baseTime + 70_000).activeLeases, 0);
+
+    // Case B: User A takes slot, User C queues, A releases at +100s -> C promoted at +100s, claims at +130s
+    const sA2 = scheduler.requestSlot('user_a', 'en', baseTime + 80_000);
+    const qC = scheduler.requestSlot('user_c', 'en', baseTime + 85_000);
+    assert.equal(sA2.status, 'granted');
+    assert.equal(qC.status, 'queued');
+    if (sA2.status === 'granted') {
+      scheduler.release('user_a', { sessionId: sA2.lease.sessionId }, baseTime + 100_000);
+    }
+    // User C claims 30s later (+130s) -> 0s billed for the 30s unclaimed wait
+    const claimedC = scheduler.pollQueue('user_c', undefined, baseTime + 130_000);
+    assert.equal(claimedC.status, 'granted');
+    assert.equal(scheduler.getDailyQuota('user_c', baseTime + 130_000).usedSec, 0);
+    if (claimedC.status === 'granted') {
+      assert.equal(claimedC.lease.claimedAt, baseTime + 130_000);
+      // User C releases 20s after claiming (+150s) -> billed exactly 20s
+      const relC = scheduler.release('user_c', { sessionId: claimedC.lease.sessionId }, baseTime + 150_000);
+      assert.equal(relC.dailyQuota.usedSec, 20);
+    }
+  }
+
+  // 10. Global concurrency cap on Live 1 sessions
+  {
+    const scheduler = new InMemoryLiveScheduler({
+      maxConcurrentSessions: 1,
+      maxConcurrentLive1Sessions: 2,
+      maxDurationSec: 540,
+      dailyQuotaSec: 540,
+      heartbeatGraceSec: 75,
+      queueEntryTtlSec: 45,
+    });
+
+    const u1 = scheduler.startLive1Session('l1_u1', 'fr', baseTime);
+    const u2 = scheduler.startLive1Session('l1_u2', 'fr', baseTime + 1_000);
+    const u3 = scheduler.startLive1Session('l1_u3', 'fr', baseTime + 2_000);
+    assert.equal(u1.ok, true);
+    assert.equal(u2.ok, true);
+    assert.equal(u3.ok, false);
+    if (!u3.ok) {
+      assert.equal(u3.code, 'CONCURRENCY_LIMIT');
+    }
+
+    // After l1_u1's lease expires (+76s without heartbeat), l1_u3 can start
+    const u3Retry = scheduler.startLive1Session('l1_u3', 'fr', baseTime + 76_000);
+    assert.equal(u3Retry.ok, true);
   }
 
   console.log('✅ All Gemini Live Duplex scheduler tests passed.');

@@ -1,11 +1,12 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { CheckCircle2, Loader2, MessageCircle } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/BrandLogo';
+import { UnchkAccessGate } from '@/components/renforcement/UnchkAccessGate';
 import { useAppState } from '@/components/providers/AppProvider';
 import {
   formatFcfa,
@@ -13,13 +14,13 @@ import {
   getPlanDiscountPercent,
   resolvePlans,
 } from '@/lib/core/plans';
+import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk, isReinforcementPlan } from '@/lib/core/unchk-access';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-
-const RENFO_PLAN_IDS = new Set(['renfo_monthly', 'renfo_annual', 'premium_renfo']);
 
 function PaiementContent() {
   const searchParams = useSearchParams();
@@ -46,10 +47,23 @@ function PaiementInner({
   courseParam: string | null;
   fromParam: string | null;
 }) {
+  const router = useRouter();
   const { state, setStateDirect } = useAppState();
+  const user = state?.user;
+  const showUnchk = canAccessUnchk(user);
 
+  useEffect(() => {
+    if (user && !isStaffRole(user.role) && user.onboardingCompleted === false) {
+      router.replace('/onboarding');
+    }
+  }, [user, router]);
+
+  const allPlans = resolvePlans(state?.plans);
+  const requestedPlan = planParam
+    ? (allPlans.find((p) => p.id === planParam) ?? { id: planParam })
+    : null;
   const isFromRenfo =
-    fromParam === 'renforcement' || RENFO_PLAN_IDS.has(planParam ?? '');
+    fromParam === 'renforcement' || isReinforcementPlan(requestedPlan);
 
   const [universe, setUniverse] = useState<'premium' | 'renforcement'>(
     isFromRenfo ? 'renforcement' : 'premium'
@@ -63,7 +77,8 @@ function PaiementInner({
   );
   const [errorMsg, setErrorMsg] = useState('');
 
-  const plans = resolvePlans(state?.plans);
+  const plans = allPlans.filter((p) => showUnchk || !isReinforcementPlan(p));
+  const effectiveUniverse: 'premium' | 'renforcement' = showUnchk ? universe : 'premium';
   const lifetimeCourse = courseParam
     ? (state?.courses.find((c) => c.id === courseParam) ?? null)
     : null;
@@ -73,9 +88,9 @@ function PaiementInner({
       (lifetimeCourse.isAvailable === false || lifetimeCourse.status !== 'Publié')
   );
 
-  const visiblePlans = getPayablePlans(plans, universe);
+  const visiblePlans = getPayablePlans(plans, effectiveUniverse);
   const defaultSelectedId =
-    universe === 'premium'
+    effectiveUniverse === 'premium'
       ? (visiblePlans.find((p) => p.id === 'premium_annual')?.id ?? visiblePlans[0]?.id ?? '')
       : (visiblePlans.find((p) => p.id === 'renfo_annual')?.id ?? visiblePlans[0]?.id ?? '');
   const effectiveSelectedId = visiblePlans.some((p) => p.id === selectedPlanId)
@@ -156,6 +171,22 @@ function PaiementInner({
     );
   }
 
+  if (!lifetimeCourse && isFromRenfo && !showUnchk) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col">
+        <header className="max-w-[1040px] w-full mx-auto px-4 sm:px-6 h-20 flex items-center justify-between">
+          <BrandLogo />
+        </header>
+        <main className="flex-1">
+          <UnchkAccessGate
+            user={state.user}
+            callbackURL={`/paiement${planParam ? `?plan=${encodeURIComponent(planParam)}` : ''}`}
+          />
+        </main>
+      </div>
+    );
+  }
+
   if (courseMissing) {
     return (
       <div className="min-h-screen bg-background flex flex-col">
@@ -200,9 +231,9 @@ function PaiementInner({
       </header>
 
       <main className="flex-1 max-w-[1040px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
-        {!lifetimeCourse && checkoutStep === 'form' && (
+        {!lifetimeCourse && showUnchk && checkoutStep === 'form' && (
           <Tabs
-            value={universe}
+            value={effectiveUniverse}
             onValueChange={(value) => {
               if (value === 'premium' || value === 'renforcement') {
                 handleUniverseSwitch(value);

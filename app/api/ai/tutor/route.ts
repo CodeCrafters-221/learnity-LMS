@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAccess } from '@/lib/core/access';
+import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import {
   buildAiQuotaSummary,
-  checkAiQuotaAllowance,
   estimateTokens,
 } from '@/lib/core/ai-quota';
 import type { AiConversation, AiPreferences, AiTutorMode } from '@/lib/core/ai-types';
+import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
+import type { AiUsageReport } from '@/lib/server/ai-gateway';
+import { acquireAiQuotaLease } from '@/lib/server/ai-quota-guard';
 import { runAiTutorTurn, streamAiTutorTurn } from '@/lib/server/gemini-ai';
 import { GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
@@ -15,6 +19,7 @@ import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import {
   hydrateUserAiAndLabStateFromConvex,
   hydrateUserAiQuotaFromConvex,
+  hydrateUserSubscriptionsFromConvex,
   syncAiConversationArchiveToConvex,
   syncAiPreferencesToConvex,
   syncAiQuotaUsageToConvex,
@@ -45,14 +50,17 @@ export async function GET() {
     return NextResponse.json({ error: 'Authentification requise.' }, { status: 401 });
   }
 
-  await hydrateUserAiAndLabStateFromConvex(store, actor);
+  await Promise.all([
+    hydrateUserAiAndLabStateFromConvex(store, actor),
+    hydrateUserSubscriptionsFromConvex(store, actor),
+    hydrateUserAiQuotaFromConvex(store, actor),
+  ]);
 
   const conversations = store.aiConversations
     .filter((c) => c.userId === actor.id && !c.archived)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
   const preferences = getOrDefaultPreferences(actor.id, store.aiPreferences);
-  await hydrateUserAiQuotaFromConvex(store, actor);
   const quota = buildAiQuotaSummary({
     user: actor,
     entitlements: store.entitlements,
@@ -168,10 +176,24 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === 'create_conversation') {
+    const allowUnchk = canAccessUnchk(actor);
+    await Promise.all([
+      hydrateStoreCoursesFromConvex(store, {
+        isStaff: isStaffRole(actor.role),
+        canAccessUnchk: allowUnchk,
+      }),
+      hydrateUserSubscriptionsFromConvex(store, actor),
+    ]);
+
     const courseId = typeof body.courseId === 'string' ? body.courseId.trim() : undefined;
     const lessonId = typeof body.lessonId === 'string' ? body.lessonId.trim() : undefined;
-    const allCourses = [...store.courses, ...store.renforcementCourses];
+    const allCourses = allowUnchk
+      ? [...store.courses, ...store.renforcementCourses]
+      : [...store.courses];
     const course = courseId ? allCourses.find((c) => c.id === courseId) : undefined;
+    if (courseId && !course) {
+      return NextResponse.json({ error: 'Formation introuvable.' }, { status: 404 });
+    }
     const lesson =
       course && lessonId
         ? course.chapters.flatMap((ch) => ch.lessons).find((l) => l.id === lessonId)
@@ -254,26 +276,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Veuillez saisir une question pour le Tuteur IA.' }, { status: 400 });
   }
 
-  await hydrateUserAiQuotaFromConvex(store, actor);
-  const quota = buildAiQuotaSummary({
-    user: actor,
-    entitlements: store.entitlements,
-    usageEntries: store.aiUsageQuotas,
-  });
-  const allowance = checkAiQuotaAllowance({
-    summary: quota,
-    promptChars: message.length,
-  });
-  if (!allowance.allowed) {
-    return NextResponse.json(
-      { error: allowance.reason, code: allowance.code, quota },
-      { status: allowance.status }
-    );
-  }
+  const allowUnchk = canAccessUnchk(actor);
+  await Promise.all([
+    hydrateStoreCoursesFromConvex(store, {
+      isStaff: isStaffRole(actor.role),
+      canAccessUnchk: allowUnchk,
+    }),
+    hydrateUserSubscriptionsFromConvex(store, actor),
+    hydrateUserAiQuotaFromConvex(store, actor),
+  ]);
 
   const conversationId =
     typeof body.conversationId === 'string' ? body.conversationId.trim() : '';
-  let conv = conversationId
+  const conv = conversationId
     ? store.aiConversations.find((c) => c.id === conversationId)
     : undefined;
 
@@ -293,8 +308,13 @@ export async function POST(req: NextRequest) {
       ? body.lessonId.trim()
       : conv?.lessonId;
 
-  const allCourses = [...store.courses, ...store.renforcementCourses];
+  const allCourses = allowUnchk
+    ? [...store.courses, ...store.renforcementCourses]
+    : [...store.courses];
   const course = courseId ? allCourses.find((c) => c.id === courseId) : undefined;
+  if (courseId && !course) {
+    return NextResponse.json({ error: 'Formation introuvable.' }, { status: 404 });
+  }
   const lesson =
     course && lessonId
       ? course.chapters.flatMap((ch) => ch.lessons).find((l) => l.id === lessonId)
@@ -316,6 +336,18 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  const quotaAcquire = await acquireAiQuotaLease({
+    store,
+    user: actor,
+    feature: 'tutor',
+    promptChars: message.length,
+    estimatedInputTokens: estimateTokens(message) + 350,
+  });
+  if (!quotaAcquire.ok) {
+    return quotaAcquire.response;
+  }
+  const lease = quotaAcquire.lease;
+
   const mode: AiTutorMode =
     body.mode === 'simplify' ||
     body.mode === 'example' ||
@@ -327,7 +359,7 @@ export async function POST(req: NextRequest) {
   const preferences = getOrDefaultPreferences(actor.id, store.aiPreferences);
   const wantStream = body.stream === true;
 
-  const persistTutorTurn = async (reply: string) => {
+  const persistTutorTurn = async (reply: string, usage?: AiUsageReport | null) => {
     const nowIso = new Date().toISOString();
     let targetConv = conv;
     if (!targetConv) {
@@ -353,8 +385,8 @@ export async function POST(req: NextRequest) {
       store.aiConversations.unshift(targetConv);
     }
 
-    const userTokens = estimateTokens(message);
-    const assistantTokens = estimateTokens(reply);
+    const userTokens = usage?.inputTokens ?? estimateTokens(message);
+    const assistantTokens = usage?.outputTokens ?? estimateTokens(reply);
 
     targetConv.mode = mode;
     targetConv.updatedAt = nowIso;
@@ -379,8 +411,13 @@ export async function POST(req: NextRequest) {
       }
     );
 
-    await Promise.all([
-      syncAiQuotaUsageToConvex(store, actor, userTokens + assistantTokens),
+    const [updatedQuota] = await Promise.all([
+      lease.reconcile({
+        usage,
+        fallbackInputTokens: estimateTokens(message) + 250,
+        fallbackOutputTokens: estimateTokens(reply),
+        status: 'ok',
+      }),
       syncAiTurnToConvex({
         legacyConvId: targetConv.id,
         module: 'aiTutor',
@@ -396,11 +433,7 @@ export async function POST(req: NextRequest) {
     return {
       conversation: targetConv,
       reply,
-      quota: buildAiQuotaSummary({
-        user: actor,
-        entitlements: store.entitlements,
-        usageEntries: store.aiUsageQuotas,
-      }),
+      quota: updatedQuota,
       state: serializeClientState(store, actor),
     };
   };
@@ -410,9 +443,15 @@ export async function POST(req: NextRequest) {
     const sseStream = new ReadableStream({
       async start(controller) {
         const send = (payload: Record<string, unknown>) => {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+          try {
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+          } catch {
+            // stream closed by client
+          }
         };
         let fullReply = '';
+        let capturedUsage: AiUsageReport | null = null;
+        let reconciled = false;
         try {
           for await (const chunk of streamAiTutorTurn({
             message,
@@ -422,6 +461,10 @@ export async function POST(req: NextRequest) {
             course,
             lesson,
             abortSignal: req.signal,
+            maxOutputTokens: lease.maxOutputTokens,
+            onUsage: (u) => {
+              capturedUsage = u;
+            },
           })) {
             if (!chunk) continue;
             fullReply += chunk;
@@ -430,18 +473,41 @@ export async function POST(req: NextRequest) {
 
           const trimmed = fullReply.trim();
           if (!trimmed) {
+            await lease.release();
+            reconciled = true;
             send({ type: 'error', error: 'Réponse vide reçue depuis le Tuteur IA.' });
           } else {
-            const payload = await persistTutorTurn(trimmed);
+            const payload = await persistTutorTurn(trimmed, capturedUsage);
+            reconciled = true;
             send({ type: 'done', ...payload });
           }
         } catch (err) {
-          send({
-            type: 'error',
-            error: err instanceof Error ? err.message : 'Erreur du Tuteur IA.',
-          });
+          if (!req.signal.aborted) {
+            send({
+              type: 'error',
+              error: err instanceof Error ? err.message : 'Erreur du Tuteur IA.',
+            });
+          }
         } finally {
-          controller.close();
+          // Always reconcile partial output on client abort so users cannot bypass quotas by aborting streams.
+          if (!reconciled) {
+            if (fullReply.trim().length > 0) {
+              await lease.reconcile({
+                usage: capturedUsage,
+                fallbackInputTokens: estimateTokens(message) + 250,
+                fallbackOutputTokens: estimateTokens(fullReply),
+                status: req.signal.aborted ? 'aborted' : 'error',
+              });
+              await saveStoreAsync(store).catch(() => undefined);
+            } else {
+              await lease.release();
+            }
+          }
+          try {
+            controller.close();
+          } catch {
+            // already closed
+          }
         }
       },
     });
@@ -451,11 +517,13 @@ export async function POST(req: NextRequest) {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
         Connection: 'keep-alive',
+        ...lease.rateLimitHeaders,
       },
     });
   }
 
   try {
+    let capturedUsage: AiUsageReport | null = null;
     const { reply } = await runAiTutorTurn({
       message,
       mode,
@@ -463,11 +531,16 @@ export async function POST(req: NextRequest) {
       history: conv?.messages ?? [],
       course,
       lesson,
+      maxOutputTokens: lease.maxOutputTokens,
+      onUsage: (u) => {
+        capturedUsage = u;
+      },
     });
 
-    const payload = await persistTutorTurn(reply);
-    return NextResponse.json(payload);
+    const payload = await persistTutorTurn(reply, capturedUsage);
+    return NextResponse.json(payload, { headers: lease.rateLimitHeaders });
   } catch (err) {
+    await lease.release();
     if (err instanceof GeminiConfigError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

@@ -1,6 +1,11 @@
 import { v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
-import { getOptionalAuthUser, requireAuthUser, requirePermission } from './lib/rbac';
+import {
+  canAuthAccessUnchk,
+  getOptionalAuthUser,
+  requireAuthUser,
+  requirePermission,
+} from './lib/rbac';
 
 export const getMyAnalysis = query({
   args: {},
@@ -38,10 +43,14 @@ export const computeAndStoreMyAnalysis = mutation({
       .withIndex('by_user', (q) => q.eq('userId', user._id))
       .collect();
 
-    const publishedCourses = await ctx.db
+    const allowUnchk = canAuthAccessUnchk(auth);
+    const allPublishedCourses = await ctx.db
       .query('courses')
       .withIndex('by_status', (q) => q.eq('status', 'Publié'))
       .collect();
+    const publishedCourses = allowUnchk
+      ? allPublishedCourses
+      : allPublishedCourses.filter((c) => c.kind !== 'reinforcement');
 
     let totalPublishedLessons = 0;
     const masteredSkills = new Set<string>();
@@ -81,7 +90,9 @@ export const computeAndStoreMyAnalysis = mutation({
     for (const attempt of quizAttempts) {
       if (attempt.passed && attempt.scorePercent >= 75) {
         const course = await ctx.db.get(attempt.courseId);
-        if (course) masteredSkills.add(course.technology);
+        if (course && (allowUnchk || course.kind !== 'reinforcement')) {
+          masteredSkills.add(course.technology);
+        }
       }
     }
 
@@ -98,6 +109,7 @@ export const computeAndStoreMyAnalysis = mutation({
     for (const failed of failedQuizzes.slice(0, 4)) {
       const course = await ctx.db.get(failed.courseId);
       if (!course) continue;
+      if (course.kind === 'reinforcement' && !allowUnchk) continue;
       const lessons = await ctx.db
         .query('lessons')
         .withIndex('by_course', (q) => q.eq('courseId', course._id))
@@ -223,21 +235,29 @@ export const listAtRiskStudentsForStaff = query({
   args: {},
   handler: async (ctx) => {
     await requirePermission(ctx, 'user:read_all', 'Accès réservé à l’équipe pédagogique.');
-    const analyses = await ctx.db.query('aiStudentAnalyses').collect();
-    const atRisk = analyses.filter((a) => a.dropoutRiskLevel !== 'low');
-    const results = [];
-    for (const item of atRisk) {
-      const u = await ctx.db.get(item.userId);
-      results.push({
-        analysisId: item._id,
-        userId: item.userId,
-        userName: u?.name ?? 'Apprenant',
-        dropoutRiskLevel: item.dropoutRiskLevel,
-        dropoutRiskScore: item.dropoutRiskScore,
-        dropoutSignals: item.dropoutSignals,
-        computedAt: item.computedAt,
-      });
-    }
+    const [highRisk, mediumRisk] = await Promise.all([
+      ctx.db
+        .query('aiStudentAnalyses')
+        .withIndex('by_risk', (q) => q.eq('dropoutRiskLevel', 'high'))
+        .take(200),
+      ctx.db
+        .query('aiStudentAnalyses')
+        .withIndex('by_risk', (q) => q.eq('dropoutRiskLevel', 'medium'))
+        .take(200),
+    ]);
+    const atRisk = [...highRisk, ...mediumRisk];
+    const users = await Promise.all(
+      atRisk.map((item) => ctx.db.get('users', item.userId))
+    );
+    const results = atRisk.map((item, idx) => ({
+      analysisId: item._id,
+      userId: item.userId,
+      userName: users[idx]?.name ?? 'Apprenant',
+      dropoutRiskLevel: item.dropoutRiskLevel,
+      dropoutRiskScore: item.dropoutRiskScore,
+      dropoutSignals: item.dropoutSignals,
+      computedAt: item.computedAt,
+    }));
     return results.sort((a, b) => b.dropoutRiskScore - a.dropoutRiskScore);
   },
 });

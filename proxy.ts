@@ -6,7 +6,6 @@ import { verifySignedValue } from '@/lib/server/security';
 
 const PUBLIC_PATHS = [
   '/',
-  '/admin',
   '/connexion',
   '/inscription',
   '/mot-de-passe',
@@ -20,6 +19,7 @@ const PUBLIC_PATHS = [
   '/premium',
   '/projets',
   '/verifier',
+  '/u',
   '/blog',
   '/a-propos',
   '/contact',
@@ -37,6 +37,8 @@ const PUBLIC_PATHS = [
 ];
 
 function isPublicPath(pathname: string): boolean {
+  // Allow only the exact /admin login/bootstrap entry page; protect all /admin/* sub-routes.
+  if (pathname === '/admin') return true;
   return PUBLIC_PATHS.some((p) =>
     pathname === p || pathname.startsWith(p + '/') || pathname.startsWith(p + '?')
   );

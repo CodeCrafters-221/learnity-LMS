@@ -21,7 +21,7 @@ const sampleUser: User = {
   id: 'u1',
   name: 'Aminata Diallo',
   initials: 'AD',
-  email: 'aminata@exemple.com',
+  email: 'aminata.diallo@unchk.edu.sn',
   emailVerified: true,
   role: 'learner',
   goal: 'Devenir développeur front-end',

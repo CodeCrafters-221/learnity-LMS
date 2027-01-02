@@ -14,7 +14,9 @@ interface Props {
 
 export default async function CourseOpenGraphImage({ params }: Props) {
   const { slug } = await params;
-  const course = await getCourseSeoData(slug);
+  const rawCourse = await getCourseSeoData(slug);
+  const course =
+    rawCourse && rawCourse.kind !== 'reinforcement' ? rawCourse : null;
 
   const title = course?.title ?? 'Formation Tech sur Learnity';
   const subtitle =

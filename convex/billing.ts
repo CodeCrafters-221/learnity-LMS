@@ -124,72 +124,64 @@ export const adminStudentOverview = query({
     await requirePermission(ctx, 'payment:read_all');
     const maxUsers = Math.min(Math.max(args.limit ?? 100, 1), 500);
 
-    const [users, subs, payments] = await Promise.all([
-      ctx.db.query('users').take(maxUsers),
-      ctx.db.query('subscriptions').collect(),
-      ctx.db.query('payments').collect(),
-    ]);
+    const users = await ctx.db.query('users').take(maxUsers);
 
-    const subsByUser = new Map<string, typeof subs>();
-    for (const s of subs) {
-      const list = subsByUser.get(s.userId) ?? [];
-      list.push(s);
-      subsByUser.set(s.userId, list);
-    }
+    return await Promise.all(
+      users.map(async (u) => {
+        const [uSubs, uPayments] = await Promise.all([
+          ctx.db
+            .query('subscriptions')
+            .withIndex('by_user', (q) => q.eq('userId', u._id))
+            .collect(),
+          ctx.db
+            .query('payments')
+            .withIndex('by_user', (q) => q.eq('userId', u._id))
+            .collect(),
+        ]);
 
-    const paymentsByUser = new Map<string, typeof payments>();
-    for (const p of payments) {
-      const list = paymentsByUser.get(p.userId) ?? [];
-      list.push(p);
-      paymentsByUser.set(p.userId, list);
-    }
+        const activePlans = uSubs
+          .filter((s) => s.scope !== 'course' && (s.status === 'active' || s.status === 'grace'))
+          .map((s) => {
+            const plan = findPlanById(s.planId);
+            return {
+              subscriptionId: s._id,
+              scope: s.scope,
+              planId: s.planId,
+              planName: plan?.name ?? s.scope,
+              status: s.status,
+              endsAt: s.endsAt,
+            };
+          });
 
-    return users.map((u) => {
-      const uSubs = subsByUser.get(u._id) ?? [];
-      const uPayments = paymentsByUser.get(u._id) ?? [];
+        const lifetimeCourseCount = uSubs.filter(
+          (s) => s.scope === 'course' && s.status !== 'revoked'
+        ).length;
 
-      const activePlans = uSubs
-        .filter((s) => s.scope !== 'course' && (s.status === 'active' || s.status === 'grace'))
-        .map((s) => {
-          const plan = findPlanById(s.planId);
-          return {
-            subscriptionId: s._id,
-            scope: s.scope,
-            planId: s.planId,
-            planName: plan?.name ?? s.scope,
-            status: s.status,
-            endsAt: s.endsAt,
-          };
-        });
+        const totalPaidFcfa = uPayments
+          .filter((p) => p.status === 'paid')
+          .reduce((sum, p) => sum + (p.receivedAmountFcfa ?? p.amountFcfa), 0);
 
-      const lifetimeCourseCount = uSubs.filter(
-        (s) => s.scope === 'course' && s.status !== 'revoked'
-      ).length;
+        const pendingCount = uPayments.filter((p) => p.status === 'pending').length;
+        const lastPayment = uPayments
+          .sort((a, b) => b.createdAt - a.createdAt)
+          .find((p) => p.status === 'paid');
 
-      const totalPaidFcfa = uPayments
-        .filter((p) => p.status === 'paid')
-        .reduce((sum, p) => sum + (p.receivedAmountFcfa ?? p.amountFcfa), 0);
-
-      const pendingCount = uPayments.filter((p) => p.status === 'pending').length;
-      const lastPayment = uPayments
-        .sort((a, b) => b.createdAt - a.createdAt)
-        .find((p) => p.status === 'paid');
-
-      return {
-        userId: u._id,
-        name: u.name,
-        email: u.email,
-        activePlans,
-        lifetimeCourseCount,
-        totalPaidFcfa,
-        pendingCount,
-        lastPaidLabel: lastPayment?.label ?? null,
-        lastPaidAmountFcfa: lastPayment
-          ? (lastPayment.receivedAmountFcfa ?? lastPayment.amountFcfa)
-          : null,
-        lastPaidAt: lastPayment ? (lastPayment.verifiedAt ?? lastPayment.updatedAt) : null,
-      };
-    });
+        return {
+          userId: u._id,
+          name: u.name,
+          email: u.email,
+          activePlans,
+          lifetimeCourseCount,
+          totalPaidFcfa,
+          pendingCount,
+          lastPaidLabel: lastPayment?.label ?? null,
+          lastPaidAmountFcfa: lastPayment
+            ? (lastPayment.receivedAmountFcfa ?? lastPayment.amountFcfa)
+            : null,
+          lastPaidAt: lastPayment ? (lastPayment.verifiedAt ?? lastPayment.updatedAt) : null,
+        };
+      })
+    );
   },
 });
 

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { downloadCertificatePdf } from '@/lib/client/certificate-pdf';
 import { isConvexConfigured } from '@/lib/convex/config';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 
 type DisplayCertificate = {
   id: string;
@@ -33,6 +34,7 @@ function CertificatesPageContent({
   onIssueConvex?: (courseId: string) => Promise<void>;
 }) {
   const { state } = useAppState();
+  const showUnchk = canAccessUnchk(state?.user);
   const [requestingCourseId, setRequestingCourseId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
@@ -128,7 +130,11 @@ function CertificatesPageContent({
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-foreground">
             <Award className="w-3.5 h-3.5" />
-            <span>CERTIFICATION OFFICIELLE UNCHK · LEARNITY</span>
+            <span>
+              {showUnchk
+                ? 'CERTIFICATION OFFICIELLE UNCHK · LEARNITY'
+                : 'CERTIFICATION OFFICIELLE LEARNITY'}
+            </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
             Mes Certificats de Réussite

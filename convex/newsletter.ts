@@ -34,6 +34,10 @@ function maskEmail(email: string): string {
   return `${local.slice(0, 2)}***@${domain}`;
 }
 
+const NEWSLETTER_BURST_WINDOW_MS = 60_000;
+const NEWSLETTER_BURST_MAX = 25;
+const RESUBSCRIBE_EMAIL_COOLDOWN_MS = 10 * 60_000;
+
 async function performSubscribe(
   ctx: MutationCtx,
   args: { email: string; source?: string }
@@ -67,6 +71,7 @@ async function performSubscribe(
       return { alreadySubscribed: true, status: 'already_subscribed' };
     }
 
+    const recentlySent = now - (existing.subscribedAt ?? 0) < RESUBSCRIBE_EMAIL_COOLDOWN_MS;
     const unsubscribeToken = existing.unsubscribeToken || generateUnsubscribeToken();
     await ctx.db.patch('newsletterSubscribers', existing._id, {
       status: 'active',
@@ -76,11 +81,24 @@ async function performSubscribe(
       source,
       unsubscribeToken,
     });
-    await ctx.scheduler.runAfter(0, internal.actions.emails.sendNewsletterWelcome, {
-      toEmail: email,
-      unsubscribeToken,
-    });
+    if (!recentlySent) {
+      await ctx.scheduler.runAfter(0, internal.actions.emails.sendNewsletterWelcome, {
+        toEmail: email,
+        unsubscribeToken,
+      });
+    }
     return { alreadySubscribed: false, status: 'resubscribed' };
+  }
+
+  // Lightweight global burst guard against direct Convex mutation spam (protects Brevo quota)
+  const recentSubs = await ctx.db
+    .query('newsletterSubscribers')
+    .withIndex('by_subscribed_at')
+    .order('desc')
+    .take(NEWSLETTER_BURST_MAX);
+  const recentCount = recentSubs.filter((s) => now - s.subscribedAt < NEWSLETTER_BURST_WINDOW_MS).length;
+  if (recentCount >= NEWSLETTER_BURST_MAX) {
+    throwAppError('VALIDATION_ERROR', 'Trop d’inscriptions simultanées. Réessaie dans une minute.');
   }
 
   const unsubscribeToken = generateUnsubscribeToken();

@@ -1,8 +1,10 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import {
+  canAuthAccessUnchk,
   canViewLessonWithAccess,
   evaluateCourseAccess,
+  isAdminRole,
   requireAuthUser,
   requirePermission,
 } from './lib/rbac';
@@ -236,6 +238,24 @@ export const getCourseProgress = query({
   args: { courseId: v.id('courses') },
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
+    const course = await ctx.db.get(args.courseId);
+    const isCourseStaff = Boolean(
+      course && (isAdminRole(auth.role) || course.ownerId === auth.appUser._id)
+    );
+    if (
+      !course ||
+      (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) ||
+      (course.status !== 'Publié' && !isCourseStaff)
+    ) {
+      return {
+        completedLessonIds: [],
+        completedCount: 0,
+        totalLessons: 0,
+        progressPercent: 0,
+        totalXp: 0,
+      };
+    }
+
     const rows = await ctx.db
       .query('progress')
       .withIndex('by_user_course', (q) =>

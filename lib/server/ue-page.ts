@@ -1,6 +1,7 @@
 import type { SanitizedCourse } from '@/components/providers/AppProvider';
 import { getAccess } from '@/lib/core/access';
 import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import type { Course, LiveSession, UeDirectoryItem } from '@/lib/core/types';
 import { calculateCourseProgress } from '@/lib/core/xp';
 import { hydrateUserSubscriptionsFromConvex } from './convex-sync';
@@ -24,6 +25,7 @@ export interface UeDetailPageData {
 
 function sanitizeUeCourse(course: Course, user: Awaited<ReturnType<typeof getSessionUser>>, entitlements: Parameters<typeof getAccess>[1]): SanitizedCourse {
   const access = getAccess(user, entitlements, course);
+  const isStaff = isStaffRole(user?.role);
   return {
     ...course,
     accessInfo: {
@@ -56,8 +58,17 @@ function sanitizeUeCourse(course: Course, user: Awaited<ReturnType<typeof getSes
             ? l.summary
             : 'Contenu réservé aux membres disposant d’un accès actif.',
           contentMarkdown: unlocked ? l.contentMarkdown : undefined,
+          contentBlocks: unlocked ? l.contentBlocks : undefined,
           codeSnippet: unlocked ? l.codeSnippet : undefined,
-          exercise: unlocked ? l.exercise : undefined,
+          sandboxUrl: unlocked ? l.sandboxUrl : undefined,
+          keyTakeaway: unlocked ? l.keyTakeaway : undefined,
+          exercise:
+            unlocked && l.exercise
+              ? {
+                  ...l.exercise,
+                  solutionCode: isStaff ? l.exercise.solutionCode : '',
+                }
+              : undefined,
         };
       }),
     })),
@@ -71,8 +82,13 @@ export async function getUeDetailPageData(
   const store = await loadStoreAsync();
   const user = await getSessionUser(store);
 
+  if (!canAccessUnchk(user)) {
+    return null;
+  }
+
   await hydrateStoreCoursesFromConvex(store, {
     isStaff: isStaffRole(user?.role),
+    canAccessUnchk: canAccessUnchk(user),
   });
   await hydrateUserSubscriptionsFromConvex(store, user);
 

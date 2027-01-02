@@ -1,6 +1,12 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { getOptionalAuthUser, requireAuthUser, requirePermission } from './lib/rbac';
+import {
+  canAuthAccessUnchk,
+  getOptionalAuthUser,
+  isAdminRole,
+  requireAuthUser,
+  requirePermission,
+} from './lib/rbac';
 import { throwAppError } from './lib/errors';
 
 /**
@@ -94,8 +100,14 @@ export const submitCourseReviewBySlug = mutation({
       .withIndex('by_slug', (q) => q.eq('slug', args.courseSlug))
       .unique();
 
-    if (!course) {
+    if (!course || course.status !== 'Publié') {
       throwAppError('NOT_FOUND', 'Formation introuvable.');
+    }
+    if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+      throwAppError(
+        'FORBIDDEN',
+        'Cette formation UNCHK est réservée aux étudiants UNCHK vérifiés.'
+      );
     }
 
     const rating = Math.round(args.rating);
@@ -175,6 +187,17 @@ export const listPublishedReviewsBySlug = query({
       .withIndex('by_slug', (q) => q.eq('slug', args.courseSlug))
       .unique();
     if (!course) return null;
+
+    const auth = await getOptionalAuthUser(ctx);
+    if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+      return null;
+    }
+    if (
+      course.status !== 'Publié' &&
+      !(auth && (isAdminRole(auth.role) || course.ownerId === auth.appUser._id))
+    ) {
+      return null;
+    }
 
     const reviews = await ctx.db
       .query('reviews')
@@ -296,6 +319,19 @@ export const markLessonComplete = mutation({
     const lessonKey = args.lessonKey.trim();
     if (!lessonKey) {
       throwAppError('VALIDATION_ERROR', 'Identifiant de leçon invalide.');
+    }
+
+    if (args.courseSlug) {
+      const course = await ctx.db
+        .query('courses')
+        .withIndex('by_slug', (q) => q.eq('slug', args.courseSlug!.trim()))
+        .unique();
+      if (course?.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+        throwAppError(
+          'FORBIDDEN',
+          'Cette formation UNCHK est réservée aux étudiants UNCHK vérifiés.'
+        );
+      }
     }
 
     const now = Date.now();
@@ -447,6 +483,19 @@ export const markExerciseComplete = mutation({
     const lessonKey = args.lessonKey.trim();
     if (!lessonKey) {
       throwAppError('VALIDATION_ERROR', 'Identifiant de leçon invalide.');
+    }
+
+    if (args.courseSlug) {
+      const course = await ctx.db
+        .query('courses')
+        .withIndex('by_slug', (q) => q.eq('slug', args.courseSlug!.trim()))
+        .unique();
+      if (course?.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+        throwAppError(
+          'FORBIDDEN',
+          'Cette formation UNCHK est réservée aux étudiants UNCHK vérifiés.'
+        );
+      }
     }
 
     const now = Date.now();

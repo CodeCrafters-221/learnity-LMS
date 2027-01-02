@@ -15,6 +15,7 @@ import type * as aiCodeAssistant from "../aiCodeAssistant.js";
 import type * as aiConversations from "../aiConversations.js";
 import type * as aiLearningPaths from "../aiLearningPaths.js";
 import type * as aiQuizGenerator from "../aiQuizGenerator.js";
+import type * as aiQuotas from "../aiQuotas.js";
 import type * as aiRecommendations from "../aiRecommendations.js";
 import type * as aiStudentAnalysis from "../aiStudentAnalysis.js";
 import type * as aiTutor from "../aiTutor.js";
@@ -81,6 +82,7 @@ declare const fullApi: ApiFromModules<{
   aiConversations: typeof aiConversations;
   aiLearningPaths: typeof aiLearningPaths;
   aiQuizGenerator: typeof aiQuizGenerator;
+  aiQuotas: typeof aiQuotas;
   aiRecommendations: typeof aiRecommendations;
   aiStudentAnalysis: typeof aiStudentAnalysis;
   aiTutor: typeof aiTutor;

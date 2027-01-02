@@ -19,6 +19,8 @@ import { buildMetadata } from '@/lib/seo/metadata';
 import { getBlogSeoData } from '@/lib/seo/server';
 import { getBlogArticlePageData } from '@/lib/server/blog-page';
 
+export const revalidate = 60;
+
 interface PageProps {
   params: Promise<{ slug: string }>;
 }

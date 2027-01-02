@@ -60,6 +60,9 @@ export function MicroCheckBlock({ block }: { block: MicroCheckBlockData }) {
               key={opt.id}
               type="button"
               disabled={isAnswered}
+              data-anchor-id={`micro-opt-${opt.id}`}
+              data-anchor-kind="micro-check-option"
+              data-anchor-label={opt.text.slice(0, 40)}
               onClick={() => setSelectedId(opt.id)}
               className={`px-4 py-3 rounded-xl border text-left text-sm font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer disabled:cursor-default ${toneClass}`}
             >

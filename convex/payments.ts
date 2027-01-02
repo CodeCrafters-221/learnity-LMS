@@ -14,9 +14,18 @@ import {
   paymentStatusValidator,
 } from './schema';
 import { generatePaymentReference } from '../lib/core/payment';
-import { getOptionalAuthUser, requireAuthUser, requirePermission } from './lib/rbac';
+import { authComponent } from './auth';
+import {
+  canAuthAccessUnchk,
+  getOptionalAuthUser,
+  isAdminRole,
+  normalizeRole,
+  requireAuthUser,
+  requirePermission,
+} from './lib/rbac';
 import { throwAppError } from './lib/errors';
 import { findPlanById } from '../lib/core/plans';
+import { canAccessUnchk, isReinforcementPlan } from '../lib/core/unchk-access';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -34,6 +43,7 @@ async function resolvePayablePlan(
   priceFcfa: number;
   durationDays: number;
   scopes: readonly ('all_courses' | 'reinforcement')[];
+  displayOn: 'public' | 'reinforcement';
 } | null> {
   const row = await ctx.db
     .query('plans')
@@ -47,6 +57,7 @@ async function resolvePayablePlan(
       priceFcfa: Math.round(row.priceFcfa),
       durationDays: row.durationDays,
       scopes: row.scopes,
+      displayOn: row.displayOn,
     };
   }
   const plan = findPlanById(planId);
@@ -57,6 +68,7 @@ async function resolvePayablePlan(
     priceFcfa: Math.round(plan.priceFcfa),
     durationDays: plan.durationDays,
     scopes: plan.scopes,
+    displayOn: plan.displayOn,
   };
 }
 
@@ -237,15 +249,27 @@ export const listAllForAdmin = query({
   args: {
     status: v.optional(paymentStatusValidator),
     provider: v.optional(paymentProviderValidator),
+    limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     await requirePermission(ctx, 'payment:read_all');
-    const rows = args.status
-      ? await ctx.db
-          .query('payments')
-          .withIndex('by_status', (q) => q.eq('status', args.status!))
-          .collect()
-      : await ctx.db.query('payments').collect();
+    const max = Math.min(Math.max(Math.floor(args.limit ?? 500), 1), 1000);
+    const rows =
+      args.provider && args.status
+        ? await ctx.db
+            .query('payments')
+            .withIndex('by_provider_status', (q) =>
+              q.eq('provider', args.provider!).eq('status', args.status!)
+            )
+            .order('desc')
+            .take(max)
+        : args.status
+          ? await ctx.db
+              .query('payments')
+              .withIndex('by_status', (q) => q.eq('status', args.status!))
+              .order('desc')
+              .take(max)
+          : await ctx.db.query('payments').order('desc').take(max);
 
     return rows
       .filter((p) => (args.provider ? p.provider === args.provider : true))
@@ -275,6 +299,30 @@ export const getCheckoutTargetInternal = internalQuery({
         throwAppError(
           'VALIDATION_ERROR',
           'Plan payant introuvable dans le catalogue serveur.'
+        );
+      }
+      let liveEmailVerified = Boolean(user.emailVerified);
+      if (!liveEmailVerified) {
+        try {
+          const baUser = await authComponent.getAnyUserById(ctx, args.authUserId);
+          if (baUser && Boolean(baUser.emailVerified)) {
+            liveEmailVerified = true;
+          }
+        } catch {
+          // ignore missing Better Auth record
+        }
+      }
+      if (
+        isReinforcementPlan(plan) &&
+        !canAccessUnchk({
+          email: user.email,
+          emailVerified: liveEmailVerified,
+          roleName: user.roleName,
+        })
+      ) {
+        throwAppError(
+          'FORBIDDEN',
+          'Les offres Renforcement UNCHK sont réservées aux étudiants UNCHK vérifiés (@unchk.edu.sn).'
         );
       }
       return {
@@ -325,6 +373,38 @@ export const getByReferenceInternal = internalQuery({
       .query('payments')
       .withIndex('by_reference', (q) => q.eq('reference', args.reference))
       .unique();
+  },
+});
+
+export const getPaymentForVerificationInternal = internalQuery({
+  args: {
+    reference: v.string(),
+    authUserId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const user = await ctx.db
+      .query('users')
+      .withIndex('by_auth_user_id', (q) => q.eq('authUserId', args.authUserId))
+      .unique();
+    if (!user || !user.isActive) {
+      throwAppError('UNAUTHENTICATED', 'Authentification requise.');
+    }
+
+    const payment = await ctx.db
+      .query('payments')
+      .withIndex('by_reference', (q) => q.eq('reference', args.reference.trim()))
+      .unique();
+    if (!payment) {
+      return null;
+    }
+
+    const isOwner = payment.userId === user._id;
+    const isAdmin = isAdminRole(normalizeRole(user.roleName));
+    if (!isOwner && !isAdmin) {
+      return null;
+    }
+
+    return payment;
   },
 });
 
@@ -512,6 +592,12 @@ export const requestWhatsApp = mutation({
         throwAppError(
           'VALIDATION_ERROR',
           'Plan payant introuvable dans le catalogue serveur.'
+        );
+      }
+      if (isReinforcementPlan(plan) && !canAuthAccessUnchk(auth)) {
+        throwAppError(
+          'FORBIDDEN',
+          'Les offres Renforcement UNCHK sont réservées aux étudiants UNCHK vérifiés (@unchk.edu.sn).'
         );
       }
       amountFcfa = plan.priceFcfa;
@@ -751,6 +837,12 @@ export const syncPendingByReference = mutation({
       .withIndex('by_reference', (q) => q.eq('reference', reference))
       .unique();
     if (existing) {
+      if (existing.userId !== auth.appUser._id && !isAdminRole(auth.role)) {
+        throwAppError(
+          'FORBIDDEN',
+          'Cette référence de paiement n’est pas accessible depuis ce compte.'
+        );
+      }
       return { paymentId: existing._id, alreadyExists: true };
     }
 
@@ -762,6 +854,12 @@ export const syncPendingByReference = mutation({
     if (planId) {
       const plan = await resolvePayablePlan(ctx, planId);
       if (plan) {
+        if (isReinforcementPlan(plan) && !canAuthAccessUnchk(auth)) {
+          throwAppError(
+            'FORBIDDEN',
+            'Les offres Renforcement UNCHK sont réservées aux étudiants UNCHK vérifiés (@unchk.edu.sn).'
+          );
+        }
         amountFcfa = plan.priceFcfa;
         label = plan.name;
       }
@@ -770,6 +868,12 @@ export const syncPendingByReference = mutation({
         .query('courses')
         .withIndex('by_slug', (q) => q.eq('slug', args.courseSlug!))
         .unique();
+      if (course?.kind === 'reinforcement') {
+        throwAppError(
+          'FORBIDDEN',
+          'Le renforcement UNCHK est accessible uniquement via le Pass Renforcement réservé aux étudiants UNCHK vérifiés.'
+        );
+      }
       if (course && course.lifetimePriceFcfa > 0) {
         courseId = course._id;
         amountFcfa = Math.round(course.lifetimePriceFcfa);

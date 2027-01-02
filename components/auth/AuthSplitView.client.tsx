@@ -1,14 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useConvexAuth, useQuery } from 'convex/react';
-import { AlertCircle, ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/convex/_generated/api';
 import { isStaffRole } from '@/lib/core/rbac';
+import { isUnchkEmail } from '@/lib/core/unchk-access';
 import { BrandLogo } from '@/components/shared/BrandLogo';
 import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
@@ -16,19 +16,9 @@ import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  DEFAULT_FILIERE,
-  GoogleMark,
-  UNIVERSITIES,
-  computeInitials,
-} from './auth-constants';
+import { GoogleMark, computeInitials } from './auth-constants';
 import { AuthEditorialPanel } from './AuthEditorialPanel';
 import { AuthCredentialsStep, type AuthFieldErrors } from './AuthCredentialsStep';
-
-const AuthRegisterProfileStep = dynamic(
-  () => import('./AuthRegisterProfileStep').then((m) => m.AuthRegisterProfileStep),
-  { ssr: false }
-);
 
 export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' | 'login' }) {
   const router = useRouter();
@@ -38,13 +28,6 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
     rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
   );
   const redirectTarget = hasExplicitRedirect ? rawRedirect : '/tableau-de-bord';
-  const resolvePostLoginTarget = useCallback(
-    (roleName?: string | null) => {
-      if (hasExplicitRedirect) return redirectTarget;
-      return isStaffRole(roleName) ? '/admin' : '/tableau-de-bord';
-    },
-    [hasExplicitRedirect, redirectTarget]
-  );
 
   const { state, setStateDirect, refreshState } = useAppState();
   const { isAuthenticated: convexAuthenticated } = useConvexAuth();
@@ -55,19 +38,10 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
   const [awaitingPostLoginRedirect, setAwaitingPostLoginRedirect] = useState(false);
 
   const [mode, setMode] = useState<'register' | 'login'>(initialMode);
-  const [registerStep, setRegisterStep] = useState<1 | 2>(1);
-
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-
-  const [goal, setGoal] = useState<string>('Découvrir la tech');
-  const [isStudent, setIsStudent] = useState(true);
-  const [university, setUniversity] = useState<string>(UNIVERSITIES[0]);
-  const [filiere, setFiliere] = useState<string>(DEFAULT_FILIERE);
-  const [level, setLevel] = useState<'L1' | 'L2' | 'L3'>('L3');
-  const [semester, setSemester] = useState<'S1' | 'S2' | 'S3' | 'S4' | 'S5'>('S5');
   const [acceptTerms, setAcceptTerms] = useState(false);
 
   const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
@@ -80,11 +54,22 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
   const popupTimerRef = useRef<number | null>(null);
   const oauthCompletedRef = useRef(false);
   const autoRedirectedRef = useRef(false);
+  const justSignedUpRef = useRef(false);
 
-  const availableFilieres = useMemo(() => {
-    const fromState = (state?.filieres ?? []).map((f) => f.name).filter(Boolean);
-    return Array.from(new Set([DEFAULT_FILIERE, ...fromState]));
-  }, [state?.filieres]);
+  const detectedUnchk = useMemo(() => isUnchkEmail(email), [email]);
+
+  const resolvePostAuthTarget = useCallback(
+    (roleName?: string | null, onboardingCompleted?: boolean) => {
+      if (isStaffRole(roleName)) {
+        return hasExplicitRedirect ? redirectTarget : '/admin';
+      }
+      if (justSignedUpRef.current || onboardingCompleted === false) {
+        return '/onboarding';
+      }
+      return hasExplicitRedirect ? redirectTarget : '/tableau-de-bord';
+    },
+    [hasExplicitRedirect, redirectTarget]
+  );
 
   const passwordMetrics = useMemo(() => {
     const hasMinLength = password.length >= 8;
@@ -116,7 +101,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
       if (!convexAuthenticated && !awaitingPostLoginRedirect) return;
       if (me) {
         autoRedirectedRef.current = true;
-        router.replace(resolvePostLoginTarget(me.roleName));
+        router.replace(resolvePostAuthTarget(me.roleName, me.onboardingCompleted));
         router.refresh();
         return;
       }
@@ -125,7 +110,14 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
         if (autoRedirectedRef.current) return;
         autoRedirectedRef.current = true;
         setAwaitingPostLoginRedirect(false);
-        router.replace(redirectTarget);
+        const fallbackTarget =
+          justSignedUpRef.current ||
+          (state?.user &&
+            !isStaffRole(state.user.role) &&
+            state.user.onboardingCompleted === false)
+            ? '/onboarding'
+            : redirectTarget;
+        router.replace(fallbackTarget);
         router.refresh();
       }, 4000);
       return () => window.clearTimeout(timer);
@@ -133,14 +125,16 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
 
     if (state?.user) {
       autoRedirectedRef.current = true;
-      router.replace(resolvePostLoginTarget(state.user.role));
+      router.replace(
+        resolvePostAuthTarget(state.user.role, state.user.onboardingCompleted)
+      );
     }
   }, [
     awaitingPostLoginRedirect,
     convexAuthenticated,
     me,
     redirectTarget,
-    resolvePostLoginTarget,
+    resolvePostAuthTarget,
     router,
     state?.user,
   ]);
@@ -148,7 +142,6 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
   const handleModeSwitch = (nextMode: 'register' | 'login') => {
     clearOAuthMonitor();
     setMode(nextMode);
-    setRegisterStep(1);
     setFieldErrors({});
     setError('');
     setOauthFallbackUrl(null);
@@ -192,13 +185,15 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
         try {
           await refreshState();
           toast.success('Connexion Google réussie.');
-          if (hasExplicitRedirect && isConvexAuthConfigured()) {
-            router.push(redirectTarget);
-            router.refresh();
-          } else if (isConvexAuthConfigured()) {
+          if (isConvexAuthConfigured()) {
             setAwaitingPostLoginRedirect(true);
           } else {
-            router.push(resolvePostLoginTarget(state?.user?.role));
+            router.push(
+              resolvePostAuthTarget(
+                state?.user?.role,
+                state?.user?.onboardingCompleted
+              )
+            );
             router.refresh();
           }
         } finally {
@@ -214,8 +209,9 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
     hasExplicitRedirect,
     redirectTarget,
     refreshState,
-    resolvePostLoginTarget,
+    resolvePostAuthTarget,
     router,
+    state?.user?.onboardingCompleted,
     state?.user?.role,
   ]);
 
@@ -231,14 +227,14 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
         if (!oauthCompletedRef.current) {
           setOauthFallbackUrl(authUrl);
           setError(
-            "La fenêtre Google a été fermée avant la fin de la connexion. Utilise le lien direct ci-dessous, ton e-mail ou les accès rapides."
+            "La fenêtre Google a été fermée avant la fin de la connexion. Utilise le lien direct ci-dessous ou ton e-mail."
           );
         }
       }
     }, 350);
   };
 
-  const validateRegisterStep1 = (): boolean => {
+  const validateRegister = (): boolean => {
     const nextErrors: AuthFieldErrors = {};
     if (name.trim().length < 2) {
       nextErrors.name = 'Indique ton prénom et ton nom (2 caractères minimum).';
@@ -248,6 +244,9 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
     }
     if (password.length < 8) {
       nextErrors.password = 'Choisis un mot de passe d’au moins 8 caractères.';
+    }
+    if (!acceptTerms) {
+      nextErrors.terms = "Merci d'accepter les conditions d'utilisation pour créer ton compte.";
     }
     setFieldErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -265,32 +264,13 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleContinueToStep2 = () => {
-    setError('');
-    if (validateRegisterStep1()) setRegisterStep(2);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setOauthFallbackUrl(null);
 
     if (mode === 'register') {
-      if (registerStep === 1) {
-        handleContinueToStep2();
-        return;
-      }
-      if (!validateRegisterStep1()) {
-        setRegisterStep(1);
-        return;
-      }
-      if (!acceptTerms) {
-        setFieldErrors((prev) => ({
-          ...prev,
-          terms: "Merci d'accepter les conditions d'utilisation pour créer ton compte.",
-        }));
-        return;
-      }
+      if (!validateRegister()) return;
     } else if (!validateLogin()) {
       return;
     }
@@ -303,6 +283,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
             email: email.trim(),
             password,
             name: name.trim(),
+            callbackURL: '/tableau-de-bord?verified=1',
           });
           if (result.error) {
             const msg = result.error.message ?? 'Une erreur est survenue.';
@@ -310,48 +291,40 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
             toast.error(msg);
             if (result.error.status === 409) {
               setFieldErrors((prev) => ({ ...prev, email: msg }));
-              setRegisterStep(1);
             }
             return;
           }
           if (typeof window !== 'undefined') {
             try {
-              window.sessionStorage.setItem(
-                'learnity_pending_profile',
-                JSON.stringify({
-                  goal,
-                  isStudent,
-                  university,
-                  filiere,
-                  academicLevel: level,
-                  semester,
-                })
-              );
+              window.sessionStorage.removeItem('learnity_pending_profile');
             } catch {
               // ignore storage errors
             }
           }
-          toast.success('Compte créé ! Bienvenue sur Learnity.');
-        } else {
-          const result = await authClient.signIn.email({
-            email: email.trim(),
-            password,
-          });
-          if (result.error) {
-            const msg = result.error.message ?? 'Une erreur est survenue.';
-            setError(msg);
-            toast.error(msg);
-            return;
-          }
-          toast.success('Connexion réussie.');
-        }
-        await refreshState();
-        if (hasExplicitRedirect) {
-          router.push(redirectTarget);
-          router.refresh();
-        } else {
+          justSignedUpRef.current = true;
+          toast.success(
+            detectedUnchk
+              ? "Compte créé ! Un lien de confirmation vient d'être envoyé à ton adresse @unchk.edu.sn."
+              : 'Compte créé ! Choisis tes technologies pour démarrer.'
+          );
+          await refreshState();
           setAwaitingPostLoginRedirect(true);
+          return;
         }
+
+        const result = await authClient.signIn.email({
+          email: email.trim(),
+          password,
+        });
+        if (result.error) {
+          const msg = result.error.message ?? 'Une erreur est survenue.';
+          setError(msg);
+          toast.error(msg);
+          return;
+        }
+        toast.success('Connexion réussie.');
+        await refreshState();
+        setAwaitingPostLoginRedirect(true);
         return;
       }
 
@@ -362,12 +335,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
               name: name.trim(),
               email: email.trim(),
               password,
-              goal,
-              isStudent,
-              university,
-              filiere,
-              level,
-              semester,
+              isStudent: detectedUnchk,
               acceptTerms,
             }
           : {
@@ -388,14 +356,25 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
         toast.error(msg);
         if (res.status === 409 && mode === 'register') {
           setFieldErrors((prev) => ({ ...prev, email: msg }));
-          setRegisterStep(1);
         }
       } else {
         setStateDirect(data);
+        if (mode === 'register') {
+          justSignedUpRef.current = true;
+        }
         toast.success(
-          mode === 'register' ? 'Compte créé ! Bienvenue sur Learnity.' : 'Connexion réussie.'
+          mode === 'register'
+            ? detectedUnchk
+              ? "Compte créé ! Confirme ton adresse @unchk.edu.sn pour activer ton espace UNCHK."
+              : 'Compte créé ! Choisis tes technologies pour démarrer.'
+            : 'Connexion réussie.'
         );
-        router.push(resolvePostLoginTarget(data?.user?.role));
+        router.push(
+          resolvePostAuthTarget(
+            data?.user?.role,
+            mode === 'register' ? false : data?.user?.onboardingCompleted
+          )
+        );
         router.refresh();
       }
     } catch {
@@ -415,9 +394,15 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
 
     if (isConvexAuthConfigured()) {
       try {
+        const oauthCallbackUrl =
+          hasExplicitRedirect && redirectTarget === '/onboarding'
+            ? '/onboarding'
+            : hasExplicitRedirect
+              ? `/connexion?redirect=${encodeURIComponent(redirectTarget)}`
+              : '/connexion';
         const result = await authClient.signIn.social({
           provider: 'google',
-          callbackURL: hasExplicitRedirect ? redirectTarget : '/connexion',
+          callbackURL: oauthCallbackUrl,
         });
         if (result?.error) {
           const msg =
@@ -440,7 +425,11 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
       }
     }
 
-    const pendingPopup = window.open('about:blank', 'learnity_google_oauth', 'width=560,height=680');
+    const pendingPopup = window.open(
+      'about:blank',
+      'learnity_google_oauth',
+      'width=560,height=680'
+    );
 
     try {
       const urlRes = await fetch('/api/auth/google/url', { cache: 'no-store' });
@@ -478,7 +467,9 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
         const data = await res.json();
         setStateDirect(data);
         toast.success('Connexion Google réussie.');
-        router.push(resolvePostLoginTarget(data?.user?.role));
+        router.push(
+          resolvePostAuthTarget(data?.user?.role, data?.user?.onboardingCompleted)
+        );
         router.refresh();
       } else {
         setError('Une erreur est survenue lors de la connexion Google.');
@@ -503,12 +494,7 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
         previewInitials={previewInitials}
         previewName={previewName}
         previewEmail={previewEmail}
-        goal={goal}
-        isStudent={isStudent}
-        university={university}
-        filiere={filiere}
-        level={level}
-        semester={semester}
+        detectedUnchk={detectedUnchk}
       />
 
       <main className="lg:col-span-7 flex flex-col justify-between p-5 sm:p-10 lg:p-12">
@@ -549,156 +535,67 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
             </TabsList>
           </Tabs>
 
-          <div className="space-y-4">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-foreground text-balance">
-                  {mode === 'register'
-                    ? registerStep === 1
-                      ? 'Crée ton compte gratuit'
-                      : 'Personnalise ton parcours'
-                    : 'Content de te revoir'}
-                </h1>
-                <p className="text-sm text-muted-foreground mt-1">
-                  {mode === 'register'
-                    ? registerStep === 1
-                      ? "Accède aux premières leçons en moins d'une minute."
-                      : 'Adapte Learnity à ton objectif et à ton cursus universitaire.'
-                    : 'Reprends tes leçons et ta préparation UNCHK.'}
-                </p>
-              </div>
-              {mode === 'register' && (
-                <span className="font-mono text-xs font-bold text-foreground bg-muted px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0 tabular-nums">
-                  {registerStep === 1 ? '01 / 02' : '02 / 02'}
-                </span>
-              )}
-            </div>
-
-            {mode === 'register' && (
-              <nav aria-label="Étapes d'inscription" className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setRegisterStep(1)}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] ${
-                    registerStep === 1
-                      ? 'bg-white border-[#141413] text-foreground'
-                      : 'bg-card/60 border-border text-muted-foreground hover:border-input'
-                  }`}
-                >
-                  <span
-                    className={`w-5 h-5 rounded-md text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
-                      registerStep === 2 ? 'bg-[#1D9A56] text-white' : 'bg-[#141413] text-white'
-                    }`}
-                  >
-                    {registerStep === 2 ? <Check className="w-3 h-3" /> : '1'}
-                  </span>
-                  <span className="text-xs font-bold truncate">Identifiants</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (registerStep === 1) handleContinueToStep2();
-                  }}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5218] ${
-                    registerStep === 2
-                      ? 'bg-white border-[#141413] text-foreground'
-                      : 'bg-card/60 border-border text-muted-foreground hover:border-input'
-                  }`}
-                >
-                  <span
-                    className={`w-5 h-5 rounded-md text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
-                      registerStep === 2
-                        ? 'bg-[#FF5218] text-white'
-                        : 'bg-muted text-muted-foreground'
-                    }`}
-                  >
-                    2
-                  </span>
-                  <span className="text-xs font-bold truncate">Objectif &amp; UNCHK</span>
-                </button>
-              </nav>
-            )}
+          <div className="space-y-1">
+            <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-foreground text-balance">
+              {mode === 'register' ? 'Crée ton compte gratuit' : 'Content de te revoir'}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {mode === 'register'
+                ? "Inscris-toi en quelques secondes, puis personnalise tes technologies."
+                : 'Reprends tes formations, tes exercices pratiques et ton Parcours IA.'}
+            </p>
           </div>
 
-          {(mode === 'login' || registerStep === 1) && (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleGoogleAuth}
-                disabled={anyBusy}
-                className="w-full h-11 rounded-xl bg-white border-input hover:border-[#141413] hover:bg-white text-sm font-bold text-foreground flex items-center justify-center gap-2.5 cursor-pointer"
-              >
-                <GoogleMark />
-                <span className="whitespace-nowrap">
-                  {googleSubmitting ? 'Connexion Google en cours…' : 'Continuer avec Google'}
-                </span>
-              </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleGoogleAuth}
+            disabled={anyBusy}
+            className="w-full h-11 rounded-xl bg-white border-input hover:border-[#141413] hover:bg-white text-sm font-bold text-foreground flex items-center justify-center gap-2.5 cursor-pointer"
+          >
+            <GoogleMark />
+            <span className="whitespace-nowrap">
+              {googleSubmitting ? 'Connexion Google en cours…' : 'Continuer avec Google'}
+            </span>
+          </Button>
 
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                <Separator className="!w-auto flex-1 bg-secondary" />
-                <span className="whitespace-nowrap">ou avec ton e-mail</span>
-                <Separator className="!w-auto flex-1 bg-secondary" />
-              </div>
-            </>
-          )}
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <Separator className="!w-auto flex-1 bg-secondary" />
+            <span className="whitespace-nowrap">ou avec ton e-mail</span>
+            <Separator className="!w-auto flex-1 bg-secondary" />
+          </div>
 
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            {(mode === 'login' || registerStep === 1) && (
-              <AuthCredentialsStep
-                mode={mode}
-                name={name}
-                email={email}
-                password={password}
-                showPassword={showPassword}
-                fieldErrors={fieldErrors}
-                passwordMetrics={passwordMetrics}
-                onNameChange={(v) => {
-                  setName(v);
-                  if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
-                }}
-                onEmailChange={(v) => {
-                  setEmail(v);
-                  if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
-                }}
-                onPasswordChange={(v) => {
-                  setPassword(v);
-                  if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
-                }}
-                onToggleShowPassword={() => setShowPassword((prev) => !prev)}
-              />
-            )}
-
-            {mode === 'register' && registerStep === 2 && (
-              <AuthRegisterProfileStep
-                previewInitials={previewInitials}
-                name={name}
-                email={email}
-                goal={goal}
-                isStudent={isStudent}
-                university={university}
-                filiere={filiere}
-                availableFilieres={availableFilieres}
-                level={level}
-                semester={semester}
-                acceptTerms={acceptTerms}
-                termsError={fieldErrors.terms}
-                onEditStep1={() => setRegisterStep(1)}
-                onGoalChange={setGoal}
-                onIsStudentChange={setIsStudent}
-                onUniversityChange={setUniversity}
-                onFiliereChange={setFiliere}
-                onLevelChange={setLevel}
-                onSemesterChange={setSemester}
-                onAcceptTermsChange={(next) => {
-                  setAcceptTerms(next);
-                  if (next && fieldErrors.terms) {
-                    setFieldErrors((prev) => ({ ...prev, terms: undefined }));
-                  }
-                }}
-              />
-            )}
+            <AuthCredentialsStep
+              mode={mode}
+              name={name}
+              email={email}
+              password={password}
+              showPassword={showPassword}
+              detectedUnchk={detectedUnchk}
+              acceptTerms={acceptTerms}
+              fieldErrors={fieldErrors}
+              passwordMetrics={passwordMetrics}
+              onNameChange={(v) => {
+                setName(v);
+                if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
+              }}
+              onEmailChange={(v) => {
+                setEmail(v);
+                if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
+              }}
+              onPasswordChange={(v) => {
+                setPassword(v);
+                if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
+              }}
+              onToggleShowPassword={() => setShowPassword((prev) => !prev)}
+              onAcceptTermsChange={(next) => {
+                setAcceptTerms(next);
+                if (next && fieldErrors.terms) {
+                  setFieldErrors((p) => ({ ...p, terms: undefined }));
+                }
+              }}
+            />
 
             {error && (
               <div
@@ -722,51 +619,25 @@ export function AuthSplitViewClient({ initialMode }: { initialMode: 'register' |
               </div>
             )}
 
-            {mode === 'register' && registerStep === 1 ? (
-              <Button
-                type="submit"
-                disabled={anyBusy}
-                className="w-full h-12 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
-              >
-                <span>Continuer vers mon parcours</span>
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-            ) : mode === 'register' && registerStep === 2 ? (
-              <div className="flex items-center gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={anyBusy}
-                  onClick={() => setRegisterStep(1)}
-                  className="h-12 px-4 rounded-xl bg-white border-input hover:border-[#141413] hover:bg-white text-xs font-bold text-foreground cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Retour</span>
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={anyBusy}
-                  loading={submitting}
-                  className="flex-1 h-12 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer whitespace-nowrap"
-                >
-                  {submitting ? 'Création du compte…' : 'Créer mon compte gratuit'}
-                </Button>
-              </div>
-            ) : (
-              <Button
-                type="submit"
-                disabled={anyBusy}
-                loading={submitting}
-                className="w-full h-12 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer whitespace-nowrap"
-              >
-                {submitting ? 'Connexion en cours…' : 'Se connecter'}
-              </Button>
-            )}
+            <Button
+              type="submit"
+              disabled={anyBusy}
+              loading={submitting}
+              className="w-full h-12 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-sm font-bold cursor-pointer whitespace-nowrap"
+            >
+              {mode === 'register'
+                ? submitting
+                  ? 'Création du compte…'
+                  : 'Créer mon compte gratuit'
+                : submitting
+                  ? 'Connexion en cours…'
+                  : 'Se connecter'}
+            </Button>
           </form>
         </div>
 
         <div className="pt-6 lg:hidden text-center text-xs text-muted-foreground">
-          HTML · JS · React · Flutter · Renforcement UNCHK
+          HTML · JS · React · Flutter · IA
         </div>
       </main>
     </div>

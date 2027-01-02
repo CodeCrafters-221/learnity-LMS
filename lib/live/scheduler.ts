@@ -22,6 +22,7 @@ export interface DuplexLeaseRecord {
   sessionExpiresAt: number;
   maxDurationSec: number;
   promotedFromQueue: boolean;
+  claimedAt?: number;
 }
 
 export interface Live1SessionRecord {
@@ -30,6 +31,7 @@ export interface Live1SessionRecord {
   language: string;
   startedAt: number;
   lastAccountedAt: number;
+  leaseExpiresAt: number;
   sessionExpiresAt: number;
   maxDurationSec: number;
 }
@@ -45,6 +47,7 @@ export interface DuplexQueueRecord {
 
 export interface SchedulerConfig {
   maxConcurrentSessions: number;
+  maxConcurrentLive1Sessions?: number;
   maxDurationSec: number;
   dailyQuotaSec: number;
   heartbeatGraceSec: number;
@@ -108,9 +111,15 @@ export function getLiveDateKey(now: number = Date.now()): string {
   return new Date(now).toISOString().slice(0, 10);
 }
 
+const DEFAULT_LIVE1_MAX_CONCURRENT_SESSIONS = 10;
+
 export function readSchedulerConfigFromEnv(): SchedulerConfig {
   const parsedMax = Number.parseInt(
     process.env.DUPLEX_MAX_CONCURRENT_SESSIONS ?? '',
+    10
+  );
+  const parsedMaxLive1 = Number.parseInt(
+    process.env.LIVE1_MAX_CONCURRENT_SESSIONS ?? '',
     10
   );
   const parsedDailyQuota = Number.parseInt(
@@ -127,6 +136,11 @@ export function readSchedulerConfigFromEnv(): SchedulerConfig {
       ? parsedMax
       : DEFAULT_DUPLEX_MAX_CONCURRENT_SESSIONS;
 
+  const maxConcurrentLive1Sessions =
+    Number.isFinite(parsedMaxLive1) && parsedMaxLive1 >= 1 && parsedMaxLive1 <= 200
+      ? parsedMaxLive1
+      : Math.max(DEFAULT_LIVE1_MAX_CONCURRENT_SESSIONS, maxConcurrentSessions);
+
   const dailyQuotaSec =
     Number.isFinite(parsedDailyQuota) && parsedDailyQuota >= 60 && parsedDailyQuota <= 86400
       ? parsedDailyQuota
@@ -141,6 +155,7 @@ export function readSchedulerConfigFromEnv(): SchedulerConfig {
 
   return {
     maxConcurrentSessions,
+    maxConcurrentLive1Sessions,
     maxDurationSec,
     dailyQuotaSec,
     heartbeatGraceSec: LIVE_HEARTBEAT_GRACE_SEC,
@@ -204,7 +219,24 @@ export class InMemoryLiveScheduler {
     return this.getDailyQuota(userId, now);
   }
 
+  private resolveLive1ConcurrencyCap(cfg: SchedulerConfig): number {
+    if (
+      typeof cfg.maxConcurrentLive1Sessions === 'number' &&
+      Number.isFinite(cfg.maxConcurrentLive1Sessions)
+    ) {
+      return Math.max(1, Math.min(200, Math.floor(cfg.maxConcurrentLive1Sessions)));
+    }
+    return Math.max(DEFAULT_LIVE1_MAX_CONCURRENT_SESSIONS, cfg.maxConcurrentSessions);
+  }
+
+  private isUnclaimedPromotedLease(lease: DuplexLeaseRecord): boolean {
+    return lease.promotedFromQueue && lease.claimedAt === undefined;
+  }
+
   private settleLeaseUsage(lease: DuplexLeaseRecord, effectiveEndMs: number): LiveDailyQuotaSummary {
+    if (this.isUnclaimedPromotedLease(lease)) {
+      return this.getDailyQuota(lease.userId, effectiveEndMs);
+    }
     const clampedEnd = Math.min(effectiveEndMs, lease.sessionExpiresAt, lease.leaseExpiresAt);
     const elapsedMs = Math.max(0, clampedEnd - lease.lastAccountedAt);
     const deltaSec = Math.ceil(elapsedMs / 1000);
@@ -213,11 +245,42 @@ export class InMemoryLiveScheduler {
   }
 
   private settleLive1Usage(session: Live1SessionRecord, effectiveEndMs: number): LiveDailyQuotaSummary {
-    const clampedEnd = Math.min(effectiveEndMs, session.sessionExpiresAt);
+    const clampedEnd = Math.min(effectiveEndMs, session.sessionExpiresAt, session.leaseExpiresAt);
     const elapsedMs = Math.max(0, clampedEnd - session.lastAccountedAt);
     const deltaSec = Math.ceil(elapsedMs / 1000);
     session.lastAccountedAt = Math.max(session.lastAccountedAt, clampedEnd);
     return this.addDailyUsage(session.userId, deltaSec, clampedEnd);
+  }
+
+  private evictUserActiveSessions(
+    userId: string,
+    now: number,
+    options: { evictDuplex?: boolean; evictLive1?: boolean }
+  ): { evictedDuplex: boolean; evictedLive1: boolean } {
+    let evictedDuplex = false;
+    let evictedLive1 = false;
+
+    if (options.evictLive1) {
+      for (const [sid, session] of this.live1Sessions.entries()) {
+        if (session.userId === userId) {
+          this.settleLive1Usage(session, now);
+          this.live1Sessions.delete(sid);
+          evictedLive1 = true;
+        }
+      }
+    }
+
+    if (options.evictDuplex) {
+      for (const [sid, lease] of this.leases.entries()) {
+        if (lease.userId === userId) {
+          this.settleLeaseUsage(lease, now);
+          this.leases.delete(sid);
+          evictedDuplex = true;
+        }
+      }
+    }
+
+    return { evictedDuplex, evictedLive1 };
   }
 
   /**
@@ -244,7 +307,7 @@ export class InMemoryLiveScheduler {
     }
 
     for (const [sessionId, s] of this.live1Sessions.entries()) {
-      if (now >= s.sessionExpiresAt) {
+      if (now >= s.sessionExpiresAt || now >= s.leaseExpiresAt) {
         this.settleLive1Usage(s, now);
         this.live1Sessions.delete(sessionId);
       }
@@ -307,6 +370,7 @@ export class InMemoryLiveScheduler {
       sessionExpiresAt,
       maxDurationSec: effectiveDurationSec,
       promotedFromQueue,
+      ...(promotedFromQueue ? {} : { claimedAt: now }),
     };
   }
 
@@ -333,7 +397,8 @@ export class InMemoryLiveScheduler {
   }
 
   /**
-   * Starts a tracked `gemini-live-1` session capped by the user's remaining 9-min daily quota.
+   * Starts a tracked `gemini-live-1` session capped by the user's remaining 9-min daily quota
+   * and the global Live-1 concurrency cap. Enforces 1 active session per user (Live-1 + Duplex).
    */
   public startLive1Session(
     userId: string,
@@ -341,26 +406,55 @@ export class InMemoryLiveScheduler {
     now: number = Date.now()
   ):
     | { ok: true; session: Live1SessionRecord; dailyQuota: LiveDailyQuotaSummary }
-    | { ok: false; reason: string; dailyQuota: LiveDailyQuotaSummary } {
+    | {
+        ok: false;
+        code?: 'QUOTA_EXCEEDED' | 'CONCURRENCY_LIMIT';
+        reason: string;
+        dailyQuota: LiveDailyQuotaSummary;
+      } {
     this.cleanupAndPromote(now);
+
+    const { evictedDuplex } = this.evictUserActiveSessions(userId, now, {
+      evictDuplex: true,
+      evictLive1: true,
+    });
+    if (evictedDuplex) {
+      this.cleanupAndPromote(now);
+    }
+
     const quota = this.getDailyQuota(userId, now);
     if (quota.remainingSec <= 0) {
       return {
         ok: false,
+        code: 'QUOTA_EXCEEDED',
         reason: `Quota vocal Live atteint (${Math.round(quota.limitSec / 60)} min / jour). Revenez demain ou utilisez le Tuteur IA texte.`,
         dailyQuota: quota,
       };
     }
 
     const cfg = this.getConfig();
+    const maxConcurrentLive1 = this.resolveLive1ConcurrencyCap(cfg);
+    if (this.live1Sessions.size >= maxConcurrentLive1) {
+      return {
+        ok: false,
+        code: 'CONCURRENCY_LIMIT',
+        reason:
+          'Trop de sessions vocales Live sont actuellement actives. Réessayez dans quelques instants.',
+        dailyQuota: quota,
+      };
+    }
+
     const effectiveDurationSec = Math.max(1, Math.min(cfg.maxDurationSec, quota.remainingSec));
+    const sessionExpiresAt = now + effectiveDurationSec * 1000;
+    const leaseExpiresAt = Math.min(sessionExpiresAt, now + cfg.heartbeatGraceSec * 1000);
     const session: Live1SessionRecord = {
       sessionId: generateId('live1'),
       userId,
       language,
       startedAt: now,
       lastAccountedAt: now,
-      sessionExpiresAt: now + effectiveDurationSec * 1000,
+      leaseExpiresAt,
+      sessionExpiresAt,
       maxDurationSec: effectiveDurationSec,
     };
     this.live1Sessions.set(session.sessionId, session);
@@ -372,7 +466,13 @@ export class InMemoryLiveScheduler {
     sessionId: string,
     now: number = Date.now()
   ):
-    | { ok: true; remainingSec: number; sessionExpiresAt: number; dailyQuota: LiveDailyQuotaSummary }
+    | {
+        ok: true;
+        remainingSec: number;
+        leaseExpiresAt: number;
+        sessionExpiresAt: number;
+        dailyQuota: LiveDailyQuotaSummary;
+      }
     | { ok: false; code: 'FORBIDDEN' | 'EXPIRED' | 'QUOTA_EXCEEDED'; reason: string } {
     this.cleanupAndPromote(now);
     const session = this.live1Sessions.get(sessionId);
@@ -384,7 +484,7 @@ export class InMemoryLiveScheduler {
     }
 
     const quota = this.settleLive1Usage(session, now);
-    if (quota.remainingSec <= 0 || now >= session.sessionExpiresAt) {
+    if (quota.remainingSec <= 0) {
       this.live1Sessions.delete(sessionId);
       return {
         ok: false,
@@ -392,6 +492,17 @@ export class InMemoryLiveScheduler {
         reason: `Quota journalier atteint (${Math.round(quota.limitSec / 60)} min / jour).`,
       };
     }
+    if (now >= session.sessionExpiresAt || now >= session.leaseExpiresAt) {
+      this.live1Sessions.delete(sessionId);
+      return {
+        ok: false,
+        code: 'EXPIRED',
+        reason: 'La session Live 1 a expiré.',
+      };
+    }
+
+    const cfg = this.getConfig();
+    session.leaseExpiresAt = Math.min(session.sessionExpiresAt, now + cfg.heartbeatGraceSec * 1000);
 
     const remainingSec = Math.min(
       quota.remainingSec,
@@ -400,6 +511,7 @@ export class InMemoryLiveScheduler {
     return {
       ok: true,
       remainingSec,
+      leaseExpiresAt: session.leaseExpiresAt,
       sessionExpiresAt: now + remainingSec * 1000,
       dailyQuota: quota,
     };
@@ -425,6 +537,35 @@ export class InMemoryLiveScheduler {
     // 1. Idempotent: user already holds an active Duplex lease
     const existingLease = this.findLeaseByUser(userId);
     if (existingLease) {
+      this.evictUserActiveSessions(userId, now, { evictLive1: true });
+      if (this.isUnclaimedPromotedLease(existingLease)) {
+        const freshQuota = this.getDailyQuota(userId, now);
+        if (freshQuota.remainingSec <= 0) {
+          this.leases.delete(existingLease.sessionId);
+          this.cleanupAndPromote(now);
+          return {
+            status: 'quota_exceeded',
+            reason: `Quota vocal Live atteint (${Math.round(freshQuota.limitSec / 60)} min / jour).`,
+            dailyQuota: freshQuota,
+          };
+        }
+        const effectiveDurationSec = Math.max(
+          1,
+          Math.min(cfg.maxDurationSec, freshQuota.remainingSec)
+        );
+        existingLease.startedAt = now;
+        existingLease.claimedAt = now;
+        existingLease.lastHeartbeatAt = now;
+        existingLease.lastAccountedAt = now;
+        existingLease.maxDurationSec = effectiveDurationSec;
+        existingLease.sessionExpiresAt = now + effectiveDurationSec * 1000;
+        existingLease.leaseExpiresAt = Math.min(
+          existingLease.sessionExpiresAt,
+          now + cfg.heartbeatGraceSec * 1000
+        );
+        return { status: 'granted', lease: { ...existingLease }, dailyQuota: freshQuota };
+      }
+
       const updatedQuota = this.settleLeaseUsage(existingLease, now);
       if (updatedQuota.remainingSec <= 0) {
         this.leases.delete(existingLease.sessionId);
@@ -462,16 +603,25 @@ export class InMemoryLiveScheduler {
 
     // 3. Slot immediately available and no one waiting ahead
     if (this.leases.size < cfg.maxConcurrentSessions && this.queue.length === 0) {
+      this.evictUserActiveSessions(userId, now, { evictLive1: true });
+      const freshQuota = this.getDailyQuota(userId, now);
+      if (freshQuota.remainingSec <= 0) {
+        return {
+          status: 'quota_exceeded',
+          reason: `Quota vocal Live atteint (${Math.round(freshQuota.limitSec / 60)} min / jour). Revenez demain ou continuez avec le Tuteur IA texte.`,
+          dailyQuota: freshQuota,
+        };
+      }
       const lease = this.createLease({
         userId,
         language,
         now,
         cfg,
-        remainingDailySec: quota.remainingSec,
+        remainingDailySec: freshQuota.remainingSec,
         promotedFromQueue: false,
       });
       this.leases.set(lease.sessionId, lease);
-      return { status: 'granted', lease: { ...lease }, dailyQuota: quota };
+      return { status: 'granted', lease: { ...lease }, dailyQuota: freshQuota };
     }
 
     // 4. Enqueue FIFO
@@ -506,15 +656,42 @@ export class InMemoryLiveScheduler {
 
     const existingLease = this.findLeaseByUser(userId);
     if (existingLease) {
-      existingLease.lastHeartbeatAt = now;
-      existingLease.leaseExpiresAt = Math.min(
-        existingLease.sessionExpiresAt,
-        now + cfg.heartbeatGraceSec * 1000
-      );
+      this.evictUserActiveSessions(userId, now, { evictLive1: true });
+      const freshQuota = this.getDailyQuota(userId, now);
+      if (this.isUnclaimedPromotedLease(existingLease)) {
+        if (freshQuota.remainingSec <= 0) {
+          this.leases.delete(existingLease.sessionId);
+          this.cleanupAndPromote(now);
+          return {
+            status: 'expired',
+            reason: `Quota vocal Live atteint (${Math.round(freshQuota.limitSec / 60)} min / jour).`,
+          };
+        }
+        const effectiveDurationSec = Math.max(
+          1,
+          Math.min(cfg.maxDurationSec, freshQuota.remainingSec)
+        );
+        existingLease.startedAt = now;
+        existingLease.claimedAt = now;
+        existingLease.lastHeartbeatAt = now;
+        existingLease.lastAccountedAt = now;
+        existingLease.maxDurationSec = effectiveDurationSec;
+        existingLease.sessionExpiresAt = now + effectiveDurationSec * 1000;
+        existingLease.leaseExpiresAt = Math.min(
+          existingLease.sessionExpiresAt,
+          now + cfg.heartbeatGraceSec * 1000
+        );
+      } else {
+        existingLease.lastHeartbeatAt = now;
+        existingLease.leaseExpiresAt = Math.min(
+          existingLease.sessionExpiresAt,
+          now + cfg.heartbeatGraceSec * 1000
+        );
+      }
       return {
         status: 'granted',
         lease: { ...existingLease },
-        dailyQuota: this.getDailyQuota(userId, now),
+        dailyQuota: freshQuota,
       };
     }
 
@@ -577,6 +754,11 @@ export class InMemoryLiveScheduler {
         code: 'FORBIDDEN',
         reason: 'Vous ne pouvez pas prolonger la session d’un autre utilisateur.',
       };
+    }
+
+    if (this.isUnclaimedPromotedLease(lease)) {
+      lease.claimedAt = now;
+      lease.lastAccountedAt = now;
     }
 
     const quota = this.settleLeaseUsage(lease, now);
@@ -677,6 +859,7 @@ export class InMemoryLiveScheduler {
 
   public getStats(now: number = Date.now()): {
     activeLeases: number;
+    activeLive1Sessions: number;
     queueLength: number;
     maxConcurrentSessions: number;
     dailyQuotaSec: number;
@@ -687,6 +870,7 @@ export class InMemoryLiveScheduler {
     const cfg = this.getConfig();
     return {
       activeLeases: this.leases.size,
+      activeLive1Sessions: this.live1Sessions.size,
       queueLength: this.queue.length,
       maxConcurrentSessions: cfg.maxConcurrentSessions,
       dailyQuotaSec: cfg.dailyQuotaSec,

@@ -4,19 +4,22 @@ import { authComponent } from '../auth';
 import {
   hasPermission,
   isAdminRole,
+  isStaffRole,
   normalizeRole,
   ROLE_DEFINITIONS,
   type Permission,
   type PlatformRole,
 } from '../../lib/core/rbac';
+import { canAccessUnchk } from '../../lib/core/unchk-access';
 import { throwAppError } from './errors';
 
-export { hasPermission, isAdminRole, normalizeRole, ROLE_DEFINITIONS };
+export { hasPermission, isAdminRole, isStaffRole, normalizeRole, ROLE_DEFINITIONS };
 export type { Permission, PlatformRole };
 
 export type AuthUserContext = {
   authUserId: string;
   email: string;
+  emailVerified: boolean;
   name: string;
   appUser: Doc<'users'>;
   role: PlatformRole;
@@ -44,9 +47,12 @@ export async function getOptionalAuthUser(
     return null;
   }
 
+  const emailVerified = appUser.emailVerified || Boolean(authUser.emailVerified);
+
   return {
     authUserId,
     email: appUser.email,
+    emailVerified,
     name: appUser.name,
     appUser,
     role: normalizeRole(appUser.roleName),
@@ -141,6 +147,15 @@ export async function getUserActiveSubscriptions(
   return subs.filter((s) => isConvexSubscriptionActive(s, nowMs));
 }
 
+export function canAuthAccessUnchk(auth: AuthUserContext | null): boolean {
+  if (!auth) return false;
+  return canAccessUnchk({
+    email: auth.email,
+    emailVerified: auth.emailVerified,
+    roleName: auth.role,
+  });
+}
+
 export async function evaluateCourseAccess(
   ctx: QueryCtx | MutationCtx,
   auth: AuthUserContext | null,
@@ -163,6 +178,17 @@ export async function evaluateCourseAccess(
     : [];
 
   if (course.kind === 'reinforcement') {
+    if (!canAuthAccessUnchk(auth)) {
+      return {
+        hasFullAccess: false,
+        canAccessQuiz: false,
+        canDownloadResources: false,
+        canEarnXp: false,
+        isStaffBypass: false,
+        isFreeCourse: false,
+        activeSubscriptions,
+      };
+    }
     const hasRenfo =
       isStaffBypass || activeSubscriptions.some((s) => s.scope === 'reinforcement');
     return {

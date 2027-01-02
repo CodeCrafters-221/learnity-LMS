@@ -1,8 +1,14 @@
 import { v } from 'convex/values';
-import { internalMutation, mutation, query } from './_generated/server';
+import { internalMutation, internalQuery, mutation, query } from './_generated/server';
 import { questionTypeValidator } from './schema';
 import { throwAppError } from './lib/errors';
-import { isAdminRole, requireCourseManager, requirePermission } from './lib/rbac';
+import {
+  hasPermission,
+  isAdminRole,
+  normalizeRole,
+  requireCourseManager,
+  requirePermission,
+} from './lib/rbac';
 
 const draftQuestionValidator = v.object({
   id: v.string(),
@@ -121,6 +127,55 @@ export const createQuizDraft = mutation({
     });
 
     return await ctx.db.get(id);
+  },
+});
+
+export const verifyQuizDraftManagerInternal = internalQuery({
+  args: {
+    authUserId: v.string(),
+    courseId: v.id('courses'),
+    chapterId: v.optional(v.id('chapters')),
+  },
+  handler: async (ctx, args) => {
+    const user = await ctx.db
+      .query('users')
+      .withIndex('by_auth_user_id', (q) => q.eq('authUserId', args.authUserId))
+      .unique();
+    if (!user || !user.isActive) {
+      throwAppError('UNAUTHENTICATED', 'Authentification requise.');
+    }
+
+    const role = normalizeRole(user.roleName);
+    if (!hasPermission(role, 'quiz:manage')) {
+      throwAppError(
+        'FORBIDDEN',
+        'Accès refusé : la génération de quiz IA est réservée aux formateurs et administrateurs.'
+      );
+    }
+
+    const course = await ctx.db.get('courses', args.courseId);
+    if (!course) {
+      throwAppError('NOT_FOUND', 'Formation introuvable.');
+    }
+
+    if (!isAdminRole(role) && course.ownerId !== user._id) {
+      throwAppError(
+        'FORBIDDEN',
+        "Un formateur ne peut générer un quiz IA que pour les formations dont il est propriétaire."
+      );
+    }
+
+    if (args.chapterId) {
+      const chapter = await ctx.db.get('chapters', args.chapterId);
+      if (!chapter || chapter.courseId !== course._id) {
+        throwAppError('NOT_FOUND', 'Chapitre introuvable dans cette formation.');
+      }
+    }
+
+    return {
+      userId: user._id,
+      courseTitle: course.title,
+    };
   },
 });
 
@@ -274,7 +329,7 @@ export const approveAndPublishDraft = mutation({
         passScorePercent: Math.min(95, Math.max(40, args.passScorePercent ?? 60)),
         xpReward: isFinalTest ? 100 : 50,
         isFinalTest,
-        isFreePreview: course.accessType === 'free',
+        isFreePreview: course.kind !== 'reinforcement' && course.accessType === 'free',
         isPublished: true,
         createdBy: auth.appUser._id,
         createdAt: now,

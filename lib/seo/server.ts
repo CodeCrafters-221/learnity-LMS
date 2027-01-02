@@ -2,7 +2,9 @@ import { cache } from 'react';
 import type { Metadata } from 'next';
 import { fetchQuery } from 'convex/nextjs';
 import { api } from '@/convex/_generated/api';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import { isConvexConfigured } from '@/lib/convex/config';
+import { getSessionUser } from '@/lib/server/session';
 import { loadStoreAsync } from '@/lib/server/store';
 import {
   DEFAULT_KEYWORDS,
@@ -72,6 +74,7 @@ export interface UeSeoRecord {
 }
 
 export interface LessonSeoRecord {
+  kind?: 'training' | 'reinforcement';
   courseTitle: string;
   courseSlug: string;
   courseStatus: string;
@@ -151,14 +154,15 @@ export const getCourseSeoData = cache(
     fetchQuery(api.seo.getCourseSeoBySlug, { slug })
   );
   if (live) {
-    return live as CourseSeoRecord;
+    const record = live as CourseSeoRecord;
+    if (record.kind === 'reinforcement') return null;
+    return record;
   }
 
   try {
     const store = await loadStoreAsync();
-    const all = [...store.courses, ...store.renforcementCourses];
-    const found = all.find((c) => c.slug === slug || c.id === slug);
-    if (!found) return null;
+    const found = store.courses.find((c) => c.slug === slug || c.id === slug);
+    if (!found || found.kind === 'reinforcement') return null;
 
     const reviews = store.reviews.filter((r) => r.courseId === found.id);
     const reviewCount = reviews.length;
@@ -229,15 +233,20 @@ export async function getBlogSeoData(slug: string): Promise<BlogSeoRecord | null
 }
 
 export async function getUeSeoData(code: string): Promise<UeSeoRecord | null> {
-  const live = await safeConvexQuery(() =>
-    fetchQuery(api.seo.getUeSeoByCode, { code })
-  );
-  if (live) {
-    return live as UeSeoRecord;
-  }
-
   try {
     const store = await loadStoreAsync();
+    const user = await getSessionUser(store);
+    if (!canAccessUnchk(user)) {
+      return null;
+    }
+
+    const live = await safeConvexQuery(() =>
+      fetchQuery(api.seo.getUeSeoByCode, { code })
+    );
+    if (live) {
+      return live as UeSeoRecord;
+    }
+
     const normalized = code.trim().toLowerCase();
     const found = store.renforcementCourses.find(
       (c) =>
@@ -274,20 +283,26 @@ export async function getLessonSeoData(
     fetchQuery(api.seo.getLessonSeo, { courseSlug, lessonId })
   );
   if (live) {
-    return live as LessonSeoRecord;
+    const record = live as LessonSeoRecord & { courseKind?: string };
+    if (record.kind === 'reinforcement' || record.courseKind === 'reinforcement') {
+      return null;
+    }
+    return record;
   }
 
   try {
     const store = await loadStoreAsync();
-    const all = [...store.courses, ...store.renforcementCourses];
-    const course = all.find((c) => c.slug === courseSlug || c.id === courseSlug);
-    if (!course) return null;
+    const course = store.courses.find(
+      (c) => c.slug === courseSlug || c.id === courseSlug
+    );
+    if (!course || course.kind === 'reinforcement') return null;
     const lesson = course.chapters
       .flatMap((ch) => ch.lessons)
       .find((l) => l.id === lessonId);
     if (!lesson) return null;
 
     return {
+      kind: course.kind,
       courseTitle: course.title,
       courseSlug: course.slug,
       courseStatus: course.status,
@@ -375,7 +390,10 @@ export async function getCertificateSeoData(certId: string) {
 export async function getDynamicSitemapData(): Promise<SitemapDataResult> {
   const live = await safeConvexQuery(() => fetchQuery(api.seo.getSitemapData, {}));
   if (live) {
-    return live as SitemapDataResult;
+    return {
+      ...(live as SitemapDataResult),
+      reinforcementUes: [],
+    };
   }
 
   try {
@@ -383,11 +401,9 @@ export async function getDynamicSitemapData(): Promise<SitemapDataResult> {
     const now = Date.now();
     return {
       courses: store.courses
-        .filter((c) => c.status === 'Publié')
+        .filter((c) => c.kind !== 'reinforcement' && c.status === 'Publié')
         .map((c) => ({ slug: c.slug, updatedAt: now })),
-      reinforcementUes: store.renforcementCourses
-        .filter((c) => c.status === 'Publié')
-        .map((c) => ({ slug: c.slug, ueCode: c.ueCode ?? c.slug, updatedAt: now })),
+      reinforcementUes: [],
       blogPosts: store.blogPosts.map((p) => ({ slug: p.slug, updatedAt: now })),
       exercises: (store.codingExercises ?? []).map((e) => ({
         slug: e.slug,

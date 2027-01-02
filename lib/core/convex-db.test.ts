@@ -277,6 +277,7 @@ test('Convex Phase 2: persists portfolio profile and coding exercise submissions
   });
 
   const portfolio = await student.client.query(api.studentPortfolios.getMyPortfolio, {});
+  assert.ok(portfolio);
   assert.equal(portfolio.profile?.headline, 'Développeur Full-Stack Next.js & TypeScript');
   assert.deepEqual(portfolio.profile?.customSkills, ['TypeScript', 'Next.js', 'Convex']);
 

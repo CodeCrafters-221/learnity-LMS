@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  buildAiQuotaSummary,
-  checkAiQuotaAllowance,
-  estimateTokens,
-} from '@/lib/core/ai-quota';
+import { estimateTokens } from '@/lib/core/ai-quota';
 import type { AiDraftQuizQuestion, AiQuizDraft } from '@/lib/core/ai-types';
 import { isStaffRole } from '@/lib/core/rbac';
+import type { AiUsageReport } from '@/lib/server/ai-gateway';
+import { acquireAiQuotaLease } from '@/lib/server/ai-quota-guard';
 import {
   GeminiConfigError,
   generateQuizQuestionsWithAi,
@@ -18,11 +16,7 @@ import {
   hydrateStoreCoursesFromConvex,
   persistCatalogEntityToConvex,
 } from '@/lib/server/course-catalog-sync';
-import {
-  hydrateUserAiQuotaFromConvex,
-  syncAiQuotaUsageToConvex,
-  syncAuditLogToConvex,
-} from '@/lib/server/convex-sync';
+import { syncAuditLogToConvex } from '@/lib/server/convex-sync';
 
 export async function GET() {
   const store = await loadStoreAsync();
@@ -63,10 +57,7 @@ export async function POST(req: NextRequest) {
       { status: actor ? 403 : 401 }
     );
   }
-  await Promise.all([
-    hydrateStoreCoursesFromConvex(store, { isStaff: true }),
-    hydrateUserAiQuotaFromConvex(store, actor),
-  ]);
+  await hydrateStoreCoursesFromConvex(store, { isStaff: true });
 
   const courseId = String(body.courseId ?? '').trim();
   const rawChapterId = String(body.chapterId ?? '').trim();
@@ -88,28 +79,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Chapitre introuvable dans cette formation.' }, { status: 404 });
   }
 
-  const quota = buildAiQuotaSummary({
+  const quotaAcquire = await acquireAiQuotaLease({
+    store,
     user: actor,
-    entitlements: store.entitlements,
-    usageEntries: store.aiUsageQuotas,
-  });
-  const allowance = checkAiQuotaAllowance({
-    summary: quota,
+    feature: 'admin_quiz',
     promptChars: focus.length + 300,
+    estimatedInputTokens: 600,
   });
-  if (!allowance.allowed) {
-    return NextResponse.json(
-      { error: allowance.reason, code: allowance.code, quota },
-      { status: allowance.status }
-    );
+  if (!quotaAcquire.ok) {
+    return quotaAcquire.response;
   }
+  const lease = quotaAcquire.lease;
 
   try {
+    let capturedUsage: AiUsageReport | null = null;
     const generated = await generateQuizQuestionsWithAi({
       course,
       chapterId,
       count,
       focus,
+      maxOutputTokens: lease.maxOutputTokens,
+      onUsage: (u) => {
+        capturedUsage = u;
+      },
     });
 
     const nowIso = new Date().toISOString();
@@ -143,13 +135,14 @@ export async function POST(req: NextRequest) {
       target: `${course.title} · ${draft.title} (${draft.questions.length} q.)`,
       date: "Aujourd'hui",
     });
-    await Promise.all([
+    const [, updatedQuota] = await Promise.all([
       persistCatalogEntityToConvex('ai_quiz_draft', draft.id, draft),
-      syncAiQuotaUsageToConvex(
-        store,
-        actor,
-        estimateTokens(JSON.stringify(generated.questions)) + 300
-      ),
+      lease.reconcile({
+        usage: capturedUsage,
+        fallbackInputTokens: 500,
+        fallbackOutputTokens: estimateTokens(JSON.stringify(generated.questions)),
+        status: 'ok',
+      }),
       syncAuditLogToConvex({
         actor: actor.name,
         action: 'Brouillon quiz IA (à vérifier)',
@@ -158,21 +151,21 @@ export async function POST(req: NextRequest) {
     ]);
     await saveStoreAsync(store);
 
-    return NextResponse.json({
-      draft,
-      questions: draft.questions,
-      courseId: course.id,
-      chapterId,
-      chapterTitle: draft.chapterTitle,
-      requiresHumanVerification: true,
-      quota: buildAiQuotaSummary({
-        user: actor,
-        entitlements: store.entitlements,
-        usageEntries: store.aiUsageQuotas,
-      }),
-      state: serializeClientState(store, actor),
-    });
+    return NextResponse.json(
+      {
+        draft,
+        questions: draft.questions,
+        courseId: course.id,
+        chapterId,
+        chapterTitle: draft.chapterTitle,
+        requiresHumanVerification: true,
+        quota: updatedQuota,
+        state: serializeClientState(store, actor),
+      },
+      { headers: lease.rateLimitHeaders }
+    );
   } catch (err) {
+    await lease.release();
     if (err instanceof GeminiConfigError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

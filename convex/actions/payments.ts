@@ -408,8 +408,8 @@ export const verifyProviderTransaction = action({
     }
 
     const payment = await ctx.runQuery(
-      internal.payments.getByReferenceInternal,
-      { reference: args.reference }
+      internal.payments.getPaymentForVerificationInternal,
+      { reference: args.reference, authUserId: identity.subject }
     );
     if (!payment) {
       throwAppError('NOT_FOUND', 'Transaction introuvable.');

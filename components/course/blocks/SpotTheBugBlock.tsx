@@ -98,6 +98,9 @@ export function SpotTheBugBlock({ block }: { block: SpotTheBugBlockData }) {
               <button
                 key={lineNumber}
                 type="button"
+                data-anchor-id={`bug-line-${lineNumber}`}
+                data-anchor-kind="spot-bug-line"
+                data-anchor-label={`Ligne ${lineNumber}`}
                 onClick={() => handleLineClick(lineNumber)}
                 className={`w-full text-left flex items-start gap-3 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer ${
                   isSolvedLine

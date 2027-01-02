@@ -54,9 +54,17 @@ export async function POST(req: NextRequest) {
   });
 
   if (!result.ok) {
+    const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
+    if (result.retryAfterSeconds && result.retryAfterSeconds > 0) {
+      headers['Retry-After'] = String(result.retryAfterSeconds);
+    }
     return NextResponse.json(
-      { error: result.error },
-      { status: result.status, headers: { 'Cache-Control': 'no-store' } }
+      {
+        error: result.error,
+        ...(result.code ? { code: result.code } : {}),
+        ...(typeof result.retryable === 'boolean' ? { retryable: result.retryable } : {}),
+      },
+      { status: result.status, headers }
     );
   }
 

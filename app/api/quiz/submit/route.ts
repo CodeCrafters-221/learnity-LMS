@@ -11,11 +11,13 @@ import {
 } from '@/lib/core/quiz';
 import { awardXpEvent } from '@/lib/core/xp';
 import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { getConvexAuthNextServer } from '@/lib/convex/server';
 import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import {
+  hydrateUserSubscriptionsFromConvex,
   syncPrepaChecklistToConvex,
   syncQuizAttemptToConvex,
 } from '@/lib/server/convex-sync';
@@ -39,19 +41,30 @@ export async function POST(req: NextRequest) {
 
   const store = await loadStoreAsync();
   const user = await getSessionUser(store);
-  await hydrateStoreCoursesFromConvex(store, {
-    isStaff: isStaffRole(user?.role),
-  });
+  const allowUnchk = canAccessUnchk(user);
+  await Promise.all([
+    hydrateStoreCoursesFromConvex(store, {
+      isStaff: isStaffRole(user?.role),
+      canAccessUnchk: allowUnchk,
+    }),
+    hydrateUserSubscriptionsFromConvex(store, user),
+  ]);
+
+  const visibleCourses = allowUnchk
+    ? [...store.courses, ...store.renforcementCourses]
+    : [...store.courses];
+  const visibleCourseIds = new Set(visibleCourses.map((c) => c.id));
 
   const action = String(body.action ?? '');
   const quizId = String(body.quizId ?? '');
-  const quiz = store.quizzes.find((q) => q.id === quizId);
+  const quiz = store.quizzes.find(
+    (q) => q.id === quizId && visibleCourseIds.has(q.courseId)
+  );
   if (!quiz) {
     return NextResponse.json({ error: 'Quiz introuvable.' }, { status: 404 });
   }
 
-  const allCourses = [...store.courses, ...store.renforcementCourses];
-  const course = allCourses.find((c) => c.id === quiz.courseId);
+  const course = visibleCourses.find((c) => c.id === quiz.courseId);
 
   if (!canAccessQuizForCourse(user, store.entitlements, course, quiz)) {
     return NextResponse.json(

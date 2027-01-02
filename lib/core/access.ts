@@ -1,4 +1,5 @@
 import { isAdminRole, normalizeRole } from './rbac';
+import { canAccessUnchk } from './unchk-access';
 import type { AccessResult, Course, Entitlement, Lesson, User } from './types';
 
 export function isEntitlementActive(entitlement: Entitlement, now: Date = new Date()): boolean {
@@ -15,7 +16,7 @@ export function isEntitlementActive(entitlement: Entitlement, now: Date = new Da
  * - Admin / SuperAdmin (and course-owning Instructor) get full authoring/preview access.
  * - Free training courses (lifetimePriceFcfa === 0) unlock all lessons for signed-in users.
  * - Paid training courses: previewRank=1 is public, previewRank 2..3 require free account, full access requires 'all_courses' or 'course' entitlement.
- * - Reinforcement (UNCHK): meta & UE list are public, but ALL lessons/resources/quizzes require 'reinforcement' entitlement (no free preview).
+ * - Reinforcement (UNCHK): strictly confidential to verified `@unchk.edu.sn` students and staff; ALL lessons/resources/quizzes require 'reinforcement' entitlement (no free preview).
  */
 export function getAccess(
   user: User | null,
@@ -37,6 +38,19 @@ export function getAccess(
   const hasStaffBypass = isAdmin || isCourseOwnerInstructor;
 
   if (course.kind === 'reinforcement') {
+    if (!canAccessUnchk(user)) {
+      return {
+        canViewMeta: false,
+        canAccessLesson: () => false,
+        canAccessQuiz: false,
+        canDownloadResources: false,
+        canEarnXp: false,
+        canAskQuestion: false,
+        hasPaidEntitlement: false,
+        reason: 'locked_auth',
+      };
+    }
+
     const hasRenfo =
       hasStaffBypass || userEntitlements.some((e) => e.scope === 'reinforcement');
 
@@ -48,7 +62,7 @@ export function getAccess(
       canEarnXp: hasRenfo,
       canAskQuestion: hasRenfo,
       hasPaidEntitlement: hasRenfo,
-      reason: hasRenfo ? 'paid' : user ? 'locked_paywall' : 'locked_auth',
+      reason: hasRenfo ? 'paid' : 'locked_paywall',
     };
   }
 

@@ -41,7 +41,13 @@ export default async function AuthSplitView({
         try {
           const me = await convexServer.fetchAuthQuery(api.users.me, {});
           if (me) {
-            target = isStaffRole(me.roleName) ? "/admin" : "/tableau-de-bord";
+            if (isStaffRole(me.roleName)) {
+              target = "/admin";
+            } else if (me.onboardingCompleted === false) {
+              target = "/onboarding";
+            } else {
+              target = "/tableau-de-bord";
+            }
           }
         } catch {
           // Let client component resolve profile and redirect after auth hydration

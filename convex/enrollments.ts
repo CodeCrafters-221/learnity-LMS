@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import {
+  canAuthAccessUnchk,
   evaluateCourseAccess,
   getOptionalAuthUser,
   requireAuthUser,
@@ -24,6 +25,18 @@ export const enroll = mutation({
       throwAppError('NOT_FOUND', 'Formation introuvable ou non publiée.');
     }
 
+    const now = Date.now();
+    const access = await evaluateCourseAccess(ctx, auth, course, now);
+    if (
+      course.kind === 'reinforcement' &&
+      (!canAuthAccessUnchk(auth) || !access.hasFullAccess)
+    ) {
+      throwAppError(
+        'FORBIDDEN',
+        'Ce cours de renforcement UNCHK est réservé aux étudiants UNCHK vérifiés disposant d’un Pass Renforcement actif.'
+      );
+    }
+
     const existing = await ctx.db
       .query('enrollments')
       .withIndex('by_user_course', (q) =>
@@ -31,16 +44,26 @@ export const enroll = mutation({
       )
       .unique();
 
-    const now = Date.now();
     if (existing) {
-      await ctx.db.patch(existing._id, {
-        status: existing.status === 'revoked' ? 'active' : existing.status,
-        lastAccessedAt: now,
-      });
+      if (existing.status === 'revoked') {
+        if (!access.hasFullAccess) {
+          throwAppError(
+            'FORBIDDEN',
+            'Ton inscription à cette formation a été révoquée. Un accès actif est requis pour la réactiver.'
+          );
+        }
+        await ctx.db.patch(existing._id, {
+          status: 'active',
+          lastAccessedAt: now,
+        });
+      } else {
+        await ctx.db.patch(existing._id, {
+          lastAccessedAt: now,
+        });
+      }
       return existing._id;
     }
 
-    const access = await evaluateCourseAccess(ctx, auth, course, now);
     if (!access.hasFullAccess && course.accessType === 'premium') {
       throwAppError(
         'PAYMENT_REQUIRED',
@@ -116,26 +139,30 @@ export const myEnrollments = query({
   handler: async (ctx) => {
     const auth = await getOptionalAuthUser(ctx);
     if (!auth) return [];
+    const allowUnchk = canAuthAccessUnchk(auth);
     const rows = await ctx.db
       .query('enrollments')
       .withIndex('by_user_last_accessed', (q) => q.eq('userId', auth.appUser._id))
       .order('desc')
       .collect();
 
-    return await Promise.all(
+    const resolved = await Promise.all(
       rows
         .filter((e) => e.status !== 'revoked')
         .map(async (e) => {
           const course = await ctx.db.get(e.courseId);
+          if (!course) return null;
+          if (course.kind === 'reinforcement' && !allowUnchk) return null;
           const lastLesson = e.lastLessonId ? await ctx.db.get(e.lastLessonId) : null;
           return {
             ...e,
-            courseTitle: course?.title ?? '',
-            courseSlug: course?.slug ?? '',
+            courseTitle: course.title,
+            courseSlug: course.slug,
             lastLessonTitle: lastLesson?.title ?? null,
           };
         })
     );
+    return resolved.filter((item): item is NonNullable<typeof item> => item !== null);
   },
 });
 
@@ -143,16 +170,26 @@ export const getResumeLearning = query({
   args: {},
   handler: async (ctx) => {
     const auth = await requireAuthUser(ctx);
-    const latest = await ctx.db
+    const allowUnchk = canAuthAccessUnchk(auth);
+    const enrollments = await ctx.db
       .query('enrollments')
       .withIndex('by_user_last_accessed', (q) => q.eq('userId', auth.appUser._id))
       .order('desc')
-      .first();
+      .collect();
 
-    if (!latest || latest.status === 'revoked') return null;
+    let latest = null;
+    let course = null;
+    for (const candidate of enrollments) {
+      if (candidate.status === 'revoked') continue;
+      const c = await ctx.db.get(candidate.courseId);
+      if (!c) continue;
+      if (c.kind === 'reinforcement' && !allowUnchk) continue;
+      latest = candidate;
+      course = c;
+      break;
+    }
 
-    const course = await ctx.db.get(latest.courseId);
-    if (!course) return null;
+    if (!latest || !course) return null;
 
     const progressRows = await ctx.db
       .query('progress')

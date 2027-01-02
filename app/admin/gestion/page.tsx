@@ -6,8 +6,10 @@ import { toast } from 'sonner';
 import {
   CreditCard,
   FolderTree,
+  Gauge,
   Headphones,
   HelpCircle,
+  Lock,
   MessageSquare,
   Newspaper,
   ShieldAlert,
@@ -33,6 +35,10 @@ const BlogPanel = dynamic(
 );
 const LiveAiConfigPanel = dynamic(
   () => import('@/components/admin/LiveAiConfigPanel').then((m) => m.LiveAiConfigPanel),
+  { ssr: false, loading: panelFallback }
+);
+const AiQuotasAdminPanel = dynamic(
+  () => import('@/components/admin/AiQuotasAdminPanel').then((m) => m.AiQuotasAdminPanel),
   { ssr: false, loading: panelFallback }
 );
 const CategoriesPanel = dynamic(
@@ -72,7 +78,7 @@ const EditPlanDialog = dynamic(
   { ssr: false }
 );
 import { type ClientQuiz, useAppState } from '@/components/providers/AppProvider';
-import type { PlatformRole } from '@/lib/core/rbac';
+import { isAdminRole, type PlatformRole } from '@/lib/core/rbac';
 import type { ContactMessage, Plan, QuizQuestion, User } from '@/lib/core/types';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -123,6 +129,9 @@ function AdminGestionInner({
   );
   const isConvexAdmin =
     convexMe?.roleName === 'Admin' || convexMe?.roleName === 'SuperAdmin';
+  const canManageAiQuotas = convexAuth
+    ? isConvexAdmin
+    : isAdminRole(state?.user?.role);
   const convexAdminUsers = useQuery(
     api.users.listForAdmin,
     convexAuth && isConvexAuthenticated && isConvexAdmin ? {} : 'skip'
@@ -868,6 +877,9 @@ function AdminGestionInner({
               { id: 'communaute', label: 'Communauté', icon: MessageSquare },
               { id: 'blog', label: 'Blog', icon: Newspaper },
               { id: 'live-ia', label: 'Coach Live IA', icon: Headphones },
+              ...(canManageAiQuotas
+                ? [{ id: 'quotas-ia', label: 'Quotas IA', icon: Gauge }]
+                : []),
             ].map((t) => {
               const Icon = t.icon;
               return (
@@ -1022,6 +1034,23 @@ function AdminGestionInner({
           {/* TAB: Coach Live IA */}
           <TabsContent value="live-ia" className="mt-0">
             <LiveAiConfigPanel />
+          </TabsContent>
+
+          {/* TAB: Quotas IA (Admin / SuperAdmin uniquement) */}
+          <TabsContent value="quotas-ia" className="mt-0">
+            {canManageAiQuotas ? (
+              <AiQuotasAdminPanel />
+            ) : (
+              <div className="rounded-2xl border border-border bg-card p-8 flex flex-col items-center justify-center text-center gap-2">
+                <Lock className="w-5 h-5 text-muted-foreground" />
+                <p className="text-sm font-bold text-foreground">
+                  Accès réservé aux administrateurs
+                </p>
+                <p className="text-xs text-muted-foreground max-w-md">
+                  La gestion des quotas IA est réservée aux rôles Admin et SuperAdmin.
+                </p>
+              </div>
+            )}
           </TabsContent>
         </Tabs>
       </div>

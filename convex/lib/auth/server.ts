@@ -16,7 +16,7 @@ function getAppOrigin(): string {
 }
 
 function getTrustedOrigins(): string[] {
-  const origins = new Set<string>(["http://localhost:3000", "http://127.0.0.1:3000"]);
+  const origins = new Set<string>();
   for (const candidate of [siteUrl, process.env.APP_URL, process.env.SITE_URL]) {
     if (candidate && /^https?:\/\//i.test(candidate.trim())) {
       try {
@@ -25,6 +25,11 @@ function getTrustedOrigins(): string[] {
         // Ignore invalid URL placeholders like MY_APP_URL
       }
     }
+  }
+  const hasHttpsOrigin = Array.from(origins).some((o) => o.startsWith('https://'));
+  if (process.env.NODE_ENV !== 'production' && !hasHttpsOrigin) {
+    origins.add('http://localhost:3000');
+    origins.add('http://127.0.0.1:3000');
   }
   return Array.from(origins);
 }
@@ -60,7 +65,8 @@ export function getAuthOptions() {
       },
     },
     emailVerification: {
-      sendOnSignUp: false,
+      sendOnSignUp: true,
+      autoSignInAfterVerification: true,
       sendVerificationEmail: async ({
         user,
         url,

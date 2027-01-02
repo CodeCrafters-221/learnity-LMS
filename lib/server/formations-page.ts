@@ -38,10 +38,18 @@ export interface FormationsPageData {
 
 export async function getFormationsPageData(): Promise<FormationsPageData> {
   const store = await loadStoreAsync();
-  await hydrateStoreCoursesFromConvex(store, { isStaff: false });
+  await hydrateStoreCoursesFromConvex(store, {
+    isStaff: false,
+    canAccessUnchk: false,
+  });
 
   const courses: PublicCourseCard[] = (store.courses ?? [])
-    .filter((c) => c.status !== 'Brouillon')
+    .filter(
+      (c) =>
+        c.kind === 'training' &&
+        c.status !== 'Brouillon' &&
+        c.status !== 'Archivé'
+    )
     .map((c) => {
       const stats = computeCourseRealStats(c);
       return {

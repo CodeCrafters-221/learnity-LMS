@@ -1,7 +1,13 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { throwAppError } from './lib/errors';
-import { requireAuthUser, requirePermission } from './lib/rbac';
+import {
+  canAuthAccessUnchk,
+  getOptionalAuthUser,
+  isAdminRole,
+  requireAuthUser,
+  requirePermission,
+} from './lib/rbac';
 
 const categoryValidator = v.union(
   v.literal('Général'),
@@ -17,6 +23,17 @@ export const listDiscussions = query({
     courseId: v.optional(v.id('courses')),
   },
   handler: async (ctx, args) => {
+    const auth = await getOptionalAuthUser(ctx);
+    const allowUnchk = canAuthAccessUnchk(auth);
+
+    if (args.courseId) {
+      const targetCourse = await ctx.db.get(args.courseId);
+      if (!targetCourse) return [];
+      if (targetCourse.kind === 'reinforcement' && !allowUnchk) {
+        return [];
+      }
+    }
+
     // Use the by_category index when a category filter is provided to avoid a full scan.
     // A courseId-only filter still needs a full scan (no composite index) but stays bounded
     // by the category index when both args are supplied.
@@ -36,6 +53,26 @@ export const listDiscussions = query({
       rows = rows.filter((d) => d.courseId === args.courseId);
     }
 
+    if (!allowUnchk) {
+      const courseKindCache = new Map<string, string | null>();
+      const visibleRows = [];
+      for (const d of rows) {
+        if (!d.courseId) {
+          visibleRows.push(d);
+          continue;
+        }
+        const key = String(d.courseId);
+        if (!courseKindCache.has(key)) {
+          const course = await ctx.db.get(d.courseId);
+          courseKindCache.set(key, course?.kind ?? null);
+        }
+        if (courseKindCache.get(key) !== 'reinforcement') {
+          visibleRows.push(d);
+        }
+      }
+      rows = visibleRows;
+    }
+
     return rows.sort(
       (a, b) =>
         (b.status === 'pinned' ? 1 : 0) - (a.status === 'pinned' ? 1 : 0) ||
@@ -49,6 +86,16 @@ export const getDiscussionWithReplies = query({
   handler: async (ctx, args) => {
     const post = await ctx.db.get(args.discussionId);
     if (!post) throwAppError('NOT_FOUND', 'Discussion introuvable.');
+
+    if (post.courseId) {
+      const course = await ctx.db.get(post.courseId);
+      if (course?.kind === 'reinforcement') {
+        const auth = await getOptionalAuthUser(ctx);
+        if (!canAuthAccessUnchk(auth)) {
+          throwAppError('NOT_FOUND', 'Discussion introuvable.');
+        }
+      }
+    }
 
     const replies = await ctx.db
       .query('discussionReplies')
@@ -78,6 +125,22 @@ export const createDiscussion = mutation({
     }
 
     const course = args.courseId ? await ctx.db.get(args.courseId) : null;
+    if (args.courseId) {
+      if (
+        !course ||
+        (course.status !== 'Publié' &&
+          !isAdminRole(auth.role) &&
+          course.ownerId !== auth.appUser._id)
+      ) {
+        throwAppError('NOT_FOUND', 'Formation associée introuvable.');
+      }
+      if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+        throwAppError(
+          'FORBIDDEN',
+          'Cette formation UNCHK est réservée aux étudiants UNCHK vérifiés.'
+        );
+      }
+    }
     const now = Date.now();
 
     const postId = await ctx.db.insert('discussions', {
@@ -115,6 +178,15 @@ export const createReply = mutation({
 
     const post = await ctx.db.get(args.postId);
     if (!post) throwAppError('NOT_FOUND', 'Discussion introuvable.');
+    if (post.courseId) {
+      const course = await ctx.db.get(post.courseId);
+      if (course?.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+        throwAppError(
+          'FORBIDDEN',
+          'Cette discussion UNCHK est réservée aux étudiants UNCHK vérifiés.'
+        );
+      }
+    }
     if (post.status === 'locked') {
       throwAppError('FORBIDDEN', 'Cette discussion est verrouillée.');
     }
@@ -145,6 +217,15 @@ export const upvoteDiscussion = mutation({
     const auth = await requireAuthUser(ctx);
     const post = await ctx.db.get(args.discussionId);
     if (!post) throwAppError('NOT_FOUND', 'Discussion introuvable.');
+    if (post.courseId) {
+      const course = await ctx.db.get(post.courseId);
+      if (course?.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+        throwAppError(
+          'FORBIDDEN',
+          'Cette discussion UNCHK est réservée aux étudiants UNCHK vérifiés.'
+        );
+      }
+    }
 
     const userIdStr = String(auth.appUser._id);
     const hasUpvoted = post.upvotedUserIds.includes(userIdStr);

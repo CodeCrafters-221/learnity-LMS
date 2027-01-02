@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  buildAiQuotaSummary,
-  checkAiQuotaAllowance,
-  consumeAiQuotaUsage,
-  estimateTokens,
-} from '@/lib/core/ai-quota';
+import { estimateTokens } from '@/lib/core/ai-quota';
 import { isStaffRole } from '@/lib/core/rbac';
 import type { Flashcard } from '@/lib/core/types';
-import { callAiWithFailover } from '@/lib/server/ai-gateway';
+import { callAiWithFailover, type AiUsageReport } from '@/lib/server/ai-gateway';
+import { acquireAiQuotaLease } from '@/lib/server/ai-quota-guard';
 import { persistCatalogEntityToConvex } from '@/lib/server/course-catalog-sync';
 import {
   buildCourseQuizContext,
@@ -69,23 +65,19 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const quota = buildAiQuotaSummary({
-    user: actor,
-    entitlements: store.entitlements,
-    usageEntries: store.aiUsageQuotas,
-  });
-  const allowance = checkAiQuotaAllowance({
-    summary: quota,
-    promptChars: focus.length + 350,
-  });
-  if (!allowance.allowed) {
-    return NextResponse.json(
-      { error: allowance.reason, code: allowance.code, quota },
-      { status: allowance.status }
-    );
-  }
-
   const { contextText } = buildCourseQuizContext(course, chapterId);
+
+  const quotaAcquire = await acquireAiQuotaLease({
+    store,
+    user: actor,
+    feature: 'admin_flashcards',
+    promptChars: focus.length + 350,
+    estimatedInputTokens: estimateTokens(contextText) + 250,
+  });
+  if (!quotaAcquire.ok) {
+    return quotaAcquire.response;
+  }
+  const lease = quotaAcquire.lease;
 
   const schema = {
     type: 'object',
@@ -129,10 +121,15 @@ export async function POST(req: NextRequest) {
   ].join('\n');
 
   try {
+    let capturedUsage: AiUsageReport | null = null;
     const rawText = await callAiWithFailover({
       systemInstruction,
       userPrompt,
       jsonSchema: schema,
+      maxOutputTokens: lease.maxOutputTokens,
+      onUsage: (u) => {
+        capturedUsage = u;
+      },
     });
 
     if (!rawText) {
@@ -173,9 +170,11 @@ export async function POST(req: NextRequest) {
     }
 
     store.flashcards.push(...createdFlashcards);
-    consumeAiQuotaUsage(store.aiUsageQuotas, {
-      userId: actor.id,
-      tokensUsed: estimateTokens(JSON.stringify(createdFlashcards)) + 300,
+    const updatedQuota = await lease.reconcile({
+      usage: capturedUsage,
+      fallbackInputTokens: estimateTokens(userPrompt) + 200,
+      fallbackOutputTokens: estimateTokens(rawText),
+      status: 'ok',
     });
     store.auditLogs.unshift({
       id: `audit_${stamp}`,
@@ -192,12 +191,17 @@ export async function POST(req: NextRequest) {
       )
     );
 
-    return NextResponse.json({
-      createdFlashcards,
-      count: createdFlashcards.length,
-      state: serializeClientState(store, actor),
-    });
+    return NextResponse.json(
+      {
+        createdFlashcards,
+        count: createdFlashcards.length,
+        quota: updatedQuota,
+        state: serializeClientState(store, actor),
+      },
+      { headers: lease.rateLimitHeaders }
+    );
   } catch (err) {
+    await lease.release();
     if (err instanceof GeminiConfigError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

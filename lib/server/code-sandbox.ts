@@ -77,6 +77,58 @@ export function transpileTypeScriptSafely(tsSource: string): {
   };
 }
 
+const MAX_REGEX_PATTERN_LENGTH = 200;
+const MAX_REGEX_INPUT_CHARS = 20_000;
+
+/**
+ * Guards static pattern regexes against catastrophic backtracking (ReDoS).
+ * Rejects overly long patterns, backreferences, and nested quantifiers.
+ */
+function isSafeRegexPattern(pattern: string): boolean {
+  if (!pattern || pattern.length > MAX_REGEX_PATTERN_LENGTH) return false;
+  // Reject backreferences (\1..\9)
+  if (/\\[1-9]/.test(pattern)) return false;
+  // Reject adjacent quantifiers like ++, **, +*, *+, +{, *{, }{
+  if (/[+*?}](\s*)[+*{]/.test(pattern)) return false;
+  // Reject groups containing a quantifier that are themselves quantified (e.g. (a+)+, ([a-z]*)*, (a|aa)+)
+  let depth = 0;
+  const groupHasQuantifier: boolean[] = [];
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i];
+    if (ch === '\\') {
+      i += 1; // skip escaped char
+      continue;
+    }
+    if (ch === '[') {
+      // skip character class
+      i += 1;
+      while (i < pattern.length && pattern[i] !== ']') {
+        if (pattern[i] === '\\') i += 1;
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '(') {
+      depth += 1;
+      if (depth > 6) return false;
+      groupHasQuantifier.push(false);
+    } else if (ch === ')') {
+      const innerQuant = groupHasQuantifier.pop() ?? false;
+      depth = Math.max(0, depth - 1);
+      const next = pattern[i + 1];
+      if (innerQuant && (next === '+' || next === '*' || next === '{')) {
+        return false;
+      }
+      if (innerQuant && groupHasQuantifier.length > 0) {
+        groupHasQuantifier[groupHasQuantifier.length - 1] = true;
+      }
+    } else if ((ch === '+' || ch === '*' || ch === '{') && groupHasQuantifier.length > 0) {
+      groupHasQuantifier[groupHasQuantifier.length - 1] = true;
+    }
+  }
+  return true;
+}
+
 function evaluateStaticPatternTests(
   files: WorkspaceFiles,
   consoleLines: SandboxConsoleLine[],
@@ -94,12 +146,18 @@ function evaluateStaticPatternTests(
     else if (t.kind === 'console_includes') targetText = joinedConsole;
 
     let passed = false;
+    let failureMessage = 'Critère non satisfait dans le code soumis.';
     if (t.regexPattern) {
-      try {
-        const re = new RegExp(t.regexPattern, 'i');
-        passed = re.test(targetText);
-      } catch {
+      if (!isSafeRegexPattern(t.regexPattern)) {
         passed = false;
+        failureMessage = 'Expression régulière de test rejetée (complexité excessive).';
+      } else {
+        try {
+          const re = new RegExp(t.regexPattern, 'i');
+          passed = re.test(targetText.slice(0, MAX_REGEX_INPUT_CHARS));
+        } catch {
+          passed = false;
+        }
       }
     } else if (t.expectedPattern) {
       passed = targetText.toLowerCase().includes(t.expectedPattern.toLowerCase());
@@ -109,9 +167,7 @@ function evaluateStaticPatternTests(
       id: t.id,
       label: t.label,
       passed,
-      message: passed
-        ? 'Critère validé.'
-        : 'Critère non satisfait dans le code soumis.',
+      message: passed ? 'Critère validé.' : failureMessage,
       hint: passed ? undefined : t.hint,
     });
   }

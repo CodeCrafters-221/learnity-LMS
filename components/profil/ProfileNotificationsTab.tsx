@@ -5,6 +5,7 @@ import { useMutation } from 'convex/react';
 import { toast } from 'sonner';
 import { api } from '@/convex/_generated/api';
 import type { User } from '@/lib/core/types';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -20,6 +21,7 @@ export function ProfileNotificationsTab({
   onSaveMessage,
 }: ProfileNotificationsTabProps) {
   const updateConvexProfile = useMutation(api.users.updateMyProfile);
+  const showUnchkLiveToggle = canAccessUnchk(user);
 
   const [notifReminders, setNotifReminders] = useState(user.notifications.emailReminders);
   const [notifLives, setNotifLives] = useState(user.notifications.liveSessionAlerts);
@@ -34,7 +36,9 @@ export function ProfileNotificationsTab({
       await updateConvexProfile({
         notifications: {
           emailReminders: notifReminders,
-          liveSessionAlerts: notifLives,
+          liveSessionAlerts: showUnchkLiveToggle
+            ? notifLives
+            : user.notifications.liveSessionAlerts,
           weeklyTip: notifWeekly,
           questionReplies: notifReplies,
         },
@@ -72,20 +76,22 @@ export function ProfileNotificationsTab({
               className="data-checked:bg-[#141413] cursor-pointer"
             />
           </div>
-          <div className="flex items-center justify-between gap-4 py-2">
-            <Label
-              htmlFor="notif-lives"
-              className="text-sm font-normal text-foreground cursor-pointer"
-            >
-              Rappels des séances live Google Meet (la veille)
-            </Label>
-            <Switch
-              id="notif-lives"
-              checked={notifLives}
-              onCheckedChange={setNotifLives}
-              className="data-checked:bg-[#141413] cursor-pointer"
-            />
-          </div>
+          {showUnchkLiveToggle && (
+            <div className="flex items-center justify-between gap-4 py-2">
+              <Label
+                htmlFor="notif-lives"
+                className="text-sm font-normal text-foreground cursor-pointer"
+              >
+                Rappels des séances live Google Meet (la veille)
+              </Label>
+              <Switch
+                id="notif-lives"
+                checked={notifLives}
+                onCheckedChange={setNotifLives}
+                className="data-checked:bg-[#141413] cursor-pointer"
+              />
+            </div>
+          )}
           <div className="flex items-center justify-between gap-4 py-2">
             <Label
               htmlFor="notif-replies"

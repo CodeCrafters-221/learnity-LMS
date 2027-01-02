@@ -5,6 +5,11 @@ import { consumeAiQuotaUsage, getTodayDateKey } from '@/lib/core/ai-quota';
 import type { AiPreferences } from '@/lib/core/ai-types';
 import type { CodeLanguage, WorkspaceFiles } from '@/lib/core/lab-types';
 import { LEARNITY_PLANS } from '@/lib/core/plans';
+import {
+  buildExerciseAttestationPayload,
+  buildProjectAttestationPayload,
+  signSandboxAttestation,
+} from '@/lib/core/sandbox-attestation';
 import type { Entitlement, Plan, PlanId, User } from '@/lib/core/types';
 import { isConvexAuthConfigured, getConvexUrl } from '@/lib/convex/config';
 import { getConvexAuthNextServer } from '@/lib/convex/server';
@@ -278,9 +283,23 @@ export async function syncExerciseSubmissionToConvex(params: {
   try {
     const convexServer = await getAuthedServer();
     if (!convexServer) return false;
+    const attestation = await signSandboxAttestation((timestamp) =>
+      buildExerciseAttestationPayload({
+        targetType: params.targetType,
+        targetSlug: params.targetSlug,
+        passed: params.passed,
+        passedTests: params.passedTests,
+        totalTests: params.totalTests,
+        timestamp,
+      })
+    );
+    if (!attestation) {
+      console.warn('[convex-sync] SANDBOX_ATTESTATION_SECRET / AUTH_SESSION_SECRET / BETTER_AUTH_SECRET manquant.');
+      return false;
+    }
     await convexServer.fetchAuthMutation(
       api.exerciseSubmissions.syncLegacySubmission,
-      params
+      { ...params, attestation }
     );
     return true;
   } catch (err) {
@@ -307,9 +326,22 @@ export async function syncProjectSubmissionToConvex(params: {
   try {
     const convexServer = await getAuthedServer();
     if (!convexServer) return false;
+    const attestation = await signSandboxAttestation((timestamp) =>
+      buildProjectAttestationPayload({
+        projectSlug: params.projectSlug,
+        allPassed: params.allPassed,
+        testsPassed: params.testsPassed,
+        totalTests: params.totalTests,
+        timestamp,
+      })
+    );
+    if (!attestation) {
+      console.warn('[convex-sync] SANDBOX_ATTESTATION_SECRET / AUTH_SESSION_SECRET / BETTER_AUTH_SECRET manquant.');
+      return false;
+    }
     await convexServer.fetchAuthMutation(
       api.projects.syncLegacyProjectSubmission,
-      params
+      { ...params, attestation }
     );
     return true;
   } catch (err) {
@@ -994,16 +1026,17 @@ export async function hydrateUserAiAndLabStateFromConvex(
         files: row.files,
         testsPassed: Math.max(existing?.testsPassed ?? 0, row.testsPassed),
         totalTests: Math.max(existing?.totalTests ?? 0, row.totalTests),
-        publishedToPortfolio:
-          row.publishedToPortfolio || Boolean(existing?.publishedToPortfolio),
+        publishedToPortfolio: row.publishedToPortfolio,
         xpAwarded: Math.max(existing?.xpAwarded ?? 0, row.xpAwarded),
         updatedAt:
           existing && existing.updatedAt > incomingUpdatedAt
             ? existing.updatedAt
             : incomingUpdatedAt,
-        publishedAt: row.publishedAt
-          ? new Date(row.publishedAt).toISOString()
-          : existing?.publishedAt,
+        publishedAt: row.publishedToPortfolio
+          ? row.publishedAt
+            ? new Date(row.publishedAt).toISOString()
+            : existing?.publishedAt
+          : undefined,
       });
     }
 
@@ -1022,6 +1055,9 @@ export async function hydrateUserAiAndLabStateFromConvex(
       websiteUrl: portfolioRes.profile.websiteUrl,
       availableForWork: portfolioRes.profile.availableForWork,
       customSkills: portfolioRes.profile.customSkills,
+      publicSlug: portfolioRes.profile.publicSlug,
+      isPublic: portfolioRes.profile.isPublic,
+      viewCount: portfolioRes.profile.viewCount,
       updatedAt: new Date(portfolioRes.profile.updatedAt).toISOString(),
     };
   }
@@ -1085,6 +1121,8 @@ export async function syncPortfolioToConvex(params: {
   websiteUrl?: string;
   availableForWork: boolean;
   customSkills: string[];
+  publicSlug?: string;
+  isPublic?: boolean;
 }): Promise<boolean> {
   try {
     const convexServer = await getAuthedServer();

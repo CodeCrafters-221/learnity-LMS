@@ -1,12 +1,43 @@
 import { v } from 'convex/values';
-import { mutation, query } from './_generated/server';
+import { mutation, query, type MutationCtx } from './_generated/server';
 import { courseLevelValidator } from './schema';
-import { requirePermission } from './lib/rbac';
+import {
+  canAuthAccessUnchk,
+  getOptionalAuthUser,
+  isAdminRole,
+  requireAuthUser,
+  requirePermission,
+} from './lib/rbac';
 import { throwAppError } from './lib/errors';
+
+async function requireRenforcementAdmin(ctx: MutationCtx) {
+  const auth = await requireAuthUser(ctx);
+  if (!isAdminRole(auth.role)) {
+    throwAppError(
+      'FORBIDDEN',
+      'Accès réservé aux administrateurs pour la gestion du renforcement UNCHK.'
+    );
+  }
+  return auth;
+}
 
 export const listForState = query({
   args: {},
   handler: async (ctx) => {
+    const auth = await getOptionalAuthUser(ctx);
+    if (!canAuthAccessUnchk(auth)) {
+      return {
+        universities: [],
+        filieres: [],
+        semesters: [],
+        ues: [],
+        matieres: [],
+        probableQuestions: [],
+        flashcards: [],
+        liveSessions: [],
+      };
+    }
+
     const [
       universities,
       filieres,
@@ -50,11 +81,7 @@ export const upsertFiliere = mutation({
     isActive: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(
-      ctx,
-      'course:create',
-      'Accès réservé à l’équipe pédagogique et aux administrateurs.'
-    );
+    await requireRenforcementAdmin(ctx);
     const code = args.code.trim().toUpperCase();
     const name = args.name.trim();
     if (!code || !name) {
@@ -159,11 +186,7 @@ export const upsertUe = mutation({
     isPublished: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(
-      ctx,
-      'course:create',
-      'Accès réservé à l’équipe pédagogique et aux administrateurs.'
-    );
+    await requireRenforcementAdmin(ctx);
     const code = args.code.trim().toUpperCase();
     const title = args.title.trim();
     if (!code || !title) {
@@ -259,7 +282,7 @@ export const upsertMatiere = mutation({
     credits: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'course:create');
+    await requireRenforcementAdmin(ctx);
     const ue = await ctx.db
       .query('ues')
       .withIndex('by_code', (q) => q.eq('code', args.ueCode.trim().toUpperCase()))
@@ -317,7 +340,7 @@ export const upsertProbableQuestion = mutation({
     difficulty: courseLevelValidator,
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'course:create');
+    await requireRenforcementAdmin(ctx);
     const now = Date.now();
     const normalized = args.id ? ctx.db.normalizeId('probableQuestions', args.id) : null;
     const ue = await ctx.db
@@ -378,7 +401,7 @@ export const upsertFlashcard = mutation({
     topic: v.string(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'course:create');
+    await requireRenforcementAdmin(ctx);
     const now = Date.now();
     const normalized = args.id ? ctx.db.normalizeId('flashcards', args.id) : null;
     const ue = await ctx.db
@@ -444,7 +467,7 @@ export const upsertLiveSession = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'course:create');
+    await requireRenforcementAdmin(ctx);
     const now = Date.now();
     const normalized = args.id ? ctx.db.normalizeId('liveSessions', args.id) : null;
     const ue = await ctx.db

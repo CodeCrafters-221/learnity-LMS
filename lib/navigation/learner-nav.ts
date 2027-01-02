@@ -144,6 +144,17 @@ export const LEARNER_NAV_ENTRIES: SidebarNavEntry[] = [
   },
 ];
 
+export function getLearnerNavEntries(canSeeUnchk: boolean): SidebarNavEntry[] {
+  if (canSeeUnchk) return LEARNER_NAV_ENTRIES;
+  return LEARNER_NAV_ENTRIES.map((entry) => {
+    if (entry.kind !== 'group') return entry;
+    return {
+      ...entry,
+      items: entry.items.filter((item) => item.id !== 'unchk'),
+    };
+  });
+}
+
 export const LEARNER_ACCOUNT_LINKS: SidebarAccountLink[] = [
   { href: '/profil', label: 'Mon profil', icon: UserIcon },
   { href: '/abonnement', label: 'Abonnement', icon: CreditCard },

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   ArrowUpRight,
@@ -24,6 +24,7 @@ import { toast } from 'sonner';
 import { cn } from 'cn';
 import type { ProjectSubmission } from '@/lib/core/lab-types';
 import { buildSandboxedSrcDoc } from '@/lib/core/preview-sandbox';
+import { highlightCode } from '@/lib/highlighter';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -84,6 +85,7 @@ interface ProjectPreviewDialogProps {
   onOpenChange: (open: boolean) => void;
   onPublish?: (project: ProjectSubmission) => void;
   publishing?: boolean;
+  hideIdeLink?: boolean;
 }
 
 export function ProjectPreviewDialog({
@@ -92,6 +94,7 @@ export function ProjectPreviewDialog({
   onOpenChange,
   onPublish,
   publishing = false,
+  hideIdeLink = false,
 }: ProjectPreviewDialogProps) {
   const [viewport, setViewport] = useState<ViewportMode>('desktop');
   const [viewMode, setViewMode] = useState<ViewMode>('preview');
@@ -100,6 +103,9 @@ export function ProjectPreviewDialog({
   const [reloadKey, setReloadKey] = useState(0);
   const [isReloading, setIsReloading] = useState(false);
   const [copiedTab, setCopiedTab] = useState<CodeTabKey | null>(null);
+  const [highlightedLines, setHighlightedLines] = useState<ReactNode[][] | null>(
+    null
+  );
 
   // Reset transient state when switching projects or closing
   useEffect(() => {
@@ -158,6 +164,30 @@ export function ProjectPreviewDialog({
   const showPreview = viewMode === 'preview' || viewMode === 'split';
   const showCode = viewMode === 'code' || viewMode === 'split';
 
+  useEffect(() => {
+    let cancelled = false;
+    if (!open || !showCode || !activeCode.trim()) {
+      setHighlightedLines(null);
+      return;
+    }
+
+    highlightCode(activeCode, activeTab)
+      .then((lines) => {
+        if (!cancelled) {
+          setHighlightedLines(lines);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHighlightedLines(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, showCode, activeCode, activeTab]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -184,7 +214,7 @@ export function ProjectPreviewDialog({
                   {project?.title ?? 'Aperçu du projet'}
                 </DialogTitle>
                 <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-muted border border-border text-[10px] font-bold text-muted-foreground shrink-0">
-                  <ShieldCheck className="w-3 h-3 text-[#059669]" />
+                  <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                   Sandbox isolée
                 </span>
               </div>
@@ -339,7 +369,7 @@ export function ProjectPreviewDialog({
               {/* Browser Address Sub-bar */}
               <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-1.5 border-b border-border bg-muted/40 text-[11px] text-muted-foreground">
                 <div className="flex items-center gap-1.5 min-w-0 font-mono">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span className="truncate">
                     learnity.preview/{project.projectSlug}
                   </span>
@@ -418,7 +448,7 @@ export function ProjectPreviewDialog({
                 >
                   {copiedTab === activeTab ? (
                     <>
-                      <Check className="w-3.5 h-3.5 mr-1 text-[#059669]" />
+                      <Check className="w-3.5 h-3.5 mr-1 text-emerald-600 dark:text-emerald-400" />
                       Copié
                     </>
                   ) : (
@@ -435,17 +465,24 @@ export function ProjectPreviewDialog({
                 {activeCode.trim() ? (
                   <pre className="font-mono text-xs leading-6 text-foreground m-0">
                     <code>
-                      {codeLines.map((line, index) => (
-                        <div key={index} className="flex gap-4">
-                          <span
-                            aria-hidden="true"
-                            className="w-8 shrink-0 select-none text-right text-muted-foreground/50 tabular-nums"
-                          >
-                            {index + 1}
-                          </span>
-                          <span className="whitespace-pre">{line || ' '}</span>
-                        </div>
-                      ))}
+                      {codeLines.map((line, index) => {
+                        const shikiLine = highlightedLines?.[index];
+                        return (
+                          <div key={index} className="flex gap-4">
+                            <span
+                              aria-hidden="true"
+                              className="w-8 shrink-0 select-none text-right text-muted-foreground/50 tabular-nums"
+                            >
+                              {index + 1}
+                            </span>
+                            <span className="whitespace-pre">
+                              {shikiLine && shikiLine.length > 0
+                                ? shikiLine
+                                : line || ' '}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </code>
                   </pre>
                 ) : (
@@ -517,19 +554,21 @@ export function ProjectPreviewDialog({
                   {publishing ? 'Publication...' : 'Publier sur mon portfolio'}
                 </Button>
               )}
-              <Button
-                nativeButton={false}
-                variant="outline"
-                render={
-                  <Link
-                    href={`/projets/${project.projectSlug}`}
-                    className="h-8 px-3 rounded-lg border-border bg-card text-xs font-bold text-foreground hover:text-[#FF5218] inline-flex items-center gap-1.5"
-                  />
-                }
-              >
-                Ouvrir dans l’IDE
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </Button>
+              {!hideIdeLink && (
+                <Button
+                  nativeButton={false}
+                  variant="outline"
+                  render={
+                    <Link
+                      href={`/projets/${project.projectSlug}`}
+                      className="h-8 px-3 rounded-lg border-border bg-card text-xs font-bold text-foreground hover:text-[#FF5218] inline-flex items-center gap-1.5"
+                    />
+                  }
+                >
+                  Ouvrir dans l’IDE
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </Button>
+              )}
             </div>
           </footer>
         )}

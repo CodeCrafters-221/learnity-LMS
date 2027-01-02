@@ -38,7 +38,7 @@ export const listRecent = query({
  */
 export const insertEntry = mutation({
   args: {
-    actor: v.string(),
+    actor: v.optional(v.string()),
     action: v.string(),
     target: v.string(),
   },
@@ -50,7 +50,7 @@ export const insertEntry = mutation({
       throwAppError('FORBIDDEN', 'Droits Admin requis pour écrire des logs d\'audit.');
     }
     return ctx.db.insert('auditLogs', {
-      actor: args.actor,
+      actor: auth.appUser.name,
       action: args.action,
       target: args.target,
       createdAt: Date.now(),

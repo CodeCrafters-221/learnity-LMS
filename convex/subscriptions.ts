@@ -1,12 +1,14 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { subscriptionScopeValidator } from './schema';
+import { authComponent } from './auth';
 import {
   getOptionalAuthUser,
   isConvexSubscriptionActive,
   requireAuthUser,
   requirePermission,
 } from './lib/rbac';
+import { canAccessUnchk } from '../lib/core/unchk-access';
 import { throwAppError } from './lib/errors';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -130,6 +132,43 @@ export const adminGrant = mutation({
         'VALIDATION_ERROR',
         'courseId requis pour un accès à vie sur un cours.'
       );
+    }
+
+    let targetEmailVerified = Boolean(user.emailVerified);
+    if (!targetEmailVerified && user.authUserId) {
+      try {
+        const baUser = await authComponent.getAnyUserById(ctx, user.authUserId);
+        if (baUser && Boolean(baUser.emailVerified)) {
+          targetEmailVerified = true;
+        }
+      } catch {
+        // ignore missing Better Auth record
+      }
+    }
+    const targetEligibleForUnchk = canAccessUnchk({
+      email: user.email,
+      emailVerified: targetEmailVerified,
+      roleName: user.roleName,
+    });
+
+    if (args.scope === 'reinforcement' && !targetEligibleForUnchk) {
+      throwAppError(
+        'FORBIDDEN',
+        'Impossible d’attribuer un Pass Renforcement UNCHK à un compte sans adresse @unchk.edu.sn vérifiée.'
+      );
+    }
+
+    if (args.scope === 'course' && args.courseId) {
+      const course = await ctx.db.get(args.courseId);
+      if (!course) {
+        throwAppError('NOT_FOUND', 'Formation introuvable.');
+      }
+      if (course.kind === 'reinforcement' && !targetEligibleForUnchk) {
+        throwAppError(
+          'FORBIDDEN',
+          'Impossible d’attribuer un cours UNCHK à un compte sans adresse @unchk.edu.sn vérifiée.'
+        );
+      }
     }
 
     const now = Date.now();

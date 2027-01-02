@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { internal } from './_generated/api';
 import { throwAppError } from './lib/errors';
-import { getOptionalAuthUser, requireAuthUser } from './lib/rbac';
+import { canAuthAccessUnchk, getOptionalAuthUser, requireAuthUser } from './lib/rbac';
 import { computeCertificateHash, generateCertificateNumber } from '../lib/core/gamification-engine';
 
 export const issueCertificate = mutation({
@@ -15,6 +15,12 @@ export const issueCertificate = mutation({
     const course = await ctx.db.get(args.courseId);
     if (!course || course.status !== 'Publié') {
       throwAppError('NOT_FOUND', 'Formation introuvable ou non publiée.');
+    }
+    if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+      throwAppError(
+        'FORBIDDEN',
+        'Accès refusé : les certificats UNCHK sont réservés aux étudiants UNCHK vérifiés.'
+      );
     }
 
     // Check if certificate already issued for this user & course

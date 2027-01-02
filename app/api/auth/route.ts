@@ -14,6 +14,7 @@ import {
   setSessionCookie,
 } from '@/lib/server/session';
 import { isAdminRole, isStaffRole } from '@/lib/core/rbac';
+import { isUnchkEmail } from '@/lib/core/unchk-access';
 import type { User } from '@/lib/core/types';
 
 function safeTimingEqualStrings(a: string, b: string): boolean {
@@ -211,30 +212,30 @@ export async function POST(req: NextRequest) {
         ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
         : name.slice(0, 2).toUpperCase();
 
+    const unchkEmail = isUnchkEmail(email);
+
     const newUser: User = {
       id: `user_${Date.now()}`,
       name,
       initials,
       avatarColor: '#141413',
       email,
-      emailVerified: true,
+      emailVerified: false,
       role: 'learner', // Least-privilege default role regardless of client payload
       goal,
       level: 'Débutant',
-      technologies: ['HTML/CSS', 'JavaScript'],
+      technologies: [],
+      onboardingCompleted: false,
       academic: {
-        isStudent: Boolean(body.isStudent),
-        university: String(body.university || 'UNCHK'),
-        filiere: String(
-          body.filiere ||
-            "Informatique, Développement d'Applications (IDA)"
-        ),
-        level: (['L1', 'L2', 'L3'].includes(String(body.level))
-          ? String(body.level)
-          : 'L3') as 'L1' | 'L2' | 'L3',
-        semester: (['S1', 'S2', 'S3', 'S4', 'S5'].includes(String(body.semester))
-          ? String(body.semester)
-          : 'S5') as 'S1' | 'S2' | 'S3' | 'S4' | 'S5',
+        isStudent: unchkEmail,
+        university: unchkEmail
+          ? 'UNCHK — Université numérique Cheikh Hamidou Kane'
+          : '',
+        filiere: unchkEmail
+          ? "Informatique, Développement d'Applications (IDA)"
+          : '',
+        level: 'L1',
+        semester: 'S1',
       },
       streakDays: 1,
       notifications: {

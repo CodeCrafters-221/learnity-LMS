@@ -3,12 +3,16 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { Loader2, MailCheck, Sparkles } from 'lucide-react';
+import { toast } from 'sonner';
 import { isNextImageOptimizable } from '@/lib/core/image-url';
 import { useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { LearnerShell } from '@/components/layout/LearnerShell';
 import { GamificationDashboardHub } from '@/components/gamification/GamificationDashboardHub';
 import { useAppState } from '@/components/providers/AppProvider';
+import { authClient } from '@/lib/auth-client';
+import { canAccessUnchk, isPendingUnchkVerification } from '@/lib/core/unchk-access';
 import { calculateCourseProgress } from '@/lib/core/xp';
 import { getContrastTextColor } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -22,8 +26,37 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 export default function TableauDeBordPage() {
   const { state } = useAppState();
   const [courseFilter, setCourseFilter] = useState<'en_cours' | 'termines' | 'tous'>('en_cours');
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
 
   const user = state?.user;
+  const showUnchk = canAccessUnchk(user);
+  const pendingUnchk = isPendingUnchkVerification(user);
+
+  const handleResendVerification = async () => {
+    if (!user?.email || resendingVerification) return;
+    setResendingVerification(true);
+    try {
+      const res = await authClient.sendVerificationEmail({
+        email: user.email,
+        callbackURL: '/tableau-de-bord?verified=1',
+      });
+      if (res && typeof res === 'object' && 'error' in res && res.error) {
+        const message =
+          typeof res.error === 'object' && res.error !== null && 'message' in res.error
+            ? String((res.error as { message?: unknown }).message ?? '')
+            : '';
+        toast.error(message || "Impossible d'envoyer l'e-mail de confirmation.");
+        return;
+      }
+      setVerificationSent(true);
+      toast.success(`E-mail de confirmation renvoyé à ${user.email}.`);
+    } catch {
+      toast.error("Impossible d'envoyer l'e-mail de confirmation pour le moment.");
+    } finally {
+      setResendingVerification(false);
+    }
+  };
   const firstName = user?.name.split(' ')[0] ?? 'Apprenant';
   const avatarColor = user?.avatarColor || '#141413';
   const bannerTextColor = getContrastTextColor(avatarColor);
@@ -183,6 +216,46 @@ export default function TableauDeBordPage() {
             {totalXp.toLocaleString('fr-FR')} XP
           </Badge>
         </div>
+
+        {/* Pending UNCHK Email Verification Banner */}
+        {pendingUnchk && user && (
+          <Card className="rounded-2xl bg-[#FFFBEB] border border-[#FCD34D] ring-0 py-0 shadow-none">
+            <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#FEF3C7] text-[#B45309] flex items-center justify-center shrink-0 mt-0.5">
+                  <MailCheck className="w-4 h-4" />
+                </div>
+                <div className="space-y-1 min-w-0">
+                  <p className="text-sm font-extrabold text-foreground">
+                    Confirme ton adresse @unchk.edu.sn
+                  </p>
+                  <p className="text-xs text-[#78350F] leading-relaxed">
+                    Clique sur le lien envoyé à{' '}
+                    <span className="font-mono font-semibold">{user.email}</span> pour activer ton
+                    espace privé Renforcement UNCHK.
+                  </p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                disabled={resendingVerification}
+                onClick={() => void handleResendVerification()}
+                className="px-4 h-10 rounded-xl bg-[#B45309] hover:bg-[#92400E] text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {resendingVerification ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                    Envoi…
+                  </>
+                ) : verificationSent ? (
+                  'E-mail renvoyé ✓'
+                ) : (
+                  "Renvoyer l'e-mail"
+                )}
+              </Button>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Expiration J-3 / Grace Banner */}
         {(subStatus?.needsReminderJ3 || subStatus?.inGraceBanner) && (
@@ -460,83 +533,153 @@ export default function TableauDeBordPage() {
           </CardContent>
         </Card>
 
-        {/* Yellow RENFORCEMENT · UNCHK · IDA Block */}
-        <Card className="rounded-3xl bg-highlight-surface bg-linear-to-br from-highlight-surface to-highlight-surface-to border border-highlight-border ring-0 py-0 shadow-none">
-          <CardContent className="p-5 sm:p-6 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-highlight-eyebrow">
-                  RENFORCEMENT · UNCHK · IDA
-                </p>
-                <h2 className="text-xl font-extrabold text-foreground mt-0.5">
-                  Mon semestre · {userLevel} {userSemester}
-                </h2>
-              </div>
+        {/* Conditional Audience Block: UNCHK Semestre OR Learnity Technologies & Parcours IA */}
+        {showUnchk ? (
+          <Card className="rounded-3xl bg-highlight-surface bg-linear-to-br from-highlight-surface to-highlight-surface-to border border-highlight-border ring-0 py-0 shadow-none">
+            <CardContent className="p-5 sm:p-6 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-highlight-eyebrow">
+                    RENFORCEMENT · UNCHK
+                  </p>
+                  <h2 className="text-xl font-extrabold text-foreground mt-0.5">
+                    Mon semestre · {userLevel} {userSemester}
+                  </h2>
+                </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                <Badge
-                  variant="outline"
-                  className="px-3 py-1.5 rounded-xl bg-[#FDF2C0] border-[#E3C751] text-xs font-bold text-foreground h-auto"
-                >
-                  {ues.length} UE suivies
-                </Badge>
-                <Button
-                  nativeButton={false}
-                  render={
-                    <Link
-                      href={`/renforcement/mon-semestre?level=${userLevel}&semester=${userSemester}`}
-                      className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold whitespace-nowrap"
-                    />
-                  }
-                >
-                  Voir mon semestre
-                </Button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {ues.slice(0, 4).map((ue) => {
-                const renfoCourse = (state?.renforcementCourses ?? []).find(
-                  (c) => c.ueCode === ue.code || c.slug === ue.courseSlug
-                );
-                const ueLessonIds = renfoCourse?.chapters.flatMap((ch) => ch.lessons.map((l) => l.id)) ?? [];
-                const pct = calculateCourseProgress(completedIds, ueLessonIds);
-                return (
-                  <Link
-                    key={ue.code}
-                    href={`/renforcement/ue/${ue.code}`}
-                    className="rounded-2xl bg-white p-4 space-y-2 hover:shadow-xs transition-shadow"
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Badge
+                    variant="outline"
+                    className="px-3 py-1.5 rounded-xl bg-[#FDF2C0] border-[#E3C751] text-xs font-bold text-foreground h-auto"
                   >
-                    <p className="text-[10px] font-mono font-bold text-muted-foreground">
-                      {ue.code} · UE
-                    </p>
-                    <h3 className="text-xs font-extrabold text-foreground leading-snug">
-                      {ue.title}
-                    </h3>
-                    <Progress
-                      value={pct}
-                      trackClassName="h-1.5 bg-muted"
-                      indicatorClassName="bg-[#FF5218]"
-                    />
-                    <p className="text-[11px] text-muted-foreground tabular-nums">
-                      {pct} % {ue.examPrepReady ? '· Prépa examen prête' : ''}
-                    </p>
-                  </Link>
-                );
-              })}
-            </div>
+                    {ues.length} UE suivies
+                  </Badge>
+                  <Button
+                    nativeButton={false}
+                    render={
+                      <Link
+                        href={`/renforcement/mon-semestre?level=${userLevel}&semester=${userSemester}`}
+                        className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold whitespace-nowrap"
+                      />
+                    }
+                  >
+                    Voir mon semestre
+                  </Button>
+                </div>
+              </div>
 
-            {nextLive && (
-              <p className="text-xs text-highlight-muted">
-                Prochaine séance live :{' '}
-                <span className="font-bold">
-                  {nextLive.ueTitle} · {nextLive.title}
-                </span>{' '}
-                · {nextLive.dateLabel} à {nextLive.timeLabel}, sur Google Meet
-              </p>
-            )}
-          </CardContent>
-        </Card>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {ues.slice(0, 4).map((ue) => {
+                  const renfoCourse = (state?.renforcementCourses ?? []).find(
+                    (c) => c.ueCode === ue.code || c.slug === ue.courseSlug
+                  );
+                  const ueLessonIds = renfoCourse?.chapters.flatMap((ch) => ch.lessons.map((l) => l.id)) ?? [];
+                  const pct = calculateCourseProgress(completedIds, ueLessonIds);
+                  return (
+                    <Link
+                      key={ue.code}
+                      href={`/renforcement/ue/${ue.code}`}
+                      className="rounded-2xl bg-white p-4 space-y-2 hover:shadow-xs transition-shadow"
+                    >
+                      <p className="text-[10px] font-mono font-bold text-muted-foreground">
+                        {ue.code} · UE
+                      </p>
+                      <h3 className="text-xs font-extrabold text-foreground leading-snug">
+                        {ue.title}
+                      </h3>
+                      <Progress
+                        value={pct}
+                        trackClassName="h-1.5 bg-muted"
+                        indicatorClassName="bg-[#FF5218]"
+                      />
+                      <p className="text-[11px] text-muted-foreground tabular-nums">
+                        {pct} % {ue.examPrepReady ? '· Prépa examen prête' : ''}
+                      </p>
+                    </Link>
+                  );
+                })}
+              </div>
+
+              {nextLive && (
+                <p className="text-xs text-highlight-muted">
+                  Prochaine séance live :{' '}
+                  <span className="font-bold">
+                    {nextLive.ueTitle} · {nextLive.title}
+                  </span>{' '}
+                  · {nextLive.dateLabel} à {nextLive.timeLabel}, sur Google Meet
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className="rounded-3xl border border-border bg-white ring-0 py-0 shadow-none">
+            <CardContent className="p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                <div className="space-y-1.5 min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5218] inline-flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>MES TECHNOLOGIES &amp; PARCOURS IA</span>
+                  </p>
+                  <h2 className="text-xl font-extrabold text-foreground">
+                    Mes technologies &amp; Parcours IA
+                  </h2>
+                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-2xl">
+                    {state?.aiLearningPath?.summary ??
+                      'Ton Parcours IA sélectionne automatiquement les meilleurs cours, quiz, exercices et projets selon tes technologies et ton niveau.'}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Button
+                    nativeButton={false}
+                    variant="outline"
+                    render={
+                      <Link
+                        href="/profil"
+                        className="px-4 h-9 rounded-xl border-input bg-background hover:bg-muted text-foreground text-xs font-bold whitespace-nowrap"
+                      />
+                    }
+                  >
+                    Modifier mes technologies
+                  </Button>
+                  <Button
+                    nativeButton={false}
+                    render={
+                      <Link
+                        href="/parcours-ia"
+                        className="px-4 h-9 rounded-xl bg-[#141413] hover:bg-[#FF5218] text-white text-xs font-bold whitespace-nowrap transition-colors"
+                      />
+                    }
+                  >
+                    Ouvrir mon Parcours IA →
+                  </Button>
+                </div>
+              </div>
+
+              {(user?.technologies ?? []).length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {(user?.technologies ?? []).map((tech) => (
+                    <Badge
+                      key={tech}
+                      variant="secondary"
+                      className="px-3 py-1 rounded-full bg-muted text-foreground border border-border text-xs font-semibold h-auto"
+                    >
+                      {tech}
+                    </Badge>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Aucune technologie sélectionnée pour le moment — ajoute tes technologies depuis{' '}
+                  <Link href="/profil" className="font-semibold text-[#D94312] underline underline-offset-4">
+                    ton profil
+                  </Link>{' '}
+                  pour personnaliser ton parcours.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {/* Bottom Split: Mes cours + Classement de la semaine */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

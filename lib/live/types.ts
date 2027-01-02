@@ -22,7 +22,19 @@ export const LIVE_HEARTBEAT_INTERVAL_SEC = 30;
 export const LIVE_HEARTBEAT_GRACE_SEC = 75;
 export const LIVE_QUEUE_ENTRY_TTL_SEC = 45;
 export const LIVE_QUEUE_POLL_INTERVAL_SEC = 3;
-export const LIVE_CONNECT_FALLBACK_TIMEOUT_MS = 3_000;
+export const LIVE_CONNECT_FALLBACK_TIMEOUT_MS = 7_000;
+
+export const LIVE_VOICES = ['Aoede', 'Puck', 'Charon', 'Kore', 'Fenrir'] as const;
+export type LiveVoiceName = (typeof LIVE_VOICES)[number];
+
+export type LiveCoachingMode = 'socratic' | 'direct' | 'oral_exam';
+
+export interface LiveTranscriptEntry {
+  id: string;
+  role: 'user' | 'coach';
+  text: string;
+  timestamp: number;
+}
 
 export interface LiveSessionContext {
   surface: 'tutor' | 'lab' | 'prepa';
@@ -37,6 +49,7 @@ export interface RequestLiveSessionPayload {
   language: string;
   forceFallback?: boolean;
   fallbackReason?: Exclude<FallbackReason, null>;
+  coachingMode?: LiveCoachingMode;
   context?: LiveSessionContext;
 }
 
@@ -54,14 +67,27 @@ export interface LiveAdminConfig {
   maxDurationSec: number;
   duplexUpstreamModel: string;
   standardUpstreamModel: string;
+  duplexVoiceName?: string;
+  standardVoiceName?: string;
   updatedAt?: number;
   updatedBy?: string;
 }
 
+export interface LiveTierQuotasSec {
+  free: number;
+  premium: number;
+  instructor: number;
+  admin: number;
+}
+
 export interface LiveAdminStats {
   activeDuplexLeases: number;
+  activeLive1Sessions: number;
   queueLength: number;
   maxConcurrentSessions: number;
+  aiKillSwitch?: boolean;
+  quotasManagedByTier?: boolean;
+  tierQuotasSec?: LiveTierQuotasSec;
 }
 
 export interface LiveSessionGranted {
@@ -75,6 +101,8 @@ export interface LiveSessionGranted {
   sessionExpiresAt: number;
   fallbackReason: FallbackReason;
   language: string;
+  coachingMode?: LiveCoachingMode;
+  voiceName?: string;
   ephemeralToken: string | null;
   apiVersion: 'v1alpha';
   ephemeralTokenUnavailableReason?: string;
@@ -155,7 +183,7 @@ export function getFallbackReasonLabel(reason: FallbackReason): string | null {
     case 'user_requested_fallback':
       return 'Démarrage immédiat choisi avec Gemini Live 1.';
     case 'duplex_connect_timeout':
-      return 'Connexion Duplex trop lente (> 3s) : bascule silencieuse vers Gemini Live 1.';
+      return 'Connexion Duplex trop lente (> 7s) : bascule silencieuse vers Gemini Live 1.';
     case 'duplex_connect_error':
       return 'Connexion Duplex indisponible : bascule automatique vers Gemini Live 1.';
     case 'slot_unavailable':

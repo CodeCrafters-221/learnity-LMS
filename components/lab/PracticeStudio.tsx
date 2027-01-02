@@ -29,6 +29,7 @@ import {
   tabToLanguage,
 } from '@/components/lab/studio-checkpoints';
 import { useAppState } from '@/components/providers/AppProvider';
+import { parseAiQuotaErrorResponse } from '@/lib/client/ai-quota-ui';
 import type { AiCodeAction } from '@/lib/core/ai-types';
 import { normalizeExternalSandboxUrl } from '@/lib/core/codesandbox-embed';
 import { openWorkspaceInCodeSandbox } from '@/lib/core/codesandbox-export';
@@ -106,12 +107,28 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
   );
 
   const hydratedInitialFiles = useMemo<WorkspaceFiles>(() => {
+    if (existingProjectSub?.files && existingDraft?.files) {
+      return (existingDraft.updatedAt || '') > (existingProjectSub.updatedAt || '')
+        ? { ...existingDraft.files }
+        : { ...existingProjectSub.files };
+    }
     if (existingProjectSub?.files) return { ...existingProjectSub.files };
     if (existingDraft?.files) return { ...existingDraft.files };
     return { ...props.starterFiles };
   }, [existingProjectSub, existingDraft, props.starterFiles]);
 
-  const [editedFiles, setEditedFiles] = useState<WorkspaceFiles | null>(null);
+  const [editedFilesEntry, setEditedFilesEntry] = useState<{
+    targetId: string;
+    files: WorkspaceFiles;
+  } | null>(null);
+  const [savedFilesEntry, setSavedFilesEntry] = useState<{
+    targetId: string;
+    files: WorkspaceFiles;
+  } | null>(null);
+  const editedFiles =
+    editedFilesEntry?.targetId === props.targetId ? editedFilesEntry.files : null;
+  const savedFilesOverride =
+    savedFilesEntry?.targetId === props.targetId ? savedFilesEntry.files : null;
   const files = editedFiles ?? hydratedInitialFiles;
 
   const [activeTab, setActiveTab] = useState<WorkspaceTabKey>(() =>
@@ -184,6 +201,13 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
 
   const [running, setRunning] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveFeedbackEntry, setSaveFeedbackEntry] = useState<{
+    targetId: string;
+    status: 'saved' | 'error';
+  } | null>(null);
+  const saveFeedback: 'idle' | 'saved' | 'error' =
+    saveFeedbackEntry?.targetId === props.targetId ? saveFeedbackEntry.status : 'idle';
+  const saveFeedbackTimerRef = useRef<number | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [execution, setExecution] = useState<ExecutionResult | null>(null);
   const [previewDoc, setPreviewDoc] = useState(() =>
@@ -194,6 +218,39 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
   const [aiFeedback, setAiFeedback] = useState<string | null>(null);
   const [aiHintLevel, setAiHintLevel] = useState<1 | 2 | 3>(1);
   const [unlockedHints, setUnlockedHints] = useState<Partial<Record<1 | 2 | 3, string>>>({});
+
+  const clearSaveFeedback = useCallback(() => {
+    if (saveFeedbackTimerRef.current !== null) {
+      window.clearTimeout(saveFeedbackTimerRef.current);
+      saveFeedbackTimerRef.current = null;
+    }
+    setSaveFeedbackEntry(null);
+  }, []);
+
+  const triggerSaveFeedback = useCallback(
+    (next: 'saved' | 'error') => {
+      if (saveFeedbackTimerRef.current !== null) {
+        window.clearTimeout(saveFeedbackTimerRef.current);
+      }
+      setSaveFeedbackEntry({ targetId: props.targetId, status: next });
+      saveFeedbackTimerRef.current = window.setTimeout(
+        () => {
+          setSaveFeedbackEntry(null);
+          saveFeedbackTimerRef.current = null;
+        },
+        next === 'saved' ? 2200 : 3000
+      );
+    },
+    [props.targetId]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (saveFeedbackTimerRef.current !== null) {
+        window.clearTimeout(saveFeedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setAiHintLevel(1);
@@ -236,7 +293,11 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
     return computeChangedLines(baseText, files[activeTab] ?? '');
   }, [compareEnabled, activeCheckpointIndex, checkpoints, props.starterFiles, files, activeTab]);
 
-  const hasUnsavedChanges = editedFiles !== null;
+  const savedBaselineFiles = savedFilesOverride ?? hydratedInitialFiles;
+  const hasUnsavedChanges = useMemo(
+    () => !areFilesEqual(files, savedBaselineFiles),
+    [files, savedBaselineFiles]
+  );
   const isAlreadyPassed = useMemo(() => {
     if (props.mode === 'project') {
       return Boolean(
@@ -266,12 +327,16 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
   const handleFileChange = useCallback(
     (value: string) => {
       setPauseAudioSignal((n) => n + 1);
-      setEditedFiles((prev) => ({
-        ...(prev ?? hydratedInitialFiles),
-        [activeTab]: value,
+      clearSaveFeedback();
+      setEditedFilesEntry((prev) => ({
+        targetId: props.targetId,
+        files: {
+          ...(prev?.targetId === props.targetId ? prev.files : hydratedInitialFiles),
+          [activeTab]: value,
+        },
       }));
     },
-    [activeTab, hydratedInitialFiles]
+    [props.targetId, activeTab, hydratedInitialFiles, clearSaveFeedback]
   );
 
   const handleSelectCheckpoint = useCallback(
@@ -286,21 +351,24 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
       setActiveCheckpointIndex(index);
       if (target.focusFile) setActiveTab(target.focusFile);
       if (props.scrimSteps?.length || target.kind === 'start' || target.kind === 'solution') {
-        setEditedFiles({ ...target.files });
+        clearSaveFeedback();
+        setEditedFilesEntry({ targetId: props.targetId, files: { ...target.files } });
         setPreviewDoc(buildSandboxedSrcDoc(target.files));
       }
     },
-    [checkpoints, solutionUnlocked, props.scrimSteps]
+    [checkpoints, solutionUnlocked, props.scrimSteps, props.targetId, clearSaveFeedback]
   );
 
   const handleRestoreCheckpoint = useCallback(() => {
-    setEditedFiles({ ...activeCheckpoint.files });
+    clearSaveFeedback();
+    setEditedFilesEntry({ targetId: props.targetId, files: { ...activeCheckpoint.files } });
     setPreviewDoc(buildSandboxedSrcDoc(activeCheckpoint.files));
     toast.info(`Code restauré à « ${activeCheckpoint.label} ».`);
-  }, [activeCheckpoint]);
+  }, [activeCheckpoint, props.targetId, clearSaveFeedback]);
 
   const handlePublishProject = useCallback(async () => {
     if (props.mode !== 'project') return;
+    const filesSnapshot = { ...files };
     setPublishing(true);
     try {
       const res = await fetch('/api/lab', {
@@ -312,7 +380,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
           title: props.title,
           summary: props.description,
           skills: props.skills ?? [],
-          files,
+          files: filesSnapshot,
           publishToPortfolio: true,
         }),
       });
@@ -322,18 +390,21 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         return;
       }
       if (data.state) setStateDirect(data.state);
+      setSavedFilesEntry({ targetId: props.targetId, files: filesSnapshot });
+      triggerSaveFeedback('saved');
       toast.success('Projet publié sur ton portfolio étudiant !');
     } finally {
       setPublishing(false);
     }
-  }, [props.mode, props.targetSlug, props.title, props.description, props.skills, files, setStateDirect]);
+  }, [props.mode, props.targetId, props.targetSlug, props.title, props.description, props.skills, files, setStateDirect, triggerSaveFeedback]);
 
   const runInSandbox = useCallback(
     async (submit: boolean) => {
+      const filesSnapshot = { ...files };
       setRunning(true);
       try {
         const effectiveLanguage =
-          props.primaryLanguage === 'typescript' || files.ts.trim().length > 0
+          props.primaryLanguage === 'typescript' || filesSnapshot.ts.trim().length > 0
             ? 'typescript'
             : tabToLanguage(activeTab);
 
@@ -342,7 +413,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             language: effectiveLanguage,
-            files,
+            files: filesSnapshot,
             targetType: props.mode,
             targetSlug: props.targetSlug,
             submit,
@@ -356,8 +427,9 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
 
         const result = data.execution as ExecutionResult;
         setExecution(result);
-        setPreviewDoc(buildSandboxedSrcDoc(files, result.transpiledJs));
+        setPreviewDoc(buildSandboxedSrcDoc(filesSnapshot, result.transpiledJs));
         if (data.state) setStateDirect(data.state);
+        setSavedFilesEntry({ targetId: props.targetId, files: filesSnapshot });
         setMobilePane('output');
 
         if (result.timedOut) {
@@ -399,6 +471,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
     [
       props.primaryLanguage,
       props.mode,
+      props.targetId,
       props.targetSlug,
       files,
       activeTab,
@@ -410,6 +483,8 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
   );
 
   const handleSaveDraft = useCallback(async () => {
+    const filesToSave = { ...files };
+    clearSaveFeedback();
     setSaving(true);
     try {
       const res = await fetch('/api/lab', {
@@ -419,24 +494,39 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
           action: 'save_draft',
           targetId: props.targetId,
           language: props.primaryLanguage,
-          files,
+          files: filesToSave,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
-        toast.error(data.error ?? 'Sauvegarde impossible.');
+        triggerSaveFeedback('error');
+        toast.error(data?.error ?? 'Sauvegarde impossible.');
         return;
       }
-      if (data.state) setStateDirect(data.state);
+      if (data?.state) setStateDirect(data.state);
+      setSavedFilesEntry({ targetId: props.targetId, files: filesToSave });
+      triggerSaveFeedback('saved');
       toast.success('Sauvegardé.');
+    } catch {
+      triggerSaveFeedback('error');
+      toast.error('Erreur réseau lors de la sauvegarde.');
     } finally {
       setSaving(false);
     }
-  }, [props.targetId, props.primaryLanguage, files, setStateDirect]);
+  }, [
+    props.targetId,
+    props.primaryLanguage,
+    files,
+    setStateDirect,
+    clearSaveFeedback,
+    triggerSaveFeedback,
+  ]);
 
   const handleReset = useCallback(async () => {
     const fresh = { ...props.starterFiles };
-    setEditedFiles(fresh);
+    setEditedFilesEntry({ targetId: props.targetId, files: fresh });
+    setSavedFilesEntry({ targetId: props.targetId, files: fresh });
+    clearSaveFeedback();
     setActiveCheckpointIndex(0);
     setCompareEnabled(false);
     setExecution(null);
@@ -453,7 +543,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
       // Ignore reset sync errors
     }
     toast.info('Code réinitialisé au départ.');
-  }, [props.starterFiles, props.targetId, setStateDirect]);
+  }, [props.starterFiles, props.targetId, setStateDirect, clearSaveFeedback]);
 
   const handleAskCodeAssistant = useCallback(
     async (
@@ -501,7 +591,25 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         });
         const data = await res.json().catch(() => null);
         if (!res.ok) {
-          toast.error(data?.error ?? 'Assistant Code IA indisponible.');
+          const parsed = parseAiQuotaErrorResponse(
+            res,
+            data as Record<string, unknown> | null,
+            'Assistant Code IA indisponible.'
+          );
+          if (parsed.kind === 'rate_limit' && parsed.retryAfterSeconds) {
+            toast.error(`${parsed.message} (réessaye dans ${parsed.retryAfterSeconds} s)`);
+          } else if (parsed.kind === 'quota_exceeded' && parsed.upgradeAvailable) {
+            toast.error(parsed.message, {
+              action: {
+                label: 'Passer à Premium',
+                onClick: () => {
+                  window.location.href = '/abonnement';
+                },
+              },
+            });
+          } else {
+            toast.error(parsed.message);
+          }
           return;
         }
         if (data.state) setStateDirect(data.state);
@@ -686,6 +794,7 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         totalTests={totalTests}
         hasUnsavedChanges={hasUnsavedChanges}
         saving={saving}
+        saveFeedback={saveFeedback}
         running={running}
         publishing={publishing}
         isPublishedToPortfolio={isPublishedToPortfolio}

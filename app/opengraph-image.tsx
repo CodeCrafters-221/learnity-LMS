@@ -72,7 +72,7 @@ export default function OpenGraphImage() {
               fontWeight: 700,
             }}
           >
-            Formations Tech & Renforcement UNCHK
+            Formations Tech
           </div>
         </div>
 

@@ -3,6 +3,7 @@ import {
   processPaymentWebhook,
   verifyProviderWebhookSignature,
 } from '@/lib/core/payment';
+import { canAccessUnchk, isReinforcementPlan } from '@/lib/core/unchk-access';
 import type { PaymentMethod } from '@/lib/core/types';
 import { getConvexSiteUrl, isConvexConfigured } from '@/lib/convex/config';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
@@ -233,11 +234,39 @@ export async function POST(
     ? store.plans.find((p) => p.id === payment.planId)
     : undefined;
 
+  const payer = store.users.find((u) => u.id === payment.userId) ?? null;
+  const targetCourse = payment.courseId
+    ? [...store.courses, ...store.renforcementCourses].find(
+        (c) => c.id === payment.courseId
+      )
+    : undefined;
+  const targetsReinforcement =
+    isReinforcementPlan(plan) ||
+    Boolean(payment.planId && isReinforcementPlan({ id: payment.planId })) ||
+    targetCourse?.kind === 'reinforcement';
+
+  if (targetsReinforcement && !canAccessUnchk(payer)) {
+    return NextResponse.json(
+      { error: 'Accès Renforcement UNCHK non autorisé pour ce compte.' },
+      { status: 403 }
+    );
+  }
+
   const result = processPaymentWebhook({
     payment,
     existingEntitlements: store.entitlements,
     plan,
   });
+
+  if (
+    result.createdOrExtendedEntitlements.some((e) => e.scope === 'reinforcement') &&
+    !canAccessUnchk(payer)
+  ) {
+    return NextResponse.json(
+      { error: 'Accès Renforcement UNCHK non autorisé pour ce compte.' },
+      { status: 403 }
+    );
+  }
 
   store.payments[idx] = {
     ...result.updatedPayment,

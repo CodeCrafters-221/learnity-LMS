@@ -8,6 +8,10 @@ import {
   requirePermission,
 } from './lib/rbac';
 import {
+  buildProjectAttestationPayload,
+  verifySandboxAttestation,
+} from '../lib/core/sandbox-attestation';
+import {
   automatedTestValidator,
   courseLevelValidator,
   scrimCheckpointValidator,
@@ -84,11 +88,14 @@ export const saveProjectProgress = mutation({
       )
       .unique();
 
-    const safeTestsPassed = Math.min(Math.max(0, args.testsPassed), project.tests.length);
+    // Never trust client-supplied testsPassed; preserve server-verified count from existing record.
+    const safeTestsPassed = existing
+      ? Math.min(Math.max(0, existing.testsPassed), project.tests.length)
+      : 0;
     const totalTests = project.tests.length;
 
     if (existing) {
-      await ctx.db.patch(existing._id, {
+      await ctx.db.patch('projectSubmissions', existing._id, {
         title: args.title.trim() || project.title,
         summary: args.summary.trim() || project.tagline,
         skills: args.skills,
@@ -120,6 +127,44 @@ export const saveProjectProgress = mutation({
   },
 });
 
+export const setProjectPortfolioVisibility = mutation({
+  args: {
+    projectSlug: v.string(),
+    publishedToPortfolio: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await requireAuthUser(ctx);
+    const existing = await ctx.db
+      .query('projectSubmissions')
+      .withIndex('by_user_project', (q) =>
+        q.eq('userId', auth.appUser._id).eq('projectSlug', args.projectSlug)
+      )
+      .unique();
+
+    if (!existing) {
+      throwAppError('NOT_FOUND', 'Soumission de projet introuvable.');
+    }
+
+    const now = Date.now();
+    const nextPublishedAt = args.publishedToPortfolio
+      ? (existing.publishedAt ?? now)
+      : undefined;
+
+    await ctx.db.patch('projectSubmissions', existing._id, {
+      publishedToPortfolio: args.publishedToPortfolio,
+      publishedAt: nextPublishedAt,
+      updatedAt: now,
+    });
+
+    return {
+      submissionId: existing._id,
+      projectSlug: existing.projectSlug,
+      publishedToPortfolio: args.publishedToPortfolio,
+      publishedAt: nextPublishedAt,
+    };
+  },
+});
+
 /**
  * Bridge mutation utilisée par /api/sandbox/execute et /api/lab pour
  * persister l'avancement d'un projet guidé et créditer l'XP de manière
@@ -137,10 +182,30 @@ export const syncLegacyProjectSubmission = mutation({
     allPassed: v.boolean(),
     xpReward: v.number(),
     publishToPortfolio: v.optional(v.boolean()),
+    attestation: v.string(),
   },
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
     const now = Date.now();
+
+    const attestationOk = await verifySandboxAttestation(
+      args.attestation,
+      (timestamp) =>
+        buildProjectAttestationPayload({
+          projectSlug: args.projectSlug,
+          allPassed: args.allPassed,
+          testsPassed: args.testsPassed,
+          totalTests: args.totalTests,
+          timestamp,
+        }),
+      now
+    );
+    if (!attestationOk) {
+      throwAppError(
+        'FORBIDDEN',
+        'Attestation serveur sandbox manquante ou invalide.'
+      );
+    }
 
     const project = await ctx.db
       .query('projects')
@@ -228,7 +293,7 @@ export const syncLegacyProjectSubmission = mutation({
         testsPassed: Math.max(existing.testsPassed, safePassed),
         totalTests: safeTotal,
         publishedToPortfolio: nextPublished,
-        publishedAt: nextPublished ? (existing.publishedAt ?? now) : existing.publishedAt,
+        publishedAt: nextPublished ? (existing.publishedAt ?? now) : undefined,
         xpAwarded: existing.xpAwarded + xpAdded,
         updatedAt: now,
       });

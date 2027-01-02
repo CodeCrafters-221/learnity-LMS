@@ -19,17 +19,17 @@ function getBuckets(): Map<string, BucketEntry> {
 }
 
 export function getClientIp(req: NextRequest): string {
-  const cfIp = req.headers.get('cf-connecting-ip')?.trim();
-  if (cfIp) return cfIp.slice(0, 64);
-
-  const realIp = req.headers.get('x-real-ip')?.trim();
-  if (realIp) return realIp.slice(0, 64);
-
   const vercelXff = req.headers.get('x-vercel-forwarded-for');
   if (vercelXff) {
     const first = vercelXff.split(',')[0]?.trim();
     if (first) return first.slice(0, 64);
   }
+
+  const realIp = req.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp.slice(0, 64);
+
+  const cfIp = req.headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp.slice(0, 64);
 
   const xff = req.headers.get('x-forwarded-for');
   if (xff) {

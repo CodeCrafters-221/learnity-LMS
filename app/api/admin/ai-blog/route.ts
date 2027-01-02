@@ -1,17 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  buildAiQuotaSummary,
-  checkAiQuotaAllowance,
-  estimateTokens,
-} from '@/lib/core/ai-quota';
+import { estimateTokens } from '@/lib/core/ai-quota';
 import { BLOG_CATEGORIES } from '@/lib/core/blog-ai-stream';
 import { isStaffRole } from '@/lib/core/rbac';
 import type { Course } from '@/lib/core/types';
-import { callAiWithFailover, streamAiWithFailover } from '@/lib/server/ai-gateway';
 import {
-  hydrateUserAiQuotaFromConvex,
-  syncAiQuotaUsageToConvex,
-} from '@/lib/server/convex-sync';
+  callAiWithFailover,
+  streamAiWithFailover,
+  type AiUsageReport,
+} from '@/lib/server/ai-gateway';
+import { acquireAiQuotaLease, type ActiveAiQuotaLease } from '@/lib/server/ai-quota-guard';
 import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
 import { buildCourseQuizContext, GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { verifySameOriginRequest } from '@/lib/server/security';
@@ -49,7 +46,10 @@ function clampText(value: unknown, max: number): string {
 function sseResponse(
   generator: AsyncGenerator<string>,
   signal: AbortSignal,
-  onComplete?: (fullText: string) => Promise<void>
+  lease: ActiveAiQuotaLease,
+  fallbackInputTokens: number,
+  getCapturedUsage: () => AiUsageReport | null,
+  onPersistStore?: () => Promise<void>
 ): Response {
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -65,6 +65,7 @@ function sseResponse(
       };
 
       let fullText = '';
+      let hadError = false;
       try {
         for await (const delta of generator) {
           if (signal.aborted) break;
@@ -73,14 +74,27 @@ function sseResponse(
         }
         send({ type: 'done' });
       } catch (err) {
+        hadError = true;
         if (!signal.aborted) {
           const message =
             err instanceof Error ? err.message : 'Erreur inattendue du moteur IA.';
           send({ type: 'error', message });
         }
       } finally {
-        if (fullText.trim() && onComplete) {
-          await onComplete(fullText).catch(() => undefined);
+        if (fullText.trim()) {
+          await lease
+            .reconcile({
+              usage: getCapturedUsage(),
+              fallbackInputTokens,
+              fallbackOutputTokens: estimateTokens(fullText),
+              status: signal.aborted ? 'aborted' : hadError ? 'error' : 'ok',
+            })
+            .catch(() => undefined);
+          if (onPersistStore) {
+            await onPersistStore().catch(() => undefined);
+          }
+        } else {
+          await lease.release().catch(() => undefined);
         }
         if (!closed) {
           closed = true;
@@ -100,6 +114,7 @@ function sseResponse(
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
+      ...lease.rateLimitHeaders,
     },
   });
 }
@@ -219,58 +234,53 @@ export async function POST(req: NextRequest) {
   const mode = body.mode as Mode;
   const signal = req.signal;
 
-  // ── Autocomplétion ghost-text : micro-complétion exemptée de quota, sans écriture du store ──
+  // ── Autocomplétion ghost-text : protégée par rate-limit distribué + budget tokens ──
   if (mode === 'autocomplete') {
     const textBeforeCursor = clampText(body.textBeforeCursor, 4000).slice(-600);
     if (textBeforeCursor.length < 20) {
       return NextResponse.json({ error: 'Texte trop court.' }, { status: 400 });
     }
+    const quotaAcquire = await acquireAiQuotaLease({
+      store,
+      user: actor,
+      feature: 'admin_autocomplete',
+      promptChars: textBeforeCursor.length,
+      estimatedInputTokens: estimateTokens(textBeforeCursor) + 80,
+      maxOutputTokensOverride: 60,
+    });
+    if (!quotaAcquire.ok) return quotaAcquire.response;
+    const lease = quotaAcquire.lease;
+
+    let capturedUsage: AiUsageReport | null = null;
+    const userPrompt = [
+      `Article : ${clampText(body.articleTitle, 200) || 'Sans titre'}`,
+      body.sectionHeading ? `Section : ${clampText(body.sectionHeading, 200)}` : '',
+      `Texte (continue exactement après le dernier caractère) :\n${textBeforeCursor}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
     const generator = streamAiWithFailover({
       systemInstruction: [
         'Tu es un moteur d’autocomplétion pour un rédacteur francophone du blog tech Learnity.',
         'Tu renvoies UNIQUEMENT la suite immédiate du texte (fin de phrase ou prochaine idée courte, 25 mots maximum).',
         'Ne répète jamais la fin du texte fourni. Aucun préambule, aucun guillemet, aucun Markdown, pas de retour à la ligne.',
       ].join('\n'),
-      userPrompt: [
-        `Article : ${clampText(body.articleTitle, 200) || 'Sans titre'}`,
-        body.sectionHeading ? `Section : ${clampText(body.sectionHeading, 200)}` : '',
-        `Texte (continue exactement après le dernier caractère) :\n${textBeforeCursor}`,
-      ]
-        .filter(Boolean)
-        .join('\n'),
+      userPrompt,
       temperature: 0.3,
-      maxOutputTokens: 60,
+      maxOutputTokens: Math.min(60, lease.maxOutputTokens),
       abortSignal: signal,
+      onUsage: (u) => {
+        capturedUsage = u;
+      },
     });
-    return sseResponse(generator, signal);
-  }
-
-  await hydrateUserAiQuotaFromConvex(store, actor);
-
-  const recordUsage = async (promptText: string, outputText: string) => {
-    const fresh = await loadStoreAsync();
-    await syncAiQuotaUsageToConvex(
-      fresh,
-      actor,
-      estimateTokens(promptText) + estimateTokens(outputText)
+    return sseResponse(
+      generator,
+      signal,
+      lease,
+      estimateTokens(userPrompt) + 80,
+      () => capturedUsage
     );
-    await saveStoreAsync(fresh);
-  };
-
-  const ensureQuota = (promptChars: number) => {
-    const summary = buildAiQuotaSummary({
-      user: actor,
-      entitlements: store.entitlements,
-      usageEntries: store.aiUsageQuotas,
-    });
-    const allowance = checkAiQuotaAllowance({ summary, promptChars });
-    return allowance.allowed
-      ? null
-      : NextResponse.json(
-          { error: allowance.reason, code: allowance.code },
-          { status: allowance.status }
-        );
-  };
+  }
 
   try {
     if (mode === 'generate_article') {
@@ -310,16 +320,35 @@ export async function POST(req: NextRequest) {
         tone,
         courseContext,
       });
-      const quotaError = ensureQuota(prompt.length);
-      if (quotaError) return quotaError;
+      const quotaAcquire = await acquireAiQuotaLease({
+        store,
+        user: actor,
+        feature: 'admin_blog',
+        promptChars: prompt.length,
+        estimatedInputTokens: estimateTokens(system + user),
+      });
+      if (!quotaAcquire.ok) return quotaAcquire.response;
+      const lease = quotaAcquire.lease;
 
+      let capturedUsage: AiUsageReport | null = null;
       const generator = streamAiWithFailover({
         systemInstruction: system,
         userPrompt: user,
         temperature: 0.7,
+        maxOutputTokens: lease.maxOutputTokens,
         abortSignal: signal,
+        onUsage: (u) => {
+          capturedUsage = u;
+        },
       });
-      return sseResponse(generator, signal, (full) => recordUsage(system + user, full));
+      return sseResponse(
+        generator,
+        signal,
+        lease,
+        estimateTokens(system + user),
+        () => capturedUsage,
+        () => saveStoreAsync(store)
+      );
     }
 
     if (mode === 'section_assist') {
@@ -344,16 +373,35 @@ export async function POST(req: NextRequest) {
         section,
         previousSectionsSummary: clampText(body.previousSectionsSummary, 2000),
       });
-      const quotaError = ensureQuota((section.body ?? '').length + customInstruction.length);
-      if (quotaError) return quotaError;
+      const quotaAcquire = await acquireAiQuotaLease({
+        store,
+        user: actor,
+        feature: 'admin_blog',
+        promptChars: (section.body ?? '').length + customInstruction.length,
+        estimatedInputTokens: estimateTokens(system + user),
+      });
+      if (!quotaAcquire.ok) return quotaAcquire.response;
+      const lease = quotaAcquire.lease;
 
+      let capturedUsage: AiUsageReport | null = null;
       const generator = streamAiWithFailover({
         systemInstruction: system,
         userPrompt: user,
         temperature: action === 'add_code' ? 0.4 : 0.7,
+        maxOutputTokens: lease.maxOutputTokens,
         abortSignal: signal,
+        onUsage: (u) => {
+          capturedUsage = u;
+        },
       });
-      return sseResponse(generator, signal, (full) => recordUsage(system + user, full));
+      return sseResponse(
+        generator,
+        signal,
+        lease,
+        estimateTokens(system + user),
+        () => capturedUsage,
+        () => saveStoreAsync(store)
+      );
     }
 
     if (mode === 'generate_metadata') {
@@ -369,8 +417,6 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      const quotaError = ensureQuota(Math.min(articleText.length, 8000));
-      if (quotaError) return quotaError;
 
       await hydrateStoreCoursesFromConvex(store, { isStaff: true });
       const courses = store.courses
@@ -384,32 +430,54 @@ export async function POST(req: NextRequest) {
         `Article :\n${articleText}`,
       ].join('\n\n');
 
-      const raw = await callAiWithFailover({
-        systemInstruction: [
-          LEARNITY_VOICE,
-          'Génère les métadonnées éditoriales et SEO de cet article en JSON.',
-          `category doit être une valeur parmi : ${BLOG_CATEGORIES.join(', ')}.`,
-          'suggestedCourseSlug doit être un slug EXACT de la liste fournie, ou une chaîne vide si aucune formation ne correspond.',
-          'excerpt : 140 à 200 caractères. metaTitle : 60 caractères max. metaDescription : 155 caractères max. 3 à 5 tags, 4 à 6 mots-clés.',
-        ].join('\n'),
-        userPrompt,
-        temperature: 0.4,
-        jsonSchema: {
-          type: 'object',
-          properties: {
-            title: { type: 'string' },
-            category: { type: 'string' },
-            excerpt: { type: 'string' },
-            tags: { type: 'array', items: { type: 'string' } },
-            iconText: { type: 'string' },
-            suggestedCourseSlug: { type: 'string' },
-            metaTitle: { type: 'string' },
-            metaDescription: { type: 'string' },
-            keywords: { type: 'array', items: { type: 'string' } },
-          },
-          required: ['excerpt', 'tags', 'metaTitle', 'metaDescription', 'keywords'],
-        },
+      const quotaAcquire = await acquireAiQuotaLease({
+        store,
+        user: actor,
+        feature: 'admin_blog',
+        promptChars: Math.min(articleText.length, 8000),
+        estimatedInputTokens: estimateTokens(userPrompt) + 150,
+        maxOutputTokensOverride: 800,
       });
+      if (!quotaAcquire.ok) return quotaAcquire.response;
+      const lease = quotaAcquire.lease;
+
+      let raw: string;
+      let capturedUsage: AiUsageReport | null = null;
+      try {
+        raw = await callAiWithFailover({
+          systemInstruction: [
+            LEARNITY_VOICE,
+            'Génère les métadonnées éditoriales et SEO de cet article en JSON.',
+            `category doit être une valeur parmi : ${BLOG_CATEGORIES.join(', ')}.`,
+            'suggestedCourseSlug doit être un slug EXACT de la liste fournie, ou une chaîne vide si aucune formation ne correspond.',
+            'excerpt : 140 à 200 caractères. metaTitle : 60 caractères max. metaDescription : 155 caractères max. 3 à 5 tags, 4 à 6 mots-clés.',
+          ].join('\n'),
+          userPrompt,
+          temperature: 0.4,
+          maxOutputTokens: lease.maxOutputTokens,
+          onUsage: (u) => {
+            capturedUsage = u;
+          },
+          jsonSchema: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              category: { type: 'string' },
+              excerpt: { type: 'string' },
+              tags: { type: 'array', items: { type: 'string' } },
+              iconText: { type: 'string' },
+              suggestedCourseSlug: { type: 'string' },
+              metaTitle: { type: 'string' },
+              metaDescription: { type: 'string' },
+              keywords: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['excerpt', 'tags', 'metaTitle', 'metaDescription', 'keywords'],
+          },
+        });
+      } catch (err) {
+        await lease.release();
+        throw err;
+      }
 
       const parsed = JSON.parse(raw || '{}') as {
         title?: string;
@@ -423,26 +491,35 @@ export async function POST(req: NextRequest) {
         keywords?: string[];
       };
       const validSlugs = new Set(courses.map((c) => c.slug));
-      await recordUsage(userPrompt, raw);
-
-      return NextResponse.json({
-        title: parsed.title?.trim() ?? '',
-        category: (BLOG_CATEGORIES as readonly string[]).includes(parsed.category ?? '')
-          ? parsed.category
-          : undefined,
-        excerpt: parsed.excerpt?.trim() ?? '',
-        tags: (parsed.tags ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 6),
-        iconText: parsed.iconText?.trim().slice(0, 8) ?? '',
-        suggestedCourseSlug:
-          parsed.suggestedCourseSlug && validSlugs.has(parsed.suggestedCourseSlug)
-            ? parsed.suggestedCourseSlug
-            : '',
-        seo: {
-          metaTitle: parsed.metaTitle?.trim().slice(0, 70) ?? '',
-          metaDescription: parsed.metaDescription?.trim().slice(0, 170) ?? '',
-          keywords: (parsed.keywords ?? []).map((k) => k.trim()).filter(Boolean).slice(0, 8),
-        },
+      await lease.reconcile({
+        usage: capturedUsage,
+        fallbackInputTokens: estimateTokens(userPrompt) + 150,
+        fallbackOutputTokens: estimateTokens(raw),
+        status: 'ok',
       });
+      await saveStoreAsync(store);
+
+      return NextResponse.json(
+        {
+          title: parsed.title?.trim() ?? '',
+          category: (BLOG_CATEGORIES as readonly string[]).includes(parsed.category ?? '')
+            ? parsed.category
+            : undefined,
+          excerpt: parsed.excerpt?.trim() ?? '',
+          tags: (parsed.tags ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 6),
+          iconText: parsed.iconText?.trim().slice(0, 8) ?? '',
+          suggestedCourseSlug:
+            parsed.suggestedCourseSlug && validSlugs.has(parsed.suggestedCourseSlug)
+              ? parsed.suggestedCourseSlug
+              : '',
+          seo: {
+            metaTitle: parsed.metaTitle?.trim().slice(0, 70) ?? '',
+            metaDescription: parsed.metaDescription?.trim().slice(0, 170) ?? '',
+            keywords: (parsed.keywords ?? []).map((k) => k.trim()).filter(Boolean).slice(0, 8),
+          },
+        },
+        { headers: lease.rateLimitHeaders }
+      );
     }
 
     return NextResponse.json({ error: 'Mode IA inconnu.' }, { status: 400 });

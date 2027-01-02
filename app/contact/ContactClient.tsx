@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { InfoPageLayout } from '@/components/shared/InfoPageLayout';
 import { useAppState } from '@/components/providers/AppProvider';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -19,6 +20,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 export default function ContactPage() {
   const { state } = useAppState();
+  const showUnchk = canAccessUnchk(state?.user);
   const [nameInput, setNameInput] = useState<string | null>(null);
   const [emailInput, setEmailInput] = useState<string | null>(null);
   const [subject, setSubject] = useState('Question sur une formation');
@@ -29,6 +31,10 @@ export default function ContactPage() {
 
   const name = nameInput ?? state?.user?.name ?? '';
   const email = emailInput ?? state?.user?.email ?? '';
+  const effectiveSubject =
+    !showUnchk && subject === 'Renforcement UNCHK'
+      ? 'Question sur une formation'
+      : subject;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +44,13 @@ export default function ContactPage() {
       const res = await fetch('/api/newsletter', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'contact', name, email, subject, message }),
+        body: JSON.stringify({
+          type: 'contact',
+          name,
+          email,
+          subject: effectiveSubject,
+          message,
+        }),
       });
       const data = await res.json();
       const msg = data.message || data.error;
@@ -68,8 +80,9 @@ export default function ContactPage() {
           Écris à l&apos;équipe Learnity
         </h1>
         <p className="text-sm text-muted-foreground">
-          Une question sur un cours, un paiement Wave / Orange Money ou le renforcement UNCHK ?
-          Nous répondons sous 24 heures depuis Dakar.
+          {showUnchk
+            ? 'Une question sur un cours, un paiement Wave / Orange Money ou le renforcement UNCHK ? Nous répondons sous 24 heures depuis Dakar.'
+            : 'Une question sur un cours, un abonnement ou un paiement Wave / Orange Money ? Nous répondons sous 24 heures depuis Dakar.'}
         </p>
 
         <Card className="rounded-2xl bg-white border border-border ring-0 p-6 shadow-none">
@@ -107,7 +120,7 @@ export default function ContactPage() {
                 Sujet
               </Label>
               <Select
-                value={subject}
+                value={effectiveSubject}
                 onValueChange={(v) => {
                   if (v !== null) setSubject(v);
                 }}
@@ -120,7 +133,9 @@ export default function ContactPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Question sur une formation">Question sur une formation</SelectItem>
-                  <SelectItem value="Renforcement UNCHK">Renforcement UNCHK</SelectItem>
+                  {showUnchk && (
+                    <SelectItem value="Renforcement UNCHK">Renforcement UNCHK</SelectItem>
+                  )}
                   <SelectItem value="Paiement Wave / Orange Money / Visa">
                     Paiement Wave / Orange Money / Visa
                   </SelectItem>

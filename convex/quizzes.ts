@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import {
+  canAuthAccessUnchk,
   evaluateCourseAccess,
   getOptionalAuthUser,
   isAdminRole,
@@ -11,16 +12,24 @@ import { throwAppError } from './lib/errors';
 export const listByCourse = query({
   args: { courseId: v.id('courses') },
   handler: async (ctx, args) => {
+    const course = await ctx.db.get(args.courseId);
+    if (!course) return [];
+
+    const auth = await getOptionalAuthUser(ctx);
+    const isStaff = Boolean(
+      auth && (isAdminRole(auth.role) || course.ownerId === auth.appUser._id)
+    );
+    if (course.status !== 'Publié' && !isStaff) {
+      return [];
+    }
+    if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+      return [];
+    }
+
     const quizzes = await ctx.db
       .query('quizzes')
       .withIndex('by_course', (q) => q.eq('courseId', args.courseId))
       .collect();
-
-    const auth = await getOptionalAuthUser(ctx);
-    const course = await ctx.db.get(args.courseId);
-    const isStaff = Boolean(
-      auth && course && (isAdminRole(auth.role) || course.ownerId === auth.appUser._id)
-    );
 
     return quizzes.filter((q) => q.isPublished || isStaff);
   },
@@ -40,11 +49,23 @@ export const getForPlayer = query({
     if (!course) return null;
 
     const auth = await getOptionalAuthUser(ctx);
+    const isStaff = Boolean(
+      auth && (isAdminRole(auth.role) || course.ownerId === auth.appUser._id)
+    );
+    if ((course.status !== 'Publié' || !quiz.isPublished) && !isStaff) {
+      return null;
+    }
+    if (course.kind === 'reinforcement' && !canAuthAccessUnchk(auth)) {
+      return null;
+    }
+
     const access = await evaluateCourseAccess(ctx, auth, course);
 
     const canAccess =
       access.canAccessQuiz ||
-      (quiz.isFreePreview && (Boolean(auth) || course.accessType === 'free'));
+      (course.kind !== 'reinforcement' &&
+        quiz.isFreePreview &&
+        (Boolean(auth) || course.accessType === 'free'));
 
     if (!canAccess) {
       return {
@@ -121,7 +142,8 @@ export const create = mutation({
       passScorePercent: Math.min(100, Math.max(10, args.passScorePercent ?? 60)),
       xpReward: Math.max(10, args.xpReward ?? 50),
       isFinalTest,
-      isFreePreview: args.isFreePreview ?? false,
+      isFreePreview:
+        course.kind === 'reinforcement' ? false : (args.isFreePreview ?? false),
       isPublished: args.isPublished ?? true,
       createdBy: auth.appUser._id,
       createdAt: now,
@@ -147,7 +169,7 @@ export const update = mutation({
     if (!quiz) {
       throwAppError('NOT_FOUND', 'Quiz introuvable.');
     }
-    await requireCourseManager(ctx, quiz.courseId, 'quiz:manage');
+    const { course } = await requireCourseManager(ctx, quiz.courseId, 'quiz:manage');
     const chapter = args.chapterId ? await ctx.db.get(args.chapterId) : null;
     await ctx.db.patch(quiz._id, {
       ...(args.title?.trim() ? { title: args.title.trim() } : {}),
@@ -162,7 +184,12 @@ export const update = mutation({
         : {}),
       ...(args.xpReward !== undefined ? { xpReward: Math.max(0, args.xpReward) } : {}),
       ...(args.isFinalTest !== undefined ? { isFinalTest: args.isFinalTest } : {}),
-      ...(args.isFreePreview !== undefined ? { isFreePreview: args.isFreePreview } : {}),
+      ...(args.isFreePreview !== undefined
+        ? {
+            isFreePreview:
+              course.kind === 'reinforcement' ? false : args.isFreePreview,
+          }
+        : {}),
       ...(args.isPublished !== undefined ? { isPublished: args.isPublished } : {}),
       updatedAt: Date.now(),
     });

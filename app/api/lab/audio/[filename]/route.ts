@@ -70,7 +70,7 @@ export async function GET(
       'Content-Length': String(resolved.size),
       'Accept-Ranges': 'bytes',
       'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'public, max-age=3600',
+      'Cache-Control': 'private, max-age=3600',
     },
   });
 }

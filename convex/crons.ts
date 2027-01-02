@@ -26,4 +26,12 @@ crons.interval(
   internal.liveScheduler.cleanupExpired
 );
 
+// Every 2 minutes: reap expired AI quota reservations from crashed/abandoned requests
+// so activeStreams and reserved tokens never leak.
+crons.interval(
+  'ai quota reservation reaper',
+  { minutes: 2 },
+  internal.aiQuotas.reapExpiredReservations
+);
+
 export default crons;

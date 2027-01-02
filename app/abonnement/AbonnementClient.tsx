@@ -6,6 +6,7 @@ import { LearnerShell } from '@/components/layout/LearnerShell';
 import { useAppState } from '@/components/providers/AppProvider';
 import { downloadPaymentReceiptPdf } from '@/lib/client/receipt-pdf';
 import { LEARNITY_PLANS, formatFcfa, resolvePlans } from '@/lib/core/plans';
+import { canAccessUnchk, isReinforcementPlan } from '@/lib/core/unchk-access';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -28,9 +29,10 @@ export default function AbonnementPage() {
     (state?.entitlements ?? []).some((e) => e.scope === 'course' && e.active && e.courseId === c.id)
   );
 
-  const activeRenfoEnt = (state?.entitlements ?? []).find(
-    (e) => e.scope === 'reinforcement' && e.active
-  );
+  const showUnchk = canAccessUnchk(state?.user);
+  const activeRenfoEnt = showUnchk
+    ? (state?.entitlements ?? []).find((e) => e.scope === 'reinforcement' && e.active)
+    : undefined;
   const activeTrainingEnt = (state?.entitlements ?? []).find(
     (e) => e.scope === 'all_courses' && e.active
   );
@@ -82,16 +84,23 @@ export default function AbonnementPage() {
           ? { label: 'EXPIRÉ', cls: 'bg-[#FEECEE] text-[#D9383A]' }
           : { label: 'COMPTE GRATUIT', cls: 'bg-[#262522] text-[#D8D4CC]' };
 
-  const hasBothBundles = Boolean(activeRenfoEnt && activeTrainingEnt);
-  const upsellPlanId = activeRenfoEnt && !activeTrainingEnt
-    ? 'premium_renfo'
-    : !activeRenfoEnt && activeTrainingEnt
+  const hasBothBundles = Boolean(showUnchk && activeRenfoEnt && activeTrainingEnt);
+  const hasFullStandardAccess = Boolean(!showUnchk && activeTrainingEnt && primaryEnt?.planId === 'premium_annual');
+  const upsellPlanId = showUnchk
+    ? activeRenfoEnt && !activeTrainingEnt
       ? 'premium_renfo'
-      : 'premium_annual';
-  const availablePlans = resolvePlans(state?.plans);
+      : !activeRenfoEnt && activeTrainingEnt
+        ? 'premium_renfo'
+        : 'premium_annual'
+    : 'premium_annual';
+  const availablePlans = resolvePlans(state?.plans).filter(
+    (p) => showUnchk || !isReinforcementPlan(p)
+  );
+  const fallbackPlans = LEARNITY_PLANS.filter((p) => showUnchk || !isReinforcementPlan(p));
   const upsellPlan =
     availablePlans.find((p) => p.id === upsellPlanId) ??
-    LEARNITY_PLANS.find((p) => p.id === upsellPlanId) ??
+    fallbackPlans.find((p) => p.id === upsellPlanId) ??
+    fallbackPlans.find((p) => p.id === 'premium_annual') ??
     LEARNITY_PLANS.find((p) => p.id === 'premium_annual')!;
 
   const formatPaymentMethod = (method: (typeof payments)[number]['method']) => {
@@ -161,7 +170,9 @@ export default function AbonnementPage() {
                           ? 'Accès à tout le renforcement UNCHK (IDA, S1 à S5)'
                           : 'Accès illimité à toutes les formations tech'
                       }${formattedEnd ? ` jusqu'au ${formattedEnd}` : ''}. Rappel envoyé 3 jours avant, puis 5 jours de grâce.`
-                    : 'Débloque toutes les leçons, quiz corrigés, fiches PDF et le renforcement UNCHK avec une formule adaptée.'}
+                    : showUnchk
+                      ? 'Débloque toutes les leçons, quiz corrigés, fiches PDF et le renforcement UNCHK avec une formule adaptée.'
+                      : 'Débloque toutes les leçons, quiz corrigés, exercices et fiches PDF avec une formule adaptée.'}
                 </p>
 
                 {primaryEnt && (
@@ -201,7 +212,11 @@ export default function AbonnementPage() {
                   nativeButton={false}
                   render={
                     <Link
-                      href={primaryEnt?.scope === 'reinforcement' ? '/renforcement#tarifs' : '/premium'}
+                      href={
+                        showUnchk && primaryEnt?.scope === 'reinforcement'
+                          ? '/renforcement#tarifs'
+                          : '/premium'
+                      }
                       className="px-5 h-10 rounded-xl bg-[#262522] hover:bg-[#35332F] text-white text-xs font-bold"
                     />
                   }
@@ -216,17 +231,21 @@ export default function AbonnementPage() {
             <CardContent className="p-6 h-full flex flex-col justify-between space-y-5">
               <div className="space-y-2.5">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-highlight-eyebrow">
-                  {hasBothBundles ? 'ACCÈS COMPLET ACTIF' : 'FORMULE RECOMMANDÉE'}
+                  {hasBothBundles || hasFullStandardAccess ? 'ACCÈS COMPLET ACTIF' : 'FORMULE RECOMMANDÉE'}
                 </p>
                 <h2 className="text-lg font-extrabold text-foreground leading-snug">
                   {hasBothBundles
                     ? 'Tu profites de toutes les formations et du renforcement'
-                    : `${upsellPlan.name} · ${formatFcfa(upsellPlan.priceFcfa)} ${upsellPlan.periodLabel}`}
+                    : hasFullStandardAccess
+                      ? 'Tu profites de toutes les formations en illimité'
+                      : `${upsellPlan.name} · ${formatFcfa(upsellPlan.priceFcfa)} ${upsellPlan.periodLabel}`}
                 </h2>
                 <p className="text-xs text-highlight-muted leading-relaxed">
                   {hasBothBundles
                     ? 'Ton compte cumule les formations tech et les UE de renforcement UNCHK.'
-                    : upsellPlan.description}
+                    : hasFullStandardAccess
+                      ? 'Ton abonnement annuel te donne un accès complet à tout le catalogue Learnity.'
+                      : upsellPlan.description}
                 </p>
               </div>
               <Button
@@ -234,17 +253,21 @@ export default function AbonnementPage() {
                 render={
                   <Link
                     href={
-                      hasBothBundles
+                      hasBothBundles || hasFullStandardAccess
                         ? '/formations'
                         : `/paiement?plan=${upsellPlan.id}${
-                            upsellPlan.displayOn === 'reinforcement' ? '&from=renforcement' : ''
+                            showUnchk && upsellPlan.displayOn === 'reinforcement'
+                              ? '&from=renforcement'
+                              : ''
                           }`
                     }
                     className="w-full h-11 rounded-xl bg-[#141413] hover:bg-[#2A2926] text-white text-xs font-bold"
                   />
                 }
               >
-                {hasBothBundles ? 'Explorer le catalogue' : `Passer à ${upsellPlan.name}`}
+                {hasBothBundles || hasFullStandardAccess
+                  ? 'Explorer le catalogue'
+                  : `Passer à ${upsellPlan.name}`}
               </Button>
             </CardContent>
           </Card>

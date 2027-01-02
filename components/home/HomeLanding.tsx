@@ -12,6 +12,7 @@ import { NewsletterBanner } from '@/components/shared/NewsletterBanner';
 import { useAppState } from '@/components/providers/AppProvider';
 import { computeCourseRealStats, formatCourseMetaLine } from '@/lib/core/course-stats';
 import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
 import {
   formatFcfa,
   getPlanCtaLabel,
@@ -118,6 +119,7 @@ export function HomeLanding({
 } = {}) {
   const router = useRouter();
   const { state } = useAppState();
+  const showUnchk = canAccessUnchk(state?.user);
 
   const liveCategories = useQuery(api.categories.list, {});
   const resolvedCategories =
@@ -172,10 +174,9 @@ export function HomeLanding({
     return defaultFeaturedIds.has(c.id);
   });
 
-  const allCatalogCourses = [
-    ...(state?.courses ?? []),
-    ...(state?.renforcementCourses ?? []),
-  ];
+  const allCatalogCourses = showUnchk
+    ? [...(state?.courses ?? []), ...(state?.renforcementCourses ?? [])]
+    : [...(state?.courses ?? [])];
   const quizzesWithQuestions = (state?.quizzes ?? []).filter((q) => q.questions.length > 0);
   const candidateQuizzes =
     quizzesWithQuestions.length > 0 ? quizzesWithQuestions : (state?.quizzes ?? []);
@@ -918,14 +919,25 @@ export function HomeLanding({
         </div>
 
         <p className="text-center text-xs text-muted-foreground mt-8">
-          Besoin d&apos;un seul cours ? Achète-le à vie, PDF et code source compris. Étudiant à
-          l&apos;UNCHK ?{' '}
+          Besoin d&apos;un seul cours ?{' '}
           <Link
-            href="/renforcement#tarifs"
+            href="/formations"
             className="text-[#D94312] font-semibold underline underline-offset-4 hover:text-[#FF5218]"
           >
-            Vois les offres Renforcement →
+            Achète-le à vie, PDF et code source compris →
           </Link>
+          {showUnchk && (
+            <>
+              {' '}
+              Étudiant à l&apos;UNCHK ?{' '}
+              <Link
+                href="/renforcement#tarifs"
+                className="text-[#D94312] font-semibold underline underline-offset-4 hover:text-[#FF5218]"
+              >
+                Vois les offres Renforcement →
+              </Link>
+            </>
+          )}
         </p>
       </section>
 

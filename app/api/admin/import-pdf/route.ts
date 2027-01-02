@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { NextRequest, NextResponse } from 'next/server';
 import { slugifyCourseTitle } from '@/lib/core/admin';
+import { estimateTokens } from '@/lib/core/ai-quota';
 import type { LessonContentBlock, ImageContentBlock, PdfCoursePlan } from '@/lib/core/lesson-blocks';
 import { isStaffRole } from '@/lib/core/rbac';
 import type {
@@ -9,6 +10,7 @@ import type {
   LessonExercise,
   LessonResource,
 } from '@/lib/core/types';
+import { acquireAiQuotaLease } from '@/lib/server/ai-quota-guard';
 import { GeminiConfigError } from '@/lib/server/gemini-quiz';
 import {
   analyzePdfCoursePlan,
@@ -41,12 +43,32 @@ export const maxDuration = 120;
 
 const MAX_PDF_IMPORT_BYTES = 25 * 1024 * 1024; // 25 MB
 
+function getAllowedConvexHostnames(): Set<string> {
+  const allowed = new Set<string>();
+  for (const raw of [
+    process.env.NEXT_PUBLIC_CONVEX_URL,
+    process.env.NEXT_PUBLIC_CONVEX_SITE_URL,
+  ]) {
+    if (!raw?.trim()) continue;
+    try {
+      const parsed = new URL(raw.trim());
+      if (parsed.protocol === 'https:') {
+        allowed.add(parsed.hostname.toLowerCase());
+      }
+    } catch {
+      // Ignore invalid env URL
+    }
+  }
+  return allowed;
+}
+
 function isAllowedConvexStorageUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
-    return host.endsWith('.convex.cloud') || host.endsWith('.convex.site');
+    const allowedHosts = getAllowedConvexHostnames();
+    if (allowedHosts.size === 0) return false;
+    return allowedHosts.has(parsed.hostname.toLowerCase());
   } catch {
     return false;
   }
@@ -61,9 +83,9 @@ async function fetchStoredPdfBuffer(
     throw new Error('URL du PDF stocké manquante.');
   }
 
-  // Case 1: Stored on Convex _storage (HTTPS *.convex.cloud / *.convex.site)
+  // Case 1: Stored on Convex _storage (strictly pinned to configured Convex deployment host)
   if (isAllowedConvexStorageUrl(trimmed)) {
-    const res = await fetch(trimmed);
+    const res = await fetch(trimmed, { redirect: 'error' });
     if (!res.ok) {
       throw new Error(`Impossible de télécharger le PDF depuis Convex (${res.status}).`);
     }
@@ -621,11 +643,39 @@ export async function POST(req: NextRequest) {
           }
         }
 
-        const extracted = await extractPdfCourseContent({
-          pdfBuffer: buffer,
-          plan,
-          splitMode,
+        const quotaAcquire = await acquireAiQuotaLease({
+          store,
+          user: sessionUser,
+          feature: 'admin_pdf_import',
+          promptChars: 500,
+          estimatedInputTokens: Math.min(20_000, Math.max(1500, Math.round(file.size / 400))),
+          skipPromptCharCheck: true,
         });
+        if (!quotaAcquire.ok) return quotaAcquire.response;
+        const lease = quotaAcquire.lease;
+
+        let extracted: Awaited<ReturnType<typeof extractPdfCourseContent>>;
+        try {
+          extracted = await extractPdfCourseContent({
+            pdfBuffer: buffer,
+            plan,
+            splitMode,
+          });
+          await lease.reconcile({
+            usage: {
+              provider: extracted.modelUsed.startsWith('groq/') ? 'groq' : 'gemini',
+              model: extracted.modelUsed,
+              inputTokens: Math.min(20_000, Math.max(1500, Math.round(file.size / 400))),
+              outputTokens: estimateTokens(JSON.stringify(extracted.chapters)),
+            },
+            fallbackInputTokens: 2000,
+            fallbackOutputTokens: estimateTokens(JSON.stringify(extracted.chapters)),
+            status: 'ok',
+          });
+        } catch (extractErr) {
+          await lease.release();
+          throw extractErr;
+        }
 
         const originalPdfResource: LessonResource | undefined = pdfFileUrl
           ? {
@@ -685,22 +735,56 @@ export async function POST(req: NextRequest) {
         // Non-fatal: browser keeps the file in memory for Step 2
       }
 
-      const { plan, modelUsed } = await analyzePdfCoursePlan({
-        pdfBuffer: buffer,
-        originalFileName: file.name,
+      const quotaAcquire = await acquireAiQuotaLease({
+        store,
+        user: sessionUser,
+        feature: 'admin_pdf_import',
+        promptChars: 500,
+        estimatedInputTokens: Math.min(12_000, Math.max(1000, Math.round(file.size / 600))),
+        skipPromptCharCheck: true,
       });
+      if (!quotaAcquire.ok) return quotaAcquire.response;
+      const lease = quotaAcquire.lease;
 
-      return NextResponse.json({
-        plan,
-        modelUsed,
-        uploadedResource: savedResource ?? {
-          storedFileName: '',
-          fileUrl: '',
-          fileName: file.name,
-          sizeLabel: `${(file.size / (1024 * 1024)).toFixed(2)} Mo`,
-          sizeBytes: file.size,
+      let plan: PdfCoursePlan;
+      let modelUsed: string;
+      try {
+        const analyzed = await analyzePdfCoursePlan({
+          pdfBuffer: buffer,
+          originalFileName: file.name,
+        });
+        plan = analyzed.plan;
+        modelUsed = analyzed.modelUsed;
+        await lease.reconcile({
+          usage: {
+            provider: modelUsed.startsWith('groq/') ? 'groq' : 'gemini',
+            model: modelUsed,
+            inputTokens: Math.min(12_000, Math.max(1000, Math.round(file.size / 600))),
+            outputTokens: estimateTokens(JSON.stringify(plan)),
+          },
+          fallbackInputTokens: 1500,
+          fallbackOutputTokens: estimateTokens(JSON.stringify(plan)),
+          status: 'ok',
+        });
+      } catch (analyzeErr) {
+        await lease.release();
+        throw analyzeErr;
+      }
+
+      return NextResponse.json(
+        {
+          plan,
+          modelUsed,
+          uploadedResource: savedResource ?? {
+            storedFileName: '',
+            fileUrl: '',
+            fileName: file.name,
+            sizeLabel: `${(file.size / (1024 * 1024)).toFixed(2)} Mo`,
+            sizeBytes: file.size,
+          },
         },
-      });
+        { headers: lease.rateLimitHeaders }
+      );
     } catch (err) {
       if (err instanceof GeminiConfigError) {
         return NextResponse.json({ error: err.message }, { status: err.status });
@@ -753,20 +837,54 @@ export async function POST(req: NextRequest) {
 
     try {
       const { buffer, isConvex } = await fetchStoredPdfBuffer(sourcePdfUrl, sourcePdfName);
-      const { plan, modelUsed } = await analyzePdfCoursePlan({
-        pdfBuffer: buffer,
-        originalFileName: sourcePdfName,
+      const quotaAcquire = await acquireAiQuotaLease({
+        store,
+        user: sessionUser,
+        feature: 'admin_pdf_import',
+        promptChars: 500,
+        estimatedInputTokens: Math.min(12_000, Math.max(1000, Math.round(buffer.length / 600))),
+        skipPromptCharCheck: true,
       });
+      if (!quotaAcquire.ok) return quotaAcquire.response;
+      const lease = quotaAcquire.lease;
 
-      return NextResponse.json({
-        plan,
-        modelUsed,
-        sourcePdfUrl,
-        sourcePdfName,
-        sourcePdfSizeLabel:
-          sourcePdfSizeLabel || `${(buffer.length / (1024 * 1024)).toFixed(2)} Mo`,
-        pdfStoredInConvex: isConvex,
-      });
+      let plan: PdfCoursePlan;
+      let modelUsed: string;
+      try {
+        const analyzed = await analyzePdfCoursePlan({
+          pdfBuffer: buffer,
+          originalFileName: sourcePdfName,
+        });
+        plan = analyzed.plan;
+        modelUsed = analyzed.modelUsed;
+        await lease.reconcile({
+          usage: {
+            provider: modelUsed.startsWith('groq/') ? 'groq' : 'gemini',
+            model: modelUsed,
+            inputTokens: Math.min(12_000, Math.max(1000, Math.round(buffer.length / 600))),
+            outputTokens: estimateTokens(JSON.stringify(plan)),
+          },
+          fallbackInputTokens: 1500,
+          fallbackOutputTokens: estimateTokens(JSON.stringify(plan)),
+          status: 'ok',
+        });
+      } catch (analyzeErr) {
+        await lease.release();
+        throw analyzeErr;
+      }
+
+      return NextResponse.json(
+        {
+          plan,
+          modelUsed,
+          sourcePdfUrl,
+          sourcePdfName,
+          sourcePdfSizeLabel:
+            sourcePdfSizeLabel || `${(buffer.length / (1024 * 1024)).toFixed(2)} Mo`,
+          pdfStoredInConvex: isConvex,
+        },
+        { headers: lease.rateLimitHeaders }
+      );
     } catch (err) {
       if (err instanceof GeminiConfigError) {
         return NextResponse.json({ error: err.message }, { status: err.status });
@@ -798,11 +916,39 @@ export async function POST(req: NextRequest) {
 
     try {
       const { buffer, isConvex } = await fetchStoredPdfBuffer(sourcePdfUrl, sourcePdfName);
-      const extracted = await extractPdfCourseContent({
-        pdfBuffer: buffer,
-        plan,
-        splitMode,
+      const quotaAcquire = await acquireAiQuotaLease({
+        store,
+        user: sessionUser,
+        feature: 'admin_pdf_import',
+        promptChars: 500,
+        estimatedInputTokens: Math.min(20_000, Math.max(1500, Math.round(buffer.length / 400))),
+        skipPromptCharCheck: true,
       });
+      if (!quotaAcquire.ok) return quotaAcquire.response;
+      const lease = quotaAcquire.lease;
+
+      let extracted: Awaited<ReturnType<typeof extractPdfCourseContent>>;
+      try {
+        extracted = await extractPdfCourseContent({
+          pdfBuffer: buffer,
+          plan,
+          splitMode,
+        });
+        await lease.reconcile({
+          usage: {
+            provider: extracted.modelUsed.startsWith('groq/') ? 'groq' : 'gemini',
+            model: extracted.modelUsed,
+            inputTokens: Math.min(20_000, Math.max(1500, Math.round(buffer.length / 400))),
+            outputTokens: estimateTokens(JSON.stringify(extracted.chapters)),
+          },
+          fallbackInputTokens: 2000,
+          fallbackOutputTokens: estimateTokens(JSON.stringify(extracted.chapters)),
+          status: 'ok',
+        });
+      } catch (extractErr) {
+        await lease.release();
+        throw extractErr;
+      }
 
       const originalPdfResource: LessonResource = {
         id: `res_pdf_${Date.now()}`,
@@ -911,11 +1057,39 @@ export async function POST(req: NextRequest) {
 
   try {
     const pdfBuffer = await fs.promises.readFile(resolved.filePath);
-    const extracted = await extractPdfCourseContent({
-      pdfBuffer,
-      plan,
-      splitMode,
+    const quotaAcquire = await acquireAiQuotaLease({
+      store,
+      user: sessionUser,
+      feature: 'admin_pdf_import',
+      promptChars: 500,
+      estimatedInputTokens: Math.min(20_000, Math.max(1500, Math.round(pdfBuffer.length / 400))),
+      skipPromptCharCheck: true,
     });
+    if (!quotaAcquire.ok) return quotaAcquire.response;
+    const lease = quotaAcquire.lease;
+
+    let extracted: Awaited<ReturnType<typeof extractPdfCourseContent>>;
+    try {
+      extracted = await extractPdfCourseContent({
+        pdfBuffer,
+        plan,
+        splitMode,
+      });
+      await lease.reconcile({
+        usage: {
+          provider: extracted.modelUsed.startsWith('groq/') ? 'groq' : 'gemini',
+          model: extracted.modelUsed,
+          inputTokens: Math.min(20_000, Math.max(1500, Math.round(pdfBuffer.length / 400))),
+          outputTokens: estimateTokens(JSON.stringify(extracted.chapters)),
+        },
+        fallbackInputTokens: 2000,
+        fallbackOutputTokens: estimateTokens(JSON.stringify(extracted.chapters)),
+        status: 'ok',
+      });
+    } catch (extractErr) {
+      await lease.release();
+      throw extractErr;
+    }
 
     const originalPdfResource: LessonResource = {
       id: `res_pdf_${Date.now()}`,

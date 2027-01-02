@@ -1,6 +1,11 @@
 import { v } from 'convex/values';
 import { internalMutation, mutation, query } from './_generated/server';
+import { throwAppError } from './lib/errors';
 import { getOptionalAuthUser, requireAuthUser } from './lib/rbac';
+import {
+  buildExerciseAttestationPayload,
+  verifySandboxAttestation,
+} from '../lib/core/sandbox-attestation';
 import {
   codeLanguageValidator,
   testCaseResultValidator,
@@ -176,10 +181,31 @@ export const syncLegacySubmission = mutation({
     durationMs: v.number(),
     testResults: v.array(testCaseResultValidator),
     xpReward: v.number(),
+    attestation: v.string(),
   },
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
     const now = Date.now();
+
+    const attestationOk = await verifySandboxAttestation(
+      args.attestation,
+      (timestamp) =>
+        buildExerciseAttestationPayload({
+          targetType: args.targetType,
+          targetSlug: args.targetSlug,
+          passed: args.passed,
+          passedTests: args.passedTests,
+          totalTests: args.totalTests,
+          timestamp,
+        }),
+      now
+    );
+    if (!attestationOk) {
+      throwAppError(
+        'FORBIDDEN',
+        'Attestation serveur sandbox manquante ou invalide.'
+      );
+    }
 
     // Resolve canonical metadata strictly from Convex catalog (never mint XP for unknown slugs)
     let resolvedTitle = args.targetSlug;

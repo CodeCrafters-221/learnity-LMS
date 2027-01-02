@@ -46,7 +46,7 @@ interface RemoteCourseCatalogEntry {
 // through invalidateCourseCatalogCache() where freshness matters.
 const HYDRATE_TTL_MS = 60_000;
 
-type AuthScope = 'staff' | 'public';
+type AuthScope = 'staff' | 'unchk' | 'public';
 
 interface SyncCache {
   lastSyncedAt: Record<AuthScope, number>;
@@ -60,16 +60,20 @@ const globalForSync = globalThis as unknown as {
 function getSyncCache(): SyncCache {
   if (!globalForSync.__learnityCourseCatalogSyncCache) {
     globalForSync.__learnityCourseCatalogSyncCache = {
-      lastSyncedAt: { staff: 0, public: 0 },
-      inFlight: { staff: null, public: null },
+      lastSyncedAt: { staff: 0, unchk: 0, public: 0 },
+      inFlight: { staff: null, unchk: null, public: null },
     };
   }
-  return globalForSync.__learnityCourseCatalogSyncCache;
+  const cache = globalForSync.__learnityCourseCatalogSyncCache;
+  if (cache.lastSyncedAt.unchk === undefined) cache.lastSyncedAt.unchk = 0;
+  if (cache.inFlight.unchk === undefined) cache.inFlight.unchk = null;
+  return cache;
 }
 
 export function invalidateCourseCatalogCache(): void {
   const cache = getSyncCache();
   cache.lastSyncedAt.staff = 0;
+  cache.lastSyncedAt.unchk = 0;
   cache.lastSyncedAt.public = 0;
 }
 
@@ -181,7 +185,8 @@ function removeArrayItem<T>(
 
 function mergeCatalogEntities(
   store: ServerStore,
-  entries: RemoteCatalogEntityEntry[]
+  entries: RemoteCatalogEntityEntry[],
+  includeRenfo = true
 ): boolean {
   let changed = false;
   if (!Array.isArray(store.deletedQuizIds)) {
@@ -196,6 +201,16 @@ function mergeCatalogEntities(
   if (!Array.isArray(store.aiQuizDrafts)) store.aiQuizDrafts = [];
 
   for (const entry of entries) {
+    if (
+      !includeRenfo &&
+      (entry.entityType === 'filiere' ||
+        entry.entityType === 'ue' ||
+        entry.entityType === 'probable_question' ||
+        entry.entityType === 'flashcard' ||
+        entry.entityType === 'live_session')
+    ) {
+      continue;
+    }
     if (entry.isDeleted) {
       switch (entry.entityType) {
         case 'quiz':
@@ -313,13 +328,16 @@ function mergeCatalogEntities(
  */
 export async function hydrateStoreCoursesFromConvex(
   store: ServerStore,
-  options?: { force?: boolean; isStaff?: boolean }
+  options?: { force?: boolean; isStaff?: boolean; canAccessUnchk?: boolean }
 ): Promise<boolean> {
   if (!isConvexAuthConfigured()) return false;
   const convexUrl = getConvexUrl();
   if (!convexUrl) return false;
 
-  const authScope: AuthScope = options?.isStaff ? 'staff' : 'public';
+  const isStaff = Boolean(options?.isStaff);
+  const allowUnchk = options?.canAccessUnchk ?? isStaff;
+  const authScope: AuthScope = isStaff ? 'staff' : allowUnchk ? 'unchk' : 'public';
+  const includeRenfo = authScope === 'staff' || authScope === 'unchk';
   const cache = getSyncCache();
   const now = Date.now();
   if (
@@ -425,17 +443,19 @@ export async function hydrateStoreCoursesFromConvex(
     if (convexServer && (await convexServer.isAuthenticated().catch(() => false))) {
       const [coursesRes, quizzesRes, categoriesRes, renfoRes, entitiesRes] = await Promise.all([
         convexServer
-          .fetchAuthQuery(api.pdfImport.listCoursesForState, { isStaff: options?.isStaff ?? false })
+          .fetchAuthQuery(api.pdfImport.listCoursesForState, { isStaff })
           .catch(() => null),
         convexServer
-          .fetchAuthQuery(api.catalogSync.listQuizzesForState, { isStaff: options?.isStaff ?? false })
+          .fetchAuthQuery(api.catalogSync.listQuizzesForState, { isStaff })
           .catch(() => null),
         convexServer
           .fetchAuthQuery(api.catalogSync.listCategoriesForState, {})
           .catch(() => null),
-        convexServer
-          .fetchAuthQuery(api.renforcement.listForState, {})
-          .catch(() => null),
+        includeRenfo
+          ? convexServer
+              .fetchAuthQuery(api.renforcement.listForState, {})
+              .catch(() => null)
+          : Promise.resolve(null),
         convexServer
           .fetchAuthQuery(api.catalogEntities.listForServer, {})
           .catch(() => null),
@@ -449,13 +469,15 @@ export async function hydrateStoreCoursesFromConvex(
       const client = new ConvexHttpClient(convexUrl);
       const [coursesRes, quizzesRes, categoriesRes, renfoRes, entitiesRes] = await Promise.all([
         client
-          .query(api.pdfImport.listCoursesForState, { isStaff: options?.isStaff ?? false })
+          .query(api.pdfImport.listCoursesForState, { isStaff })
           .catch(() => null),
         client
-          .query(api.catalogSync.listQuizzesForState, { isStaff: options?.isStaff ?? false })
+          .query(api.catalogSync.listQuizzesForState, { isStaff })
           .catch(() => null),
         client.query(api.catalogSync.listCategoriesForState, {}).catch(() => null),
-        client.query(api.renforcement.listForState, {}).catch(() => null),
+        includeRenfo
+          ? client.query(api.renforcement.listForState, {}).catch(() => null)
+          : Promise.resolve(null),
         client.query(api.catalogEntities.listForServer, {}).catch(() => null),
       ]);
       convexCourses = coursesRes as ConvexCourseRow[] | null;
@@ -570,7 +592,10 @@ export async function hydrateStoreCoursesFromConvex(
         store.courses = nextTraining;
         changed = true;
       }
-      if (JSON.stringify(store.renforcementCourses) !== JSON.stringify(nextRenfo)) {
+      if (
+        includeRenfo &&
+        JSON.stringify(store.renforcementCourses) !== JSON.stringify(nextRenfo)
+      ) {
         store.renforcementCourses = nextRenfo;
         changed = true;
       }
@@ -586,14 +611,23 @@ export async function hydrateStoreCoursesFromConvex(
 
     // ── 4. Replace quizzes from Convex native tables ───────────────────────
     if (Array.isArray(convexQuizzes)) {
-      if (JSON.stringify(store.quizzes) !== JSON.stringify(convexQuizzes)) {
-        store.quizzes = convexQuizzes;
+      let nextQuizzes = convexQuizzes;
+      if (!includeRenfo) {
+        const renfoCourseIds = new Set((store.renforcementCourses ?? []).map((c) => c.id));
+        const returnedQuizIds = new Set(convexQuizzes.map((q) => q.id));
+        const preservedRenfoQuizzes = (store.quizzes ?? []).filter(
+          (q) => renfoCourseIds.has(q.courseId) && !returnedQuizIds.has(q.id)
+        );
+        nextQuizzes = [...convexQuizzes, ...preservedRenfoQuizzes];
+      }
+      if (JSON.stringify(store.quizzes) !== JSON.stringify(nextQuizzes)) {
+        store.quizzes = nextQuizzes;
         changed = true;
       }
     }
 
     // ── 5. Replace UNCHK Renforcement entities from Convex native tables ──
-    if (convexRenfo) {
+    if (includeRenfo && convexRenfo) {
       const nextFilieres: FiliereItem[] = (convexRenfo.filieres ?? []).map((f) => ({
         id: f._id,
         code: f.code,
@@ -678,7 +712,7 @@ export async function hydrateStoreCoursesFromConvex(
 
     // ── 6. Merge any legacy catalogEntities not yet in native tables ───────
     if (Array.isArray(entities) && entities.length > 0) {
-      if (mergeCatalogEntities(store, entities)) changed = true;
+      if (mergeCatalogEntities(store, entities, includeRenfo)) changed = true;
     }
 
     cache.lastSyncedAt[authScope] = Date.now();

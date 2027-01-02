@@ -1,25 +1,16 @@
 import type { Metadata } from 'next';
-import { JsonLd } from '@/components/seo/JsonLd';
-import { buildBreadcrumbJsonLd } from '@/lib/seo/jsonld';
-import { buildStaticRouteMetadata } from '@/lib/seo/server';
 import RenforcementClient from './RenforcementClient';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
-  return buildStaticRouteMetadata('/renforcement');
+  return {
+    title: 'Espace UNCHK — Learnity',
+    description: 'Espace privé réservé aux étudiants UNCHK vérifiés sur Learnity.',
+    robots: { index: false, follow: false },
+  };
 }
 
 export default function RenforcementPage() {
-  return (
-    <>
-      <JsonLd
-        data={buildBreadcrumbJsonLd([
-          { name: 'Accueil', path: '/' },
-          { name: 'Renforcement UNCHK', path: '/renforcement' },
-        ])}
-      />
-      <RenforcementClient />
-    </>
-  );
+  return <RenforcementClient />;
 }

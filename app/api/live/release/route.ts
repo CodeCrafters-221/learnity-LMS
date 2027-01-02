@@ -66,6 +66,18 @@ export async function POST(req: NextRequest) {
     queueId,
   });
 
+  if (result.httpStatus) {
+    return NextResponse.json(
+      {
+        released: false,
+        error: result.error,
+        ...(result.code ? { code: result.code } : {}),
+        ...(typeof result.retryable === 'boolean' ? { retryable: result.retryable } : {}),
+      },
+      { status: result.httpStatus, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   return NextResponse.json(result, {
     headers: { 'Cache-Control': 'no-store' },
   });

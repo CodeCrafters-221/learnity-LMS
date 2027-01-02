@@ -5,6 +5,7 @@ import {
   resolveCheckoutPrice,
 } from '@/lib/core/payment';
 import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk, isReinforcementPlan } from '@/lib/core/unchk-access';
 import type { PaymentRecord, PlanId } from '@/lib/core/types';
 import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
@@ -67,6 +68,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: 'Offre ou cours introuvable.' },
         { status: 404 }
+      );
+    }
+
+    if (plan && isReinforcementPlan(plan) && !canAccessUnchk(user)) {
+      return NextResponse.json(
+        {
+          error:
+            'Les offres Renforcement UNCHK sont réservées aux étudiants UNCHK vérifiés (@unchk.edu.sn).',
+        },
+        { status: 403 }
+      );
+    }
+
+    if (course && course.kind === 'reinforcement') {
+      return NextResponse.json(
+        {
+          error:
+            'Les offres Renforcement UNCHK sont réservées aux étudiants UNCHK vérifiés (@unchk.edu.sn).',
+        },
+        { status: 403 }
       );
     }
 

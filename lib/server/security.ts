@@ -71,20 +71,31 @@ export function verifySignedValue(token: string | undefined | null): string | nu
 }
 
 export function verifySameOriginRequest(req: NextRequest): boolean {
-  const origin = req.headers.get('origin');
-  const requestedWith = req.headers.get('x-requested-with');
-  if (requestedWith === 'XMLHttpRequest') return true;
-  if (!origin) return true; // Same-origin server calls or non-CORS requests without Origin header
+  const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const host = forwardedHost || req.headers.get('host');
 
-  try {
-    const originHost = new URL(origin).host;
-    const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
-    const host = forwardedHost || req.headers.get('host');
+  const origin = req.headers.get('origin');
+  if (origin) {
     if (!host) return false;
-    return originHost === host;
-  } catch {
-    return false;
+    try {
+      return new URL(origin).host === host;
+    } catch {
+      return false;
+    }
   }
+
+  const referer = req.headers.get('referer');
+  if (referer) {
+    if (!host) return false;
+    try {
+      return new URL(referer).host === host;
+    } catch {
+      return false;
+    }
+  }
+
+  // Same-origin server calls or non-browser requests without Origin/Referer headers
+  return true;
 }
 
 export function escapeHtml(input: string): string {

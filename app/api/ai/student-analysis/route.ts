@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { computeStudentAnalysis } from '@/lib/core/ai-analysis';
-import {
-  buildAiQuotaSummary,
-  checkAiQuotaAllowance,
-  estimateTokens,
-} from '@/lib/core/ai-quota';
+import { estimateTokens } from '@/lib/core/ai-quota';
 import { isStaffRole } from '@/lib/core/rbac';
+import { canAccessUnchk } from '@/lib/core/unchk-access';
+import type { AiUsageReport } from '@/lib/server/ai-gateway';
+import { acquireAiQuotaLease } from '@/lib/server/ai-quota-guard';
 import { enrichStudentAnalysisWithGemini } from '@/lib/server/gemini-ai';
 import { GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
@@ -14,7 +13,7 @@ import { getSessionUser, serializeClientState } from '@/lib/server/session';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
 import {
   hydrateUserAiQuotaFromConvex,
-  syncAiQuotaUsageToConvex,
+  hydrateUserSubscriptionsFromConvex,
   syncStudentAnalysisSummaryToConvex,
 } from '@/lib/server/convex-sync';
 
@@ -22,11 +21,17 @@ function computeAnalysisForUser(
   store: Awaited<ReturnType<typeof loadStoreAsync>>,
   user: NonNullable<Awaited<ReturnType<typeof getSessionUser>>>
 ) {
+  const allowUnchk = canAccessUnchk(user);
+  const courses = allowUnchk
+    ? [...store.courses, ...store.renforcementCourses]
+    : [...store.courses];
+  const allowedCourseIds = new Set(courses.map((c) => c.id));
+
   return computeStudentAnalysis({
     user,
     entitlements: store.entitlements,
-    courses: [...store.courses, ...store.renforcementCourses],
-    quizzes: store.quizzes,
+    courses,
+    quizzes: store.quizzes.filter((q) => allowedCourseIds.has(q.courseId)),
     quizAttempts: store.quizAttempts.filter((qa) => qa.userId === user.id),
     completedLessonIds: store.completedLessonIds[user.id] ?? [],
     favoriteCourseIds: store.favoriteCourseIds[user.id] ?? [],
@@ -124,43 +129,54 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  await hydrateUserAiQuotaFromConvex(store, actor);
-  const quota = buildAiQuotaSummary({
+  await Promise.all([
+    hydrateUserSubscriptionsFromConvex(store, actor),
+    hydrateUserAiQuotaFromConvex(store, actor),
+  ]);
+  const quotaAcquire = await acquireAiQuotaLease({
+    store,
     user: actor,
-    entitlements: store.entitlements,
-    usageEntries: store.aiUsageQuotas,
-  });
-  const allowance = checkAiQuotaAllowance({
-    summary: quota,
+    feature: 'student_analysis',
     promptChars: 400,
+    estimatedInputTokens: 250,
+    maxOutputTokensOverride: 350,
   });
-  if (!allowance.allowed) {
-    return NextResponse.json(
-      { error: allowance.reason, code: allowance.code, quota },
-      { status: allowance.status }
-    );
+  if (!quotaAcquire.ok) {
+    return quotaAcquire.response;
   }
+  const lease = quotaAcquire.lease;
 
   try {
-    const summary = await enrichStudentAnalysisWithGemini(analysis);
+    let capturedUsage: AiUsageReport | null = null;
+    const summary = await enrichStudentAnalysisWithGemini(analysis, {
+      maxOutputTokens: lease.maxOutputTokens,
+      onUsage: (u) => {
+        capturedUsage = u;
+      },
+    });
     const saved = { ...analysis, pedagogicalSummary: summary };
     store.aiStudentAnalyses[actor.id] = saved;
-    await Promise.all([
-      syncAiQuotaUsageToConvex(store, actor, estimateTokens(summary) + 180),
+    const [updatedQuota] = await Promise.all([
+      lease.reconcile({
+        usage: capturedUsage,
+        fallbackInputTokens: 220,
+        fallbackOutputTokens: estimateTokens(summary),
+        status: 'ok',
+      }),
       syncStudentAnalysisSummaryToConvex({ pedagogicalSummary: summary }),
     ]);
     await saveStoreAsync(store);
 
-    return NextResponse.json({
-      analysis: saved,
-      quota: buildAiQuotaSummary({
-        user: actor,
-        entitlements: store.entitlements,
-        usageEntries: store.aiUsageQuotas,
-      }),
-      state: serializeClientState(store, actor),
-    });
+    return NextResponse.json(
+      {
+        analysis: saved,
+        quota: updatedQuota,
+        state: serializeClientState(store, actor),
+      },
+      { headers: lease.rateLimitHeaders }
+    );
   } catch (err) {
+    await lease.release();
     if (err instanceof GeminiConfigError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

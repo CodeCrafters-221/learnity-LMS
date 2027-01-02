@@ -56,7 +56,7 @@ export function BrandLogo({
           isDark ? 'text-white' : 'text-foreground'
         }`}
       >
-        learn<span className={isDark ? 'text-[#FF5218]' : 'dark:text-[#FF5218]'}>ity</span>
+        learn<span className={isDark ? 'text-[#FF5218]' : 'dark:text-white'}>ity</span>
       </span>
       {badge && (
         <span className="ml-1 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-[#FF5218] text-white">
