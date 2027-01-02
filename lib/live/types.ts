@@ -50,7 +50,6 @@ export interface RequestLiveSessionPayload {
   forceFallback?: boolean;
   fallbackReason?: Exclude<FallbackReason, null>;
   coachingMode?: LiveCoachingMode;
-  voiceName?: LiveVoiceName;
   context?: LiveSessionContext;
 }
 
@@ -74,6 +73,13 @@ export interface LiveAdminConfig {
   updatedBy?: string;
 }
 
+export interface LiveTierQuotasSec {
+  free: number;
+  premium: number;
+  instructor: number;
+  admin: number;
+}
+
 export interface LiveAdminStats {
   activeDuplexLeases: number;
   activeLive1Sessions: number;
@@ -81,12 +87,7 @@ export interface LiveAdminStats {
   maxConcurrentSessions: number;
   aiKillSwitch?: boolean;
   quotasManagedByTier?: boolean;
-  tierQuotasSec?: {
-    free: number;
-    premium: number;
-    instructor: number;
-    admin: number;
-  };
+  tierQuotasSec?: LiveTierQuotasSec;
 }
 
 export interface LiveSessionGranted {

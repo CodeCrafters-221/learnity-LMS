@@ -19,6 +19,7 @@ import {
   type LiveSessionQueued,
   type LiveQueueStatusResponse,
   type LiveHeartbeatResponse,
+  type LiveTierQuotasSec,
   type LiveVoiceName,
 } from './types';
 import {
@@ -83,11 +84,10 @@ export function sanitizeLiveAdminConfig(
       ? Math.max(60, Math.min(86400, Math.floor(input.dailyQuotaSec)))
       : defaults.dailyQuotaSec;
 
-  const rawDuration =
+  const maxDurationSec =
     typeof input.maxDurationSec === 'number' && Number.isFinite(input.maxDurationSec)
       ? Math.max(60, Math.min(3600, Math.floor(input.maxDurationSec)))
       : defaults.maxDurationSec;
-  const maxDurationSec = Math.min(rawDuration, dailyQuotaSec);
 
   const duplexUpstreamModel =
     typeof input.duplexUpstreamModel === 'string' && input.duplexUpstreamModel.trim()
@@ -155,9 +155,15 @@ export async function getEffectiveLiveConfig(): Promise<LiveAdminConfig> {
   return effective;
 }
 
+function clampTierAudioSec(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(14_400, Math.round(value)));
+}
+
 export async function saveLiveAdminConfig(
   patch: Partial<LiveAdminConfig>,
-  actorName: string
+  actorName: string,
+  tierQuotasSec?: Partial<LiveTierQuotasSec>
 ): Promise<LiveAdminConfig> {
   const current = await getEffectiveLiveConfig();
   const next = sanitizeLiveAdminConfig({
@@ -186,6 +192,57 @@ export async function saveLiveAdminConfig(
           '[live] Convex updateLiveConfig unavailable, persisting in local store:',
           err instanceof Error ? err.message : err
         );
+      }
+
+      if (tierQuotasSec) {
+        try {
+          const currentAiQuotas = await convexServer.fetchAuthQuery(
+            api.aiQuotas.getAdminConfig,
+            {}
+          );
+          if (currentAiQuotas?.config) {
+            const cfg = currentAiQuotas.config;
+            await convexServer.fetchAuthMutation(api.aiQuotas.updateAdminConfig, {
+              tiers: {
+                free: {
+                  ...cfg.tiers.free,
+                  liveAudioSecPerDay: clampTierAudioSec(
+                    tierQuotasSec.free,
+                    cfg.tiers.free.liveAudioSecPerDay
+                  ),
+                },
+                premium: {
+                  ...cfg.tiers.premium,
+                  liveAudioSecPerDay: clampTierAudioSec(
+                    tierQuotasSec.premium,
+                    cfg.tiers.premium.liveAudioSecPerDay
+                  ),
+                },
+                instructor: {
+                  ...cfg.tiers.instructor,
+                  liveAudioSecPerDay: clampTierAudioSec(
+                    tierQuotasSec.instructor,
+                    cfg.tiers.instructor.liveAudioSecPerDay
+                  ),
+                },
+                admin: {
+                  ...cfg.tiers.admin,
+                  liveAudioSecPerDay: clampTierAudioSec(
+                    tierQuotasSec.admin,
+                    cfg.tiers.admin.liveAudioSecPerDay
+                  ),
+                },
+              },
+              aiKillSwitch: cfg.aiKillSwitch,
+              globalDailyBudgetMicroUsd: cfg.globalDailyBudgetMicroUsd,
+            });
+          }
+        } catch (err) {
+          console.warn(
+            '[live] Convex aiQuotas liveAudioSecPerDay sync failed:',
+            err instanceof Error ? err.message : err
+          );
+        }
       }
     }
   }
@@ -259,11 +316,8 @@ function resolveUpstreamLiveModel(
 
 function resolveVoiceName(
   model: LiveModelId,
-  requestedVoice?: string,
   cfg?: LiveAdminConfig
 ): LiveVoiceName {
-  const explicit = sanitizeVoiceName(requestedVoice);
-  if (explicit) return explicit;
   const fromCfg =
     model === LIVE_MODELS.DUPLEX
       ? sanitizeVoiceName(cfg?.duplexVoiceName)
@@ -314,7 +368,6 @@ export async function mintLiveEphemeralToken(params: {
   context?: LiveSessionContext;
   config?: LiveAdminConfig;
   coachingMode?: LiveCoachingMode;
-  voiceName?: LiveVoiceName;
 }): Promise<{
   token: string | null;
   upstreamModel: string;
@@ -322,7 +375,7 @@ export async function mintLiveEphemeralToken(params: {
   unavailableReason?: string;
 }> {
   const upstreamModel = resolveUpstreamLiveModel(params.model, params.config);
-  const voiceName = resolveVoiceName(params.model, params.voiceName, params.config);
+  const voiceName = resolveVoiceName(params.model, params.config);
   const apiKey = getConfiguredGeminiApiKey();
   if (!apiKey) {
     return {
@@ -458,7 +511,6 @@ export async function buildLive1GrantedResponse(params: {
   fallbackReason: FallbackReason;
   context?: LiveSessionContext;
   coachingMode?: LiveCoachingMode;
-  voiceName?: LiveVoiceName;
 }): Promise<LiveSessionGranted | QuotaExceededError> {
   const cfg = await getEffectiveLiveConfig();
   let sessionId: string | null = null;
@@ -524,7 +576,6 @@ export async function buildLive1GrantedResponse(params: {
     context: params.context,
     config: cfg,
     coachingMode: params.coachingMode,
-    voiceName: params.voiceName,
   });
 
   return {
@@ -554,7 +605,7 @@ async function buildDuplexGrantedResponse(
   dailyQuota: LiveDailyQuotaSummary,
   context?: LiveSessionContext,
   config?: LiveAdminConfig,
-  options?: { coachingMode?: LiveCoachingMode; voiceName?: LiveVoiceName }
+  options?: { coachingMode?: LiveCoachingMode }
 ): Promise<LiveSessionGranted> {
   const remainingSec = Math.max(
     1,
@@ -571,7 +622,6 @@ async function buildDuplexGrantedResponse(
     context,
     config,
     coachingMode: options?.coachingMode,
-    voiceName: options?.voiceName,
   });
 
   return {
@@ -621,12 +671,10 @@ export async function acquireDuplexSlotOrQueue(params: {
   language: string;
   context?: LiveSessionContext;
   coachingMode?: LiveCoachingMode;
-  voiceName?: LiveVoiceName;
 }): Promise<LiveSessionGranted | LiveSessionQueued | QuotaExceededError> {
   const cfg = await getEffectiveLiveConfig();
   const speechOptions = {
     coachingMode: params.coachingMode,
-    voiceName: params.voiceName,
   };
 
   if (isConvexAuthConfigured()) {
@@ -710,12 +758,10 @@ export async function pollDuplexQueueStatus(params: {
   queueId?: string;
   context?: LiveSessionContext;
   coachingMode?: LiveCoachingMode;
-  voiceName?: LiveVoiceName;
 }): Promise<LiveQueueStatusResponse> {
   const cfg = await getEffectiveLiveConfig();
   const speechOptions = {
     coachingMode: params.coachingMode,
-    voiceName: params.voiceName,
   };
 
   if (isConvexAuthConfigured()) {

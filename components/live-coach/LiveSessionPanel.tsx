@@ -38,7 +38,6 @@ import {
   LIVE_CONNECT_FALLBACK_TIMEOUT_MS,
   LIVE_MODELS,
   getFallbackReasonLabel,
-  type LiveCoachingMode,
   type LiveSessionContext,
   type LiveSessionGranted,
   type LiveTranscriptEntry,
@@ -100,17 +99,6 @@ function formatCountdown(seconds: number): string {
   const mins = Math.floor(clamped / 60);
   const secs = clamped % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
-function getCoachingModeLabel(mode?: LiveCoachingMode): string {
-  switch (mode) {
-    case 'direct':
-      return 'Direct';
-    case 'oral_exam':
-      return 'Oral';
-    default:
-      return 'Socratique';
-  }
 }
 
 export function formatTranscriptAsText(entries: LiveTranscriptEntry[]): string {
@@ -342,8 +330,6 @@ export function LiveSessionPanel({
             forceFallback: true,
             fallbackReason: reason,
             language: session.language,
-            coachingMode: session.coachingMode,
-            voiceName: session.voiceName,
             context: contextRef.current,
           }),
         });
@@ -362,9 +348,7 @@ export function LiveSessionPanel({
     [
       isDuplex,
       releaseOnServer,
-      session.coachingMode,
       session.language,
-      session.voiceName,
       stopMediaAndSocket,
     ]
   );
@@ -386,8 +370,6 @@ export function LiveSessionPanel({
           optInDuplex: isDuplex,
           forceFallback: !isDuplex,
           language: session.language,
-          coachingMode: session.coachingMode,
-          voiceName: session.voiceName,
           context: contextRef.current,
         }),
       });
@@ -410,9 +392,7 @@ export function LiveSessionPanel({
     isDuplex,
     reconnecting,
     releaseOnServer,
-    session.coachingMode,
     session.language,
-    session.voiceName,
     stopMediaAndSocket,
   ]);
 
@@ -1178,8 +1158,7 @@ export function LiveSessionPanel({
                 : 'text-[10px] uppercase tracking-wider text-muted-foreground font-semibold'
             }
           >
-            {session.language.toUpperCase()} · {getCoachingModeLabel(session.coachingMode)}
-            {session.voiceName ? ` · ${session.voiceName}` : ''}
+            {session.language.toUpperCase()}
           </span>
         </div>
 

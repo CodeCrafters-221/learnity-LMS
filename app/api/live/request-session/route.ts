@@ -5,14 +5,12 @@ import {
 } from '@/lib/core/ai-quota';
 import { hydrateUserSubscriptionsFromConvex } from '@/lib/server/convex-sync';
 import {
-  LIVE_VOICES,
   isDuplexLanguageSupported,
   normalizeLiveLanguage,
   type FallbackReason,
   type LiveCoachingMode,
   type LiveDailyQuotaSummary,
   type LiveSessionContext,
-  type LiveVoiceName,
 } from '@/lib/live/types';
 import {
   acquireDuplexSlotOrQueue,
@@ -45,14 +43,6 @@ function parseCoachingMode(raw: unknown): LiveCoachingMode | undefined {
     return raw;
   }
   return undefined;
-}
-
-function parseVoiceName(raw: unknown): LiveVoiceName | undefined {
-  if (typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
-  return (LIVE_VOICES as readonly string[]).includes(trimmed)
-    ? (trimmed as LiveVoiceName)
-    : undefined;
 }
 
 function parseFallbackReason(raw: unknown): Exclude<FallbackReason, null> | undefined {
@@ -151,7 +141,6 @@ export async function POST(req: NextRequest) {
   const context = parseContext(body.context);
   const requestedReason = parseFallbackReason(body.fallbackReason);
   const coachingMode = parseCoachingMode(body.coachingMode);
-  const voiceName = parseVoiceName(body.voiceName);
 
   const resolveFallbackUpgradeAvailable = async (explicit?: boolean): Promise<boolean> => {
     if (typeof explicit === 'boolean') return explicit;
@@ -168,7 +157,6 @@ export async function POST(req: NextRequest) {
       fallbackReason: requestedReason ?? 'user_requested_fallback',
       context,
       coachingMode,
-      voiceName,
     });
     if (granted.status === 'quota_exceeded') {
       return liveQuotaExceededResponse({
@@ -192,7 +180,6 @@ export async function POST(req: NextRequest) {
       fallbackReason: !liveConfig.duplexEnabled ? 'slot_unavailable' : 'opt_in_disabled',
       context,
       coachingMode,
-      voiceName,
     });
     if (granted.status === 'quota_exceeded') {
       return liveQuotaExceededResponse({
@@ -215,7 +202,6 @@ export async function POST(req: NextRequest) {
       fallbackReason: 'unsupported_language',
       context,
       coachingMode,
-      voiceName,
     });
     if (granted.status === 'quota_exceeded') {
       return liveQuotaExceededResponse({
@@ -236,7 +222,6 @@ export async function POST(req: NextRequest) {
     language,
     context,
     coachingMode,
-    voiceName,
   });
 
   if (result.status === 'quota_exceeded') {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Check,
@@ -12,7 +12,6 @@ import {
   Loader2,
   MessageSquareText,
   Sparkles,
-  Volume2,
   X,
   Zap,
 } from 'lucide-react';
@@ -29,9 +28,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import {
   DEFAULT_LIVE_DAILY_QUOTA_SEC,
-  LIVE_VOICES,
   isDuplexLanguageSupported,
-  type LiveCoachingMode,
   type LiveDailyQuotaSummary,
   type LiveQueueStatusResponse,
   type LiveSessionContext,
@@ -39,7 +36,6 @@ import {
   type LiveSessionQueued,
   type LiveSessionResponse,
   type LiveTranscriptEntry,
-  type LiveVoiceName,
 } from '@/lib/live/types';
 import {
   LiveSessionPanel,
@@ -47,70 +43,6 @@ import {
   type LiveSessionControls,
   type LiveSessionStatusSnapshot,
 } from './LiveSessionPanel';
-
-const LIVE_PREFS_STORAGE_KEY = 'learnity_live_coach_prefs_v1';
-const LIVE_PREFS_EVENT = 'learnity-live-prefs-change';
-
-function subscribeLivePrefs(callback: () => void): () => void {
-  if (typeof window === 'undefined') return () => {};
-  const handler = () => callback();
-  window.addEventListener('storage', handler);
-  window.addEventListener(LIVE_PREFS_EVENT, handler);
-  return () => {
-    window.removeEventListener('storage', handler);
-    window.removeEventListener(LIVE_PREFS_EVENT, handler);
-  };
-}
-
-function getLivePrefsRawSnapshot(): string {
-  if (typeof window === 'undefined') return '';
-  try {
-    return window.localStorage.getItem(LIVE_PREFS_STORAGE_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function getLivePrefsServerSnapshot(): string {
-  return '';
-}
-
-function parseSavedLivePrefs(raw: string): {
-  coachingMode?: LiveCoachingMode;
-  voiceName?: LiveVoiceName;
-} {
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw) as {
-      coachingMode?: string;
-      voiceName?: string;
-    };
-    const coachingMode: LiveCoachingMode | undefined =
-      parsed.coachingMode === 'socratic' ||
-      parsed.coachingMode === 'direct' ||
-      parsed.coachingMode === 'oral_exam'
-        ? parsed.coachingMode
-        : undefined;
-    const voiceName: LiveVoiceName | undefined =
-      typeof parsed.voiceName === 'string' &&
-      (LIVE_VOICES as readonly string[]).includes(parsed.voiceName)
-        ? (parsed.voiceName as LiveVoiceName)
-        : undefined;
-    return { coachingMode, voiceName };
-  } catch {
-    return {};
-  }
-}
-
-const COACHING_MODES: Array<{
-  id: LiveCoachingMode;
-  label: string;
-  hint: string;
-}> = [
-  { id: 'socratic', label: 'Socratique', hint: 'Indices progressifs' },
-  { id: 'direct', label: 'Direct', hint: 'Explications claires' },
-  { id: 'oral_exam', label: 'Oral', hint: 'Questions d’examen' },
-];
 
 export interface LiveCoachButtonProps {
   context?: LiveSessionContext;
@@ -133,38 +65,17 @@ export function LiveCoachButton({
 }: LiveCoachButtonProps) {
   const [optInDuplex, setOptInDuplex] = useState<boolean>(false);
   const [language, setLanguage] = useState<'fr' | 'en'>(defaultLanguage);
-  const rawSavedPrefs = useSyncExternalStore(
-    subscribeLivePrefs,
-    getLivePrefsRawSnapshot,
-    getLivePrefsServerSnapshot
-  );
-  const savedPrefs = parseSavedLivePrefs(rawSavedPrefs);
-  const defaultCoachingMode: LiveCoachingMode =
-    context?.surface === 'prepa' ? 'oral_exam' : 'socratic';
-  const coachingMode: LiveCoachingMode = savedPrefs.coachingMode ?? defaultCoachingMode;
-  const voiceName: LiveVoiceName = savedPrefs.voiceName ?? 'Aoede';
   const [requesting, setRequesting] = useState<boolean>(false);
   const [activeSession, setActiveSession] = useState<LiveSessionGranted | null>(null);
   const [queuedState, setQueuedState] = useState<LiveSessionQueued | null>(null);
   const [dailyQuota, setDailyQuota] = useState<LiveDailyQuotaSummary | null>(null);
+  const [fallbackLiveConfig, setFallbackLiveConfig] = useState<{
+    duplexEnabled: boolean;
+    maxDurationSec: number;
+  } | null>(null);
   const [retryCountdownSec, setRetryCountdownSec] = useState<number>(0);
   const [lastRecapTranscript, setLastRecapTranscript] = useState<LiveTranscriptEntry[]>([]);
   const [copiedRecap, setCopiedRecap] = useState<boolean>(false);
-
-  const persistPrefs = useCallback(
-    (nextMode: LiveCoachingMode, nextVoice: LiveVoiceName) => {
-      try {
-        window.localStorage.setItem(
-          LIVE_PREFS_STORAGE_KEY,
-          JSON.stringify({ coachingMode: nextMode, voiceName: nextVoice })
-        );
-        window.dispatchEvent(new Event(LIVE_PREFS_EVENT));
-      } catch {
-        // ignore
-      }
-    },
-    []
-  );
 
   const convexAuth = isConvexAuthConfigured();
   const { isAuthenticated: isConvexAuthenticated } = useConvexAuth();
@@ -172,6 +83,10 @@ export function LiveCoachButton({
     api.aiQuotas.getMyQuotaStatus,
     convexAuth && isConvexAuthenticated ? {} : 'skip'
   ) as MyAiQuotaStatus | null | undefined;
+  const reactiveLiveConfig = useQuery(
+    api.liveScheduler.getLiveConfig,
+    convexAuth ? {} : 'skip'
+  );
 
   // Reactive Convex queue subscription while queued (instant promotion wakeup + accurate queue length)
   const reactiveQueueSnapshot = useQuery(
@@ -203,9 +118,13 @@ export function LiveCoachButton({
       if (!res.ok) return;
       const data = (await res.json().catch(() => null)) as {
         dailyQuota?: LiveDailyQuotaSummary;
+        liveConfig?: { duplexEnabled: boolean; maxDurationSec: number };
       } | null;
       if (data?.dailyQuota) {
         setDailyQuota(data.dailyQuota);
+      }
+      if (data?.liveConfig) {
+        setFallbackLiveConfig(data.liveConfig);
       }
     } catch {
       // ignore
@@ -214,23 +133,46 @@ export function LiveCoachButton({
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/live/quota', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { dailyQuota?: LiveDailyQuotaSummary } | null) => {
-        if (!cancelled && data?.dailyQuota) {
-          setDailyQuota(data.dailyQuota);
-        }
-      })
-      .catch(() => {
-        // ignore
-      });
+    const syncQuota = () => {
+      fetch('/api/live/quota', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then(
+          (
+            data: {
+              dailyQuota?: LiveDailyQuotaSummary;
+              liveConfig?: { duplexEnabled: boolean; maxDurationSec: number };
+            } | null
+          ) => {
+            if (cancelled || !data) return;
+            if (data.dailyQuota) setDailyQuota(data.dailyQuota);
+            if (data.liveConfig) setFallbackLiveConfig(data.liveConfig);
+          }
+        )
+        .catch(() => {
+          // ignore
+        });
+    };
+
+    syncQuota();
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        syncQuota();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
     return () => {
       cancelled = true;
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
   }, []);
 
   const isCompact = variant === 'compact';
   const languageSupportsDuplex = isDuplexLanguageSupported(language);
+  const duplexAllowedByAdmin =
+    reactiveLiveConfig?.duplexEnabled ?? fallbackLiveConfig?.duplexEnabled ?? true;
+  const effectiveOptInDuplex = duplexAllowedByAdmin && optInDuplex;
   const effectiveLimitSec =
     liveAiQuota?.liveAudioLimitSec ??
     dailyQuota?.limitSec ??
@@ -239,13 +181,20 @@ export function LiveCoachButton({
     liveAiQuota !== undefined && liveAiQuota !== null
       ? liveAiQuota.liveAudioRemainingSec
       : (dailyQuota?.remainingSec ?? DEFAULT_LIVE_DAILY_QUOTA_SEC);
+  const effectiveMaxDurationSec =
+    reactiveLiveConfig?.maxDurationSec ?? fallbackLiveConfig?.maxDurationSec;
   const quotaLimitMin = Math.round(effectiveLimitSec / 60);
+  const maxSessionMin =
+    typeof effectiveMaxDurationSec === 'number'
+      ? Math.max(1, Math.round(effectiveMaxDurationSec / 60))
+      : null;
   const quotaRemainingSec = effectiveRemainingSec;
   const isAiPaused = Boolean(liveAiQuota?.aiPaused || liveAiQuota?.aiKillSwitch);
   const isFreeTier = liveAiQuota?.tier === 'free';
   const isQuotaExhausted =
-    (liveAiQuota !== undefined && liveAiQuota !== null && liveAiQuota.liveAudioRemainingSec <= 0) ||
-    (dailyQuota !== null && dailyQuota.remainingSec <= 0);
+    liveAiQuota !== undefined && liveAiQuota !== null
+      ? liveAiQuota.liveAudioRemainingSec <= 0
+      : dailyQuota !== null && dailyQuota.remainingSec <= 0;
 
   const formatMinutesSec = (sec: number) => {
     const clamped = Math.max(0, Math.floor(sec));
@@ -309,8 +258,6 @@ export function LiveCoachButton({
       const params = new URLSearchParams({ queueId });
       if (contextSurface) params.set('surface', contextSurface);
       if (contextTitle) params.set('title', contextTitle);
-      params.set('coachingMode', coachingMode);
-      params.set('voiceName', voiceName);
 
       const res = await fetch(`/api/live/queue-status?${params.toString()}`, {
         cache: 'no-store',
@@ -319,7 +266,7 @@ export function LiveCoachButton({
       if (!res.ok || !data) return null;
       return data;
     },
-    [coachingMode, contextSurface, contextTitle, voiceName]
+    [contextSurface, contextTitle]
   );
 
   // Instant wakeup when Convex realtime detects promotion to an active Duplex lease
@@ -407,12 +354,10 @@ export function LiveCoachButton({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          optInDuplex: options?.forceFallback ? false : optInDuplex,
+          optInDuplex: options?.forceFallback ? false : effectiveOptInDuplex,
           forceFallback: options?.forceFallback === true,
           fallbackReason: options?.forceFallback ? 'user_requested_fallback' : undefined,
           language,
-          coachingMode,
-          voiceName,
           context,
         }),
       });
@@ -518,7 +463,7 @@ export function LiveCoachButton({
                 : 'text-[10px]'
             }
           >
-            {optInDuplex && languageSupportsDuplex ? 'Duplex (Opt-in)' : 'Gemini Live 1'}
+            {effectiveOptInDuplex && languageSupportsDuplex ? 'Duplex (Opt-in)' : 'Gemini Live 1'}
           </Badge>
           <span
             className={`font-mono text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-md ${
@@ -528,7 +473,11 @@ export function LiveCoachButton({
                   ? 'bg-[#161513] text-[#C8C3B9]'
                   : 'bg-muted text-muted-foreground'
             }`}
-            title={`Quota vocal quotidien : ${quotaLimitMin} min / jour`}
+            title={
+              maxSessionMin
+                ? `Quota vocal quotidien : ${quotaLimitMin} min / jour · Max ${maxSessionMin} min / session`
+                : `Quota vocal quotidien : ${quotaLimitMin} min / jour`
+            }
           >
             {formatMinutesSec(quotaRemainingSec)} / {quotaLimitMin}:00
           </span>
@@ -562,86 +511,32 @@ export function LiveCoachButton({
         </div>
       </div>
 
-      {/* Coaching style & voice selector */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          className={
-            isCompact
-              ? 'inline-flex items-center gap-1 rounded-lg bg-[#161513] border border-[#2F2D28] p-0.5'
-              : 'inline-flex items-center gap-1 rounded-lg bg-muted border border-border p-0.5'
-          }
-          role="group"
-          aria-label="Style de coaching vocal"
-        >
-          {COACHING_MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              title={m.hint}
-              onClick={() => {
-                persistPrefs(m.id, voiceName);
-              }}
-              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors cursor-pointer ${
-                coachingMode === m.id
-                  ? 'bg-[#FF5218] text-white'
-                  : isCompact
-                    ? 'text-[#9C968B] hover:text-white'
-                    : 'text-muted-foreground hover:text-foreground'
-              }`}
+      {/* Explicit opt-in switch for gemini-live-duplex-1 (hidden when disabled by admin) */}
+      {duplexAllowedByAdmin && (
+        <label className="flex items-start justify-between gap-3 cursor-pointer">
+          <div className="space-y-0.5">
+            <span className="text-xs font-semibold block">
+              Activer Gemini Live Duplex (audio/vidéo temps réel)
+            </span>
+            <span
+              className={
+                isCompact
+                  ? 'text-[11px] text-[#9C968B] block'
+                  : 'text-[11px] text-muted-foreground block'
+              }
             >
-              {m.label}
-            </button>
-          ))}
-        </div>
-
-        <label className="inline-flex items-center gap-1.5 text-[10px] font-semibold">
-          <Volume2 className="w-3 h-3 opacity-70" />
-          <span className="sr-only">Voix du coach</span>
-          <select
-            value={voiceName}
-            onChange={(e) => {
-              const nextVoice = e.target.value as LiveVoiceName;
-              persistPrefs(coachingMode, nextVoice);
-            }}
-            className={
-              isCompact
-                ? 'h-6 rounded-md bg-[#161513] border border-[#2F2D28] px-1.5 text-[10px] font-semibold text-[#FAF8F5] cursor-pointer'
-                : 'h-6 rounded-md bg-muted border border-border px-1.5 text-[10px] font-semibold text-foreground cursor-pointer'
-            }
-          >
-            {LIVE_VOICES.map((v) => (
-              <option key={v} value={v}>
-                Voix {v}
-              </option>
-            ))}
-          </select>
+              Mode full-duplex expérimental (anglais recommandé, places limitées avec file d’attente).
+            </span>
+          </div>
+          <Switch
+            checked={optInDuplex}
+            onCheckedChange={(checked) => setOptInDuplex(Boolean(checked))}
+            aria-label="Activer le mode opt-in Gemini Live Duplex"
+          />
         </label>
-      </div>
+      )}
 
-      {/* Explicit opt-in switch for gemini-live-duplex-1 */}
-      <label className="flex items-start justify-between gap-3 cursor-pointer">
-        <div className="space-y-0.5">
-          <span className="text-xs font-semibold block">
-            Activer Gemini Live Duplex (audio/vidéo temps réel)
-          </span>
-          <span
-            className={
-              isCompact
-                ? 'text-[11px] text-[#9C968B] block'
-                : 'text-[11px] text-muted-foreground block'
-            }
-          >
-            Mode full-duplex expérimental (anglais recommandé, places limitées avec file d’attente).
-          </span>
-        </div>
-        <Switch
-          checked={optInDuplex}
-          onCheckedChange={(checked) => setOptInDuplex(Boolean(checked))}
-          aria-label="Activer le mode opt-in Gemini Live Duplex"
-        />
-      </label>
-
-      {optInDuplex && !languageSupportsDuplex && (
+      {effectiveOptInDuplex && !languageSupportsDuplex && (
         <p
           className={
             isCompact
@@ -732,7 +627,7 @@ export function LiveCoachButton({
             ) : (
               <>
                 <Sparkles className="w-3.5 h-3.5 mr-1.5" />
-                {optInDuplex && languageSupportsDuplex
+                {effectiveOptInDuplex && languageSupportsDuplex
                   ? 'Lancer Gemini Live Duplex'
                   : 'Démarrer le Coach Live'}
               </>

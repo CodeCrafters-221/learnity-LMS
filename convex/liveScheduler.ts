@@ -24,7 +24,7 @@ async function readLiveServerConfig(ctx: QueryCtx | MutationCtx) {
     .unique();
   const maxConcurrent = clampConcurrent(row?.maxConcurrentSessions);
   const baseDailyQuotaSec = clampDailyQuotaSec(row?.dailyQuotaSec);
-  const baseMaxDurationSec = clampDurationSec(row?.maxDurationSec, baseDailyQuotaSec);
+  const baseMaxDurationSec = clampDurationSec(row?.maxDurationSec);
   return {
     duplexEnabled: row?.duplexEnabled ?? true,
     maxConcurrent,
@@ -70,12 +70,11 @@ function clampDailyQuotaSec(value: number | undefined): number {
   return Math.max(60, Math.min(86400, Math.floor(value)));
 }
 
-function clampDurationSec(value: number | undefined, dailyQuotaSec: number): number {
-  const raw =
-    typeof value === 'number' && Number.isFinite(value)
-      ? Math.max(60, Math.min(3600, Math.floor(value)))
-      : DEFAULT_MAX_DURATION_SEC;
-  return Math.min(raw, dailyQuotaSec);
+function clampDurationSec(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return DEFAULT_MAX_DURATION_SEC;
+  }
+  return Math.max(60, Math.min(3600, Math.floor(value)));
 }
 
 function getDateKey(now: number): string {
@@ -1019,7 +1018,7 @@ export const updateLiveConfig = mutation({
 
     const maxConcurrentSessions = clampConcurrent(args.maxConcurrentSessions);
     const dailyQuotaSec = clampDailyQuotaSec(args.dailyQuotaSec);
-    const maxDurationSec = clampDurationSec(args.maxDurationSec, dailyQuotaSec);
+    const maxDurationSec = clampDurationSec(args.maxDurationSec);
     const duplexUpstreamModel =
       args.duplexUpstreamModel.trim().slice(0, 100) || 'gemini-live-duplex-1';
     const standardUpstreamModel =

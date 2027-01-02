@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { DEFAULT_AI_QUOTA_CONFIG } from '@/lib/core/ai-quota';
 import { isAdminRole } from '@/lib/core/rbac';
+import type { LiveTierQuotasSec } from '@/lib/live/types';
 import {
   getDefaultLiveAdminConfig,
   getEffectiveLiveConfig,
@@ -61,6 +63,19 @@ export async function PATCH(req: NextRequest) {
     );
   }
 
+  let tierQuotasSec: Partial<LiveTierQuotasSec> | undefined;
+  if (body.tierQuotasSec && typeof body.tierQuotasSec === 'object') {
+    const rawTiers = body.tierQuotasSec as Record<string, unknown>;
+    tierQuotasSec = {
+      ...(typeof rawTiers.free === 'number' ? { free: rawTiers.free } : {}),
+      ...(typeof rawTiers.premium === 'number' ? { premium: rawTiers.premium } : {}),
+      ...(typeof rawTiers.instructor === 'number'
+        ? { instructor: rawTiers.instructor }
+        : {}),
+      ...(typeof rawTiers.admin === 'number' ? { admin: rawTiers.admin } : {}),
+    };
+  }
+
   const updated = await saveLiveAdminConfig(
     {
       duplexEnabled:
@@ -86,10 +101,15 @@ export async function PATCH(req: NextRequest) {
       standardVoiceName:
         typeof body.standardVoiceName === 'string' ? body.standardVoiceName : undefined,
     },
-    actor.name
+    actor.name,
+    tierQuotasSec
   );
 
-  const summary = `Quota ${Math.round(updated.dailyQuotaSec / 60)} min/j · Durée max ${Math.round(updated.maxDurationSec / 60)} min · ${updated.maxConcurrentSessions} slot(s) · Duplex ${updated.duplexEnabled ? 'ON' : 'OFF'}`;
+  const stats = await getLiveAdminRuntimeStats();
+  const quotaSummary = stats.tierQuotasSec
+    ? `Quotas F:${Math.round(stats.tierQuotasSec.free / 60)}m P:${Math.round(stats.tierQuotasSec.premium / 60)}m I:${Math.round(stats.tierQuotasSec.instructor / 60)}m A:${Math.round(stats.tierQuotasSec.admin / 60)}m`
+    : `Quota ${Math.round(updated.dailyQuotaSec / 60)} min/j`;
+  const summary = `${quotaSummary} · Durée max ${Math.round(updated.maxDurationSec / 60)} min · ${updated.maxConcurrentSessions} slot(s) · Duplex ${updated.duplexEnabled ? 'ON' : 'OFF'}`;
   store.auditLogs.unshift({
     id: `audit_${Date.now()}`,
     actor: actor.name,
@@ -106,7 +126,6 @@ export async function PATCH(req: NextRequest) {
     saveStoreAsync(store),
   ]);
 
-  const stats = await getLiveAdminRuntimeStats();
   return NextResponse.json(
     { config: updated, stats, defaults: getDefaultLiveAdminConfig() },
     { headers: { 'Cache-Control': 'no-store' } }
@@ -147,7 +166,13 @@ export async function POST(req: NextRequest) {
   }
 
   const defaults = getDefaultLiveAdminConfig();
-  const reset = await saveLiveAdminConfig(defaults, actor.name);
+  const defaultTierQuotasSec: LiveTierQuotasSec = {
+    free: DEFAULT_AI_QUOTA_CONFIG.tiers.free.liveAudioSecPerDay,
+    premium: DEFAULT_AI_QUOTA_CONFIG.tiers.premium.liveAudioSecPerDay,
+    instructor: DEFAULT_AI_QUOTA_CONFIG.tiers.instructor.liveAudioSecPerDay,
+    admin: DEFAULT_AI_QUOTA_CONFIG.tiers.admin.liveAudioSecPerDay,
+  };
+  const reset = await saveLiveAdminConfig(defaults, actor.name, defaultTierQuotasSec);
   const stats = await getLiveAdminRuntimeStats();
 
   return NextResponse.json(

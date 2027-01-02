@@ -49,12 +49,17 @@ interface LiveConnectionTestResult {
 }
 
 const DAILY_PRESET_MINUTES = [5, 9, 15, 30];
-const DURATION_PRESET_MINUTES = [3, 5, 9, 10];
+const DURATION_PRESET_MINUTES = [3, 5, 9, 10, 15];
 
-function formatMinLabel(sec: number): string {
-  const mins = Math.round(Math.max(0, sec) / 60);
-  return `${mins} min/j`;
-}
+const TIER_QUOTA_FIELDS: Array<{
+  key: 'free' | 'premium' | 'instructor' | 'admin';
+  label: string;
+}> = [
+  { key: 'free', label: 'Gratuit' },
+  { key: 'premium', label: 'Premium' },
+  { key: 'instructor', label: 'Formateur' },
+  { key: 'admin', label: 'Admin' },
+];
 
 export function LiveAiConfigPanel() {
   const [loading, setLoading] = useState(true);
@@ -73,6 +78,17 @@ export function LiveAiConfigPanel() {
   const [standardUpstreamModel, setStandardUpstreamModel] = useState('gemini-live-1');
   const [duplexVoiceName, setDuplexVoiceName] = useState('Aoede');
   const [standardVoiceName, setStandardVoiceName] = useState('Aoede');
+  const [tierQuotasMin, setTierQuotasMin] = useState<{
+    free: number;
+    premium: number;
+    instructor: number;
+    admin: number;
+  }>({
+    free: 3,
+    premium: 15,
+    instructor: 30,
+    admin: 45,
+  });
 
   const hydrateFromResponse = (data: LiveConfigApiResponse) => {
     const cfg = data.config;
@@ -84,6 +100,14 @@ export function LiveAiConfigPanel() {
     setStandardUpstreamModel(cfg.standardUpstreamModel);
     setDuplexVoiceName(cfg.duplexVoiceName ?? 'Aoede');
     setStandardVoiceName(cfg.standardVoiceName ?? 'Aoede');
+    if (data.stats?.tierQuotasSec) {
+      setTierQuotasMin({
+        free: Math.max(0, Math.round(data.stats.tierQuotasSec.free / 60)),
+        premium: Math.max(0, Math.round(data.stats.tierQuotasSec.premium / 60)),
+        instructor: Math.max(0, Math.round(data.stats.tierQuotasSec.instructor / 60)),
+        admin: Math.max(0, Math.round(data.stats.tierQuotasSec.admin / 60)),
+      });
+    }
     setStats(data.stats);
     setMeta({ updatedAt: cfg.updatedAt, updatedBy: cfg.updatedBy });
   };
@@ -135,6 +159,23 @@ export function LiveAiConfigPanel() {
       Math.min(60, Math.round(maxDurationMin))
     );
     const clampedSlots = Math.max(1, Math.min(100, Math.round(maxConcurrentSessions)));
+    const clampedTiers = {
+      free: Math.max(0, Math.min(240, Math.round(tierQuotasMin.free))),
+      premium: Math.max(0, Math.min(240, Math.round(tierQuotasMin.premium))),
+      instructor: Math.max(0, Math.min(240, Math.round(tierQuotasMin.instructor))),
+      admin: Math.max(0, Math.min(240, Math.round(tierQuotasMin.admin))),
+    };
+    const isTierManaged = Boolean(stats?.quotasManagedByTier && stats.tierQuotasSec);
+    const effectiveFallbackDailyMin = isTierManaged
+      ? Math.max(
+          clampedDurationMin,
+          clampedTiers.free,
+          clampedTiers.premium,
+          clampedTiers.instructor,
+          clampedTiers.admin,
+          1
+        )
+      : clampedDailyMin;
 
     setSaving(true);
     try {
@@ -143,13 +184,23 @@ export function LiveAiConfigPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           duplexEnabled,
-          dailyQuotaSec: clampedDailyMin * 60,
+          dailyQuotaSec: effectiveFallbackDailyMin * 60,
           maxDurationSec: clampedDurationMin * 60,
           maxConcurrentSessions: clampedSlots,
           duplexUpstreamModel: duplexUpstreamModel.trim(),
           standardUpstreamModel: standardUpstreamModel.trim(),
           duplexVoiceName,
           standardVoiceName,
+          ...(isTierManaged
+            ? {
+                tierQuotasSec: {
+                  free: clampedTiers.free * 60,
+                  premium: clampedTiers.premium * 60,
+                  instructor: clampedTiers.instructor * 60,
+                  admin: clampedTiers.admin * 60,
+                },
+              }
+            : {}),
         }),
       });
       const data = (await res.json().catch(() => null)) as LiveConfigApiResponse | null;
@@ -323,57 +374,6 @@ export function LiveAiConfigPanel() {
         </Card>
       </div>
 
-      {/* Effective Per-Tier Daily Quotas Banner (Convex Source of Truth) */}
-      {managedByTier && stats?.tierQuotasSec && (
-        <div className="rounded-2xl border border-border bg-muted/40 p-4 space-y-2.5">
-          <div className="flex items-start gap-2">
-            <Info className="w-4 h-4 text-[#FF5218] mt-0.5 shrink-0" />
-            <div className="space-y-0.5">
-              <p className="text-xs font-bold text-foreground">
-                Quotas quotidiens actifs pilotés par abonnement (onglet Quotas IA)
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                En production (Convex), le quota vocal journalier appliqué à chaque utilisateur provient de son tier dans <strong>Quotas IA</strong>. La durée max par session ci-dessous reste appliquée et plafonnée par le quota restant du tier.
-              </p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-            <div className="rounded-xl bg-card border border-border px-3 py-2">
-              <span className="text-[10px] font-semibold uppercase text-muted-foreground block">
-                Gratuit
-              </span>
-              <span className="text-sm font-extrabold font-mono text-foreground">
-                {formatMinLabel(stats.tierQuotasSec.free)}
-              </span>
-            </div>
-            <div className="rounded-xl bg-card border border-border px-3 py-2">
-              <span className="text-[10px] font-semibold uppercase text-muted-foreground block">
-                Premium
-              </span>
-              <span className="text-sm font-extrabold font-mono text-foreground">
-                {formatMinLabel(stats.tierQuotasSec.premium)}
-              </span>
-            </div>
-            <div className="rounded-xl bg-card border border-border px-3 py-2">
-              <span className="text-[10px] font-semibold uppercase text-muted-foreground block">
-                Formateur
-              </span>
-              <span className="text-sm font-extrabold font-mono text-foreground">
-                {formatMinLabel(stats.tierQuotasSec.instructor)}
-              </span>
-            </div>
-            <div className="rounded-xl bg-card border border-border px-3 py-2">
-              <span className="text-[10px] font-semibold uppercase text-muted-foreground block">
-                Admin
-              </span>
-              <span className="text-sm font-extrabold font-mono text-foreground">
-                {formatMinLabel(stats.tierQuotasSec.admin)}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Main Configuration Form */}
       <Card className="rounded-2xl border border-border bg-card shadow-none">
         <CardContent className="p-6 space-y-6">
@@ -406,52 +406,99 @@ export function LiveAiConfigPanel() {
             />
           </div>
 
-          {/* Quotas & Duration Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <div className="space-y-2">
-              <Label htmlFor="live-daily-quota" className="text-xs font-bold text-foreground">
-                {managedByTier
-                  ? 'Quota fallback local (min / jour)'
-                  : 'Quota quotidien par utilisateur (minutes / jour)'}
-              </Label>
-              <Input
-                id="live-daily-quota"
-                type="number"
-                min={1}
-                max={1440}
-                value={dailyQuotaMin}
-                onChange={(e) => {
-                  const val = Math.max(1, Number.parseInt(e.target.value || '1', 10) || 1);
-                  setDailyQuotaMin(val);
-                  if (!managedByTier && maxDurationMin > val) setMaxDurationMin(val);
-                }}
-                className="h-10 rounded-xl font-mono"
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {DAILY_PRESET_MINUTES.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => {
-                      setDailyQuotaMin(m);
-                      if (!managedByTier && maxDurationMin > m) setMaxDurationMin(m);
-                    }}
-                    className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold cursor-pointer border transition-colors ${
-                      dailyQuotaMin === m
-                        ? 'bg-[#FF5218] text-white border-[#FF5218]'
-                        : 'bg-muted text-muted-foreground border-border hover:text-foreground'
-                    }`}
-                  >
-                    {m} min
-                  </button>
+          {/* Editable Per-Tier Daily Quotas (synced in real time with Quotas IA & learner badge) */}
+          {managedByTier && (
+            <div className="rounded-2xl border border-border bg-muted/35 p-4 space-y-3">
+              <div className="flex items-start gap-2">
+                <Info className="w-4 h-4 text-[#FF5218] mt-0.5 shrink-0" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-foreground">
+                    Quotas vocaux quotidiens par abonnement (minutes / jour)
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Modifiables directement ici et synchronisés en temps réel avec l’onglet <strong>Quotas IA</strong> ainsi qu’avec le compteur affiché aux apprenants.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                {TIER_QUOTA_FIELDS.map(({ key, label }) => (
+                  <div key={key} className="space-y-1.5">
+                    <Label
+                      htmlFor={`live-tier-${key}`}
+                      className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+                    >
+                      {label}
+                    </Label>
+                    <div className="relative">
+                      <Input
+                        id={`live-tier-${key}`}
+                        type="number"
+                        min={0}
+                        max={240}
+                        value={tierQuotasMin[key]}
+                        onChange={(e) => {
+                          const parsed = Number.parseInt(e.target.value || '0', 10);
+                          const safe = Number.isFinite(parsed)
+                            ? Math.max(0, Math.min(240, parsed))
+                            : 0;
+                          setTierQuotasMin((prev) => ({ ...prev, [key]: safe }));
+                        }}
+                        className="h-9 rounded-xl font-mono pr-14 bg-card"
+                      />
+                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-muted-foreground">
+                        min/j
+                      </span>
+                    </div>
+                  </div>
                 ))}
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                {managedByTier
-                  ? 'Utilisé uniquement en mode fallback local (hors Convex).'
-                  : `Équivaut à ${dailyQuotaMin * 60} s/jour cumulés (Duplex + Live 1).`}
-              </p>
             </div>
+          )}
+
+          {/* Quotas & Duration Grid */}
+          <div className={`grid grid-cols-1 ${managedByTier ? 'md:grid-cols-2' : 'md:grid-cols-3'} gap-5`}>
+            {!managedByTier && (
+              <div className="space-y-2">
+                <Label htmlFor="live-daily-quota" className="text-xs font-bold text-foreground">
+                  Quota quotidien par utilisateur (minutes / jour)
+                </Label>
+                <Input
+                  id="live-daily-quota"
+                  type="number"
+                  min={1}
+                  max={1440}
+                  value={dailyQuotaMin}
+                  onChange={(e) => {
+                    const val = Math.max(1, Number.parseInt(e.target.value || '1', 10) || 1);
+                    setDailyQuotaMin(val);
+                    if (maxDurationMin > val) setMaxDurationMin(val);
+                  }}
+                  className="h-10 rounded-xl font-mono"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {DAILY_PRESET_MINUTES.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => {
+                        setDailyQuotaMin(m);
+                        if (maxDurationMin > m) setMaxDurationMin(m);
+                      }}
+                      className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold cursor-pointer border transition-colors ${
+                        dailyQuotaMin === m
+                          ? 'bg-[#FF5218] text-white border-[#FF5218]'
+                          : 'bg-muted text-muted-foreground border-border hover:text-foreground'
+                      }`}
+                    >
+                      {m} min
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Équivaut à {dailyQuotaMin * 60} s/jour cumulés (Duplex + Live 1).
+                </p>
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="live-max-duration" className="text-xs font-bold text-foreground">
@@ -490,7 +537,7 @@ export function LiveAiConfigPanel() {
                 ))}
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Coupure automatique client + serveur après <span className="font-mono font-semibold">{maxDurationMin * 60} s</span>.
+                Coupure automatique client + serveur après <span className="font-mono font-semibold">{maxDurationMin * 60} s</span> (plafonnée au quota restant du jour).
               </p>
             </div>
 
@@ -602,7 +649,7 @@ export function LiveAiConfigPanel() {
                 <div className="space-y-1.5">
                   <Label htmlFor="live-duplex-voice" className="text-xs font-semibold text-foreground inline-flex items-center gap-1.5">
                     <Volume2 className="w-3.5 h-3.5 text-muted-foreground" />
-                    Voix par défaut (Duplex)
+                    Voix du coach (Duplex)
                   </Label>
                   <select
                     id="live-duplex-voice"
@@ -635,7 +682,7 @@ export function LiveAiConfigPanel() {
                 <div className="space-y-1.5">
                   <Label htmlFor="live-standard-voice" className="text-xs font-semibold text-foreground inline-flex items-center gap-1.5">
                     <Volume2 className="w-3.5 h-3.5 text-muted-foreground" />
-                    Voix par défaut (Standard)
+                    Voix du coach (Standard)
                   </Label>
                   <select
                     id="live-standard-voice"
