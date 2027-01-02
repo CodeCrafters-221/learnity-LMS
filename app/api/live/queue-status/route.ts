@@ -67,6 +67,24 @@ export async function GET(req: NextRequest) {
     coachingMode,
   });
 
+  if (result.status === 'service_error') {
+    const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
+    if (result.retryAfterSeconds && result.retryAfterSeconds > 0) {
+      headers['Retry-After'] = String(result.retryAfterSeconds);
+    }
+    return NextResponse.json(
+      {
+        error: result.error,
+        code: result.code,
+        retryable: result.retryable,
+        ...(result.retryAfterSeconds !== undefined
+          ? { retryAfterSeconds: result.retryAfterSeconds }
+          : {}),
+      },
+      { status: result.httpStatus, headers }
+    );
+  }
+
   const status =
     result.status === 'granted'
       ? 200

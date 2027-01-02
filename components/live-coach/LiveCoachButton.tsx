@@ -26,6 +26,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { createPlaybackAudioContext } from '@/lib/live/audio-pipeline';
 import {
   DEFAULT_LIVE_DAILY_QUOTA_SEC,
   isDuplexLanguageSupported,
@@ -67,6 +68,17 @@ export function LiveCoachButton({
   const [language, setLanguage] = useState<'fr' | 'en'>(defaultLanguage);
   const [requesting, setRequesting] = useState<boolean>(false);
   const [activeSession, setActiveSession] = useState<LiveSessionGranted | null>(null);
+  const [sessionHandoff, setSessionHandoff] = useState<{
+    playbackAudioContext: AudioContext | null;
+    initialMicStream: MediaStream | null;
+    initialMicError: string | null;
+    initialTranscript: LiveTranscriptEntry[];
+  }>({
+    playbackAudioContext: null,
+    initialMicStream: null,
+    initialMicError: null,
+    initialTranscript: [],
+  });
   const [queuedState, setQueuedState] = useState<LiveSessionQueued | null>(null);
   const [dailyQuota, setDailyQuota] = useState<LiveDailyQuotaSummary | null>(null);
   const [fallbackLiveConfig, setFallbackLiveConfig] = useState<{
@@ -84,7 +96,7 @@ export function LiveCoachButton({
     convexAuth && isConvexAuthenticated ? {} : 'skip'
   ) as MyAiQuotaStatus | null | undefined;
   const reactiveLiveConfig = useQuery(
-    api.liveScheduler.getLiveConfig,
+    api.liveScheduler.getPublicLiveConfig,
     convexAuth ? {} : 'skip'
   );
 
@@ -103,9 +115,34 @@ export function LiveCoachButton({
   }, [retryCountdownSec]);
 
   const queuedIdRef = useRef<string | null>(null);
+  const claimingQueueRef = useRef<boolean>(false);
+  const playbackAudioCtxRef = useRef<AudioContext | null>(null);
+  const preAcquiredMicStreamRef = useRef<MediaStream | null>(null);
+  const preAcquiredMicErrorRef = useRef<string | null>(null);
+  const hasActiveSessionRef = useRef<boolean>(false);
+
   useEffect(() => {
     queuedIdRef.current = queuedState?.queueId ?? null;
   }, [queuedState?.queueId]);
+
+  useEffect(() => {
+    hasActiveSessionRef.current = Boolean(activeSession);
+  }, [activeSession]);
+
+  useEffect(() => {
+    return () => {
+      if (preAcquiredMicStreamRef.current) {
+        preAcquiredMicStreamRef.current.getTracks().forEach((t) => t.stop());
+        preAcquiredMicStreamRef.current = null;
+      }
+      if (!hasActiveSessionRef.current && playbackAudioCtxRef.current) {
+        if (playbackAudioCtxRef.current.state !== 'closed') {
+          void playbackAudioCtxRef.current.close().catch(() => {});
+        }
+        playbackAudioCtxRef.current = null;
+      }
+    };
+  }, []);
 
   const isSessionActive = Boolean(activeSession || queuedState);
   useEffect(() => {
@@ -255,16 +292,22 @@ export function LiveCoachButton({
 
   const claimOrPollQueue = useCallback(
     async (queueId: string): Promise<LiveQueueStatusResponse | null> => {
-      const params = new URLSearchParams({ queueId });
-      if (contextSurface) params.set('surface', contextSurface);
-      if (contextTitle) params.set('title', contextTitle);
+      if (claimingQueueRef.current) return null;
+      claimingQueueRef.current = true;
+      try {
+        const params = new URLSearchParams({ queueId });
+        if (contextSurface) params.set('surface', contextSurface);
+        if (contextTitle) params.set('title', contextTitle);
 
-      const res = await fetch(`/api/live/queue-status?${params.toString()}`, {
-        cache: 'no-store',
-      });
-      const data = (await res.json().catch(() => null)) as LiveQueueStatusResponse | null;
-      if (!res.ok || !data) return null;
-      return data;
+        const res = await fetch(`/api/live/queue-status?${params.toString()}`, {
+          cache: 'no-store',
+        });
+        const data = (await res.json().catch(() => null)) as LiveQueueStatusResponse | null;
+        if (!res.ok || !data) return null;
+        return data;
+      } finally {
+        claimingQueueRef.current = false;
+      }
     },
     [contextSurface, contextTitle]
   );
@@ -274,8 +317,15 @@ export function LiveCoachButton({
     if (!activeQueueId || !reactiveQueueSnapshot?.mySessionId) return;
     let cancelled = false;
     void claimOrPollQueue(activeQueueId).then((data) => {
-      if (cancelled || !data) return;
+      if (cancelled || !data || !queuedIdRef.current) return;
       if (data.status === 'granted') {
+        queuedIdRef.current = null;
+        setSessionHandoff({
+          playbackAudioContext: playbackAudioCtxRef.current,
+          initialMicStream: preAcquiredMicStreamRef.current,
+          initialMicError: preAcquiredMicErrorRef.current,
+          initialTranscript: [],
+        });
         setQueuedState(null);
         setActiveSession(data);
         toast.success('Votre slot Gemini Live Duplex est prêt !');
@@ -303,10 +353,10 @@ export function LiveCoachButton({
     };
 
     const poll = async () => {
-      if (cancelled) return;
+      if (cancelled || !queuedIdRef.current) return;
       try {
         const data = await claimOrPollQueue(activeQueueId);
-        if (cancelled) return;
+        if (cancelled || !queuedIdRef.current) return;
 
         if (!data) {
           consecutiveErrors += 1;
@@ -317,6 +367,13 @@ export function LiveCoachButton({
 
         consecutiveErrors = 0;
         if (data.status === 'granted') {
+          queuedIdRef.current = null;
+          setSessionHandoff({
+            playbackAudioContext: playbackAudioCtxRef.current,
+            initialMicStream: preAcquiredMicStreamRef.current,
+            initialMicError: preAcquiredMicErrorRef.current,
+            initialTranscript: [],
+          });
           setQueuedState(null);
           setActiveSession(data);
           toast.success('Votre slot Gemini Live Duplex est prêt !');
@@ -328,6 +385,7 @@ export function LiveCoachButton({
               : Math.max(2, data.pollIntervalSec || basePollIntervalSec)
           );
         } else {
+          queuedIdRef.current = null;
           setQueuedState(null);
           toast.info(data.reason || 'Place en file d’attente expirée.');
         }
@@ -348,8 +406,46 @@ export function LiveCoachButton({
   }, [activeQueueId, basePollIntervalSec, claimOrPollQueue, usingConvexRealtimeQueue]);
 
   const requestSession = async (options?: { forceFallback?: boolean }) => {
+    // 1. Synchronously create & unlock playback AudioContext inside the user click gesture
+    //    BEFORE any await (Safari/iOS autoplay policy compliance).
+    if (playbackAudioCtxRef.current && playbackAudioCtxRef.current.state !== 'closed') {
+      void playbackAudioCtxRef.current.close().catch(() => {});
+    }
+    playbackAudioCtxRef.current = createPlaybackAudioContext();
+
+    // 2. Request microphone permission BEFORE minting the 60s ephemeral token on the server
+    //    so slow OS/browser permission prompts never expire newSessionExpireTime.
+    if (preAcquiredMicStreamRef.current) {
+      preAcquiredMicStreamRef.current.getTracks().forEach((t) => t.stop());
+      preAcquiredMicStreamRef.current = null;
+    }
+    preAcquiredMicErrorRef.current = null;
+
     setRequesting(true);
     try {
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+        try {
+          preAcquiredMicStreamRef.current = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+            video: false,
+          });
+        } catch (err) {
+          const name = err instanceof DOMException ? err.name : '';
+          if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+            preAcquiredMicErrorRef.current =
+              'Permission micro refusée. Autorisez le microphone dans votre navigateur pour parler en direct.';
+          } else if (name === 'NotFoundError') {
+            preAcquiredMicErrorRef.current = 'Aucun microphone détecté sur cet appareil.';
+          } else {
+            preAcquiredMicErrorRef.current = 'Impossible d’accéder au microphone.';
+          }
+        }
+      }
+
       const res = await fetch('/api/live/request-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -370,6 +466,14 @@ export function LiveCoachButton({
       }
 
       if (!res.ok || !data) {
+        if (preAcquiredMicStreamRef.current) {
+          preAcquiredMicStreamRef.current.getTracks().forEach((t) => t.stop());
+          preAcquiredMicStreamRef.current = null;
+        }
+        if (playbackAudioCtxRef.current && playbackAudioCtxRef.current.state !== 'closed') {
+          void playbackAudioCtxRef.current.close().catch(() => {});
+          playbackAudioCtxRef.current = null;
+        }
         const parsed = parseAiQuotaErrorResponse(
           res,
           data as unknown as Record<string, unknown> | null,
@@ -383,15 +487,35 @@ export function LiveCoachButton({
       }
 
       if (data.status === 'queued') {
+        // Release mic indicator while waiting in queue; permission is already granted
+        if (preAcquiredMicStreamRef.current) {
+          preAcquiredMicStreamRef.current.getTracks().forEach((t) => t.stop());
+          preAcquiredMicStreamRef.current = null;
+        }
         setQueuedState(data);
         setActiveSession(null);
         toast.info(`File d’attente Duplex : position #${data.position}.`);
       } else {
+        queuedIdRef.current = null;
+        setSessionHandoff({
+          playbackAudioContext: playbackAudioCtxRef.current,
+          initialMicStream: preAcquiredMicStreamRef.current,
+          initialMicError: preAcquiredMicErrorRef.current,
+          initialTranscript: [],
+        });
         setQueuedState(null);
         setLastRecapTranscript([]);
         setActiveSession(data);
       }
     } catch {
+      if (preAcquiredMicStreamRef.current) {
+        preAcquiredMicStreamRef.current.getTracks().forEach((t) => t.stop());
+        preAcquiredMicStreamRef.current = null;
+      }
+      if (playbackAudioCtxRef.current && playbackAudioCtxRef.current.state !== 'closed') {
+        void playbackAudioCtxRef.current.close().catch(() => {});
+        playbackAudioCtxRef.current = null;
+      }
       toast.error('Erreur réseau lors du démarrage du coach Live.');
     } finally {
       setRequesting(false);
@@ -418,13 +542,49 @@ export function LiveCoachButton({
           session={activeSession}
           context={context}
           variant={variant}
+          playbackAudioContext={sessionHandoff.playbackAudioContext}
+          initialMicStream={sessionHandoff.initialMicStream}
+          initialMicError={sessionHandoff.initialMicError}
+          initialTranscript={sessionHandoff.initialTranscript}
           controlsRef={controlsRef}
           onLiveStatusChange={onLiveStatusChange}
-          onSessionReplace={(next) => {
+          onSessionReplace={(next, currentTranscript, nextPlaybackCtx) => {
+            playbackAudioCtxRef.current = nextPlaybackCtx ?? null;
+            preAcquiredMicStreamRef.current = null;
+            preAcquiredMicErrorRef.current = null;
+            setSessionHandoff({
+              playbackAudioContext: nextPlaybackCtx ?? null,
+              initialMicStream: null,
+              initialMicError: null,
+              initialTranscript: currentTranscript ?? [],
+            });
             setDailyQuota(next.dailyQuota);
             setActiveSession(next);
           }}
+          onSessionQueued={(queued) => {
+            playbackAudioCtxRef.current = null;
+            preAcquiredMicStreamRef.current = null;
+            preAcquiredMicErrorRef.current = null;
+            setSessionHandoff({
+              playbackAudioContext: null,
+              initialMicStream: null,
+              initialMicError: null,
+              initialTranscript: [],
+            });
+            setActiveSession(null);
+            setQueuedState(queued);
+            toast.info(`File d’attente Duplex : position #${queued.position}.`);
+          }}
           onSessionEnd={(_reason, finalTranscript) => {
+            playbackAudioCtxRef.current = null;
+            preAcquiredMicStreamRef.current = null;
+            preAcquiredMicErrorRef.current = null;
+            setSessionHandoff({
+              playbackAudioContext: null,
+              initialMicStream: null,
+              initialMicError: null,
+              initialTranscript: [],
+            });
             setActiveSession(null);
             if (finalTranscript && finalTranscript.length > 0) {
               setLastRecapTranscript(finalTranscript);

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { LiveIllustratorRoot } from '@/components/live-coach/LiveIllustratorRoot';
 import type {
   BlogPost,
   CategoryNode,
@@ -294,6 +295,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider value={contextValue}>
       {children}
+      <LiveIllustratorRoot />
     </AppContext.Provider>
   );
 }

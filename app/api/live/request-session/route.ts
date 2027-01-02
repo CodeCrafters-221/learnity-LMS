@@ -15,8 +15,10 @@ import {
 import {
   acquireDuplexSlotOrQueue,
   buildLive1GrantedResponse,
-  getEffectiveLiveConfig,
+  getPublicLiveConfig,
+  LiveBackendError,
   releaseLiveSlot,
+  type LiveServiceError,
 } from '@/lib/live/server-session';
 import { checkRateLimit, getClientIp } from '@/lib/server/rate-limit';
 import { verifySameOriginRequest } from '@/lib/server/security';
@@ -57,6 +59,26 @@ function parseFallbackReason(raw: unknown): Exclude<FallbackReason, null> | unde
     return raw;
   }
   return undefined;
+}
+
+function liveServiceErrorResponse(err: LiveServiceError) {
+  const headers: Record<string, string> = {
+    'Cache-Control': 'no-store',
+  };
+  if (err.retryAfterSeconds && err.retryAfterSeconds > 0) {
+    headers['Retry-After'] = String(err.retryAfterSeconds);
+  }
+  return NextResponse.json(
+    {
+      error: err.error,
+      code: err.code,
+      retryable: err.retryable,
+      ...(err.retryAfterSeconds !== undefined
+        ? { retryAfterSeconds: err.retryAfterSeconds }
+        : {}),
+    },
+    { status: err.httpStatus, headers }
+  );
 }
 
 function liveQuotaExceededResponse(params: {
@@ -158,6 +180,9 @@ export async function POST(req: NextRequest) {
       context,
       coachingMode,
     });
+    if (granted.status === 'service_error') {
+      return liveServiceErrorResponse(granted);
+    }
     if (granted.status === 'quota_exceeded') {
       return liveQuotaExceededResponse({
         reason: granted.reason,
@@ -172,7 +197,16 @@ export async function POST(req: NextRequest) {
   }
 
   // 2. Duplex not opted in OR disabled globally by admin -> standard gemini-live-1
-  const liveConfig = await getEffectiveLiveConfig();
+  let liveConfig: { duplexEnabled: boolean; maxDurationSec: number };
+  try {
+    liveConfig = await getPublicLiveConfig();
+  } catch (err) {
+    if (err instanceof LiveBackendError) {
+      return liveServiceErrorResponse(err.toServiceError());
+    }
+    throw err;
+  }
+
   if (!optInDuplex || !liveConfig.duplexEnabled) {
     const granted = await buildLive1GrantedResponse({
       userId: actor.id,
@@ -181,6 +215,9 @@ export async function POST(req: NextRequest) {
       context,
       coachingMode,
     });
+    if (granted.status === 'service_error') {
+      return liveServiceErrorResponse(granted);
+    }
     if (granted.status === 'quota_exceeded') {
       return liveQuotaExceededResponse({
         reason: granted.reason,
@@ -203,6 +240,9 @@ export async function POST(req: NextRequest) {
       context,
       coachingMode,
     });
+    if (granted.status === 'service_error') {
+      return liveServiceErrorResponse(granted);
+    }
     if (granted.status === 'quota_exceeded') {
       return liveQuotaExceededResponse({
         reason: granted.reason,
@@ -223,6 +263,10 @@ export async function POST(req: NextRequest) {
     context,
     coachingMode,
   });
+
+  if (result.status === 'service_error') {
+    return liveServiceErrorResponse(result);
+  }
 
   if (result.status === 'quota_exceeded') {
     return liveQuotaExceededResponse({

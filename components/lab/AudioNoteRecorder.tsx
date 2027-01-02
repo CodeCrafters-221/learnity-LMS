@@ -37,6 +37,8 @@ export function AudioNoteRecorder({
   const [playing, setPlaying] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const activeStreamRef = useRef<MediaStream | null>(null);
+  const unmountedRef = useRef<boolean>(false);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
@@ -44,10 +46,23 @@ export function AudioNoteRecorder({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    unmountedRef.current = false;
     return () => {
-      if (timerRef.current) window.clearInterval(timerRef.current);
+      unmountedRef.current = true;
+      if (timerRef.current) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
       if (mediaRecorderRef.current?.state === 'recording') {
-        mediaRecorderRef.current.stop();
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // ignore stop errors on unmount
+        }
+      }
+      if (activeStreamRef.current) {
+        activeStreamRef.current.getTracks().forEach((t) => t.stop());
+        activeStreamRef.current = null;
       }
     };
   }, []);
@@ -93,6 +108,11 @@ export function AudioNoteRecorder({
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (unmountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      activeStreamRef.current = stream;
       const preferredType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
         : MediaRecorder.isTypeSupported('audio/webm')
@@ -112,12 +132,20 @@ export function AudioNoteRecorder({
 
       recorder.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
+        if (activeStreamRef.current === stream) {
+          activeStreamRef.current = null;
+        }
         if (timerRef.current) {
           window.clearInterval(timerRef.current);
           timerRef.current = null;
         }
+        // Never upload an incomplete recording if the component unmounted mid-recording
+        if (unmountedRef.current) {
+          chunksRef.current = [];
+          return;
+        }
         const durationSec = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 100) / 10);
-        const mime = recorder.mimeType || 'audio/webm';
+        const mime = recorder.mimeType || chunksRef.current[0]?.type || 'audio/webm';
         const blob = new Blob(chunksRef.current, { type: mime });
         const ext = mime.includes('mp4') ? 'mp4' : mime.includes('ogg') ? 'ogg' : 'webm';
         setRecording(false);

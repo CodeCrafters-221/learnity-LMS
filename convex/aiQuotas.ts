@@ -107,17 +107,20 @@ async function readUserLedger(
     .unique();
 }
 
-async function readGlobalDailyCostMicroUsd(
+export async function readGlobalDailyCostMicroUsd(
   ctx: QueryCtx | MutationCtx,
-  dateKey: string
+  dateKey: string,
+  stopAtMicroUsd?: number
 ): Promise<number> {
-  const rows = await ctx.db
+  const query = ctx.db
     .query('aiQuotaLedgers')
-    .withIndex('by_period', (q) => q.eq('periodType', 'daily').eq('periodKey', dateKey))
-    .take(500);
+    .withIndex('by_period', (q) => q.eq('periodType', 'daily').eq('periodKey', dateKey));
   let total = 0;
-  for (const row of rows) {
+  for await (const row of query) {
     total += row.estimatedCostMicroUsd;
+    if (stopAtMicroUsd !== undefined && stopAtMicroUsd > 0 && total >= stopAtMicroUsd) {
+      break;
+    }
   }
   return total;
 }

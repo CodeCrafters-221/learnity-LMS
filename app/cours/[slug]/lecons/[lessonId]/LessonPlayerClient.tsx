@@ -1060,7 +1060,12 @@ export default function LessonPlayerPage() {
 
                 <TabsContent value="resume" className="space-y-6 mt-0">
                   {currentLesson.summary && (
-                    <p className="text-sm sm:text-base text-[#3D3B37] leading-relaxed">
+                    <p
+                      data-anchor-id="lesson-summary"
+                      data-anchor-kind="summary"
+                      data-anchor-label="Résumé de la leçon"
+                      className="text-sm sm:text-base text-[#3D3B37] leading-relaxed"
+                    >
                       {currentLesson.summary}
                     </p>
                   )}
@@ -1077,14 +1082,24 @@ export default function LessonPlayerPage() {
                     />
                   ) : (
                     currentLesson.contentMarkdown && (
-                      <div className="rounded-2xl bg-white border border-border p-5 sm:p-7">
+                      <div
+                        data-anchor-id="lesson-markdown"
+                        data-anchor-kind="markdown"
+                        data-anchor-label={currentLesson.title}
+                        className="rounded-2xl bg-white border border-border p-5 sm:p-7"
+                      >
                         <AiRichResponse content={currentLesson.contentMarkdown} />
                       </div>
                     )
                   )}
 
                   {currentLesson.codeSnippet && (
-                    <div className="space-y-2">
+                    <div
+                      data-anchor-id="lesson-code"
+                      data-anchor-kind={`code:${currentLesson.codeLanguage ?? 'code'}`}
+                      data-anchor-label="Exemple de code"
+                      className="space-y-2"
+                    >
                       {showCodingLab && (
                         <div className="flex items-center justify-end gap-1.5">
                           <Link
@@ -1105,7 +1120,12 @@ export default function LessonPlayerPage() {
                   )}
 
                   {currentLesson.keyTakeaway && (
-                    <Card className="rounded-2xl bg-muted border border-border ring-0 py-0 shadow-none">
+                    <Card
+                      data-anchor-id="lesson-takeaway"
+                      data-anchor-kind="takeaway"
+                      data-anchor-label="À retenir"
+                      className="rounded-2xl bg-muted border border-border ring-0 py-0 shadow-none"
+                    >
                       <CardContent className="p-5 space-y-1.5">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF5218]">
                           À RETENIR

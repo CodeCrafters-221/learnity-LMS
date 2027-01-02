@@ -166,15 +166,14 @@ export function LiveAiConfigPanel() {
       admin: Math.max(0, Math.min(240, Math.round(tierQuotasMin.admin))),
     };
     const isTierManaged = Boolean(stats?.quotasManagedByTier && stats.tierQuotasSec);
+    const lowestTierMin = Math.min(
+      clampedTiers.free,
+      clampedTiers.premium,
+      clampedTiers.instructor,
+      clampedTiers.admin
+    );
     const effectiveFallbackDailyMin = isTierManaged
-      ? Math.max(
-          clampedDurationMin,
-          clampedTiers.free,
-          clampedTiers.premium,
-          clampedTiers.instructor,
-          clampedTiers.admin,
-          1
-        )
+      ? Math.max(1, lowestTierMin)
       : clampedDailyMin;
 
     setSaving(true);

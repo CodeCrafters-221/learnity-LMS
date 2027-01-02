@@ -184,6 +184,9 @@ export function LessonBlocksRenderer({
           return (
             <div
               key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind="markdown"
+              data-anchor-label={block.title || `Section ${index + 1}`}
               className="rounded-2xl bg-white border border-border p-5 sm:p-6 space-y-3"
             >
               {block.title && (
@@ -198,7 +201,13 @@ export function LessonBlocksRenderer({
 
         if (block.type === 'code') {
           return (
-            <div key={blockKey} className="space-y-2">
+            <div
+              key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind={`code:${block.language}`}
+              data-anchor-label={block.title || `Code ${block.language}`}
+              className="space-y-2"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {block.title ? (
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#141413] text-[#FBBF24] text-[11px] font-extrabold uppercase tracking-wider">
@@ -249,7 +258,13 @@ export function LessonBlocksRenderer({
 
         if (block.type === 'table') {
           return (
-            <div key={blockKey} className="space-y-2.5">
+            <div
+              key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind="table"
+              data-anchor-label={block.title || `Tableau ${index + 1}`}
+              className="space-y-2.5"
+            >
               {block.title && (
                 <h3 className="text-sm sm:text-base font-extrabold text-foreground">
                   {block.title}
@@ -273,6 +288,8 @@ export function LessonBlocksRenderer({
                     {block.rows.map((row, rIdx) => (
                       <tr
                         key={`${blockKey}-r-${rIdx}`}
+                        data-anchor-id={`blk-${index}:row-${rIdx + 1}`}
+                        data-anchor-kind="table-row"
                         className={rIdx % 2 === 1 ? 'bg-background/70' : 'bg-white'}
                       >
                         {row.map((cell, cIdx) => (
@@ -296,7 +313,13 @@ export function LessonBlocksRenderer({
           const leftStyle = COMPARISON_STYLES[block.left.tone];
           const rightStyle = COMPARISON_STYLES[block.right.tone];
           return (
-            <div key={blockKey} className="space-y-2.5">
+            <div
+              key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind="comparison"
+              data-anchor-label={block.title || `Comparaison ${index + 1}`}
+              className="space-y-2.5"
+            >
               {block.title && (
                 <h3 className="text-sm sm:text-base font-extrabold text-foreground">
                   {block.title}
@@ -309,6 +332,9 @@ export function LessonBlocksRenderer({
                 ].map(({ col, style, side }) => (
                   <div
                     key={`${blockKey}-${side}`}
+                    data-anchor-id={`blk-${index}:${side}`}
+                    data-anchor-kind="comparison-side"
+                    data-anchor-label={col.title}
                     className={`rounded-2xl border p-5 space-y-2.5 ${style.wrapper}`}
                   >
                     <p
@@ -340,7 +366,13 @@ export function LessonBlocksRenderer({
 
         if (block.type === 'zones') {
           return (
-            <div key={blockKey} className="space-y-2.5">
+            <div
+              key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind="zones"
+              data-anchor-label={block.title || `Zones ${index + 1}`}
+              className="space-y-2.5"
+            >
               {block.title && (
                 <h3 className="text-sm sm:text-base font-extrabold text-foreground">
                   {block.title}
@@ -352,6 +384,9 @@ export function LessonBlocksRenderer({
                   return (
                     <div
                       key={`${blockKey}-z-${cIdx}`}
+                      data-anchor-id={`blk-${index}:zone-${cIdx + 1}`}
+                      data-anchor-kind="zone-card"
+                      data-anchor-label={card.title}
                       className={`rounded-2xl border p-4 space-y-1.5 ${style.wrapper}`}
                     >
                       <p className={`text-xs font-extrabold ${style.title}`}>
@@ -373,6 +408,9 @@ export function LessonBlocksRenderer({
           return (
             <div
               key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind={`callout:${block.tone}`}
+              data-anchor-label={block.title || `Encadré ${index + 1}`}
               className={`rounded-2xl border p-5 space-y-1.5 ${style.wrapper}`}
             >
               <p
@@ -392,6 +430,9 @@ export function LessonBlocksRenderer({
           return (
             <div
               key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind="atelier"
+              data-anchor-label={block.title || `Atelier ${index + 1}`}
               className="rounded-2xl border-2 border-[#141413] bg-white overflow-hidden"
             >
               {/* Dark Learnity Atelier Header */}
@@ -442,6 +483,9 @@ export function LessonBlocksRenderer({
                   return (
                     <div
                       key={`${blockKey}-st-${sIdx}`}
+                      data-anchor-id={`blk-${index}:step-${step.number}`}
+                      data-anchor-kind="atelier-step"
+                      data-anchor-label={`${step.number} · ${step.label}`}
                       className={`rounded-xl bg-white border border-border border-t-2 p-4 space-y-2 ${style.border}`}
                     >
                       <span
@@ -469,6 +513,9 @@ export function LessonBlocksRenderer({
           return (
             <div
               key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind="checklist"
+              data-anchor-label={block.title || `Checklist ${index + 1}`}
               className="rounded-2xl border border-border bg-white p-5 space-y-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -530,7 +577,13 @@ export function LessonBlocksRenderer({
 
         if (block.type === 'spaced_repetition') {
           return (
-            <div key={blockKey} className="space-y-2.5">
+            <div
+              key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind="spaced_repetition"
+              data-anchor-label={block.title || `Révision espacée ${index + 1}`}
+              className="space-y-2.5"
+            >
               <h3 className="text-sm sm:text-base font-extrabold text-foreground">
                 {block.title}
               </h3>
@@ -600,6 +653,9 @@ export function LessonBlocksRenderer({
           return (
             <figure
               key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind="image"
+              data-anchor-label={block.title || block.alt || `Illustration ${index + 1}`}
               className={`rounded-2xl bg-white border border-border p-3 sm:p-4 space-y-2.5 ${layoutClass}`}
             >
               {block.title && (
@@ -640,19 +696,55 @@ export function LessonBlocksRenderer({
         }
 
         if (block.type === 'story_scenario') {
-          return <StoryScenarioBlock key={blockKey} block={block} />;
+          return (
+            <div
+              key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind="story_scenario"
+              data-anchor-label={block.title || `Mise en situation ${index + 1}`}
+            >
+              <StoryScenarioBlock block={block} />
+            </div>
+          );
         }
 
         if (block.type === 'flashcards_deck') {
-          return <FlashcardsDeckBlock key={blockKey} block={block} />;
+          return (
+            <div
+              key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind="flashcards_deck"
+              data-anchor-label={block.title || `Flashcards ${index + 1}`}
+            >
+              <FlashcardsDeckBlock block={block} />
+            </div>
+          );
         }
 
         if (block.type === 'spot_the_bug') {
-          return <SpotTheBugBlock key={blockKey} block={block} />;
+          return (
+            <div
+              key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind="spot_the_bug"
+              data-anchor-label={block.title || `Trouve l'erreur ${index + 1}`}
+            >
+              <SpotTheBugBlock block={block} />
+            </div>
+          );
         }
 
         if (block.type === 'micro_check') {
-          return <MicroCheckBlock key={blockKey} block={block} />;
+          return (
+            <div
+              key={blockKey}
+              data-anchor-id={`blk-${index}`}
+              data-anchor-kind="micro_check"
+              data-anchor-label={block.title || `Check-in ${index + 1}`}
+            >
+              <MicroCheckBlock block={block} />
+            </div>
+          );
         }
 
         return null;

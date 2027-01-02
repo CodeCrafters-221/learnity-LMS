@@ -271,7 +271,7 @@ export async function acquireAiQuotaLease(params: {
   }
 
   const fallbackTier: AiQuotaTier =
-    summary.tier === 'staff' ? 'admin' : summary.tier;
+    summary.tier === 'staff' ? 'instructor' : summary.tier;
   const limits = DEFAULT_AI_QUOTA_CONFIG.tiers[fallbackTier];
   const maxOutputTokens = Math.min(
     limits.maxOutputTokens,

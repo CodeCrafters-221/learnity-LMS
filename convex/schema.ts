@@ -1481,6 +1481,7 @@ export default defineSchema({
     sessionExpiresAt: v.number(),
     maxDurationSec: v.number(),
     promotedFromQueue: v.boolean(),
+    claimedAt: v.optional(v.number()),
   })
     .index('by_session_id', ['sessionId'])
     .index('by_user_id', ['userId'])
@@ -1515,11 +1516,13 @@ export default defineSchema({
     language: v.string(),
     startedAt: v.number(),
     lastAccountedAt: v.number(),
+    leaseExpiresAt: v.optional(v.number()),
     sessionExpiresAt: v.number(),
     maxDurationSec: v.number(),
   })
     .index('by_session_id', ['sessionId'])
     .index('by_user_id', ['userId'])
+    .index('by_lease_expires', ['leaseExpiresAt'])
     .index('by_session_expires', ['sessionExpiresAt']),
 
   // 61. liveConfig (Admin-configurable Live AI quotas, duration & model IDs)
@@ -1527,6 +1530,7 @@ export default defineSchema({
     key: v.literal('default'),
     duplexEnabled: v.boolean(),
     maxConcurrentSessions: v.number(),
+    maxConcurrentLive1Sessions: v.optional(v.number()),
     dailyQuotaSec: v.number(),
     maxDurationSec: v.number(),
     duplexUpstreamModel: v.string(),
