@@ -729,7 +729,7 @@ export function LessonBlocksRenderer({
               data-anchor-kind="spot_the_bug"
               data-anchor-label={block.title || `Trouve l'erreur ${index + 1}`}
             >
-              <SpotTheBugBlock block={block} />
+              <SpotTheBugBlock block={block} blockIndex={index} />
             </div>
           );
         }
@@ -742,7 +742,7 @@ export function LessonBlocksRenderer({
               data-anchor-kind="micro_check"
               data-anchor-label={block.title || `Check-in ${index + 1}`}
             >
-              <MicroCheckBlock block={block} />
+              <MicroCheckBlock block={block} blockIndex={index} />
             </div>
           );
         }

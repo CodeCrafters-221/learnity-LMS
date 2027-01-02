@@ -9,6 +9,7 @@ import {
   Code2,
   Download,
   Hand,
+  MapPin,
   Maximize2,
   Mic,
   MicOff,
@@ -39,6 +40,7 @@ import {
   triggerLiveStopPttHold,
   triggerLiveToggleMic,
   triggerLiveUnlockAudio,
+  triggerScrollToActiveFocus,
   useIllustratorBus,
   type IllustratorCardRecord,
 } from '@/lib/live/illustrator-bus';
@@ -501,7 +503,7 @@ export function LiveIllustratorDock() {
           />
 
           <div className="min-w-[84px] flex items-center gap-1.5 flex-1 overflow-hidden">
-            <span className="text-xs font-semibold truncate max-w-[180px] sm:max-w-[300px]">
+            <span className="text-xs font-semibold truncate max-w-[180px] sm:max-w-[260px]">
               {bus.active && subtitleText ? subtitleText : phaseLabel}
             </span>
             {bus.active && typeof bus.remainingSec === 'number' && (
@@ -510,6 +512,23 @@ export function LiveIllustratorDock() {
               </span>
             )}
           </div>
+
+          {bus.activeLocation && (
+            <button
+              type="button"
+              onMouseDown={preventFocusSteal}
+              onClick={() => triggerScrollToActiveFocus()}
+              className="h-7 px-2 sm:px-2.5 rounded-full bg-[#FF5218]/20 hover:bg-[#FF5218]/35 border border-[#FF5218]/50 text-[11px] font-bold text-[#FFB093] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors max-w-[180px] sm:max-w-[220px]"
+              title={`Aller à : ${bus.activeLocation.label}${bus.activeLocation.detail ? ` (${bus.activeLocation.detail})` : ''}`}
+              aria-label={`Aller à l'endroit montré par le Coach : ${bus.activeLocation.label}`}
+            >
+              <MapPin className="w-3 h-3 text-[#FF5218] shrink-0" />
+              <span className="truncate">
+                {bus.activeLocation.label}
+                {bus.activeLocation.detail ? ` · ${bus.activeLocation.detail}` : ''}
+              </span>
+            </button>
+          )}
 
           {bus.active && bus.audioSuspended && (
             <button
@@ -835,6 +854,21 @@ export function LiveIllustratorDock() {
                 <span className="font-mono text-[10.5px] tabular-nums">
                   {formatTimer(bus.remainingSec)}
                 </span>
+              )}
+              {bus.activeLocation && (
+                <button
+                  type="button"
+                  onMouseDown={preventFocusSteal}
+                  onClick={() => triggerScrollToActiveFocus()}
+                  className="px-2 py-0.5 rounded-full bg-[#FF5218]/15 hover:bg-[#FF5218]/25 border border-[#FF5218]/40 text-[#FF5218] text-[10.5px] font-bold inline-flex items-center gap-1 max-w-[190px] cursor-pointer transition-colors"
+                  title="Centrer sur l'élément montré par le Coach"
+                >
+                  <MapPin className="w-3 h-3 shrink-0" />
+                  <span className="truncate">
+                    {bus.activeLocation.label}
+                    {bus.activeLocation.detail ? ` · ${bus.activeLocation.detail}` : ''}
+                  </span>
+                </button>
               )}
               {bus.active && bus.audioSuspended && (
                 <button

@@ -125,6 +125,9 @@ export function CoursePracticeOutputPane({
   );
   return (
     <section
+      data-anchor-id="lab-output"
+      data-anchor-kind="output"
+      data-anchor-label={outputTab === 'console' ? 'Console de sortie' : 'Aperçu en direct'}
       className={`flex-1 min-w-0 flex-col bg-background text-foreground ${
         layoutPreset === 'result' ? 'lg:max-w-none' : 'lg:max-w-[44%]'
       } ${mobilePane === 'code' ? 'hidden' : 'flex'} ${

@@ -1,9 +1,12 @@
 import { Behavior, Type, type FunctionDeclaration } from '@google/genai';
 
 export type IllustratorToolName =
+  | 'focus_element'
   | 'frame_block'
   | 'underline_excerpt'
   | 'highlight_code_lines'
+  | 'point_at'
+  | 'clear_focus'
   | 'clear_in_situ'
   | 'open_sketch_card'
   | 'advance_sketch_step'
@@ -16,12 +19,14 @@ export type InSituGesturePayload =
       kind: 'frame_block';
       anchorId: string;
       label?: string;
+      cuePhrase?: string;
     }
   | {
       kind: 'underline_excerpt';
       anchorId: string;
       excerpt: string;
       label?: string;
+      cuePhrase?: string;
     }
   | {
       kind: 'highlight_code_lines';
@@ -30,6 +35,15 @@ export type InSituGesturePayload =
       filePath?: string;
       label?: string;
       severity?: CodeHighlightSeverity;
+      cuePhrase?: string;
+    }
+  | {
+      kind: 'point_at';
+      anchorId: string;
+      excerpt?: string;
+      label?: string;
+      tone?: CodeHighlightSeverity;
+      cuePhrase?: string;
     };
 
 export type SketchCardKind = 'step_trace' | 'sketch_flow' | 'code_spotlight';
@@ -44,6 +58,7 @@ export interface StepTraceStep {
   variables?: StepTraceVariable[];
   output?: string;
   note?: string;
+  cuePhrase?: string;
 }
 
 export interface SketchFlowNode {
@@ -51,6 +66,7 @@ export interface SketchFlowNode {
   label: string;
   detail?: string;
   tone?: 'default' | 'accent' | 'success' | 'warning';
+  cuePhrase?: string;
 }
 
 export interface SketchFlowEdge {
@@ -63,6 +79,7 @@ export interface CodeSpotlightHighlight {
   line: number;
   note?: string;
   tone?: 'accent' | 'highlight';
+  cuePhrase?: string;
 }
 
 export type SketchCardPayload =
@@ -92,25 +109,34 @@ export type ParsedIllustratorToolCall =
   | {
       name: 'frame_block';
       gesture: Extract<InSituGesturePayload, { kind: 'frame_block' }>;
+      cuePhrase?: string;
     }
   | {
       name: 'underline_excerpt';
       gesture: Extract<InSituGesturePayload, { kind: 'underline_excerpt' }>;
+      cuePhrase?: string;
     }
   | {
       name: 'highlight_code_lines';
       gesture: Extract<InSituGesturePayload, { kind: 'highlight_code_lines' }>;
+      cuePhrase?: string;
     }
+  | {
+      name: 'point_at';
+      gesture: Extract<InSituGesturePayload, { kind: 'point_at' }>;
+      cuePhrase?: string;
+    }
+  | { name: 'clear_focus' }
   | { name: 'clear_in_situ' }
-  | { name: 'open_sketch_card'; card: SketchCardPayload }
-  | { name: 'advance_sketch_step'; stepIndex: number }
+  | { name: 'open_sketch_card'; card: SketchCardPayload; cuePhrase?: string }
+  | { name: 'advance_sketch_step'; stepIndex: number; cuePhrase?: string }
   | { name: 'close_sketch_card' };
 
 export const LIVE_ILLUSTRATOR_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
-    name: 'frame_block',
+    name: 'focus_element',
     description:
-      "Encadre au feutre un bloc visible de la leçon identifié par son anchorId (ex: 'blk-2', 'blk-4:step-1'). À utiliser uniquement pour pointer un élément déjà affiché sur la page.",
+      "Guide le regard de l'apprenant sur un bloc ou un extrait de la page (défile automatiquement, surligne/encadre et affiche le curseur). Fournis `excerpt` pour surligner un passage précis, ou omets-le pour encadrer tout le bloc.",
     behavior: Behavior.NON_BLOCKING,
     parameters: {
       type: Type.OBJECT,
@@ -121,40 +147,33 @@ export const LIVE_ILLUSTRATOR_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
         },
         label: {
           type: Type.STRING,
-          description: 'Courte étiquette pédagogique (max 45 caractères) affichée près du cadre.',
-        },
-      },
-      required: ['anchorId'],
-    },
-  },
-  {
-    name: 'underline_excerpt',
-    description:
-      "Souligne au feutre un extrait de texte exact à l'intérieur d'un bloc de leçon visible.",
-    behavior: Behavior.NON_BLOCKING,
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        anchorId: {
-          type: Type.STRING,
-          description: 'Identifiant data-anchor-id du bloc contenant cet extrait.',
+          description:
+            "Titre court et clair en français (max 45 caractères) indiquant à l'apprenant où tu te trouves (ex: 'Boucle for', 'Consigne étape 2').",
         },
         excerpt: {
           type: Type.STRING,
-          description: 'Extrait exact (3 à 120 caractères) présent dans le bloc ciblé.',
+          description:
+            "Extrait exact optionnel (3 à 120 caractères) à surligner au marqueur jaune dans le bloc ciblé.",
         },
-        label: {
+        tone: {
           type: Type.STRING,
-          description: 'Courte annotation pédagogique optionnelle (max 45 caractères).',
+          format: 'enum',
+          enum: ['info', 'warning', 'error', 'success'],
+          description: 'Ton visuel optionnel du pointage.',
+        },
+        cuePhrase: {
+          type: Type.STRING,
+          description:
+            "2 à 4 mots exacts que tu t'apprêtes à prononcer au moment précis où le surlignement doit apparaître.",
         },
       },
-      required: ['anchorId', 'excerpt'],
+      required: ['anchorId', 'label'],
     },
   },
   {
     name: 'highlight_code_lines',
     description:
-      "Met en surbrillance une ou plusieurs lignes dans l'éditeur de code Monaco du Lab.",
+      "Met en surbrillance une ou plusieurs lignes dans l'éditeur de code Monaco du Lab et y déplace le curseur.",
     behavior: Behavior.NON_BLOCKING,
     parameters: {
       type: Type.OBJECT,
@@ -167,14 +186,14 @@ export const LIVE_ILLUSTRATOR_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
           type: Type.INTEGER,
           description: 'Numéro de la dernière ligne à mettre en avant (>= startLine).',
         },
+        label: {
+          type: Type.STRING,
+          description: 'Courte note pédagogique affichée en marge et dans la barre vocale (max 60 caractères).',
+        },
         filePath: {
           type: Type.STRING,
           description:
             "Chemin ou nom du fichier ciblé dans un projet multi-fichiers (ex: 'index.html', 'src/App.tsx').",
-        },
-        label: {
-          type: Type.STRING,
-          description: 'Courte note pédagogique affichée en marge (max 60 caractères).',
         },
         severity: {
           type: Type.STRING,
@@ -182,18 +201,13 @@ export const LIVE_ILLUSTRATOR_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
           enum: ['info', 'warning', 'error', 'success'],
           description: 'Ton visuel de la mise en avant.',
         },
+        cuePhrase: {
+          type: Type.STRING,
+          description:
+            "2 à 4 mots exacts que tu t'apprêtes à prononcer au moment précis où les lignes doivent s'allumer.",
+        },
       },
-      required: ['startLine', 'endLine'],
-    },
-  },
-  {
-    name: 'clear_in_situ',
-    description:
-      "Efface l'encadrement, le soulignement ou la surbrillance de code actuellement affichés sur la page.",
-    behavior: Behavior.NON_BLOCKING,
-    parameters: {
-      type: Type.OBJECT,
-      properties: {},
+      required: ['startLine', 'endLine', 'label'],
     },
   },
   {
@@ -219,6 +233,11 @@ export const LIVE_ILLUSTRATOR_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
           type: Type.STRING,
           description: 'Sous-titre optionnel (max 90 caractères).',
         },
+        cuePhrase: {
+          type: Type.STRING,
+          description:
+            "2 à 4 mots exacts que tu t'apprêtes à prononcer au moment où la fiche-croquis doit s'ouvrir.",
+        },
         steps: {
           type: Type.ARRAY,
           description: "Pour kind='step_trace' : 2 à 6 étapes ordonnées.",
@@ -239,6 +258,11 @@ export const LIVE_ILLUSTRATOR_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
               },
               output: { type: Type.STRING },
               note: { type: Type.STRING },
+              cuePhrase: {
+                type: Type.STRING,
+                description:
+                  "2 à 4 mots exacts que tu prononceras en abordant cette étape.",
+              },
             },
             required: ['label'],
           },
@@ -256,6 +280,11 @@ export const LIVE_ILLUSTRATOR_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
                 type: Type.STRING,
                 format: 'enum',
                 enum: ['default', 'accent', 'success', 'warning'],
+              },
+              cuePhrase: {
+                type: Type.STRING,
+                description:
+                  "2 à 4 mots exacts que tu prononceras en présentant ce nœud.",
               },
             },
             required: ['id', 'label'],
@@ -295,6 +324,11 @@ export const LIVE_ILLUSTRATOR_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
                 format: 'enum',
                 enum: ['accent', 'highlight'],
               },
+              cuePhrase: {
+                type: Type.STRING,
+                description:
+                  "2 à 4 mots exacts que tu prononceras en commentant cette ligne.",
+              },
             },
             required: ['line'],
           },
@@ -315,14 +349,19 @@ export const LIVE_ILLUSTRATOR_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
           type: Type.INTEGER,
           description: "Index 0-basé de l'étape à mettre en avant.",
         },
+        cuePhrase: {
+          type: Type.STRING,
+          description:
+            "2 à 4 mots exacts que tu t'apprêtes à prononcer au moment précis où cette étape doit s'afficher.",
+        },
       },
       required: ['stepIndex'],
     },
   },
   {
-    name: 'close_sketch_card',
+    name: 'clear_focus',
     description:
-      "Replie le carnet de croquis en bas d'écran vers sa pilule discrète une fois l'exemple terminé.",
+      "Efface le surlignement / curseur actif et replie le carnet de croquis lorsque tu passes à un autre sujet.",
     behavior: Behavior.NON_BLOCKING,
     parameters: {
       type: Type.OBJECT,
@@ -386,11 +425,13 @@ function parseStepTraceCard(
 
     const output = cleanString(obj.output, 120);
     const note = cleanString(obj.note, 140);
+    const cuePhrase = cleanString(obj.cuePhrase, 80);
     steps.push({
       label,
       ...(variables.length > 0 ? { variables } : {}),
       ...(output ? { output } : {}),
       ...(note ? { note } : {}),
+      ...(cuePhrase ? { cuePhrase } : {}),
     });
   }
 
@@ -424,11 +465,13 @@ function parseSketchFlowCard(
       rawTone && validTones.has(rawTone)
         ? (rawTone as SketchFlowNode['tone'])
         : undefined;
+    const cuePhrase = cleanString(obj.cuePhrase, 80);
     nodes.push({
       id,
       label,
       ...(detail ? { detail } : {}),
       ...(tone ? { tone } : {}),
+      ...(cuePhrase ? { cuePhrase } : {}),
     });
   }
 
@@ -484,7 +527,13 @@ function parseCodeSpotlightCard(
     if (line === undefined) continue;
     const note = cleanString(obj.note, 90);
     const tone = obj.tone === 'highlight' ? 'highlight' : 'accent';
-    highlights.push({ line, ...(note ? { note } : {}), tone });
+    const cuePhrase = cleanString(obj.cuePhrase, 80);
+    highlights.push({
+      line,
+      ...(note ? { note } : {}),
+      tone,
+      ...(cuePhrase ? { cuePhrase } : {}),
+    });
   }
 
   return {
@@ -510,17 +559,51 @@ export function parseIllustratorToolCall(
   const raw = asRecord(args) ?? {};
 
   switch (name) {
-    case 'frame_block': {
+    case 'focus_element': {
       const anchorId = cleanString(raw.anchorId, 80);
       if (!anchorId) return null;
+      const excerpt = cleanString(raw.excerpt, 160);
       const label = cleanString(raw.label, 60);
+      const cuePhrase = cleanString(raw.cuePhrase, 80);
+      if (excerpt) {
+        return {
+          name: 'underline_excerpt',
+          gesture: {
+            kind: 'underline_excerpt',
+            anchorId,
+            excerpt,
+            ...(label ? { label } : {}),
+            ...(cuePhrase ? { cuePhrase } : {}),
+          },
+          ...(cuePhrase ? { cuePhrase } : {}),
+        };
+      }
       return {
         name: 'frame_block',
         gesture: {
           kind: 'frame_block',
           anchorId,
           ...(label ? { label } : {}),
+          ...(cuePhrase ? { cuePhrase } : {}),
         },
+        ...(cuePhrase ? { cuePhrase } : {}),
+      };
+    }
+
+    case 'frame_block': {
+      const anchorId = cleanString(raw.anchorId, 80);
+      if (!anchorId) return null;
+      const label = cleanString(raw.label, 60);
+      const cuePhrase = cleanString(raw.cuePhrase, 80);
+      return {
+        name: 'frame_block',
+        gesture: {
+          kind: 'frame_block',
+          anchorId,
+          ...(label ? { label } : {}),
+          ...(cuePhrase ? { cuePhrase } : {}),
+        },
+        ...(cuePhrase ? { cuePhrase } : {}),
       };
     }
 
@@ -529,6 +612,7 @@ export function parseIllustratorToolCall(
       const excerpt = cleanString(raw.excerpt, 160);
       if (!anchorId || !excerpt) return null;
       const label = cleanString(raw.label, 60);
+      const cuePhrase = cleanString(raw.cuePhrase, 80);
       return {
         name: 'underline_excerpt',
         gesture: {
@@ -536,7 +620,9 @@ export function parseIllustratorToolCall(
           anchorId,
           excerpt,
           ...(label ? { label } : {}),
+          ...(cuePhrase ? { cuePhrase } : {}),
         },
+        ...(cuePhrase ? { cuePhrase } : {}),
       };
     }
 
@@ -547,6 +633,7 @@ export function parseIllustratorToolCall(
       const endLine = Math.max(startLine, Math.min(startLine + 30, endLineRaw));
       const filePath = cleanString(raw.filePath, 160);
       const label = cleanString(raw.label, 80);
+      const cuePhrase = cleanString(raw.cuePhrase, 80);
       const sevRaw = cleanString(raw.severity, 16);
       const severity: CodeHighlightSeverity | undefined =
         sevRaw === 'info' ||
@@ -564,9 +651,42 @@ export function parseIllustratorToolCall(
           ...(filePath ? { filePath } : {}),
           ...(label ? { label } : {}),
           ...(severity ? { severity } : {}),
+          ...(cuePhrase ? { cuePhrase } : {}),
         },
+        ...(cuePhrase ? { cuePhrase } : {}),
       };
     }
+
+    case 'point_at': {
+      const anchorId = cleanString(raw.anchorId, 80);
+      if (!anchorId) return null;
+      const excerpt = cleanString(raw.excerpt, 160);
+      const label = cleanString(raw.label, 60);
+      const cuePhrase = cleanString(raw.cuePhrase, 80);
+      const toneRaw = cleanString(raw.tone, 16);
+      const tone: CodeHighlightSeverity =
+        toneRaw === 'info' ||
+        toneRaw === 'warning' ||
+        toneRaw === 'error' ||
+        toneRaw === 'success'
+          ? toneRaw
+          : 'info';
+      return {
+        name: 'point_at',
+        gesture: {
+          kind: 'point_at',
+          anchorId,
+          ...(excerpt ? { excerpt } : {}),
+          ...(label ? { label } : {}),
+          tone,
+          ...(cuePhrase ? { cuePhrase } : {}),
+        },
+        ...(cuePhrase ? { cuePhrase } : {}),
+      };
+    }
+
+    case 'clear_focus':
+      return { name: 'clear_focus' };
 
     case 'clear_in_situ':
       return { name: 'clear_in_situ' };
@@ -586,6 +706,7 @@ export function parseIllustratorToolCall(
       const kind = cleanString(merged.kind, 32);
       const title = cleanString(merged.title, 80);
       const subtitle = cleanString(merged.subtitle, 120);
+      const cuePhrase = cleanString(merged.cuePhrase, 80);
       if (!kind || !title) return null;
 
       let card: SketchCardPayload | null = null;
@@ -597,13 +718,22 @@ export function parseIllustratorToolCall(
         card = parseCodeSpotlightCard(title, subtitle, merged);
       }
       if (!card) return null;
-      return { name: 'open_sketch_card', card };
+      return {
+        name: 'open_sketch_card',
+        card,
+        ...(cuePhrase ? { cuePhrase } : {}),
+      };
     }
 
     case 'advance_sketch_step': {
       const stepIndex = cleanInt(raw.stepIndex, 0, 20);
       if (stepIndex === undefined) return null;
-      return { name: 'advance_sketch_step', stepIndex };
+      const cuePhrase = cleanString(raw.cuePhrase, 80);
+      return {
+        name: 'advance_sketch_step',
+        stepIndex,
+        ...(cuePhrase ? { cuePhrase } : {}),
+      };
     }
 
     case 'close_sketch_card':

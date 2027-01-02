@@ -12,6 +12,7 @@ import { registerTailwindIntelliSense } from '@/lib/editor/monaco-tailwind';
 import {
   getIllustratorBusSnapshot,
   sendLiveRealtimeText,
+  setMonacoHighlightState,
   subscribeIllustratorBus,
 } from '@/lib/live/illustrator-bus';
 import type { CodeHighlightSeverity } from '@/lib/live/illustrator-tools';
@@ -296,6 +297,91 @@ export function LabCodeEditor({
     };
 
     let wasVoiceActive = false;
+    let rectRafId: number | null = null;
+    let lastAppliedHighlightKey = '';
+
+    const publishMonacoHighlightRect = () => {
+      const { activeInSitu } = getIllustratorBusSnapshot();
+      if (!activeInSitu || activeInSitu.kind !== 'highlight_code_lines') {
+        setMonacoHighlightState(null);
+        return;
+      }
+
+      const domNode = editor.getDomNode();
+      if (!domNode) {
+        setMonacoHighlightState(null);
+        return;
+      }
+      const containerRect = domNode.getBoundingClientRect();
+      if (containerRect.width <= 0 || containerRect.height <= 0) {
+        setMonacoHighlightState(null);
+        return;
+      }
+
+      if (!matchesCodeFilePath(activeInSitu.filePath, pathRef.current)) {
+        setMonacoHighlightState({
+          top: containerRect.top,
+          left: containerRect.left,
+          width: containerRect.width,
+          height: 32,
+          filePath: activeInSitu.filePath,
+          fileMismatch: true,
+        });
+        return;
+      }
+
+      const model = editor.getModel();
+      if (!model) {
+        setMonacoHighlightState(null);
+        return;
+      }
+
+      const lineCount = model.getLineCount();
+      const startLine = Math.max(1, Math.min(lineCount, activeInSitu.startLine));
+      const endLine = Math.max(startLine, Math.min(lineCount, activeInSitu.endLine));
+      const startPos = editor.getScrolledVisiblePosition({
+        lineNumber: startLine,
+        column: 1,
+      });
+      if (!startPos) {
+        setMonacoHighlightState(null);
+        return;
+      }
+      const endPos = editor.getScrolledVisiblePosition({
+        lineNumber: endLine,
+        column: 1,
+      });
+
+      const rawTop = containerRect.top + startPos.top;
+      const rawLeft = containerRect.left + startPos.left;
+      const rawBottom = endPos
+        ? containerRect.top + endPos.top + endPos.height
+        : rawTop + startPos.height;
+      const height = Math.max(startPos.height || 22, rawBottom - rawTop);
+      const width = Math.max(40, containerRect.right - rawLeft);
+
+      if (rawTop + height < containerRect.top || rawTop > containerRect.bottom) {
+        setMonacoHighlightState(null);
+        return;
+      }
+
+      setMonacoHighlightState({
+        top: Math.max(containerRect.top, Math.min(containerRect.bottom - 16, rawTop)),
+        left: Math.max(containerRect.left, rawLeft),
+        width,
+        height,
+        filePath: pathRef.current,
+        fileMismatch: false,
+      });
+    };
+
+    const scheduleMonacoRectPublish = () => {
+      if (rectRafId !== null) return;
+      rectRafId = window.requestAnimationFrame(() => {
+        rectRafId = null;
+        publishMonacoHighlightRect();
+      });
+    };
 
     const applyAiHighlight = () => {
       const collection = aiDecorationsRef.current;
@@ -313,14 +399,26 @@ export function LabCodeEditor({
         lastEmittedContextRef.current = '';
       }
 
-      const { activeInSitu } = busSnapshot;
-      if (
-        !activeInSitu ||
-        activeInSitu.kind !== 'highlight_code_lines' ||
-        !matchesCodeFilePath(activeInSitu.filePath, pathRef.current)
-      ) {
+      const { activeInSitu, activeInSituId } = busSnapshot;
+      const highlightKey =
+        activeInSitu && activeInSitu.kind === 'highlight_code_lines'
+          ? `${activeInSituId ?? ''}|${activeInSitu.startLine}|${activeInSitu.endLine}|${activeInSitu.filePath ?? ''}|${activeInSitu.label ?? ''}|${activeInSitu.severity ?? ''}|${pathRef.current}`
+          : '';
+
+      if (highlightKey === lastAppliedHighlightKey) return;
+      lastAppliedHighlightKey = highlightKey;
+
+      if (!activeInSitu || activeInSitu.kind !== 'highlight_code_lines') {
         collection.clear();
         removeLabelWidget();
+        setMonacoHighlightState(null);
+        return;
+      }
+
+      if (!matchesCodeFilePath(activeInSitu.filePath, pathRef.current)) {
+        collection.clear();
+        removeLabelWidget();
+        publishMonacoHighlightRect();
         return;
       }
 
@@ -370,6 +468,8 @@ export function LabCodeEditor({
       if (Date.now() - lastUserActivityAtRef.current > 4000) {
         editor.revealLinesInCenterIfOutsideViewport(startLine, endLine);
       }
+
+      scheduleMonacoRectPublish();
     };
 
     applyAiHighlight();
@@ -391,7 +491,11 @@ export function LabCodeEditor({
     const scrollDisposable = editor.onDidScrollChange((e) => {
       if (e.scrollTopChanged || e.scrollLeftChanged) {
         lastUserActivityAtRef.current = Date.now();
+        scheduleMonacoRectPublish();
       }
+    });
+    const layoutDisposable = editor.onDidLayoutChange(() => {
+      scheduleMonacoRectPublish();
     });
     const cursorDisposable = editor.onDidChangeCursorSelection(() => {
       scheduleContextEmit();
@@ -406,11 +510,14 @@ export function LabCodeEditor({
       unsubscribeBus();
       keyDisposable.dispose();
       scrollDisposable.dispose();
+      layoutDisposable.dispose();
       cursorDisposable.dispose();
       contentDisposable.dispose();
       if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      if (rectRafId !== null) window.cancelAnimationFrame(rectRafId);
       removeLabelWidget();
       aiDecorationsRef.current?.clear();
+      setMonacoHighlightState(null);
     };
   }, [monacoMounted, path]);
 

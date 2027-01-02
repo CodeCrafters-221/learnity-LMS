@@ -41,7 +41,9 @@ function computeFrameLumaFingerprint(video: HTMLVideoElement): Uint8Array | null
 
 function isExcludedNode(el: Element): boolean {
   return Boolean(
-    el.closest('[data-live-coach-panel], [data-illustrator-dock], [data-illustrator-overlay]')
+    el.closest(
+      '[data-live-coach-panel], [data-live-illustrator-dock], [data-illustrator-dock], [data-illustrator-overlay]'
+    )
   );
 }
 
@@ -207,35 +209,24 @@ export function captureLearnityAnchorMap(maxChars = 1800): string {
     }
   }
 
-  // Fallback for pages without [data-anchor-id] (e.g., dashboard, standalone views)
-  const visibleHeadings = Array.from(document.querySelectorAll<HTMLElement>('h1, h2, h3'))
-    .filter((el) => {
-      if (isExcludedNode(el)) return false;
-      const rect = el.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0 && rect.bottom > bounds.top && rect.top < bounds.bottom;
-    })
-    .map((el) => el.textContent?.trim() ?? '')
-    .filter(Boolean)
-    .slice(0, 6);
-
-  if (visibleHeadings.length > 0) {
-    parts.push(`Titres visibles: ${visibleHeadings.join(' | ')}`);
-  }
-
+  // Fallback for pages without explicit [data-anchor-id]:
+  // Auto-tag top-level content sections/blocks inside <main> with stable `auto-sec-N` anchors
+  // so focus_element can scroll, highlight, and display location on 100% of Learnity pages.
   const mainRoot = document.querySelector<HTMLElement>('main') ?? document.body;
   if (mainRoot) {
-    const visibleChunks: string[] = [];
+    const autoLines: string[] = [];
     const capturedElements = new Set<HTMLElement>();
     let collected = 0;
+    let autoIndex = 0;
     const candidates = mainRoot.querySelectorAll<HTMLElement>(
-      'h1, h2, h3, p, li, pre, code, blockquote, td, th, label, [role="radio"]'
+      'section, article, [role="region"], h1, h2, h3, p, pre, blockquote'
     );
+
     for (const el of candidates) {
-      if (collected >= maxChars) break;
+      if (collected >= maxChars || autoIndex >= 14) break;
       if (isExcludedNode(el)) continue;
       if (el.closest('nav, footer, script, style, svg')) continue;
 
-      // Skip descendants of an already-captured block to avoid duplicating parent/child text
       let ancestor = el.parentElement;
       let alreadyCaptured = false;
       while (ancestor && ancestor !== mainRoot) {
@@ -248,17 +239,45 @@ export function captureLearnityAnchorMap(maxChars = 1800): string {
       if (alreadyCaptured) continue;
 
       const rect = el.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) continue;
-      if (rect.bottom < bounds.top || rect.top > bounds.bottom) continue;
-      const txt = extractCleanText(el, Math.min(280, maxChars - collected));
-      if (!txt) continue;
+      if (rect.width < 40 || rect.height < 16) continue;
+      const txt = extractCleanText(el, Math.min(260, maxChars - collected));
+      if (txt.length < 12) continue;
+
+      const vis = classifyVisibility(rect, bounds);
+      // Include visible blocks + up to 3 nearby offscreen sections so the coach can guide there
+      if (vis.status !== 'VISIBLE' && autoIndex >= 10) continue;
+
+      autoIndex += 1;
+      const existingId = el.getAttribute('data-anchor-id');
+      const anchorId = existingId || `auto-sec-${autoIndex}`;
+      const headingText = el
+        .querySelector<HTMLElement>('h1, h2, h3, h4')
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim();
+      const autoLabel =
+        el.getAttribute('data-anchor-label') ||
+        (headingText && headingText.length >= 2
+          ? headingText.slice(0, 48)
+          : txt.slice(0, 44));
+
+      if (!existingId) {
+        el.setAttribute('data-anchor-id', anchorId);
+        el.setAttribute('data-anchor-kind', 'section');
+        el.setAttribute('data-anchor-label', autoLabel);
+      }
+
       capturedElements.add(el);
-      visibleChunks.push(txt);
-      collected += txt.length + 1;
+      const visLabel =
+        vis.status === 'VISIBLE'
+          ? `VISIBLE ${Math.round(vis.ratio * 100)}%`
+          : vis.status;
+      const line = `[${anchorId} | section | ${visLabel}] «${autoLabel}»: ${txt}`;
+      autoLines.push(line);
+      collected += line.length + 1;
     }
 
-    if (visibleChunks.length > 0) {
-      parts.push(`Contenu visible à l'écran:\n${visibleChunks.join('\n')}`);
+    if (autoLines.length > 0) {
+      parts.push(`Carte des sections de la page (ancres data-anchor-id):\n${autoLines.join('\n')}`);
     }
   }
 

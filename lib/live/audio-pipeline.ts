@@ -237,6 +237,7 @@ export interface LiveAudioCaptureHandle {
 export async function startMicPcmCapture(params: {
   stream: MediaStream;
   isMuted: () => boolean;
+  shouldSuppressEcho?: () => boolean;
   onPcmChunk: (base64Pcm16k: string, mimeType: string) => void;
   onLevel?: (rmsLevel: number) => void;
   signal?: AbortSignal;
@@ -281,6 +282,16 @@ export async function startMicPcmCapture(params: {
 
     const pcm16 = resampler.process(channelData);
     if (pcm16.length === 0) return;
+
+    // Soft echo-gate while the AI is speaking in open-mic mode:
+    // send clean zeroed PCM silence instead of dropping packets so Gemini's
+    // server VAD receives a steady 16kHz clock without stutter or false barge-in.
+    if (params.shouldSuppressEcho?.() && rms < 0.045) {
+      const silentBytes = new Uint8Array(pcm16.byteLength);
+      params.onPcmChunk(bytesToBase64(silentBytes), 'audio/pcm;rate=16000');
+      return;
+    }
+
     const bytes = new Uint8Array(pcm16.buffer, pcm16.byteOffset, pcm16.byteLength);
     params.onPcmChunk(bytesToBase64(bytes), 'audio/pcm;rate=16000');
   };
@@ -409,22 +420,33 @@ export class LiveAudioPlayer {
   private volume = 1;
   private muted = false;
   private nextStartTime = 0;
+  private turnEpoch = 0;
+  private turnActive = false;
+  private underrunShiftSec = 0;
+  private turnStartAudioTime = 0;
+  private turnAudioDurationSec = 0;
   private activeSources = new Set<AudioBufferSourceNode>();
   private cleanupTimers = new Set<number>();
+  private speakingEndTimer: number | null = null;
+  private isSpeakingEmitted = false;
+  private turnCompletePending = false;
   private onSpeakingChange?: (speaking: boolean) => void;
   private onSuspendedChange?: (suspended: boolean) => void;
-  private onInterrupt?: () => void;
+  private onInterrupt?: (interruptedEpoch: number) => void;
+  private onTurnAudioFinished?: (completedEpoch: number) => void;
   private handleStateChange: (() => void) | null = null;
 
   constructor(options?: {
     audioContext?: AudioContext | null;
     onSpeakingChange?: (speaking: boolean) => void;
     onSuspendedChange?: (suspended: boolean) => void;
-    onInterrupt?: () => void;
+    onInterrupt?: (interruptedEpoch: number) => void;
+    onTurnAudioFinished?: (completedEpoch: number) => void;
   }) {
     this.onSpeakingChange = options?.onSpeakingChange;
     this.onSuspendedChange = options?.onSuspendedChange;
     this.onInterrupt = options?.onInterrupt;
+    this.onTurnAudioFinished = options?.onTurnAudioFinished;
     if (options?.audioContext && options.audioContext.state !== 'closed') {
       this.attachContext(options.audioContext);
     }
@@ -480,18 +502,92 @@ export class LiveAudioPlayer {
     return this.ctx?.state === 'suspended';
   }
 
+  public getTurnEpoch(): number {
+    return this.turnEpoch;
+  }
+
+  private clearSpeakingEndTimer(): void {
+    if (this.speakingEndTimer !== null) {
+      window.clearTimeout(this.speakingEndTimer);
+      this.speakingEndTimer = null;
+    }
+  }
+
+  private emitSpeaking(speaking: boolean): void {
+    if (this.isSpeakingEmitted === speaking) return;
+    this.isSpeakingEmitted = speaking;
+    this.onSpeakingChange?.(speaking);
+  }
+
+  private finalizeCompletedTurn(): void {
+    const completedEpoch = this.turnEpoch;
+    this.turnCompletePending = false;
+    this.turnActive = false;
+    this.underrunShiftSec = 0;
+    this.turnStartAudioTime = 0;
+    this.turnAudioDurationSec = 0;
+    this.turnEpoch += 1;
+    this.onTurnAudioFinished?.(completedEpoch);
+  }
+
+  public markTurnComplete(): number {
+    const completedEpoch = this.turnEpoch;
+    if (this.activeSources.size === 0) {
+      this.clearSpeakingEndTimer();
+      this.emitSpeaking(false);
+      this.finalizeCompletedTurn();
+      return completedEpoch;
+    }
+    // Keep turnEpoch stable while queued Web Audio chunks are still playing
+    this.turnCompletePending = true;
+    return completedEpoch;
+  }
+
   public getPlaybackClock(): {
     state: AudioContextState;
     currentTime: number;
     queueTailTime: number;
+    outputLatencySec: number;
+    turnEpoch: number;
+    underrunShiftSec: number;
+    turnStartAudioTime: number;
+    turnAudioDurationSec: number;
   } {
     if (!this.ctx) {
-      return { state: 'closed', currentTime: 0, queueTailTime: 0 };
+      return {
+        state: 'closed',
+        currentTime: 0,
+        queueTailTime: 0,
+        outputLatencySec: 0,
+        turnEpoch: this.turnEpoch,
+        underrunShiftSec: this.underrunShiftSec,
+        turnStartAudioTime: this.turnStartAudioTime,
+        turnAudioDurationSec: this.turnAudioDurationSec,
+      };
     }
+    const ctxWithLatency = this.ctx as AudioContext & {
+      baseLatency?: number;
+      outputLatency?: number;
+    };
+    const baseLatency =
+      typeof ctxWithLatency.baseLatency === 'number' &&
+      Number.isFinite(ctxWithLatency.baseLatency)
+        ? Math.max(0, ctxWithLatency.baseLatency)
+        : 0;
+    const outputLatency =
+      typeof ctxWithLatency.outputLatency === 'number' &&
+      Number.isFinite(ctxWithLatency.outputLatency)
+        ? Math.max(0, ctxWithLatency.outputLatency)
+        : 0;
     return {
       state: this.ctx.state,
       currentTime: this.ctx.currentTime,
       queueTailTime: this.nextStartTime,
+      outputLatencySec: baseLatency + outputLatency,
+      turnEpoch: this.turnEpoch,
+      underrunShiftSec: this.underrunShiftSec,
+      turnStartAudioTime: this.turnStartAudioTime,
+      turnAudioDurationSec: this.turnAudioDurationSec,
     };
   }
 
@@ -547,18 +643,50 @@ export class LiveAudioPlayer {
     source.buffer = buffer;
     source.connect(this.ensureTurnGain(ctx));
 
-    // 70ms initial jitter margin avoids WebSocket micro-underruns & UI speaking flicker
+    // Initial 120ms pre-roll absorbs WebSocket burst jitter at turn start;
+    // mid-turn underruns recover tightly in 18ms to avoid audible 70ms gaps.
     const now = ctx.currentTime;
-    const startAt = Math.max(now + 0.07, this.nextStartTime);
+    const leadMargin = this.turnActive ? 0.018 : 0.12;
+    const minStartAt = now + leadMargin;
+    if (this.turnActive && this.nextStartTime > 0 && minStartAt > this.nextStartTime) {
+      this.underrunShiftSec += minStartAt - this.nextStartTime;
+    }
+    const startAt = Math.max(minStartAt, this.nextStartTime);
+    if (!this.turnActive) {
+      this.turnStartAudioTime = startAt;
+      this.turnAudioDurationSec = 0;
+    } else if (this.turnStartAudioTime <= 0) {
+      this.turnStartAudioTime = startAt;
+    }
+    this.turnActive = true;
+    this.turnCompletePending = false;
+    this.turnAudioDurationSec += buffer.duration;
     this.nextStartTime = startAt + buffer.duration;
 
+    this.clearSpeakingEndTimer();
     this.activeSources.add(source);
-    this.onSpeakingChange?.(true);
+    this.emitSpeaking(true);
 
     source.onended = () => {
       this.activeSources.delete(source);
       if (this.activeSources.size === 0) {
-        this.onSpeakingChange?.(false);
+        if (this.turnCompletePending) {
+          this.clearSpeakingEndTimer();
+          this.emitSpeaking(false);
+          this.finalizeCompletedTurn();
+          return;
+        }
+        // Short 160ms grace window prevents speaking flicker on brief network jitter
+        this.clearSpeakingEndTimer();
+        this.speakingEndTimer = window.setTimeout(() => {
+          this.speakingEndTimer = null;
+          if (this.activeSources.size === 0) {
+            this.emitSpeaking(false);
+            if (this.turnCompletePending) {
+              this.finalizeCompletedTurn();
+            }
+          }
+        }, 160);
       }
     };
 
@@ -566,11 +694,19 @@ export class LiveAudioPlayer {
   }
 
   public interrupt(): void {
+    this.clearSpeakingEndTimer();
     const sourcesToStop = Array.from(this.activeSources);
+    const interruptedEpoch = this.turnEpoch;
     this.activeSources.clear();
     this.nextStartTime = 0;
-    this.onSpeakingChange?.(false);
-    this.onInterrupt?.();
+    this.turnActive = false;
+    this.turnCompletePending = false;
+    this.underrunShiftSec = 0;
+    this.turnStartAudioTime = 0;
+    this.turnAudioDurationSec = 0;
+    this.turnEpoch += 1;
+    this.emitSpeaking(false);
+    this.onInterrupt?.(interruptedEpoch);
 
     const fadingGain = this.turnGain;
     this.turnGain = null;
@@ -649,6 +785,7 @@ export class LiveAudioPlayer {
   }
 
   public close(): void {
+    this.clearSpeakingEndTimer();
     for (const timerId of this.cleanupTimers) {
       window.clearTimeout(timerId);
     }
@@ -664,7 +801,12 @@ export class LiveAudioPlayer {
     }
     this.activeSources.clear();
     this.nextStartTime = 0;
-    this.onSpeakingChange?.(false);
+    this.turnActive = false;
+    this.turnCompletePending = false;
+    this.underrunShiftSec = 0;
+    this.turnStartAudioTime = 0;
+    this.turnAudioDurationSec = 0;
+    this.emitSpeaking(false);
 
     if (this.turnGain) {
       try {

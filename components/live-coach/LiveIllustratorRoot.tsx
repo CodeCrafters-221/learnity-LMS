@@ -9,6 +9,7 @@ import {
   clearIllustratorCards,
   dispatchIllustratorToolDirect,
   syncIllustratorRoute,
+  useIllustratorBus,
 } from '@/lib/live/illustrator-bus';
 
 function pickFirstVisibleAnchor(): { anchorId: string; excerpt: string } | null {
@@ -35,6 +36,19 @@ function pickFirstVisibleAnchor(): { anchorId: string; excerpt: string } | null 
 }
 
 function IllustratorDemoToolbar({ onClose }: { onClose: () => void }) {
+  const { syncTelemetry } = useIllustratorBus();
+
+  const triggerPointAt = useCallback(() => {
+    const target = pickFirstVisibleAnchor();
+    if (!target) return;
+    dispatchIllustratorToolDirect('point_at', {
+      anchorId: target.anchorId,
+      excerpt: target.excerpt || undefined,
+      label: 'Démo · Regarde ici',
+      tone: 'info',
+    });
+  }, []);
+
   const triggerFrame = useCallback(() => {
     const target = pickFirstVisibleAnchor();
     if (!target) return;
@@ -158,6 +172,13 @@ function IllustratorDemoToolbar({ onClose }: { onClose: () => void }) {
       <div className="flex flex-wrap gap-1">
         <button
           type="button"
+          onClick={triggerPointAt}
+          className="px-2 py-1 rounded-md border border-border bg-background hover:border-[#FF5218] text-[10.5px] font-semibold cursor-pointer"
+        >
+          0. Pointer
+        </button>
+        <button
+          type="button"
           onClick={triggerFrame}
           className="px-2 py-1 rounded-md border border-border bg-background hover:border-[#FF5218] text-[10.5px] font-semibold cursor-pointer"
         >
@@ -205,6 +226,25 @@ function IllustratorDemoToolbar({ onClose }: { onClose: () => void }) {
         >
           Effacer
         </button>
+      </div>
+      <div
+        data-illustrator-telemetry-hud="true"
+        className="rounded-lg border border-border/80 bg-muted/60 px-2 py-1.5 font-mono text-[10px] leading-tight text-muted-foreground grid grid-cols-2 gap-x-2 gap-y-0.5 tabular-nums"
+      >
+        <span>Queue: {syncTelemetry.queueDepthMs}ms</span>
+        <span>OutLat: {syncTelemetry.outputLatencyMs}ms</span>
+        <span>
+          ΔTrig:{' '}
+          {syncTelemetry.lastTriggerDeltaMs === null
+            ? '—'
+            : `${syncTelemetry.lastTriggerDeltaMs >= 0 ? '+' : ''}${syncTelemetry.lastTriggerDeltaMs}ms`}
+        </span>
+        <span>Pend: {syncTelemetry.pendingCount}</span>
+        <span>Underrun: {syncTelemetry.underrunShiftMs}ms</span>
+        <span>Ep: #{syncTelemetry.turnEpoch}</span>
+        <span className="col-span-2 truncate">
+          Target: {syncTelemetry.lastTargetStatus ?? '—'}
+        </span>
       </div>
     </div>
   );

@@ -6,7 +6,13 @@ import { Bug, CheckCircle2, Lightbulb, RotateCcw } from 'lucide-react';
 import type { SpotTheBugBlock as SpotTheBugBlockData } from '@/lib/core/lesson-blocks';
 import { Badge } from '@/components/ui/badge';
 
-export function SpotTheBugBlock({ block }: { block: SpotTheBugBlockData }) {
+export function SpotTheBugBlock({
+  block,
+  blockIndex,
+}: {
+  block: SpotTheBugBlockData;
+  blockIndex?: number;
+}) {
   const prefersReducedMotion = useReducedMotion();
   const [clickedLine, setClickedLine] = useState<number | null>(null);
   const [wrongLines, setWrongLines] = useState<number[]>([]);
@@ -14,6 +20,7 @@ export function SpotTheBugBlock({ block }: { block: SpotTheBugBlockData }) {
 
   const lines = block.code.split('\n');
   const solved = clickedLine === block.bugLine;
+  const anchorPrefix = blockIndex !== undefined ? `blk-${blockIndex}:` : '';
 
   function handleLineClick(lineNumber: number) {
     if (solved) return;
@@ -98,7 +105,7 @@ export function SpotTheBugBlock({ block }: { block: SpotTheBugBlockData }) {
               <button
                 key={lineNumber}
                 type="button"
-                data-anchor-id={`bug-line-${lineNumber}`}
+                data-anchor-id={`${anchorPrefix}bug-line-${lineNumber}`}
                 data-anchor-kind="spot-bug-line"
                 data-anchor-label={`Ligne ${lineNumber}`}
                 onClick={() => handleLineClick(lineNumber)}

@@ -11,10 +11,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const TEAM = [
-  { name: 'Bicomaru Shøgunaï', role: 'Co-fondateur · Architecture & Backend' },
-  { name: 'Abdoul Aziz Diallo', role: 'Co-fondatrice · Front-end & UI' },
-  { name: 'Cheikh M Ciss', role: 'Co-fondateur · Formateur Mobile & Projets pratiques' },
-  { name: 'Joseph J Sagna', role: 'Co-fondateur · Pédagogie & Accompagnement étudiant' },
+  { name: 'Ibrahima Diagne', role: 'Co-fondateur · Automatisation (IA) & Backend' },
+  { name: 'Abdoul Aziz Diallo', role: 'Co-fondateur · Architecture  & Front-end' },
+  { name: 'Cheikh M Ciss', role: 'Co-fondateur · Coach Dev. Mobile & Projets pratiques' },
+  { name: 'Joseph J.D Sagna', role: 'Co-fondateur · Pédagogie & Accompagnement étudiant' },
+  { name: 'Fatima  Diallo', role: 'Co-fondatrice · Finance & Marketing' },
+
 ];
 
 export default function AProposPage() {

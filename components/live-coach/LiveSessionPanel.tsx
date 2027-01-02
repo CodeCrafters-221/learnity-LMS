@@ -34,15 +34,23 @@ import {
 } from '@/lib/live/audio-pipeline';
 import {
   LIVE_ILLUSTRATOR_FUNCTION_DECLARATIONS,
+  parseIllustratorToolCall,
 } from '@/lib/live/illustrator-tools';
 import {
+  flushTurnCompleteGestures,
+  getIllustratorBusSnapshot,
+  notifyPlaybackClockStateChange,
   publishLiveVoiceState,
   purgeScheduledGestures,
+  pushOutputTranscriptChunk,
+  recordTargetValidationStatus,
   registerLiveVoiceActions,
   registerPlaybackClock,
+  resetTurnTranscript,
   scheduleToolCall,
   setInlinePanelVisible,
 } from '@/lib/live/illustrator-bus';
+import { validateIllustratorToolTarget } from '@/lib/live/target-validator';
 import {
   captureLearnityAnchorMap,
   captureLearnityPageSnapshot,
@@ -146,6 +154,21 @@ function formatCountdown(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+const GEMINI_CONTROL_TOKEN_RE = /<ctrl\d+>|<\/?(?:noise|silence|inaudible|eos|bos)>/gi;
+
+function sanitizeLiveTranscriptChunk(raw: string): {
+  clean: string;
+  controlTokenCount: number;
+} {
+  const matches = raw.match(GEMINI_CONTROL_TOKEN_RE);
+  const controlTokenCount = matches ? matches.length : 0;
+  const clean = raw
+    .replace(GEMINI_CONTROL_TOKEN_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return { clean, controlTokenCount };
+}
+
 export function formatTranscriptAsText(entries: LiveTranscriptEntry[]): string {
   return entries
     .map((entry) => {
@@ -223,6 +246,8 @@ export function LiveSessionPanel({
   const transcriptRef = useRef<LiveTranscriptEntry[]>(initialTranscript ?? []);
   const usageMetadataRef = useRef<unknown>(null);
   const turnBoundaryRef = useRef<boolean>(false);
+  const ctrlCollapseCountRef = useRef<number>(0);
+  const ctrlRecoveriesRef = useRef<number>(0);
   const contextRef = useRef<LiveSessionContext | undefined>(context);
   const playbackAudioContextRef = useRef<AudioContext | null | undefined>(playbackAudioContext);
   const initialMicStreamRef = useRef<MediaStream | null | undefined>(initialMicStream);
@@ -530,6 +555,8 @@ export function LiveSessionPanel({
     releasedRef.current = false;
     fallbackAttemptedRef.current = false;
     autoReconnectAttemptedRef.current = false;
+    ctrlCollapseCountRef.current = 0;
+    ctrlRecoveriesRef.current = 0;
   }, [session.sessionId]);
 
   // Synchronize effective mute state (normal mic toggle OR Push-to-Talk)
@@ -727,9 +754,15 @@ export function LiveSessionPanel({
         },
         onSuspendedChange: (suspended) => {
           if (!cancelled) setAudioSuspended(suspended);
+          if (!suspended) {
+            notifyPlaybackClockStateChange();
+          }
         },
-        onInterrupt: () => {
-          purgeScheduledGestures();
+        onInterrupt: (interruptedEpoch) => {
+          purgeScheduledGestures({ isBargeIn: true, turnEpoch: interruptedEpoch });
+        },
+        onTurnAudioFinished: (completedEpoch) => {
+          flushTurnCompleteGestures(completedEpoch);
         },
       });
       player.setMuted(speakerMuted);
@@ -833,9 +866,13 @@ export function LiveSessionPanel({
       }
 
       try {
-        const { FunctionResponseScheduling, GoogleGenAI, Modality } = await import(
-          '@google/genai'
-        );
+        const {
+          EndSensitivity,
+          FunctionResponseScheduling,
+          GoogleGenAI,
+          Modality,
+          StartSensitivity,
+        } = await import('@google/genai');
         if (cancelled) {
           stream?.getTracks().forEach((t) => t.stop());
           player.close();
@@ -854,6 +891,7 @@ export function LiveSessionPanel({
           model: session.upstreamModel || session.model,
           config: {
             responseModalities: [Modality.AUDIO],
+            temperature: 0.6,
             ...(session.voiceName
               ? {
                   speechConfig: {
@@ -865,6 +903,14 @@ export function LiveSessionPanel({
                   },
                 }
               : {}),
+            realtimeInputConfig: {
+              automaticActivityDetection: {
+                startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
+                endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
+                prefixPaddingMs: 120,
+                silenceDurationMs: 700,
+              },
+            },
             inputAudioTranscription: {},
             outputAudioTranscription: {},
             contextWindowCompression: {
@@ -907,27 +953,16 @@ export function LiveSessionPanel({
                 }
               }
 
-              // Handle NON_BLOCKING Illustrator tool calls with immediate SILENT ACK (J2/J3)
-              const functionCalls = msg.toolCall?.functionCalls;
-              if (functionCalls && functionCalls.length > 0) {
-                const functionResponses = functionCalls.map((call) => {
-                  const result = scheduleToolCall({
-                    id: call.id,
-                    name: call.name,
-                    args: call.args,
-                  });
-                  return {
-                    id: call.id,
-                    name: call.name,
-                    response: {
-                      output: result.ok
-                        ? { ok: true }
-                        : { ok: false, error: 'invalid_tool_args' },
-                    },
-                    scheduling: FunctionResponseScheduling.SILENT,
-                  };
-                });
-                liveClientSessionRef.current?.sendToolResponse?.({ functionResponses });
+              const serverContent = msg.serverContent;
+
+              // Full-duplex barge-in: process interruption BEFORE toolCall so stale
+              // gestures from the interrupted turn are purged and never scheduled.
+              const wasInterrupted = Boolean(serverContent?.interrupted);
+              if (wasInterrupted) {
+                audioPlayerRef.current?.interrupt();
+                resetTurnTranscript(audioPlayerRef.current?.getTurnEpoch());
+                setAiThinking(false);
+                turnBoundaryRef.current = true;
               }
 
               // Purge cancelled gestures on barge-in / toolCallCancellation (J2/J3)
@@ -936,15 +971,96 @@ export function LiveSessionPanel({
                 purgeScheduledGestures(cancelledIds);
               }
 
-              const serverContent = msg.serverContent;
-              if (!serverContent) return;
+              // Handle NON_BLOCKING Illustrator tool calls with closed-loop target validation
+              const functionCalls = msg.toolCall?.functionCalls;
+              if (functionCalls && functionCalls.length > 0) {
+                const currentTurnEpoch = audioPlayerRef.current?.getTurnEpoch();
+                const busSnap = getIllustratorBusSnapshot();
+                const activeCodeFile =
+                  busSnap.monacoHighlight && !busSnap.monacoHighlight.fileMismatch
+                    ? (busSnap.monacoHighlight.filePath ?? null)
+                    : null;
 
-              // Full-duplex barge-in: immediately stop AI speech when user interrupts
-              if (serverContent.interrupted) {
-                audioPlayerRef.current?.interrupt();
-                setAiThinking(false);
-                turnBoundaryRef.current = true;
+                const functionResponses = functionCalls.map((call) => {
+                  if (wasInterrupted) {
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: { output: { ok: false, error: 'interrupted' } },
+                      scheduling: FunctionResponseScheduling.SILENT,
+                    };
+                  }
+                  const parsed = parseIllustratorToolCall(call.name, call.args);
+                  if (!parsed) {
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: { output: { ok: false, error: 'invalid_tool_args' } },
+                      scheduling: FunctionResponseScheduling.SILENT,
+                    };
+                  }
+
+                  const validation = validateIllustratorToolTarget(parsed, {
+                    activeCodeFile,
+                  });
+                  recordTargetValidationStatus(
+                    validation.ok
+                      ? (validation.resolved ?? 'ok')
+                      : (validation.reason ?? 'error')
+                  );
+
+                  if (!validation.ok) {
+                    // Skip broken anchor gestures; allow file_not_open to surface mismatch pill
+                    if (validation.reason !== 'anchor_not_found') {
+                      scheduleToolCall({
+                        id: call.id,
+                        name: call.name,
+                        args: call.args,
+                        turnEpoch: currentTurnEpoch,
+                      });
+                    }
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: {
+                        output: {
+                          ok: false,
+                          ...(validation.reason ? { reason: validation.reason } : {}),
+                          ...(validation.visibleAnchors
+                            ? { visibleAnchors: validation.visibleAnchors }
+                            : {}),
+                          ...(validation.activeFile
+                            ? { activeFile: validation.activeFile }
+                            : {}),
+                        },
+                      },
+                      scheduling: FunctionResponseScheduling.WHEN_IDLE,
+                    };
+                  }
+
+                  scheduleToolCall({
+                    id: call.id,
+                    name: call.name,
+                    args: call.args,
+                    turnEpoch: currentTurnEpoch,
+                  });
+                  return {
+                    id: call.id,
+                    name: call.name,
+                    response: {
+                      output: {
+                        ok: true,
+                        ...(validation.resolved ? { resolved: validation.resolved } : {}),
+                        ...(validation.activeFile ? { activeFile: validation.activeFile } : {}),
+                      },
+                    },
+                    scheduling: FunctionResponseScheduling.SILENT,
+                  };
+                });
+                liveClientSessionRef.current?.sendToolResponse?.({ functionResponses });
               }
+
+              if (!serverContent) return;
 
               // Play incoming PCM audio chunks from Gemini Live
               const parts = serverContent.modelTurn?.parts ?? [];
@@ -959,23 +1075,58 @@ export function LiveSessionPanel({
                 }
               }
 
-              // Capture bidirectional live transcripts (learner + coach)
-              const inText = serverContent.inputTranscription?.text;
-              if (inText) {
-                appendTranscriptFragment('user', inText);
-                if (!aiSpeakingRef.current) {
-                  setAiThinking(true);
+              // Capture bidirectional live transcripts (learner + coach),
+              // stripping leaked Gemini native-audio control tokens (e.g. <ctrl46>).
+              const rawInText = serverContent.inputTranscription?.text;
+              if (rawInText) {
+                const { clean: inText } = sanitizeLiveTranscriptChunk(rawInText);
+                if (inText) {
+                  appendTranscriptFragment('user', inText);
+                  if (!aiSpeakingRef.current) {
+                    setAiThinking(true);
+                  }
                 }
               }
 
-              const outText = serverContent.outputTranscription?.text;
-              if (outText) {
-                appendTranscriptFragment('coach', outText);
+              const rawOutText = serverContent.outputTranscription?.text;
+              if (rawOutText) {
+                const { clean: outText, controlTokenCount } =
+                  sanitizeLiveTranscriptChunk(rawOutText);
+                if (outText) {
+                  ctrlCollapseCountRef.current = 0;
+                  appendTranscriptFragment('coach', outText);
+                  pushOutputTranscriptChunk(outText, audioPlayerRef.current?.getTurnEpoch());
+                } else if (controlTokenCount > 0) {
+                  ctrlCollapseCountRef.current += controlTokenCount;
+                  // Detect Gemini native-audio <ctrl46> token-collapse loop and recover cleanly
+                  if (ctrlCollapseCountRef.current >= 6) {
+                    ctrlCollapseCountRef.current = 0;
+                    ctrlRecoveriesRef.current += 1;
+                    console.warn(
+                      '[live] Detected Gemini <ctrl> token collapse loop; resetting turn/session'
+                    );
+                    if (
+                      ctrlRecoveriesRef.current >= 2 &&
+                      !releasedRef.current &&
+                      remainingSecRef.current > 15 &&
+                      !autoReconnectAttemptedRef.current
+                    ) {
+                      autoReconnectAttemptedRef.current = true;
+                      setStatusMessage('Flux vocal instable détecté — reconnexion automatique…');
+                      void handleReconnectRef.current();
+                      return;
+                    }
+                  }
+                }
               }
 
               if (serverContent.turnComplete) {
+                ctrlCollapseCountRef.current = 0;
                 setAiThinking(false);
                 turnBoundaryRef.current = true;
+                const completedEpoch = audioPlayerRef.current?.getTurnEpoch();
+                flushTurnCompleteGestures(completedEpoch);
+                audioPlayerRef.current?.markTurnComplete();
               }
             },
             onerror: () => {
@@ -1107,6 +1258,7 @@ export function LiveSessionPanel({
             stream,
             signal: abortController.signal,
             isMuted: () => micMutedRef.current,
+            shouldSuppressEcho: () => aiSpeakingRef.current && !pttModeRef.current,
             onPcmChunk: (base64Pcm16k, mimeType) => {
               liveClientSessionRef.current?.sendRealtimeInput?.({
                 audio: { data: base64Pcm16k, mimeType },
@@ -1191,27 +1343,43 @@ export function LiveSessionPanel({
     };
   }, [videoMode]);
 
-  // 6. Push debounced (700ms) viewport anchor map & user text selection via sendRealtimeInput({ text })
-  //    Never uses sendClientContent so ongoing AI speech is never interrupted on scroll.
+  // 6. Push debounced (1100ms) viewport anchor map & user text selection ONLY when AI is NOT speaking.
+  //    Sending realtimeInput.text mid-speech causes Gemini Live to self-interrupt.
   useEffect(() => {
     if (connectionState !== 'connected') return;
     let timerId: number | null = null;
     let lastSentSnapshot = '';
+    let pendingPush = false;
+
+    const flushContextIfQuiet = () => {
+      const liveSession = liveClientSessionRef.current;
+      if (!liveSession) return;
+      if (aiSpeakingRef.current) {
+        pendingPush = true;
+        return;
+      }
+      pendingPush = false;
+      const anchorMap = captureLearnityAnchorMap();
+      if (!anchorMap || anchorMap === lastSentSnapshot) return;
+      lastSentSnapshot = anchorMap;
+      liveSession.sendRealtimeInput?.({
+        text: `[Mise à jour viewport Learnity]\n${anchorMap}`,
+      });
+    };
 
     const scheduleContextPush = () => {
       if (timerId !== null) window.clearTimeout(timerId);
       timerId = window.setTimeout(() => {
         timerId = null;
-        const liveSession = liveClientSessionRef.current;
-        if (!liveSession) return;
-        const anchorMap = captureLearnityAnchorMap();
-        if (!anchorMap || anchorMap === lastSentSnapshot) return;
-        lastSentSnapshot = anchorMap;
-        liveSession.sendRealtimeInput?.({
-          text: `[Mise à jour viewport Learnity]\n${anchorMap}`,
-        });
-      }, 700);
+        flushContextIfQuiet();
+      }, 1100);
     };
+
+    const retryInterval = window.setInterval(() => {
+      if (pendingPush && !aiSpeakingRef.current) {
+        flushContextIfQuiet();
+      }
+    }, 600);
 
     // P1-7: capture: true catches internal overflow-y-auto scroll containers (AiTutorWorkspace, Lab drawer)
     window.addEventListener('scroll', scheduleContextPush, { capture: true, passive: true });
@@ -1219,6 +1387,7 @@ export function LiveSessionPanel({
 
     return () => {
       if (timerId !== null) window.clearTimeout(timerId);
+      window.clearInterval(retryInterval);
       window.removeEventListener('scroll', scheduleContextPush, { capture: true });
       document.removeEventListener('selectionchange', scheduleContextPush);
     };
@@ -1506,20 +1675,14 @@ export function LiveSessionPanel({
             ? 'thinking'
             : 'listening';
 
-  const latestCoachSubtitle = (() => {
-    for (let i = transcript.length - 1; i >= 0; i -= 1) {
-      if (transcript[i].role === 'coach') {
-        return transcript[i].text;
-      }
-    }
-    return statusMessage;
-  })();
+  const hasCoachTranscript = transcript.some((entry) => entry.role === 'coach');
 
   useEffect(() => {
     publishLiveVoiceState({
       active: true,
       phase,
-      subtitle: latestCoachSubtitle,
+      // Let pushOutputTranscriptChunk drive paced subtitles once coach speech begins
+      ...(!hasCoachTranscript ? { subtitle: statusMessage } : {}),
       micOpen: effectiveMicOpen,
       pttMode,
       remainingSec,
@@ -1528,7 +1691,8 @@ export function LiveSessionPanel({
     });
   }, [
     phase,
-    latestCoachSubtitle,
+    hasCoachTranscript,
+    statusMessage,
     effectiveMicOpen,
     pttMode,
     remainingSec,

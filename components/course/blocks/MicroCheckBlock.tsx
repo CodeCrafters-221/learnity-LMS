@@ -5,11 +5,18 @@ import { motion, useReducedMotion } from 'motion/react';
 import { CheckCircle2, RotateCcw, XCircle, Zap } from 'lucide-react';
 import type { MicroCheckBlock as MicroCheckBlockData } from '@/lib/core/lesson-blocks';
 
-export function MicroCheckBlock({ block }: { block: MicroCheckBlockData }) {
+export function MicroCheckBlock({
+  block,
+  blockIndex,
+}: {
+  block: MicroCheckBlockData;
+  blockIndex?: number;
+}) {
   const prefersReducedMotion = useReducedMotion();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const isAnswered = selectedId !== null;
   const isCorrect = selectedId === block.correctOptionId;
+  const anchorPrefix = blockIndex !== undefined ? `blk-${blockIndex}:` : '';
 
   return (
     <section className="rounded-2xl border border-border bg-card p-5 space-y-4">
@@ -60,7 +67,7 @@ export function MicroCheckBlock({ block }: { block: MicroCheckBlockData }) {
               key={opt.id}
               type="button"
               disabled={isAnswered}
-              data-anchor-id={`micro-opt-${opt.id}`}
+              data-anchor-id={`${anchorPrefix}micro-opt-${opt.id}`}
               data-anchor-kind="micro-check-option"
               data-anchor-label={opt.text.slice(0, 40)}
               onClick={() => setSelectedId(opt.id)}

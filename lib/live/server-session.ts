@@ -1,4 +1,4 @@
-import { GoogleGenAI, Modality } from '@google/genai';
+import { EndSensitivity, GoogleGenAI, Modality, StartSensitivity } from '@google/genai';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
 import { getConvexAuthNextServer } from '@/lib/convex/server';
 import { loadStoreAsync, saveStoreAsync } from '@/lib/server/store';
@@ -548,7 +548,7 @@ function buildLiveSystemInstruction(
       : 'Speak clearly and concisely (2-4 sentences per turn unless asked for more detail) in live voice mode.';
 
   const illustratorNote =
-    'Visual illustrator tools (strict split-attention rule): When referencing existing lesson text or code on screen, use ONLY in-situ tools (frame_block, underline_excerpt with exact anchorId from context, or highlight_code_lines for Monaco — always include filePath in multi-file projects) — never open the sketch pad. Use open_sketch_card (step_trace, sketch_flow, or code_spotlight) and advance_sketch_step ONLY for concrete examples, step-by-step traces, or mental-model diagrams outside the lesson text. Never trigger in-situ highlights and a sketch card simultaneously; briefly announce aloud before opening the bottom sketch pad.';
+    'Visual illustrator tools (5 simple tools — strict orientation & choreography rules): When referencing any visible lesson block, section, or Lab area, call focus_element(anchorId, label, excerpt?, cuePhrase?) — pass `excerpt` to highlight an exact passage in yellow, or omit `excerpt` to frame the whole block. For Monaco code lines, call highlight_code_lines(startLine, endLine, label, filePath?, severity?, cuePhrase?). Always verbally orient the learner by naming the section, block title, or code line aloud (e.g. "Regarde dans la section X..." or "Ligne 12 de App.tsx...") and always pass a clear French `label`. Use open_sketch_card (step_trace, sketch_flow, or code_spotlight) and advance_sketch_step ONLY for concrete examples, step-by-step traces, or mental-model diagrams outside the page text; briefly announce aloud before opening the bottom sketch pad. Call clear_focus when moving to a new topic. Choreography rules: (1) Emit ONE visual tool call per spoken point — never batch multiple gestures at the start of a turn. (2) Populate cuePhrase with 2-4 exact words you are about to speak right as the visual should land. (3) If a tool response returns { ok: false, reason, visibleAnchors } or file_not_open, briefly adapt or target one of the returned visibleAnchors instead of claiming something is highlighted when it is not.';
 
   return `You are Learnity Live Coach. Always respond in ${langLabel}. ${surfaceHint} ${modeHint} ${visionNote} ${duplexNote} ${illustratorNote}`;
 }
@@ -617,11 +617,20 @@ export async function mintLiveEphemeralToken(params: {
           model: upstreamModel,
           config: {
             responseModalities: [Modality.AUDIO],
+            temperature: 0.6,
             speechConfig: {
               voiceConfig: {
                 prebuiltVoiceConfig: {
                   voiceName,
                 },
+              },
+            },
+            realtimeInputConfig: {
+              automaticActivityDetection: {
+                startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
+                endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
+                prefixPaddingMs: 120,
+                silenceDurationMs: 700,
               },
             },
             inputAudioTranscription: {},

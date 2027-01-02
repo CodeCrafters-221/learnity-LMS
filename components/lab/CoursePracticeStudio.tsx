@@ -858,10 +858,16 @@ export function CoursePracticeStudio({
             layoutPreset === 'result' ? 'lg:hidden' : 'lg:flex'
           }`}
         >
-          <LabMissionStrip
-            summary={missionSummaryLine}
-            onClick={() => setGuideModalOpen(true)}
-          />
+          <div
+            data-anchor-id="lab-mission"
+            data-anchor-kind="mission"
+            data-anchor-label="Consigne de l'exercice"
+          >
+            <LabMissionStrip
+              summary={missionSummaryLine}
+              onClick={() => setGuideModalOpen(true)}
+            />
+          </div>
 
           <CoursePracticeFileTabs
             files={workspace.files}
@@ -878,7 +884,12 @@ export function CoursePracticeStudio({
             onRestore={handleRestore}
           />
 
-          <div className="flex-1 min-h-0">
+          <div
+            className="flex-1 min-h-0"
+            data-anchor-id="lab-editor"
+            data-anchor-kind="code"
+            data-anchor-label={`Éditeur · ${activeFile.path}`}
+          >
             <LabCodeEditor
               path={`course/${course.slug}/${activeFile.path}`}
               language={activeFile.language}
