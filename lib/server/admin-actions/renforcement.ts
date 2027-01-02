@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { slugifyCourseTitle, validateHttpUrl } from '@/lib/core/admin';
+import { isAdminRole } from '@/lib/core/rbac';
 import {
   formatSessionDateLabel,
   formatSessionTimeLabel,
@@ -23,6 +24,25 @@ import { saveStoreAsync } from '@/lib/server/store';
 import type { AdminActionContext } from './billing-users';
 import { syncCourseCounts } from './courses';
 
+const RENFORCEMENT_ADMIN_ACTIONS = new Set([
+  'add_filiere',
+  'update_filiere',
+  'delete_filiere',
+  'add_ue',
+  'update_ue',
+  'delete_ue',
+  'create_renforcement_course',
+  'add_probable_question',
+  'update_probable_question',
+  'delete_probable_question',
+  'add_flashcard',
+  'update_flashcard',
+  'delete_flashcard',
+  'add_live_session',
+  'update_live_session',
+  'delete_live_session',
+]);
+
 /**
  * Handles all admin CRUD actions for UNCHK Renforcement: filières, UEs,
  * renforcement courses, probable exam questions, flashcards, and Google Meet live sessions.
@@ -30,7 +50,18 @@ import { syncCourseCounts } from './courses';
 export async function handleAdminRenforcementAction(
   ctx: AdminActionContext
 ): Promise<NextResponse | null> {
-  const { action, body, store, actor, logAudit } = ctx;
+  const { action, body, store, actor, actorRole, logAudit } = ctx;
+
+  if (!RENFORCEMENT_ADMIN_ACTIONS.has(action)) {
+    return null;
+  }
+
+  if (!isAdminRole(actorRole)) {
+    return NextResponse.json(
+      { error: 'Accès réservé aux administrateurs pour la gestion du renforcement UNCHK.' },
+      { status: 403 }
+    );
+  }
 
   if (action === 'add_filiere') {
     const name = String(body.name ?? '').trim();

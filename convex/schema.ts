@@ -176,6 +176,38 @@ export const seoFieldsValidator = v.object({
   keywords: v.optional(v.array(v.string())),
 });
 
+export const aiQuotaTierValidator = v.union(
+  v.literal('free'),
+  v.literal('premium'),
+  v.literal('instructor'),
+  v.literal('admin')
+);
+
+export const aiFeatureValidator = v.union(
+  v.literal('tutor'),
+  v.literal('code_assistant'),
+  v.literal('quiz_assist'),
+  v.literal('learning_path'),
+  v.literal('student_analysis'),
+  v.literal('admin_blog'),
+  v.literal('admin_autocomplete'),
+  v.literal('admin_quiz'),
+  v.literal('admin_flashcards'),
+  v.literal('admin_lab'),
+  v.literal('admin_pdf_import')
+);
+
+export const aiTierLimitsValidator = v.object({
+  requestsPerDay: v.number(),
+  tokensPerDay: v.number(),
+  tokensPerMonth: v.number(),
+  rateLimitPerMinute: v.number(),
+  maxConcurrency: v.number(),
+  maxPromptChars: v.number(),
+  maxOutputTokens: v.number(),
+  liveAudioSecPerDay: v.number(),
+});
+
 export default defineSchema({
   // 1. users
   users: defineTable({
@@ -720,8 +752,13 @@ export default defineSchema({
     websiteUrl: v.string(),
     availableForWork: v.boolean(),
     customSkills: v.array(v.string()),
+    publicSlug: v.optional(v.string()),
+    isPublic: v.optional(v.boolean()),
+    viewCount: v.optional(v.number()),
     updatedAt: v.number(),
-  }).index('by_user', ['userId']),
+  })
+    .index('by_user', ['userId'])
+    .index('by_public_slug', ['publicSlug']),
 
   // 22. aiPreferences (Phase 3)
   aiPreferences: defineTable({
@@ -968,6 +1005,8 @@ export default defineSchema({
   })
     .index('by_user', ['userId'])
     .index('by_user_reason', ['userId', 'reason'])
+    .index('by_user_reason_target', ['userId', 'reason', 'targetId'])
+    .index('by_user_reason_created', ['userId', 'reason', 'createdAt'])
     .index('by_created_at', ['createdAt'])
     .index('by_course_created', ['courseId', 'createdAt']),
 
@@ -1458,7 +1497,8 @@ export default defineSchema({
   })
     .index('by_queue_id', ['queueId'])
     .index('by_user_id', ['userId'])
-    .index('by_enqueued_at', ['enqueuedAt']),
+    .index('by_enqueued_at', ['enqueuedAt'])
+    .index('by_expires_at', ['expiresAt']),
 
   // 59. liveDailyUsage (Per-user daily Live audio/video quota, default 9 min = 540s/day)
   liveDailyUsage: defineTable({
@@ -1524,4 +1564,83 @@ export default defineSchema({
   })
     .index('by_user', ['userId'])
     .index('by_user_target', ['userId', 'targetId']),
+
+  // 64. aiQuotaConfig (Admin-configurable AI quotas per tier + global kill-switch & budget)
+  aiQuotaConfig: defineTable({
+    key: v.literal('default'),
+    tiers: v.object({
+      free: aiTierLimitsValidator,
+      premium: aiTierLimitsValidator,
+      instructor: aiTierLimitsValidator,
+      admin: aiTierLimitsValidator,
+    }),
+    aiKillSwitch: v.boolean(),
+    globalDailyBudgetMicroUsd: v.number(),
+    updatedAt: v.number(),
+    updatedBy: v.string(),
+  }).index('by_key', ['key']),
+
+  // 65. aiQuotaLedgers (Atomic daily & monthly AI usage + in-flight reservations per user)
+  aiQuotaLedgers: defineTable({
+    userId: v.id('users'),
+    periodType: v.union(v.literal('daily'), v.literal('monthly')),
+    periodKey: v.string(),
+    tier: aiQuotaTierValidator,
+    requestsUsed: v.number(),
+    requestsReserved: v.number(),
+    tokensUsed: v.number(),
+    tokensReserved: v.number(),
+    activeStreams: v.number(),
+    estimatedCostMicroUsd: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_user_period', ['userId', 'periodType', 'periodKey'])
+    .index('by_period', ['periodType', 'periodKey']),
+
+  // 66. aiQuotaReservations (TTL leases for atomic Reserve -> Execute -> Reconcile/Release)
+  aiQuotaReservations: defineTable({
+    reservationId: v.string(),
+    userId: v.id('users'),
+    feature: aiFeatureValidator,
+    tier: aiQuotaTierValidator,
+    dailyKey: v.string(),
+    monthlyKey: v.string(),
+    reservedTokens: v.number(),
+    status: v.union(
+      v.literal('reserved'),
+      v.literal('committed'),
+      v.literal('released'),
+      v.literal('expired')
+    ),
+    createdAt: v.number(),
+    expiresAt: v.number(),
+  })
+    .index('by_reservation_id', ['reservationId'])
+    .index('by_status_expires', ['status', 'expiresAt'])
+    .index('by_user_status', ['userId', 'status']),
+
+  // 67. aiUsageEvents (Fine-grained AI usage & cost telemetry)
+  aiUsageEvents: defineTable({
+    userId: v.id('users'),
+    tier: aiQuotaTierValidator,
+    feature: aiFeatureValidator,
+    provider: v.union(v.literal('gemini'), v.literal('groq')),
+    model: v.string(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    estimatedCostMicroUsd: v.number(),
+    status: v.union(v.literal('ok'), v.literal('aborted'), v.literal('error')),
+    durationMs: v.number(),
+    createdAt: v.number(),
+  })
+    .index('by_user_created', ['userId', 'createdAt'])
+    .index('by_created', ['createdAt']),
+
+  // 68. aiRateLimitBuckets (Distributed atomic per-user per-feature 60s rate limit buckets)
+  aiRateLimitBuckets: defineTable({
+    bucketKey: v.string(),
+    windowStart: v.number(),
+    count: v.number(),
+    updatedAt: v.number(),
+  }).index('by_bucket_key', ['bucketKey']),
 });

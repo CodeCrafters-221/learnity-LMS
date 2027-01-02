@@ -41,9 +41,8 @@ export function setSessionCookie(
 
   res.cookies.set(SESSION_COOKIE_NAME, signed, {
     httpOnly: true,
-    sameSite: isHttps ? 'none' : 'lax',
+    sameSite: 'lax',
     secure: isHttps,
-    partitioned: isHttps ? true : undefined,
     path: '/',
     maxAge: 60 * 60 * 24 * 7,
   });
@@ -707,14 +706,9 @@ export function serializeClientState(store: ServerStore, user: User | null) {
   };
 }
 
-const ALLOWLISTED_SUPER_ADMIN_EMAILS = new Set<string>([
-  'code.crafters221@gmail.com',
-]);
-
 function isAllowlistedSuperAdmin(email: string, emailVerified?: boolean): boolean {
   if (!emailVerified) return false;
   const normalized = email.trim().toLowerCase();
-  if (ALLOWLISTED_SUPER_ADMIN_EMAILS.has(normalized)) return true;
   const envList = process.env.SUPER_ADMIN_EMAILS?.trim();
   if (!envList) return false;
   return envList

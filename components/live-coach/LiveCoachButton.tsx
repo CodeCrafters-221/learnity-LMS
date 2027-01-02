@@ -1,8 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   Clock,
+  Crown,
   Globe,
   Headphones,
   Loader2,
@@ -11,6 +13,13 @@ import {
   Zap,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useConvexAuth, useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
+import {
+  parseAiQuotaErrorResponse,
+  type MyAiQuotaStatus,
+} from '@/lib/client/ai-quota-ui';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -55,6 +64,22 @@ export function LiveCoachButton({
   const [activeSession, setActiveSession] = useState<LiveSessionGranted | null>(null);
   const [queuedState, setQueuedState] = useState<LiveSessionQueued | null>(null);
   const [dailyQuota, setDailyQuota] = useState<LiveDailyQuotaSummary | null>(null);
+  const [retryCountdownSec, setRetryCountdownSec] = useState<number>(0);
+
+  const convexAuth = isConvexAuthConfigured();
+  const { isAuthenticated: isConvexAuthenticated } = useConvexAuth();
+  const liveAiQuota = useQuery(
+    api.aiQuotas.getMyQuotaStatus,
+    convexAuth && isConvexAuthenticated ? {} : 'skip'
+  ) as MyAiQuotaStatus | null | undefined;
+
+  useEffect(() => {
+    if (retryCountdownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setRetryCountdownSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [retryCountdownSec]);
 
   const queuedIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -100,11 +125,21 @@ export function LiveCoachButton({
 
   const isCompact = variant === 'compact';
   const languageSupportsDuplex = isDuplexLanguageSupported(language);
-  const quotaLimitMin = Math.round(
-    (dailyQuota?.limitSec ?? DEFAULT_LIVE_DAILY_QUOTA_SEC) / 60
-  );
-  const quotaRemainingSec = dailyQuota?.remainingSec ?? DEFAULT_LIVE_DAILY_QUOTA_SEC;
-  const isQuotaExhausted = dailyQuota !== null && dailyQuota.remainingSec <= 0;
+  const effectiveLimitSec =
+    liveAiQuota?.liveAudioLimitSec ??
+    dailyQuota?.limitSec ??
+    DEFAULT_LIVE_DAILY_QUOTA_SEC;
+  const effectiveRemainingSec =
+    liveAiQuota !== undefined && liveAiQuota !== null
+      ? liveAiQuota.liveAudioRemainingSec
+      : (dailyQuota?.remainingSec ?? DEFAULT_LIVE_DAILY_QUOTA_SEC);
+  const quotaLimitMin = Math.round(effectiveLimitSec / 60);
+  const quotaRemainingSec = effectiveRemainingSec;
+  const isAiPaused = Boolean(liveAiQuota?.aiPaused || liveAiQuota?.aiKillSwitch);
+  const isFreeTier = liveAiQuota?.tier === 'free';
+  const isQuotaExhausted =
+    (liveAiQuota !== undefined && liveAiQuota !== null && liveAiQuota.liveAudioRemainingSec <= 0) ||
+    (dailyQuota !== null && dailyQuota.remainingSec <= 0);
 
   const formatMinutesSec = (sec: number) => {
     const clamped = Math.max(0, Math.floor(sec));
@@ -246,7 +281,15 @@ export function LiveCoachButton({
       }
 
       if (!res.ok || !data) {
-        toast.error(data?.error ?? 'Impossible de démarrer le coach vocal Live.');
+        const parsed = parseAiQuotaErrorResponse(
+          res,
+          data as unknown as Record<string, unknown> | null,
+          'Impossible de démarrer le coach vocal Live.'
+        );
+        if (parsed.kind === 'rate_limit' && parsed.retryAfterSeconds) {
+          setRetryCountdownSec(parsed.retryAfterSeconds);
+        }
+        toast.error(parsed.message);
         return;
       }
 
@@ -441,7 +484,7 @@ export function LiveCoachButton({
           <Button
             type="button"
             size="sm"
-            disabled={requesting || isQuotaExhausted}
+            disabled={requesting || isQuotaExhausted || isAiPaused || retryCountdownSec > 0}
             onClick={() => void requestSession()}
             className={
               isCompact
@@ -453,6 +496,13 @@ export function LiveCoachButton({
               <>
                 <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
                 Vérification d’un slot…
+              </>
+            ) : isAiPaused ? (
+              <>Coach Live temporairement en pause</>
+            ) : retryCountdownSec > 0 ? (
+              <>
+                <Clock className="w-3.5 h-3.5 mr-1.5" />
+                Réessaye dans {retryCountdownSec} s
               </>
             ) : isQuotaExhausted ? (
               <>Quota Live épuisé ({quotaLimitMin} min/jour)</>
@@ -466,9 +516,20 @@ export function LiveCoachButton({
             )}
           </Button>
           {isQuotaExhausted && (
-            <p className="text-[11px] text-muted-foreground">
-              Limite de {quotaLimitMin} min/jour atteinte. Revenez demain ou continuez avec le Tuteur IA texte.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+              <span>
+                Limite de {quotaLimitMin} min/jour atteinte. Revenez demain ou continuez avec le Tuteur IA texte.
+              </span>
+              {isFreeTier && (
+                <Link
+                  href="/abonnement"
+                  className="inline-flex items-center gap-1 font-bold text-[#FF5218] hover:underline"
+                >
+                  <Crown className="w-3 h-3" />
+                  Passer à Premium
+                </Link>
+              )}
+            </div>
           )}
         </div>
       )}

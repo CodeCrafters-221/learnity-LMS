@@ -249,15 +249,27 @@ export const listAllForAdmin = query({
   args: {
     status: v.optional(paymentStatusValidator),
     provider: v.optional(paymentProviderValidator),
+    limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     await requirePermission(ctx, 'payment:read_all');
-    const rows = args.status
-      ? await ctx.db
-          .query('payments')
-          .withIndex('by_status', (q) => q.eq('status', args.status!))
-          .collect()
-      : await ctx.db.query('payments').collect();
+    const max = Math.min(Math.max(Math.floor(args.limit ?? 500), 1), 1000);
+    const rows =
+      args.provider && args.status
+        ? await ctx.db
+            .query('payments')
+            .withIndex('by_provider_status', (q) =>
+              q.eq('provider', args.provider!).eq('status', args.status!)
+            )
+            .order('desc')
+            .take(max)
+        : args.status
+          ? await ctx.db
+              .query('payments')
+              .withIndex('by_status', (q) => q.eq('status', args.status!))
+              .order('desc')
+              .take(max)
+          : await ctx.db.query('payments').order('desc').take(max);
 
     return rows
       .filter((p) => (args.provider ? p.provider === args.provider : true))

@@ -14,7 +14,6 @@ import { isUnchkEmail } from '../lib/core/unchk-access';
 import { throwAppError } from './lib/errors';
 import { cascadeDeleteUserAccount } from './lib/accountDeletion';
 
-const SUPER_ADMIN_EMAILS = new Set<string>(['code.crafters221@gmail.com']);
 const MAX_NAME_LEN = 80;
 const MAX_GOAL_LEN = 160;
 const MAX_TECH_LEN = 40;
@@ -45,7 +44,6 @@ function isAllowlistedSuperAdminEmail(email: string, emailVerified: boolean): bo
   if (!emailVerified) return false;
   const normalized = email.trim().toLowerCase();
   if (!normalized) return false;
-  if (SUPER_ADMIN_EMAILS.has(normalized)) return true;
   const envList = process.env.SUPER_ADMIN_EMAILS?.trim();
   if (!envList) return false;
   return envList
@@ -540,14 +538,6 @@ export const bootstrapSuperAdmin = mutation({
       .trim()
       .slice(0, MAX_NAME_LEN);
 
-    const superAdmins = await ctx.db
-      .query('users')
-      .withIndex('by_role', (q) => q.eq('roleName', 'SuperAdmin'))
-      .collect();
-    const realSuperAdminExists = superAdmins.some(
-      (u) => u.isActive && u.authUserId !== 'seed_superadmin_learnity'
-    );
-
     const existing = await ctx.db
       .query('users')
       .withIndex('by_auth_user_id', (q) => q.eq('authUserId', authUserId))
@@ -559,16 +549,20 @@ export const bootstrapSuperAdmin = mutation({
 
     const envPasscode = process.env.ADMIN_ACCESS_PASSCODE?.trim();
     const providedPasscode = args.passcode?.trim();
-    const passcodeValid = Boolean(
-      envPasscode &&
-        providedPasscode &&
-        timingSafeEqualStrings(providedPasscode, envPasscode)
-    );
-
-    if (realSuperAdminExists && !passcodeValid) {
+    if (!envPasscode) {
       throwAppError(
         'FORBIDDEN',
-        'Un compte SuperAdmin existe déjà. Connecte-toi avec ce compte ou fournis le code d’accès administrateur.'
+        'ADMIN_ACCESS_PASSCODE non configuré côté serveur. Promotion SuperAdmin désactivée.'
+      );
+    }
+    const passcodeValid = Boolean(
+      providedPasscode && timingSafeEqualStrings(providedPasscode, envPasscode)
+    );
+
+    if (!passcodeValid) {
+      throwAppError(
+        'FORBIDDEN',
+        'Code d’accès administrateur requis ou invalide.'
       );
     }
 

@@ -144,21 +144,30 @@ export const recordXpTransactionInternal = internalMutation({
     const now = Date.now();
     const startOfDayMs = new Date().setHours(0, 0, 0, 0);
 
-    // Anti-fraud: check uniqueness per (userId, reason, targetId)
-    const existingTx = await ctx.db
+    // Anti-fraud: check uniqueness per (userId, reason, targetId) in O(1) via compound index
+    const alreadyAwarded = await ctx.db
       .query('xpTransactions')
-      .withIndex('by_user_reason', (q) =>
-        q.eq('userId', args.userId).eq('reason', args.reason)
+      .withIndex('by_user_reason_target', (q) =>
+        q
+          .eq('userId', args.userId)
+          .eq('reason', args.reason)
+          .eq('targetId', args.targetId)
       )
-      .collect();
-
-    const alreadyAwarded = existingTx.some((tx) => tx.targetId === args.targetId);
+      .first();
     if (alreadyAwarded) {
       return { awarded: false, reason: 'XP déjà attribué pour cette action.' };
     }
 
-    // Anti-fraud: daily cap check
-    const todayTxs = existingTx.filter((tx) => tx.createdAt >= startOfDayMs);
+    // Anti-fraud: daily cap check bounded to today's transactions for this reason
+    const todayTxs = await ctx.db
+      .query('xpTransactions')
+      .withIndex('by_user_reason_created', (q) =>
+        q
+          .eq('userId', args.userId)
+          .eq('reason', args.reason)
+          .gte('createdAt', startOfDayMs)
+      )
+      .collect();
     const todayTotalForReason = todayTxs.reduce((sum, tx) => sum + tx.amount, 0);
     const dailyCap = XP_DAILY_CAPS[args.reason] ?? 500;
 

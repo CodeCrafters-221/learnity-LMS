@@ -64,9 +64,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function CourseDetailPage({ params }: PageProps) {
   const { slug } = await params;
-  const [seoCourse, course] = await Promise.all([
+  const [seoCourse, course, store] = await Promise.all([
     getCourseSeoData(slug),
     getCourseDetailPageData(slug),
+    loadStoreAsync(),
   ]);
 
   if (!course) {
@@ -86,7 +87,6 @@ export default async function CourseDetailPage({ params }: PageProps) {
       quizId: l.quizId,
     }))
   );
-  const store = await loadStoreAsync();
   const premiumMonthlyPlan = getPremiumMonthlyPlan(store.plans);
   const hasFullAccess = !isCourseUnavailable && course.hasFullAccess;
   const accessEyebrow =

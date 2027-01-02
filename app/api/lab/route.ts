@@ -253,8 +253,10 @@ export async function POST(req: NextRequest) {
       existing.files = files;
       existing.publishedToPortfolio = publishToPortfolio;
       existing.updatedAt = nowIso;
-      if (publishToPortfolio && !existing.publishedAt) {
-        existing.publishedAt = nowIso;
+      if (publishToPortfolio) {
+        if (!existing.publishedAt) existing.publishedAt = nowIso;
+      } else {
+        existing.publishedAt = undefined;
       }
     } else {
       const created: ProjectSubmission = {
@@ -314,6 +316,27 @@ export async function POST(req: NextRequest) {
           .slice(0, 16)
       : (current?.customSkills ?? user.technologies);
 
+    const rawPublicSlug =
+      typeof body.publicSlug === 'string'
+        ? body.publicSlug
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/-+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 48)
+            .replace(/-+$/g, '')
+        : undefined;
+    const isPublic =
+      typeof body.isPublic === 'boolean'
+        ? body.isPublic
+        : (current?.isPublic ?? false);
+    const nextPublicSlug =
+      rawPublicSlug !== undefined
+        ? rawPublicSlug || undefined
+        : current?.publicSlug;
+
     const updated: StudentPortfolioProfile = {
       userId: user.id,
       headline:
@@ -333,6 +356,9 @@ export async function POST(req: NextRequest) {
       websiteUrl: sanitizeSafeHttpUrl(body.websiteUrl),
       availableForWork: Boolean(body.availableForWork),
       customSkills,
+      publicSlug: nextPublicSlug,
+      isPublic,
+      viewCount: current?.viewCount ?? 0,
       updatedAt: new Date().toISOString(),
     };
 
@@ -347,6 +373,9 @@ export async function POST(req: NextRequest) {
         websiteUrl: updated.websiteUrl || undefined,
         availableForWork: updated.availableForWork,
         customSkills: updated.customSkills,
+        publicSlug:
+          typeof body.publicSlug === 'string' ? body.publicSlug : undefined,
+        isPublic: typeof body.isPublic === 'boolean' ? body.isPublic : undefined,
       }),
       saveStoreAsync(store),
     ]);

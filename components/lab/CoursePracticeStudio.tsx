@@ -39,6 +39,7 @@ import { useAppState } from '@/components/providers/AppProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useCourseWorkspace } from '@/hooks/use-course-workspace';
+import { parseAiQuotaErrorResponse } from '@/lib/client/ai-quota-ui';
 import type { AiCodeAction } from '@/lib/core/ai-types';
 import { normalizeExternalSandboxUrl } from '@/lib/core/codesandbox-embed';
 import { openWorkspaceInCodeSandbox } from '@/lib/core/codesandbox-export';
@@ -372,7 +373,25 @@ export function CoursePracticeStudio({
         });
         const data = await res.json().catch(() => null);
         if (!res.ok) {
-          toast.error(data?.error ?? 'Assistant Code IA indisponible.');
+          const parsed = parseAiQuotaErrorResponse(
+            res,
+            data as Record<string, unknown> | null,
+            'Assistant Code IA indisponible.'
+          );
+          if (parsed.kind === 'rate_limit' && parsed.retryAfterSeconds) {
+            toast.error(`${parsed.message} (réessaye dans ${parsed.retryAfterSeconds} s)`);
+          } else if (parsed.kind === 'quota_exceeded' && parsed.upgradeAvailable) {
+            toast.error(parsed.message, {
+              action: {
+                label: 'Passer à Premium',
+                onClick: () => {
+                  window.location.href = '/abonnement';
+                },
+              },
+            });
+          } else {
+            toast.error(parsed.message);
+          }
           return;
         }
         if (data.state) setStateDirect(data.state);

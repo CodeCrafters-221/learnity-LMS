@@ -28,12 +28,11 @@ export interface DetectedAudioFormat {
 export function detectAudioFormat(
   buffer: Buffer,
   originalName: string,
-  mimeType: string
+  _mimeType: string
 ): DetectedAudioFormat | null {
   if (buffer.length < 12) return null;
 
   const lowerExt = path.extname(originalName).toLowerCase();
-  const lowerMime = mimeType.toLowerCase().split(';')[0].trim();
 
   // WebM / Matroska: 1A 45 DF A3
   if (
@@ -72,11 +71,7 @@ export function detectAudioFormat(
     return { ext: '.mp3', contentType: 'audio/mpeg' };
   }
 
-  // Fallback check if caller declared valid audio MIME + ext
-  if (lowerExt in EXT_TO_CONTENT_TYPE && lowerMime.startsWith('audio/')) {
-    return { ext: lowerExt, contentType: EXT_TO_CONTENT_TYPE[lowerExt] };
-  }
-
+  // Strictly require valid audio magic bytes (never trust client-supplied MIME/extension alone).
   return null;
 }
 

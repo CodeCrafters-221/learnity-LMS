@@ -30,6 +30,7 @@ export type QuotaExceededError = {
   code: 'LIVE_DAILY_QUOTA_EXCEEDED';
   reason: string;
   dailyQuota: LiveDailyQuotaSummary;
+  upgradeAvailable?: boolean;
 };
 
 function getConfiguredGeminiApiKey(): string | null {
@@ -334,9 +335,7 @@ export async function getLiveDailyQuota(userId: string): Promise<LiveDailyQuotaS
     const convexServer = getConvexAuthNextServer();
     if (convexServer) {
       try {
-        const res = await convexServer.fetchAuthQuery(api.liveScheduler.getMyDailyQuota, {
-          dailyQuotaSec: cfg.dailyQuotaSec,
-        });
+        const res = await convexServer.fetchAuthQuery(api.liveScheduler.getMyDailyQuota, {});
         if (res) return res;
       } catch {
         // fall through to in-memory
@@ -366,8 +365,6 @@ export async function buildLive1GrantedResponse(params: {
           api.liveScheduler.startLive1Session,
           {
             language: params.language,
-            maxDurationSec: cfg.maxDurationSec,
-            dailyQuotaSec: cfg.dailyQuotaSec,
           }
         );
         if (!res.ok) {
@@ -376,6 +373,7 @@ export async function buildLive1GrantedResponse(params: {
             code: 'LIVE_DAILY_QUOTA_EXCEEDED',
             reason: res.reason,
             dailyQuota: res.dailyQuota,
+            upgradeAvailable: res.tier === 'free',
           };
         }
         sessionId = res.session.sessionId;
@@ -515,9 +513,6 @@ export async function acquireDuplexSlotOrQueue(params: {
           api.liveScheduler.requestDuplexSlot,
           {
             language: params.language,
-            maxConcurrentSessions: cfg.maxConcurrentSessions,
-            maxDurationSec: cfg.maxDurationSec,
-            dailyQuotaSec: cfg.dailyQuotaSec,
           }
         );
 
@@ -527,6 +522,7 @@ export async function acquireDuplexSlotOrQueue(params: {
             code: 'LIVE_DAILY_QUOTA_EXCEEDED',
             reason: result.reason,
             dailyQuota: result.dailyQuota,
+            upgradeAvailable: result.tier === 'free',
           };
         }
 
@@ -593,9 +589,6 @@ export async function pollDuplexQueueStatus(params: {
           api.liveScheduler.pollQueueStatus,
           {
             queueId: params.queueId,
-            maxConcurrentSessions: cfg.maxConcurrentSessions,
-            maxDurationSec: cfg.maxDurationSec,
-            dailyQuotaSec: cfg.dailyQuotaSec,
           }
         );
 
@@ -662,7 +655,6 @@ export async function sendDuplexHeartbeat(params: {
             api.liveScheduler.heartbeatLive1Session,
             {
               sessionId: params.sessionId,
-              dailyQuotaSec: cfg.dailyQuotaSec,
             }
           );
           if (result.ok) {
@@ -726,9 +718,6 @@ export async function sendDuplexHeartbeat(params: {
           api.liveScheduler.heartbeatLease,
           {
             sessionId: params.sessionId,
-            maxConcurrentSessions: cfg.maxConcurrentSessions,
-            maxDurationSec: cfg.maxDurationSec,
-            dailyQuotaSec: cfg.dailyQuotaSec,
           }
         );
 
@@ -801,9 +790,6 @@ export async function releaseLiveSlot(params: {
           {
             sessionId: params.sessionId,
             queueId: params.queueId,
-            maxConcurrentSessions: cfg.maxConcurrentSessions,
-            maxDurationSec: cfg.maxDurationSec,
-            dailyQuotaSec: cfg.dailyQuotaSec,
           }
         );
         return { released: result.released, dailyQuota: result.dailyQuota };

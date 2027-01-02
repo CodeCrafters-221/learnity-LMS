@@ -1,4 +1,5 @@
 import { v } from 'convex/values';
+import type { Id } from './_generated/dataModel';
 import {
   internalMutation,
   mutation,
@@ -8,12 +9,56 @@ import {
 } from './_generated/server';
 import { getOptionalAuthUser, isAdminRole, requireAuthUser } from './lib/rbac';
 import { throwAppError } from './lib/errors';
+import { loadEffectiveAiQuotaConfig, resolveUserQuotaTier } from './aiQuotas';
 
 const HEARTBEAT_GRACE_MS = 75_000;
 const QUEUE_ENTRY_TTL_MS = 45_000;
 const DEFAULT_MAX_CONCURRENT = 1;
-const DEFAULT_DAILY_QUOTA_SEC = 540; // 9 minutes per day
+const DEFAULT_DAILY_QUOTA_SEC = 540; // 9 minutes per day fallback
 const DEFAULT_MAX_DURATION_SEC = 540;
+
+async function readLiveServerConfig(ctx: QueryCtx | MutationCtx) {
+  const row = await ctx.db
+    .query('liveConfig')
+    .withIndex('by_key', (q) => q.eq('key', 'default'))
+    .unique();
+  const maxConcurrent = clampConcurrent(row?.maxConcurrentSessions);
+  const baseDailyQuotaSec = clampDailyQuotaSec(row?.dailyQuotaSec);
+  const baseMaxDurationSec = clampDurationSec(row?.maxDurationSec, baseDailyQuotaSec);
+  return {
+    duplexEnabled: row?.duplexEnabled ?? true,
+    maxConcurrent,
+    baseDailyQuotaSec,
+    baseMaxDurationSec,
+  };
+}
+
+async function resolveUserLivePolicy(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<'users'>,
+  roleName: string,
+  now: number
+) {
+  const [liveCfg, aiCfg, tier] = await Promise.all([
+    readLiveServerConfig(ctx),
+    loadEffectiveAiQuotaConfig(ctx),
+    resolveUserQuotaTier(ctx, userId, roleName, now),
+  ]);
+  const tierAudioSec = aiCfg.tiers[tier].liveAudioSecPerDay;
+  const dailyQuotaSec = Math.max(0, Math.min(86400, Math.floor(tierAudioSec)));
+  const maxDurationSec =
+    dailyQuotaSec > 0
+      ? Math.max(1, Math.min(liveCfg.baseMaxDurationSec, dailyQuotaSec))
+      : 0;
+  return {
+    tier,
+    aiKillSwitch: aiCfg.aiKillSwitch,
+    duplexEnabled: liveCfg.duplexEnabled,
+    maxConcurrent: liveCfg.maxConcurrent,
+    dailyQuotaSec,
+    maxDurationSec,
+  };
+}
 
 function clampConcurrent(value: number | undefined): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_MAX_CONCURRENT;
@@ -99,25 +144,85 @@ async function addDailyUsage(
   };
 }
 
+async function resolvePolicyForRawUserId(
+  ctx: QueryCtx | MutationCtx,
+  rawUserId: string,
+  now: number,
+  liveCfg: Awaited<ReturnType<typeof readLiveServerConfig>>,
+  aiCfg: Awaited<ReturnType<typeof loadEffectiveAiQuotaConfig>>
+): Promise<{ dailyQuotaSec: number; maxDurationSec: number }> {
+  let tierAudioSec = aiCfg.tiers.free.liveAudioSecPerDay;
+  try {
+    const user = await ctx.db.get('users', rawUserId as Id<'users'>);
+    if (user && user.isActive) {
+      const tier = await resolveUserQuotaTier(ctx, user._id, user.roleName, now);
+      tierAudioSec = aiCfg.tiers[tier].liveAudioSecPerDay;
+    }
+  } catch {
+    // Non-Convex legacy ID or deleted user: fail safe to free tier limit
+  }
+  const dailyQuotaSec = Math.max(0, Math.min(86400, Math.floor(tierAudioSec)));
+  const maxDurationSec =
+    dailyQuotaSec > 0
+      ? Math.max(1, Math.min(liveCfg.baseMaxDurationSec, dailyQuotaSec))
+      : 0;
+  return { dailyQuotaSec, maxDurationSec };
+}
+
 async function cleanupAndPromoteInternal(
   ctx: MutationCtx,
   now: number,
-  maxConcurrent: number,
-  maxDurationSec: number,
-  dailyQuotaSec: number
+  options: { includeQueue?: boolean } = {}
 ) {
-  const allLeases = await ctx.db.query('liveDuplexLeases').collect();
+  const includeQueue = options.includeQueue ?? true;
+  const [liveCfg, aiCfg] = await Promise.all([
+    readLiveServerConfig(ctx),
+    loadEffectiveAiQuotaConfig(ctx),
+  ]);
+  const maxConcurrent = liveCfg.maxConcurrent;
+  const policyCache = new Map<string, { dailyQuotaSec: number; maxDurationSec: number }>();
+  const getPolicyForUser = async (uid: string) => {
+    const cached = policyCache.get(uid);
+    if (cached) return cached;
+    const resolved = await resolvePolicyForRawUserId(ctx, uid, now, liveCfg, aiCfg);
+    policyCache.set(uid, resolved);
+    return resolved;
+  };
+
+  // Use by_lease_expires index so expired leases are cleaned in bounded batches without full-table OCC scans.
+  const expiredLeases = await ctx.db
+    .query('liveDuplexLeases')
+    .withIndex('by_lease_expires', (q) => q.lte('leaseExpiresAt', now))
+    .take(200);
+
+  for (const lease of expiredLeases) {
+    const lastAccounted = lease.lastAccountedAt ?? lease.startedAt;
+    const effectiveEnd = Math.min(now, lease.sessionExpiresAt, lease.leaseExpiresAt);
+    const deltaSec = Math.ceil(Math.max(0, effectiveEnd - lastAccounted) / 1000);
+    if (deltaSec > 0) {
+      const userPolicy = await getPolicyForUser(lease.userId);
+      await addDailyUsage(ctx, lease.userId, deltaSec, effectiveEnd, userPolicy.dailyQuotaSec);
+    }
+    await ctx.db.delete('liveDuplexLeases', lease._id);
+  }
+
+  // Read only currently-active leases via index (bounded to maxConcurrent + buffer; leaseExpiresAt <= sessionExpiresAt invariant).
+  const candidateActiveLeases = await ctx.db
+    .query('liveDuplexLeases')
+    .withIndex('by_lease_expires', (q) => q.gt('leaseExpiresAt', now))
+    .take(maxConcurrent + 10);
   const activeLeases = [];
 
-  for (const lease of allLeases) {
-    if (now >= lease.sessionExpiresAt || now >= lease.leaseExpiresAt) {
+  for (const lease of candidateActiveLeases) {
+    if (now >= lease.sessionExpiresAt) {
       const lastAccounted = lease.lastAccountedAt ?? lease.startedAt;
       const effectiveEnd = Math.min(now, lease.sessionExpiresAt, lease.leaseExpiresAt);
       const deltaSec = Math.ceil(Math.max(0, effectiveEnd - lastAccounted) / 1000);
       if (deltaSec > 0) {
-        await addDailyUsage(ctx, lease.userId, deltaSec, effectiveEnd, dailyQuotaSec);
+        const userPolicy = await getPolicyForUser(lease.userId);
+        await addDailyUsage(ctx, lease.userId, deltaSec, effectiveEnd, userPolicy.dailyQuotaSec);
       }
-      await ctx.db.delete(lease._id);
+      await ctx.db.delete('liveDuplexLeases', lease._id);
     } else {
       activeLeases.push(lease);
     }
@@ -132,43 +237,66 @@ async function cleanupAndPromoteInternal(
     const effectiveEnd = Math.min(now, s.sessionExpiresAt);
     const deltaSec = Math.ceil(Math.max(0, effectiveEnd - s.lastAccountedAt) / 1000);
     if (deltaSec > 0) {
-      await addDailyUsage(ctx, s.userId, deltaSec, effectiveEnd, dailyQuotaSec);
+      const userPolicy = await getPolicyForUser(s.userId);
+      await addDailyUsage(ctx, s.userId, deltaSec, effectiveEnd, userPolicy.dailyQuotaSec);
     }
-    await ctx.db.delete(s._id);
+    await ctx.db.delete('liveStandardSessions', s._id);
   }
 
-  const allQueue = await ctx.db
+  // Clean expired queue entries via by_expires_at index so active queued pollers stay out of the OCC read-set.
+  const expiredQueue = await ctx.db
     .query('liveDuplexQueue')
-    .withIndex('by_enqueued_at')
-    .order('asc')
-    .collect();
-  const activeQueue = [];
-
-  for (const entry of allQueue) {
-    if (now >= entry.expiresAt) {
-      await ctx.db.delete(entry._id);
-    } else {
-      activeQueue.push(entry);
-    }
+    .withIndex('by_expires_at', (q) => q.lte('expiresAt', now))
+    .take(200);
+  for (const entry of expiredQueue) {
+    await ctx.db.delete('liveDuplexQueue', entry._id);
   }
+
+  const canPromote =
+    !aiCfg.aiKillSwitch && liveCfg.duplexEnabled && activeLeases.length < maxConcurrent;
+
+  const activeQueue =
+    includeQueue || canPromote
+      ? (
+          await ctx.db
+            .query('liveDuplexQueue')
+            .withIndex('by_enqueued_at')
+            .order('asc')
+            .take(200)
+        ).filter((entry) => now < entry.expiresAt)
+      : [];
 
   const activeUserIds = new Set(activeLeases.map((l) => l.userId));
 
-  while (activeLeases.length < maxConcurrent && activeQueue.length > 0) {
+  // Do not promote queued users when global AI kill-switch is active or Duplex is disabled
+  while (
+    !aiCfg.aiKillSwitch &&
+    liveCfg.duplexEnabled &&
+    activeLeases.length < maxConcurrent &&
+    activeQueue.length > 0
+  ) {
     const next = activeQueue.shift();
     if (!next) break;
-    await ctx.db.delete(next._id);
+    await ctx.db.delete('liveDuplexQueue', next._id);
 
     if (activeUserIds.has(next.userId)) {
       continue;
     }
 
-    const quota = await readDailyQuota(ctx, next.userId, now, dailyQuotaSec);
+    const userPolicy = await getPolicyForUser(next.userId);
+    if (userPolicy.dailyQuotaSec <= 0 || userPolicy.maxDurationSec <= 0) {
+      continue;
+    }
+
+    const quota = await readDailyQuota(ctx, next.userId, now, userPolicy.dailyQuotaSec);
     if (quota.remainingSec <= 0) {
       continue;
     }
 
-    const effectiveDurationSec = Math.max(1, Math.min(maxDurationSec, quota.remainingSec));
+    const effectiveDurationSec = Math.max(
+      1,
+      Math.min(userPolicy.maxDurationSec, quota.remainingSec)
+    );
     const sessionExpiresAt = now + effectiveDurationSec * 1000;
     const leaseExpiresAt = Math.min(sessionExpiresAt, now + QUEUE_ENTRY_TTL_MS);
     const leaseData = {
@@ -206,43 +334,62 @@ function computeEstimatedWaitSec(
 }
 
 export const getMyDailyQuota = query({
-  args: {
-    dailyQuotaSec: v.optional(v.number()),
-  },
-  handler: async (ctx, args) => {
+  args: {},
+  handler: async (ctx) => {
     const auth = await getOptionalAuthUser(ctx);
     if (!auth) return null;
-    const userId = String(auth.appUser._id);
-    const dailyQuotaSec = clampDailyQuotaSec(args.dailyQuotaSec);
-    return readDailyQuota(ctx, userId, Date.now(), dailyQuotaSec);
+    const now = Date.now();
+    const policy = await resolveUserLivePolicy(ctx, auth.appUser._id, auth.role, now);
+    return readDailyQuota(ctx, String(auth.appUser._id), now, policy.dailyQuotaSec);
   },
 });
 
 export const startLive1Session = mutation({
   args: {
     language: v.string(),
-    maxDurationSec: v.optional(v.number()),
-    dailyQuotaSec: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
     const userId = String(auth.appUser._id);
     const now = Date.now();
-    const dailyQuotaSec = clampDailyQuotaSec(args.dailyQuotaSec);
-    const maxDurationSec = clampDurationSec(args.maxDurationSec, dailyQuotaSec);
+    const policy = await resolveUserLivePolicy(ctx, auth.appUser._id, auth.role, now);
 
-    // Do NOT run global cleanupAndPromoteInternal here: Live-1 sessions are independent
-    // of Duplex leases/queue; expired sessions are evicted by the 2-min cron.
-    const quota = await readDailyQuota(ctx, userId, now, dailyQuotaSec);
-    if (quota.remainingSec <= 0) {
+    if (policy.aiKillSwitch) {
+      const quota = await readDailyQuota(ctx, userId, now, policy.dailyQuotaSec);
       return {
         ok: false as const,
+        tier: policy.tier,
+        reason: "Les services IA Live sont temporairement mis en pause par l'administration.",
+        dailyQuota: quota,
+      };
+    }
+
+    // Enforce single active Live-1 session per user: account & evict any previous active session
+    // so parallel requests cannot mint multiple simultaneous ephemeral tokens.
+    const existingSessions = await ctx.db
+      .query('liveStandardSessions')
+      .withIndex('by_user_id', (q) => q.eq('userId', userId))
+      .collect();
+    for (const prev of existingSessions) {
+      const effectiveEnd = Math.min(now, prev.sessionExpiresAt);
+      const deltaSec = Math.ceil(Math.max(0, effectiveEnd - prev.lastAccountedAt) / 1000);
+      if (deltaSec > 0) {
+        await addDailyUsage(ctx, userId, deltaSec, effectiveEnd, policy.dailyQuotaSec);
+      }
+      await ctx.db.delete('liveStandardSessions', prev._id);
+    }
+
+    const quota = await readDailyQuota(ctx, userId, now, policy.dailyQuotaSec);
+    if (quota.remainingSec <= 0 || policy.maxDurationSec <= 0) {
+      return {
+        ok: false as const,
+        tier: policy.tier,
         reason: `Quota vocal Live atteint (${Math.round(quota.limitSec / 60)} min / jour). Revenez demain ou continuez avec le Tuteur IA texte.`,
         dailyQuota: quota,
       };
     }
 
-    const effectiveDurationSec = Math.max(1, Math.min(maxDurationSec, quota.remainingSec));
+    const effectiveDurationSec = Math.max(1, Math.min(policy.maxDurationSec, quota.remainingSec));
     const session = {
       sessionId: makeOpaqueId('live1', now),
       userId,
@@ -265,13 +412,13 @@ export const startLive1Session = mutation({
 export const heartbeatLive1Session = mutation({
   args: {
     sessionId: v.string(),
-    dailyQuotaSec: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
     const userId = String(auth.appUser._id);
     const now = Date.now();
-    const dailyQuotaSec = clampDailyQuotaSec(args.dailyQuotaSec);
+    const policy = await resolveUserLivePolicy(ctx, auth.appUser._id, auth.role, now);
+    const dailyQuotaSec = policy.dailyQuotaSec;
 
     const session = await ctx.db
       .query('liveStandardSessions')
@@ -324,30 +471,33 @@ export const heartbeatLive1Session = mutation({
 export const requestDuplexSlot = mutation({
   args: {
     language: v.string(),
-    maxConcurrentSessions: v.optional(v.number()),
-    maxDurationSec: v.optional(v.number()),
-    dailyQuotaSec: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
     const userId = String(auth.appUser._id);
     const now = Date.now();
-    const maxConcurrent = clampConcurrent(args.maxConcurrentSessions);
-    const dailyQuotaSec = clampDailyQuotaSec(args.dailyQuotaSec);
-    const maxDurationSec = clampDurationSec(args.maxDurationSec, dailyQuotaSec);
+    const policy = await resolveUserLivePolicy(ctx, auth.appUser._id, auth.role, now);
+    const maxConcurrent = policy.maxConcurrent;
+    const dailyQuotaSec = policy.dailyQuotaSec;
+    const maxDurationSec = policy.maxDurationSec;
 
-    const { activeLeases, activeQueue } = await cleanupAndPromoteInternal(
-      ctx,
-      now,
-      maxConcurrent,
-      maxDurationSec,
-      dailyQuotaSec
-    );
-
-    const quota = await readDailyQuota(ctx, userId, now, dailyQuotaSec);
-    if (quota.remainingSec <= 0) {
+    if (policy.aiKillSwitch) {
+      const quota = await readDailyQuota(ctx, userId, now, dailyQuotaSec);
       return {
         status: 'quota_exceeded' as const,
+        tier: policy.tier,
+        reason: "Les services IA Live sont temporairement mis en pause par l'administration.",
+        dailyQuota: quota,
+      };
+    }
+
+    const { activeLeases, activeQueue } = await cleanupAndPromoteInternal(ctx, now);
+
+    const quota = await readDailyQuota(ctx, userId, now, dailyQuotaSec);
+    if (quota.remainingSec <= 0 || maxDurationSec <= 0) {
+      return {
+        status: 'quota_exceeded' as const,
+        tier: policy.tier,
         reason: `Quota vocal Live atteint (${Math.round(quota.limitSec / 60)} min / jour). Revenez demain ou continuez avec le Tuteur IA texte.`,
         dailyQuota: quota,
       };
@@ -360,10 +510,11 @@ export const requestDuplexSlot = mutation({
       const deltaSec = Math.ceil(Math.max(0, now - lastAccounted) / 1000);
       const updatedQuota = await addDailyUsage(ctx, userId, deltaSec, now, dailyQuotaSec);
       if (updatedQuota.remainingSec <= 0) {
-        await ctx.db.delete(existingLease._id);
-        await cleanupAndPromoteInternal(ctx, now, maxConcurrent, maxDurationSec, dailyQuotaSec);
+        await ctx.db.delete('liveDuplexLeases', existingLease._id);
+        await cleanupAndPromoteInternal(ctx, now);
         return {
           status: 'quota_exceeded' as const,
+          tier: policy.tier,
           reason: `Quota vocal Live atteint (${Math.round(updatedQuota.limitSec / 60)} min / jour).`,
           dailyQuota: updatedQuota,
         };
@@ -481,17 +632,15 @@ export const requestDuplexSlot = mutation({
 export const pollQueueStatus = mutation({
   args: {
     queueId: v.optional(v.string()),
-    maxConcurrentSessions: v.optional(v.number()),
-    maxDurationSec: v.optional(v.number()),
-    dailyQuotaSec: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
     const userId = String(auth.appUser._id);
     const now = Date.now();
-    const maxConcurrent = clampConcurrent(args.maxConcurrentSessions);
-    const dailyQuotaSec = clampDailyQuotaSec(args.dailyQuotaSec);
-    const maxDurationSec = clampDurationSec(args.maxDurationSec, dailyQuotaSec);
+    const policy = await resolveUserLivePolicy(ctx, auth.appUser._id, auth.role, now);
+    const maxConcurrent = policy.maxConcurrent;
+    const dailyQuotaSec = policy.dailyQuotaSec;
+    const maxDurationSec = policy.maxDurationSec;
 
     // Targeted per-user index lookups avoid full 3-table OCC read-set conflicts across concurrent pollers.
     // Expired leases/queue entries and promotions are handled by releaseSlot and the 2-min cleanupExpired cron.
@@ -604,17 +753,15 @@ export const pollQueueStatus = mutation({
 export const heartbeatLease = mutation({
   args: {
     sessionId: v.string(),
-    maxConcurrentSessions: v.optional(v.number()),
-    maxDurationSec: v.optional(v.number()),
-    dailyQuotaSec: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
     const userId = String(auth.appUser._id);
     const now = Date.now();
-    const maxConcurrent = clampConcurrent(args.maxConcurrentSessions);
-    const dailyQuotaSec = clampDailyQuotaSec(args.dailyQuotaSec);
-    const maxDurationSec = clampDurationSec(args.maxDurationSec, dailyQuotaSec);
+    const policy = await resolveUserLivePolicy(ctx, auth.appUser._id, auth.role, now);
+    const maxConcurrent = policy.maxConcurrent;
+    const dailyQuotaSec = policy.dailyQuotaSec;
+    const maxDurationSec = policy.maxDurationSec;
 
     // Avoid global cleanupAndPromoteInternal on normal heartbeats; only promote when a lease terminates.
     const lease = await ctx.db
@@ -644,8 +791,8 @@ export const heartbeatLease = mutation({
     const quota = await addDailyUsage(ctx, userId, deltaSec, effectiveEnd, dailyQuotaSec);
 
     if (quota.remainingSec <= 0) {
-      await ctx.db.delete(lease._id);
-      await cleanupAndPromoteInternal(ctx, now, maxConcurrent, maxDurationSec, dailyQuotaSec);
+      await ctx.db.delete('liveDuplexLeases', lease._id);
+      await cleanupAndPromoteInternal(ctx, now);
       return {
         ok: false as const,
         code: 'QUOTA_EXCEEDED' as const,
@@ -654,8 +801,8 @@ export const heartbeatLease = mutation({
     }
 
     if (now >= lease.sessionExpiresAt) {
-      await ctx.db.delete(lease._id);
-      await cleanupAndPromoteInternal(ctx, now, maxConcurrent, maxDurationSec, dailyQuotaSec);
+      await ctx.db.delete('liveDuplexLeases', lease._id);
+      await cleanupAndPromoteInternal(ctx, now);
       return {
         ok: false as const,
         code: 'EXPIRED' as const,
@@ -698,17 +845,15 @@ export const releaseSlot = mutation({
   args: {
     sessionId: v.optional(v.string()),
     queueId: v.optional(v.string()),
-    maxConcurrentSessions: v.optional(v.number()),
-    maxDurationSec: v.optional(v.number()),
-    dailyQuotaSec: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
     const userId = String(auth.appUser._id);
     const now = Date.now();
-    const maxConcurrent = clampConcurrent(args.maxConcurrentSessions);
-    const dailyQuotaSec = clampDailyQuotaSec(args.dailyQuotaSec);
-    const maxDurationSec = clampDurationSec(args.maxDurationSec, dailyQuotaSec);
+    const policy = await resolveUserLivePolicy(ctx, auth.appUser._id, auth.role, now);
+    const maxConcurrent = policy.maxConcurrent;
+    const dailyQuotaSec = policy.dailyQuotaSec;
+    const maxDurationSec = policy.maxDurationSec;
     let released = false;
 
     const releaseAll = !args.sessionId && !args.queueId;
@@ -786,7 +931,7 @@ export const releaseSlot = mutation({
       }
     }
 
-    await cleanupAndPromoteInternal(ctx, now, maxConcurrent, maxDurationSec, dailyQuotaSec);
+    await cleanupAndPromoteInternal(ctx, now);
     const dailyQuota = await readDailyQuota(ctx, userId, now, dailyQuotaSec);
     return { released, dailyQuota };
   },
@@ -814,7 +959,8 @@ export const getMyLiveQueueSnapshot = query({
 
     const myLease = activeLeases.find((l) => l.userId === userId) ?? null;
     const myQueueIdx = activeQueue.findIndex((q) => q.userId === userId);
-    const dailyQuota = await readDailyQuota(ctx, userId, now, DEFAULT_DAILY_QUOTA_SEC);
+    const policy = await resolveUserLivePolicy(ctx, auth.appUser._id, auth.role, now);
+    const dailyQuota = await readDailyQuota(ctx, userId, now, policy.dailyQuotaSec);
 
     return {
       activeCount: activeLeases.length,
@@ -930,24 +1076,6 @@ export const cleanupExpired = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
-    const envMax = Number.parseInt(
-      process.env.DUPLEX_MAX_CONCURRENT_SESSIONS ?? '',
-      10
-    );
-    const envDaily = Number.parseInt(process.env.LIVE_DAILY_QUOTA_SEC ?? '', 10);
-    const envDuration = Number.parseInt(
-      process.env.DUPLEX_MAX_DURATION_SEC ?? '',
-      10
-    );
-    const dailyQuotaSec = clampDailyQuotaSec(
-      Number.isFinite(envDaily) ? envDaily : undefined
-    );
-    await cleanupAndPromoteInternal(
-      ctx,
-      now,
-      clampConcurrent(Number.isFinite(envMax) ? envMax : undefined),
-      clampDurationSec(Number.isFinite(envDuration) ? envDuration : undefined, dailyQuotaSec),
-      dailyQuotaSec
-    );
+    await cleanupAndPromoteInternal(ctx, now, { includeQueue: false });
   },
 });

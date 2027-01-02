@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useMutation, useQuery } from 'convex/react';
+import { useConvexAuth, useMutation, useQuery } from 'convex/react';
+import { ConvexError } from 'convex/values';
 import {
   AlertCircle,
   ChevronLeft,
@@ -25,7 +26,7 @@ import { SidebarAccountMenu } from '@/components/layout/SidebarAccountMenu';
 import { useAppState } from '@/components/providers/AppProvider';
 import { authClient } from '@/lib/auth-client';
 import { isConvexAuthConfigured } from '@/lib/convex/config';
-import { isStaffRole } from '@/lib/core/rbac';
+import { isAdminRole, isStaffRole } from '@/lib/core/rbac';
 import { ADMIN_ACCOUNT_LINKS, ADMIN_NAV_ENTRIES } from '@/lib/navigation/admin-nav';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -52,6 +53,21 @@ function getAdminCollapsedSnapshot() {
   }
 }
 
+function extractAdminAuthErrorMessage(err: unknown): string {
+  if (err instanceof ConvexError) {
+    const data = err.data;
+    if (typeof data === 'string' && data.trim()) return data;
+    if (data && typeof data === 'object' && 'message' in data) {
+      const msg = (data as { message?: unknown }).message;
+      if (typeof msg === 'string' && msg.trim()) return msg;
+    }
+  }
+  if (err instanceof Error && err.message.trim()) {
+    return err.message;
+  }
+  return 'Authentification administrateur impossible.';
+}
+
 export function AdminShell({
   children,
   activeTab,
@@ -71,6 +87,7 @@ export function AdminShell({
     <AdminShellInner
       activeTab={activeTab}
       convexAuth={false}
+      isConvexAuthenticated={false}
       hasRealSuperAdmin={undefined}
       bootstrapSuperAdmin={null}
     >
@@ -86,6 +103,7 @@ function AdminShellConvex({
   children: React.ReactNode;
   activeTab?: string;
 }) {
+  const { isAuthenticated: isConvexAuthenticated } = useConvexAuth();
   const hasRealSuperAdmin = useQuery(api.users.hasRealSuperAdmin, {});
   const bootstrapSuperAdmin = useMutation(api.users.bootstrapSuperAdmin);
 
@@ -93,6 +111,7 @@ function AdminShellConvex({
     <AdminShellInner
       activeTab={activeTab}
       convexAuth={true}
+      isConvexAuthenticated={isConvexAuthenticated}
       hasRealSuperAdmin={hasRealSuperAdmin}
       bootstrapSuperAdmin={bootstrapSuperAdmin}
     >
@@ -105,12 +124,14 @@ function AdminShellInner({
   children,
   activeTab,
   convexAuth,
+  isConvexAuthenticated,
   hasRealSuperAdmin,
   bootstrapSuperAdmin,
 }: {
   children: React.ReactNode;
   activeTab?: string;
   convexAuth: boolean;
+  isConvexAuthenticated: boolean;
   hasRealSuperAdmin: boolean | undefined;
   bootstrapSuperAdmin:
     | ((args: { passcode?: string; name?: string }) => Promise<unknown>)
@@ -119,6 +140,11 @@ function AdminShellInner({
   const pathname = usePathname();
   const router = useRouter();
   const { state, loading, refreshState, setStateDirect } = useAppState();
+  const isConvexAuthRef = useRef(isConvexAuthenticated);
+
+  useEffect(() => {
+    isConvexAuthRef.current = isConvexAuthenticated;
+  }, [isConvexAuthenticated]);
 
   const [adminMode, setAdminMode] = useState<'login' | 'setup'>('login');
   const [adminName, setAdminName] = useState('Super Administrateur');
@@ -147,6 +173,17 @@ function AdminShellInner({
   };
 
   const isAdmin = isStaffRole(state?.user?.role);
+  const canManageAdminOnly = isAdminRole(state?.user?.role);
+  const visibleAdminNavEntries = canManageAdminOnly
+    ? ADMIN_NAV_ENTRIES
+    : ADMIN_NAV_ENTRIES.map((entry) =>
+        entry.kind === 'group'
+          ? {
+              ...entry,
+              items: entry.items.filter((item) => item.id !== 'quotas-ia'),
+            }
+          : entry
+      );
   const needsSetup = convexAuth
     ? hasRealSuperAdmin === false
     : Boolean(state?.adminSetupRequired);
@@ -236,34 +273,37 @@ function AdminShellInner({
           }
         }
 
-        // Wait briefly for Convex JWT propagation, then promote/verify SuperAdmin in Convex
-        let promoted = false;
-        let lastErr = '';
-        if (bootstrapSuperAdmin) {
-          for (let attempt = 0; attempt < 5; attempt++) {
-            try {
-              await bootstrapSuperAdmin({
-                passcode: passcode.trim() || undefined,
-                name: adminName.trim() || undefined,
-              });
-              promoted = true;
-              break;
-            } catch (err) {
-              lastErr = err instanceof Error ? err.message : String(err);
-              if (lastErr.includes('FORBIDDEN') || lastErr.includes('existe déjà')) {
-                break;
-              }
-              if (attempt < 4) {
-                await new Promise((r) => setTimeout(r, 350));
-              }
-            }
+        // Wait for ConvexBetterAuthProvider to sync the Better Auth JWT to Convex
+        // before calling bootstrapSuperAdmin, avoiding premature UNAUTHENTICATED errors.
+        const waitForConvexAuth = async (timeoutMs = 8000): Promise<boolean> => {
+          const deadline = Date.now() + timeoutMs;
+          while (!isConvexAuthRef.current && Date.now() < deadline) {
+            await new Promise((r) => setTimeout(r, 100));
           }
+          return isConvexAuthRef.current;
+        };
+
+        const synced = await waitForConvexAuth();
+        if (!synced) {
+          const msg =
+            'Session authentifiée, mais la synchronisation Convex a expiré. Vérifie BETTER_AUTH_SECRET et SITE_URL côté Convex puis réessaie.';
+          setAuthError(msg);
+          toast.error(msg);
+          return;
         }
 
-        if (!promoted && lastErr) {
-          setAuthError(lastErr);
-          toast.error(lastErr);
-          return;
+        if (bootstrapSuperAdmin) {
+          try {
+            await bootstrapSuperAdmin({
+              passcode: passcode.trim() || undefined,
+              name: adminName.trim() || undefined,
+            });
+          } catch (err) {
+            const msg = extractAdminAuthErrorMessage(err);
+            setAuthError(msg);
+            toast.error(msg);
+            return;
+          }
         }
 
         await refreshState();
@@ -426,7 +466,7 @@ function AdminShellInner({
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1">
                 <SidebarNav
-                  entries={ADMIN_NAV_ENTRIES}
+                  entries={visibleAdminNavEntries}
                   pathname={pathname}
                   activeTab={activeTab}
                   badges={adminBadges}
@@ -478,7 +518,7 @@ function AdminShellInner({
 
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
             <SidebarNav
-              entries={ADMIN_NAV_ENTRIES}
+              entries={visibleAdminNavEntries}
               pathname={pathname}
               activeTab={activeTab}
               badges={adminBadges}

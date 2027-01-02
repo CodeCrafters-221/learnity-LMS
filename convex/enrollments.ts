@@ -45,10 +45,22 @@ export const enroll = mutation({
       .unique();
 
     if (existing) {
-      await ctx.db.patch(existing._id, {
-        status: existing.status === 'revoked' ? 'active' : existing.status,
-        lastAccessedAt: now,
-      });
+      if (existing.status === 'revoked') {
+        if (!access.hasFullAccess) {
+          throwAppError(
+            'FORBIDDEN',
+            'Ton inscription à cette formation a été révoquée. Un accès actif est requis pour la réactiver.'
+          );
+        }
+        await ctx.db.patch(existing._id, {
+          status: 'active',
+          lastAccessedAt: now,
+        });
+      } else {
+        await ctx.db.patch(existing._id, {
+          lastAccessedAt: now,
+        });
+      }
       return existing._id;
     }
 

@@ -235,21 +235,29 @@ export const listAtRiskStudentsForStaff = query({
   args: {},
   handler: async (ctx) => {
     await requirePermission(ctx, 'user:read_all', 'Accès réservé à l’équipe pédagogique.');
-    const analyses = await ctx.db.query('aiStudentAnalyses').collect();
-    const atRisk = analyses.filter((a) => a.dropoutRiskLevel !== 'low');
-    const results = [];
-    for (const item of atRisk) {
-      const u = await ctx.db.get(item.userId);
-      results.push({
-        analysisId: item._id,
-        userId: item.userId,
-        userName: u?.name ?? 'Apprenant',
-        dropoutRiskLevel: item.dropoutRiskLevel,
-        dropoutRiskScore: item.dropoutRiskScore,
-        dropoutSignals: item.dropoutSignals,
-        computedAt: item.computedAt,
-      });
-    }
+    const [highRisk, mediumRisk] = await Promise.all([
+      ctx.db
+        .query('aiStudentAnalyses')
+        .withIndex('by_risk', (q) => q.eq('dropoutRiskLevel', 'high'))
+        .take(200),
+      ctx.db
+        .query('aiStudentAnalyses')
+        .withIndex('by_risk', (q) => q.eq('dropoutRiskLevel', 'medium'))
+        .take(200),
+    ]);
+    const atRisk = [...highRisk, ...mediumRisk];
+    const users = await Promise.all(
+      atRisk.map((item) => ctx.db.get('users', item.userId))
+    );
+    const results = atRisk.map((item, idx) => ({
+      analysisId: item._id,
+      userId: item.userId,
+      userName: users[idx]?.name ?? 'Apprenant',
+      dropoutRiskLevel: item.dropoutRiskLevel,
+      dropoutRiskScore: item.dropoutRiskScore,
+      dropoutSignals: item.dropoutSignals,
+      computedAt: item.computedAt,
+    }));
     return results.sort((a, b) => b.dropoutRiskScore - a.dropoutRiskScore);
   },
 });

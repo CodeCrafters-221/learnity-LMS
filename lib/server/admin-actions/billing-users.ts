@@ -34,6 +34,9 @@ export async function handleAdminBillingUsersAction(
   const { action, body, store, actor, actorRole, logAudit } = ctx;
 
   if (action === 'update_plan') {
+    if (!hasPermission(actorRole, 'course:pricing')) {
+      return NextResponse.json({ error: 'Permission course:pricing requise.' }, { status: 403 });
+    }
     await hydrateStorePlansFromConvex(store, { force: true });
     const planId = String(body.planId ?? '');
     const plan = store.plans.find((p) => p.id === planId);
@@ -301,7 +304,7 @@ export async function handleAdminBillingUsersAction(
   }
 
   if (action === 'assign_user_role') {
-    if (!hasPermission(actorRole, 'role:manage') && actor.role !== 'admin') {
+    if (!hasPermission(actorRole, 'role:manage')) {
       return NextResponse.json({ error: 'Permission role:manage requise.' }, { status: 403 });
     }
     const targetUserId = String(body.userId ?? '');

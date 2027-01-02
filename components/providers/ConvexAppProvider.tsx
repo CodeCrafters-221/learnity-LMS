@@ -18,6 +18,7 @@
  */
 
 import React, { useEffect, useMemo, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { authClient } from '@/lib/auth-client';
@@ -41,11 +42,69 @@ const FREE_SUB_STATUS: AppState['trainingSubStatus'] = {
   inGraceBanner: false,
 };
 
+function matchesRoutePrefix(pathname: string, prefixes: readonly string[]): boolean {
+  return prefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
+
+const ADMIN_ROUTES = ['/admin'] as const;
+const LAB_ROUTES = [
+  '/pratique',
+  '/projets',
+  '/portfolio',
+  '/cours',
+  '/tableau-de-bord',
+  '/profil',
+  '/parcours-ia',
+  '/mes-cours',
+  '/admin',
+] as const;
+const AI_ROUTES = [
+  '/parcours-ia',
+  '/tableau-de-bord',
+  '/profil',
+  '/tuteur-ia',
+  '/onboarding',
+  '/admin',
+] as const;
+const PAYMENT_ROUTES = [
+  '/abonnement',
+  '/paiement',
+  '/profil',
+  '/tableau-de-bord',
+  '/premium',
+  '/admin',
+] as const;
+const PROFILE_CERT_ROUTES = [
+  '/profil',
+  '/portfolio',
+  '/certificats',
+  '/tableau-de-bord',
+  '/classement',
+  '/admin',
+] as const;
+const QUIZ_PROGRESS_ROUTES = [
+  '/cours',
+  '/mes-cours',
+  '/mes-quiz',
+  '/quiz',
+  '/renforcement',
+  '/tableau-de-bord',
+  '/profil',
+  '/parcours-ia',
+  '/certificats',
+  '/pratique',
+  '/projets',
+  '/admin',
+] as const;
+
 // ---------------------------------------------------------------------------
 // Inner sync component — lives inside AppProvider so it can merge Convex data
 // ---------------------------------------------------------------------------
 
 function ConvexAppSync() {
+  const pathname = usePathname() || '/';
   const { baseVersion, refreshState, updateState } = useAppState();
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const { data: baSession, isPending: baPending } = authClient.useSession();
@@ -151,6 +210,15 @@ function ConvexAppSync() {
   // bursts during sign-out, token refresh, or Convex dev reconnects.
   const canQueryUser = canQueryAuth && resolvedMe !== undefined && resolvedMe !== null;
 
+  // Route-scoped subscription gates: keep public/marketing pages (/, /blog, /contact,
+  // /a-propos, /formations) free of heavy admin, lab, and AI Convex subscriptions.
+  const isAdminRoute = matchesRoutePrefix(pathname, ADMIN_ROUTES);
+  const isLabRoute = matchesRoutePrefix(pathname, LAB_ROUTES);
+  const isAiRoute = matchesRoutePrefix(pathname, AI_ROUTES);
+  const isPaymentRoute = matchesRoutePrefix(pathname, PAYMENT_ROUTES);
+  const isProfileOrCertRoute = matchesRoutePrefix(pathname, PROFILE_CERT_ROUTES);
+  const isQuizOrProgressRoute = matchesRoutePrefix(pathname, QUIZ_PROGRESS_ROUTES);
+
   // ── Subscriptions ──────────────────────────────────────────────────────────
   const subSummary = useQuery(
     api.subscriptions.mySummary,
@@ -160,7 +228,7 @@ function ConvexAppSync() {
   // ── Quiz attempts ──────────────────────────────────────────────────────────
   const quizAttempts = useQuery(
     api.quizAttempts.myAttempts,
-    canQueryUser ? {} : 'skip'
+    canQueryUser && isQuizOrProgressRoute ? {} : 'skip'
   );
 
   // ── My XP Summary & Learning State (live Convex sync) ─────────────────────
@@ -176,96 +244,98 @@ function ConvexAppSync() {
   // ── Achievements ───────────────────────────────────────────────────────────
   const myBadges = useQuery(
     api.gamification.listMyBadges,
-    canQueryUser ? {} : 'skip'
+    canQueryUser && isProfileOrCertRoute ? {} : 'skip'
   );
 
   // ── AI ─────────────────────────────────────────────────────────────────────
   const aiStudentAnalysis = useQuery(
     api.aiStudentAnalysis.getMyAnalysis,
-    canQueryUser ? {} : 'skip'
+    canQueryUser && isAiRoute ? {} : 'skip'
   );
   const aiRecommendations = useQuery(
     api.aiRecommendations.getMyRecommendations,
-    canQueryUser ? {} : 'skip'
+    canQueryUser && isAiRoute ? {} : 'skip'
   );
   const aiLearningPath = useQuery(
     api.aiLearningPaths.getMyLearningPath,
-    canQueryUser ? {} : 'skip'
+    canQueryUser && isAiRoute ? {} : 'skip'
   );
 
-  // ── Admin users directory (when signed in as Admin / SuperAdmin) ──────────
+  // ── Admin users directory (only on /admin* when signed in as Admin / SuperAdmin) ─
   const isConvexAdmin =
     canQueryUser &&
     (resolvedMe.roleName === 'Admin' || resolvedMe.roleName === 'SuperAdmin');
+  const canQueryAdmin = isConvexAdmin && isAdminRoute;
+
   const adminUsers = useQuery(
     api.users.listForAdmin,
-    isConvexAdmin ? {} : 'skip'
+    canQueryAdmin ? {} : 'skip'
   );
 
   // ── Payments, reviews, notifications & certificates ───────────────────────
   const myPayments = useQuery(
     api.payments.myPayments,
-    canQueryUser && !isConvexAdmin ? {} : 'skip'
+    canQueryUser && !canQueryAdmin && isPaymentRoute ? {} : 'skip'
   );
   const adminPayments = useQuery(
     api.payments.listAllForAdmin,
-    isConvexAdmin ? {} : 'skip'
+    canQueryAdmin ? {} : 'skip'
   );
   const adminReviews = useQuery(
     api.reviews.listAllForAdmin,
-    isConvexAdmin ? {} : 'skip'
+    canQueryAdmin ? {} : 'skip'
   );
-  const convexRoles = useQuery(api.roles.list, isConvexAdmin ? {} : 'skip');
+  const convexRoles = useQuery(api.roles.list, canQueryAdmin ? {} : 'skip');
   const convexNotifications = useQuery(
     api.notifications.myNotifications,
     canQueryUser ? { limit: 20 } : 'skip'
   );
   const convexCertificates = useQuery(
     api.certificates.listMyCertificates,
-    canQueryUser ? {} : 'skip'
+    canQueryUser && isProfileOrCertRoute ? {} : 'skip'
   );
 
-  // ── Lab / coding ───────────────────────────────────────────────────────────
+  // ── Lab / coding (avoid admin double-subscription when admin query covers the collection) ─
   const publishedExercises = useQuery(
     api.codingExercises.listPublishedExercises,
-    canQueryUser ? {} : 'skip'
+    canQueryUser && !canQueryAdmin && isLabRoute ? {} : 'skip'
   );
   const adminExercises = useQuery(
     api.codingExercises.listAllForAdmin,
-    isConvexAdmin ? {} : 'skip'
+    canQueryAdmin ? {} : 'skip'
   );
-  const codingExercises = isConvexAdmin && adminExercises ? adminExercises : publishedExercises;
+  const codingExercises = canQueryAdmin && adminExercises ? adminExercises : publishedExercises;
 
   const publishedChallenges = useQuery(
     api.codingChallenges.listPublishedChallenges,
-    canQueryUser ? {} : 'skip'
+    canQueryUser && !canQueryAdmin && isLabRoute ? {} : 'skip'
   );
   const adminChallenges = useQuery(
     api.codingChallenges.listAllForAdmin,
-    isConvexAdmin ? {} : 'skip'
+    canQueryAdmin ? {} : 'skip'
   );
-  const codingChallenges = isConvexAdmin && adminChallenges ? adminChallenges : publishedChallenges;
+  const codingChallenges = canQueryAdmin && adminChallenges ? adminChallenges : publishedChallenges;
 
   const publishedProjects = useQuery(
     api.projects.listPublishedProjects,
-    canQueryUser ? {} : 'skip'
+    canQueryUser && !canQueryAdmin && isLabRoute ? {} : 'skip'
   );
   const adminProjects = useQuery(
     api.projects.listAllForAdmin,
-    isConvexAdmin ? {} : 'skip'
+    canQueryAdmin ? {} : 'skip'
   );
-  const projects = isConvexAdmin && adminProjects ? adminProjects : publishedProjects;
+  const projects = canQueryAdmin && adminProjects ? adminProjects : publishedProjects;
   const myExerciseSubmissions = useQuery(
     api.exerciseSubmissions.listMySubmissions,
-    canQueryUser ? {} : 'skip'
+    canQueryUser && isLabRoute ? {} : 'skip'
   );
   const myProjectSubmissions = useQuery(
     api.projects.listMyProjectSubmissions,
-    canQueryUser ? {} : 'skip'
+    canQueryUser && isLabRoute ? {} : 'skip'
   );
   const myPortfolio = useQuery(
     api.studentPortfolios.getMyPortfolio,
-    canQueryUser ? {} : 'skip'
+    canQueryUser && isProfileOrCertRoute ? {} : 'skip'
   );
 
   // ── Map Convex user (or Better Auth session fallback) → legacy User shape ─
@@ -852,7 +922,7 @@ function ConvexAppSync() {
             : base.certificates,
         payments: (() => {
           if (!canMergeUserData) return base.payments;
-          const source = isConvexAdmin ? adminPayments : myPayments;
+          const source = canQueryAdmin ? adminPayments : myPayments;
           if (!source || source.length === 0) return base.payments;
           const byRef = new Map<string, AppState['payments'][number]>();
           for (const existing of base.payments ?? []) {
@@ -884,7 +954,7 @@ function ConvexAppSync() {
           return Array.from(byRef.values());
         })(),
         reviews: (() => {
-          if (!canMergeUserData || !isConvexAdmin || !adminReviews || adminReviews.length === 0) {
+          if (!canMergeUserData || !canQueryAdmin || !adminReviews || adminReviews.length === 0) {
             return base.reviews;
           }
           const byId = new Map<string, AppState['reviews'][number]>();
@@ -905,8 +975,8 @@ function ConvexAppSync() {
           return Array.from(byId.values());
         })(),
         allUsers:
-          canMergeUserData && isConvexAdmin
-            ? (adminUsers ?? []).map((u) => ({
+          canMergeUserData && canQueryAdmin && adminUsers
+            ? adminUsers.map((u) => ({
                 id: String(u._id),
                 name: u.name,
                 initials: u.initials,
@@ -935,7 +1005,9 @@ function ConvexAppSync() {
                   questionReplies: true,
                 },
               }))
-            : [],
+            : isConvexAdmin
+              ? base.allUsers
+              : [],
         ...unchkPurge,
       };
     });
@@ -945,6 +1017,7 @@ function ConvexAppSync() {
     baSession,
     isAuthenticated,
     isConvexAdmin,
+    canQueryAdmin,
     adminUsers,
     myPayments,
     adminPayments,

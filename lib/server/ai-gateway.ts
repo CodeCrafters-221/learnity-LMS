@@ -1,12 +1,21 @@
 import { GoogleGenAI } from '@google/genai';
-import { FREE_GEMINI_MODEL } from '@/lib/core/ai-quota';
+import { estimateTokens, FREE_GEMINI_MODEL } from '@/lib/core/ai-quota';
 import { GeminiConfigError } from './gemini-quiz';
+
+export interface AiUsageReport {
+  provider: 'gemini' | 'groq';
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+}
 
 export interface AiGatewayParams {
   systemInstruction: string;
   userPrompt: string;
   jsonSchema?: unknown;
   temperature?: number;
+  maxOutputTokens?: number;
+  onUsage?: (usage: AiUsageReport) => void;
 }
 
 export interface AiStreamParams {
@@ -15,6 +24,7 @@ export interface AiStreamParams {
   temperature?: number;
   maxOutputTokens?: number;
   abortSignal?: AbortSignal;
+  onUsage?: (usage: AiUsageReport) => void;
 }
 
 const GROQ_STREAM_MODELS = ['llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'];
@@ -28,18 +38,6 @@ function createTimeoutSignal(callerSignal?: AbortSignal, timeoutMs = UPSTREAM_TI
     return AbortSignal.any([callerSignal, timeoutSignal]);
   }
   return callerSignal;
-}
-
-function withPromiseTimeout<T>(promise: Promise<T>, timeoutMs = UPSTREAM_TIMEOUT_MS): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
-    promise.finally(() => {
-      if (timer) clearTimeout(timer);
-    }),
-    new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`Upstream AI timeout after ${timeoutMs}ms`)), timeoutMs);
-    }),
-  ]);
 }
 
 function isAbortError(err: unknown): boolean {
@@ -60,6 +58,7 @@ async function* streamGroqCompletion(
     body: JSON.stringify({
       model,
       stream: true,
+      stream_options: { include_usage: true },
       temperature: params.temperature ?? 0.7,
       ...(params.maxOutputTokens ? { max_tokens: params.maxOutputTokens } : {}),
       messages: [
@@ -78,26 +77,52 @@ async function* streamGroqCompletion(
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let pending = '';
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    pending += decoder.decode(value, { stream: true });
-    const lines = pending.split('\n');
-    pending = lines.pop() ?? '';
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith('data:')) continue;
-      const payload = trimmed.slice(5).trim();
-      if (payload === '[DONE]') return;
-      try {
-        const data = JSON.parse(payload) as {
-          choices?: Array<{ delta?: { content?: string } }>;
-        };
-        const delta = data.choices?.[0]?.delta?.content;
-        if (delta) yield delta;
-      } catch {
-        // fragment JSON incomplet : ignoré
+  let capturedIn: number | undefined;
+  let capturedOut: number | undefined;
+  let accumulatedOut = '';
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      pending += decoder.decode(value, { stream: true });
+      const lines = pending.split('\n');
+      pending = lines.pop() ?? '';
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const payload = trimmed.slice(5).trim();
+        if (payload === '[DONE]') return;
+        try {
+          const data = JSON.parse(payload) as {
+            choices?: Array<{ delta?: { content?: string } }>;
+            usage?: { prompt_tokens?: number; completion_tokens?: number };
+            x_groq?: { usage?: { prompt_tokens?: number; completion_tokens?: number } };
+          };
+          const u = data.usage ?? data.x_groq?.usage;
+          if (u) {
+            if (typeof u.prompt_tokens === 'number') capturedIn = u.prompt_tokens;
+            if (typeof u.completion_tokens === 'number') capturedOut = u.completion_tokens;
+          }
+          const delta = data.choices?.[0]?.delta?.content;
+          if (delta) {
+            accumulatedOut += delta;
+            yield delta;
+          }
+        } catch {
+          // fragment JSON incomplet : ignoré
+        }
       }
+    }
+  } finally {
+    if (accumulatedOut.length > 0 || capturedOut !== undefined) {
+      params.onUsage?.({
+        provider: 'groq',
+        model,
+        inputTokens:
+          capturedIn ?? estimateTokens(params.systemInstruction + '\n' + params.userPrompt),
+        outputTokens: capturedOut ?? estimateTokens(accumulatedOut),
+      });
     }
   }
 }
@@ -124,6 +149,9 @@ export async function* streamAiWithFailover(params: AiStreamParams): AsyncGenera
 
   if (hasGemini) {
     let emitted = false;
+    let accumulatedOut = '';
+    let capturedIn: number | undefined;
+    let capturedOut: number | undefined;
     try {
       const ai = new GoogleGenAI({
         apiKey: geminiKey!,
@@ -140,15 +168,42 @@ export async function* streamAiWithFailover(params: AiStreamParams): AsyncGenera
         },
       });
       for await (const chunk of stream) {
+        if (chunk.usageMetadata) {
+          if (typeof chunk.usageMetadata.promptTokenCount === 'number') {
+            capturedIn = chunk.usageMetadata.promptTokenCount;
+          }
+          if (typeof chunk.usageMetadata.candidatesTokenCount === 'number') {
+            capturedOut = chunk.usageMetadata.candidatesTokenCount;
+          }
+        }
         const text = chunk.text;
         if (text) {
           emitted = true;
+          accumulatedOut += text;
           yield text;
         }
       }
-      if (emitted) return;
+      if (emitted) {
+        params.onUsage?.({
+          provider: 'gemini',
+          model: FREE_GEMINI_MODEL,
+          inputTokens:
+            capturedIn ?? estimateTokens(params.systemInstruction + '\n' + params.userPrompt),
+          outputTokens: capturedOut ?? estimateTokens(accumulatedOut),
+        });
+        return;
+      }
       errors.push('Gemini: réponse vide');
     } catch (err) {
+      if (emitted) {
+        params.onUsage?.({
+          provider: 'gemini',
+          model: FREE_GEMINI_MODEL,
+          inputTokens:
+            capturedIn ?? estimateTokens(params.systemInstruction + '\n' + params.userPrompt),
+          outputTokens: capturedOut ?? estimateTokens(accumulatedOut),
+        });
+      }
       if (emitted || isAbortError(err) || params.abortSignal?.aborted) throw err;
       errors.push(`Gemini: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -194,9 +249,10 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
     );
   }
 
+  const fallbackIn = estimateTokens(params.systemInstruction + '\n' + params.userPrompt);
   let lastError: unknown = null;
 
-  // 1. Try Gemini first if configured
+  // 1. Try Gemini first if configured (generateContent supports maxOutputTokens + usageMetadata reliably)
   if (hasGemini) {
     const ai = new GoogleGenAI({
       apiKey: geminiKey!,
@@ -204,53 +260,37 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
     });
 
     try {
-      const callArgs: Record<string, unknown> = {
+      const res = await ai.models.generateContent({
         model: FREE_GEMINI_MODEL,
-        system_instruction: params.systemInstruction,
-        input: params.userPrompt,
-        store: false,
-      };
-
-      if (params.jsonSchema) {
-        callArgs.response_format = {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: params.jsonSchema,
-        };
-      }
-
-      const interaction = await withPromiseTimeout(ai.interactions.create(callArgs as never));
-      const text = interaction.output_text?.trim();
+        contents: params.userPrompt,
+        config: {
+          systemInstruction: params.systemInstruction,
+          temperature: params.temperature ?? 0.7,
+          ...(params.maxOutputTokens ? { maxOutputTokens: params.maxOutputTokens } : {}),
+          abortSignal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+          ...(params.jsonSchema
+            ? {
+                responseMimeType: 'application/json',
+                responseSchema: params.jsonSchema as never,
+              }
+            : {}),
+        },
+      });
+      const text = res.text?.trim();
       if (text) {
-        return params.jsonSchema ? stripJsonCodeFences(text) : text;
-      }
-    } catch (err) {
-      lastError = err;
-      // Fallback to standard generateContent with gemini-3.5-flash-lite before failing over to Groq
-      try {
-        const res = await ai.models.generateContent({
+        const clean = params.jsonSchema ? stripJsonCodeFences(text) : text;
+        const usage = res.usageMetadata;
+        params.onUsage?.({
+          provider: 'gemini',
           model: FREE_GEMINI_MODEL,
-          contents: params.userPrompt,
-          config: {
-            systemInstruction: params.systemInstruction,
-            temperature: params.temperature ?? 0.7,
-            abortSignal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-            ...(params.jsonSchema
-              ? {
-                  responseMimeType: 'application/json',
-                  responseSchema: params.jsonSchema as never,
-                }
-              : {}),
-          },
+          inputTokens: usage?.promptTokenCount ?? fallbackIn,
+          outputTokens: usage?.candidatesTokenCount ?? estimateTokens(clean),
         });
-        const text = res.text?.trim();
-        if (text) {
-          return params.jsonSchema ? stripJsonCodeFences(text) : text;
-        }
-      } catch (genErr) {
-        lastError = genErr;
-        console.warn('Gemini call failed, attempting Groq failover...', genErr);
+        return clean;
       }
+    } catch (genErr) {
+      lastError = genErr;
+      console.warn('Gemini call failed, attempting Groq failover...', genErr);
     }
   }
 
@@ -272,13 +312,13 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
         'qwen/qwen3.8-27b',
       ];
 
-      // Discover available Groq models if static candidates fail
       let lastGroqErr: unknown = null;
       for (const model of candidateModels) {
         const body: Record<string, unknown> = {
           model,
           messages,
           temperature: params.temperature ?? 0.7,
+          ...(params.maxOutputTokens ? { max_tokens: params.maxOutputTokens } : {}),
         };
         if (params.jsonSchema) {
           body.response_format = { type: 'json_object' };
@@ -295,10 +335,18 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
         if (res.ok) {
           const data = (await res.json()) as {
             choices?: Array<{ message?: { content?: string } }>;
+            usage?: { prompt_tokens?: number; completion_tokens?: number };
           };
           const content = data?.choices?.[0]?.message?.content?.trim();
           if (content) {
-            return params.jsonSchema ? stripJsonCodeFences(content) : content;
+            const clean = params.jsonSchema ? stripJsonCodeFences(content) : content;
+            params.onUsage?.({
+              provider: 'groq',
+              model,
+              inputTokens: data.usage?.prompt_tokens ?? fallbackIn,
+              outputTokens: data.usage?.completion_tokens ?? estimateTokens(clean),
+            });
+            return clean;
           }
         } else {
           const errData = await res.json().catch(() => null);
@@ -325,6 +373,7 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
             model,
             messages,
             temperature: params.temperature ?? 0.7,
+            ...(params.maxOutputTokens ? { max_tokens: params.maxOutputTokens } : {}),
           };
           if (params.jsonSchema) {
             body.response_format = { type: 'json_object' };
@@ -341,10 +390,18 @@ export async function callAiWithFailover(params: AiGatewayParams): Promise<strin
           if (res.ok) {
             const data = (await res.json()) as {
               choices?: Array<{ message?: { content?: string } }>;
+              usage?: { prompt_tokens?: number; completion_tokens?: number };
             };
             const content = data?.choices?.[0]?.message?.content?.trim();
             if (content) {
-              return params.jsonSchema ? stripJsonCodeFences(content) : content;
+              const clean = params.jsonSchema ? stripJsonCodeFences(content) : content;
+              params.onUsage?.({
+                provider: 'groq',
+                model,
+                inputTokens: data.usage?.prompt_tokens ?? fallbackIn,
+                outputTokens: data.usage?.completion_tokens ?? estimateTokens(clean),
+              });
+              return clean;
             }
           }
         }

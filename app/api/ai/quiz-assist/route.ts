@@ -1,10 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAccess } from '@/lib/core/access';
-import {
-  buildAiQuotaSummary,
-  checkAiQuotaAllowance,
-  estimateTokens,
-} from '@/lib/core/ai-quota';
+import { estimateTokens } from '@/lib/core/ai-quota';
 import { isStaffRole } from '@/lib/core/rbac';
 import { canAccessQuizForCourse, evaluateQuestion } from '@/lib/core/quiz';
 import { canAccessUnchk } from '@/lib/core/unchk-access';
@@ -12,8 +8,9 @@ import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync'
 import {
   hydrateUserAiQuotaFromConvex,
   hydrateUserSubscriptionsFromConvex,
-  syncAiQuotaUsageToConvex,
 } from '@/lib/server/convex-sync';
+import type { AiUsageReport } from '@/lib/server/ai-gateway';
+import { acquireAiQuotaLease } from '@/lib/server/ai-quota-guard';
 import {
   GeminiConfigError,
   generateExerciseHintWithAi,
@@ -73,22 +70,7 @@ export async function POST(req: NextRequest) {
 
   const scope = body.scope === 'exercise' ? 'exercise' : 'quiz';
   const action = body.action === 'explain' ? 'explain' : 'hint';
-
-  const quota = buildAiQuotaSummary({
-    user,
-    entitlements: store.entitlements,
-    usageEntries: store.aiUsageQuotas,
-  });
-  const allowance = checkAiQuotaAllowance({
-    summary: quota,
-    promptChars: typeof body.learnerAttempt === 'string' ? body.learnerAttempt.length : 120,
-  });
-  if (!allowance.allowed) {
-    return NextResponse.json(
-      { error: allowance.reason, code: allowance.code, quota },
-      { status: allowance.status }
-    );
-  }
+  const rawAttemptLen = typeof body.learnerAttempt === 'string' ? body.learnerAttempt.length : 120;
 
   if (scope === 'exercise') {
     const courseId = String(body.courseId ?? '').trim();
@@ -119,24 +101,43 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const quotaAcquire = await acquireAiQuotaLease({
+      store,
+      user,
+      feature: 'quiz_assist',
+      promptChars: rawAttemptLen,
+      estimatedInputTokens: estimateTokens(learnerAttempt ?? '') + 250,
+      maxOutputTokensOverride: 400,
+    });
+    if (!quotaAcquire.ok) return quotaAcquire.response;
+    const lease = quotaAcquire.lease;
+
     try {
+      let capturedUsage: AiUsageReport | null = null;
       const message = await generateExerciseHintWithAi({
         course,
         chapterTitle,
         lesson,
         action,
         learnerAttempt,
+        maxOutputTokens: lease.maxOutputTokens,
+        onUsage: (u) => {
+          capturedUsage = u;
+        },
       });
-      if (user) {
-        await syncAiQuotaUsageToConvex(
-          store,
-          user,
-          estimateTokens(message) + estimateTokens(learnerAttempt ?? '') + 120
-        );
-        await saveStoreAsync(store);
-      }
-      return NextResponse.json({ message });
+      const updatedQuota = await lease.reconcile({
+        usage: capturedUsage,
+        fallbackInputTokens: estimateTokens(learnerAttempt ?? '') + 200,
+        fallbackOutputTokens: estimateTokens(message),
+        status: 'ok',
+      });
+      await saveStoreAsync(store);
+      return NextResponse.json(
+        { message, quota: updatedQuota },
+        { headers: lease.rateLimitHeaders }
+      );
     } catch (err) {
+      await lease.release();
       if (err instanceof GeminiConfigError) {
         return NextResponse.json({ error: err.message }, { status: err.status });
       }
@@ -174,18 +175,40 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Question introuvable.' }, { status: 404 });
   }
 
+  const quotaAcquire = await acquireAiQuotaLease({
+    store,
+    user,
+    feature: 'quiz_assist',
+    promptChars: 120,
+    estimatedInputTokens: 300,
+    maxOutputTokensOverride: 400,
+  });
+  if (!quotaAcquire.ok) return quotaAcquire.response;
+  const lease = quotaAcquire.lease;
+
   try {
+    let capturedUsage: AiUsageReport | null = null;
     if (action === 'hint') {
       const message = await generateQuizHintWithAi({
         course,
         chapterId: quiz.chapterId,
         question,
+        maxOutputTokens: lease.maxOutputTokens,
+        onUsage: (u) => {
+          capturedUsage = u;
+        },
       });
-      if (user) {
-        await syncAiQuotaUsageToConvex(store, user, estimateTokens(message) + 120);
-        await saveStoreAsync(store);
-      }
-      return NextResponse.json({ message });
+      const updatedQuota = await lease.reconcile({
+        usage: capturedUsage,
+        fallbackInputTokens: 250,
+        fallbackOutputTokens: estimateTokens(message),
+        status: 'ok',
+      });
+      await saveStoreAsync(store);
+      return NextResponse.json(
+        { message, quota: updatedQuota },
+        { headers: lease.rateLimitHeaders }
+      );
     }
 
     const selectedChoiceIds = Array.isArray(body.selectedChoiceIds)
@@ -198,20 +221,28 @@ export async function POST(req: NextRequest) {
       question,
       selectedChoiceIds,
       isCorrect: evalResult.isCorrect,
+      maxOutputTokens: lease.maxOutputTokens,
+      onUsage: (u) => {
+        capturedUsage = u;
+      },
     });
-    if (user) {
-      await syncAiQuotaUsageToConvex(
-        store,
-        user,
-        estimateTokens(result.explanation) + 140
-      );
-      await saveStoreAsync(store);
-    }
-    return NextResponse.json({
-      message: result.explanation,
-      lessonToReview: result.lessonToReview,
+    const updatedQuota = await lease.reconcile({
+      usage: capturedUsage,
+      fallbackInputTokens: 280,
+      fallbackOutputTokens: estimateTokens(result.explanation),
+      status: 'ok',
     });
+    await saveStoreAsync(store);
+    return NextResponse.json(
+      {
+        message: result.explanation,
+        lessonToReview: result.lessonToReview,
+        quota: updatedQuota,
+      },
+      { headers: lease.rateLimitHeaders }
+    );
   } catch (err) {
+    await lease.release();
     if (err instanceof GeminiConfigError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

@@ -3,11 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangle,
   Archive,
   BookOpen,
   Check,
+  Clock,
   Compass,
   Copy,
+  Crown,
   Loader2,
   MessageSquarePlus,
   Send,
@@ -15,17 +18,30 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useConvexAuth, useQuery } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { AiRichResponse } from '@/components/ai/AiRichResponse';
 import { LiveCoachButton } from '@/components/live-coach';
 import { useAppState } from '@/components/providers/AppProvider';
+import { isConvexAuthConfigured } from '@/lib/convex/config';
+import {
+  formatCompactNumber,
+  formatResetTimeFr,
+  getTierDisplayLabel,
+  parseAiQuotaErrorResponse,
+  type MyAiQuotaStatus,
+  type ParsedAiQuotaError,
+} from '@/lib/client/ai-quota-ui';
 import type {
   AiConversation,
   AiTutorMode,
   AiTutorTone,
 } from '@/lib/core/ai-types';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { Progress } from '@/components/ui/progress';
 import {
   Select,
   SelectContent,
@@ -57,6 +73,12 @@ export function AiTutorWorkspace({
   initialLessonId?: string;
 }) {
   const { state, setStateDirect } = useAppState();
+  const convexAuth = isConvexAuthConfigured();
+  const { isAuthenticated: isConvexAuthenticated } = useConvexAuth();
+  const liveQuota = useQuery(
+    api.aiQuotas.getMyQuotaStatus,
+    convexAuth && isConvexAuthenticated ? {} : 'skip'
+  ) as MyAiQuotaStatus | null | undefined;
   const conversations = useMemo(() => state?.aiConversations ?? [], [state?.aiConversations]);
 
   const [selectedConvId, setSelectedConvId] = useState<string>('');
@@ -70,6 +92,8 @@ export function AiTutorWorkspace({
   const [showPrefs, setShowPrefs] = useState(false);
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [retryCountdownSec, setRetryCountdownSec] = useState<number>(0);
+  const [quotaAlert, setQuotaAlert] = useState<ParsedAiQuotaError | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const allCourses = useMemo(
@@ -104,8 +128,109 @@ export function AiTutorWorkspace({
     [selectedCourse]
   );
 
-  const quota = state?.aiQuota;
+  const legacyQuota = state?.aiQuota;
   const prefs = state?.aiPreferences;
+
+  const quotaView = useMemo(() => {
+    if (liveQuota) {
+      const reqLimit = Math.max(0, liveQuota.requestsLimitToday);
+      const reqUsed = liveQuota.requestsUsedToday + liveQuota.requestsReservedToday;
+      const tokDayLimit = Math.max(0, liveQuota.tokensLimitToday);
+      const tokDayUsed = liveQuota.tokensUsedToday + liveQuota.tokensReservedToday;
+      const tokMonthLimit = Math.max(0, liveQuota.tokensLimitMonth);
+      const tokMonthUsed = liveQuota.tokensUsedMonth;
+
+      const reqPct = reqLimit > 0 ? Math.min(100, Math.round((reqUsed / reqLimit) * 100)) : 100;
+      const tokDayPct =
+        tokDayLimit > 0 ? Math.min(100, Math.round((tokDayUsed / tokDayLimit) * 100)) : 100;
+      const tokMonthPct =
+        tokMonthLimit > 0 ? Math.min(100, Math.round((tokMonthUsed / tokMonthLimit) * 100)) : 100;
+
+      const usagePct = Math.max(reqPct, tokDayPct, tokMonthPct);
+      const isExhausted =
+        liveQuota.remainingRequests <= 0 ||
+        liveQuota.remainingTokensToday <= 0 ||
+        liveQuota.remainingTokensMonth <= 0;
+
+      return {
+        tier: liveQuota.tier,
+        tierLabel: getTierDisplayLabel(liveQuota.tier),
+        isFreeTier: liveQuota.tier === 'free',
+        requestsUsed: reqUsed,
+        requestsLimit: reqLimit,
+        remainingRequests: liveQuota.remainingRequests,
+        tokensUsedToday: tokDayUsed,
+        tokensLimitToday: tokDayLimit,
+        remainingTokensToday: liveQuota.remainingTokensToday,
+        tokensUsedMonth: tokMonthUsed,
+        tokensLimitMonth: tokMonthLimit,
+        remainingTokensMonth: liveQuota.remainingTokensMonth,
+        maxPromptChars: liveQuota.maxPromptChars,
+        aiPaused: liveQuota.aiPaused || liveQuota.aiKillSwitch,
+        resetAt: liveQuota.resetAt,
+        usagePct,
+        isExhausted,
+        isWarning: !isExhausted && usagePct >= 80,
+      };
+    }
+
+    if (legacyQuota) {
+      const reqLimit = Math.max(0, legacyQuota.requestsLimitToday);
+      const reqUsed = legacyQuota.requestsUsedToday;
+      const tokDayLimit = Math.max(0, legacyQuota.tokensLimitToday);
+      const tokDayUsed = legacyQuota.tokensUsedToday;
+      const reqPct = reqLimit > 0 ? Math.min(100, Math.round((reqUsed / reqLimit) * 100)) : 100;
+      const tokPct =
+        tokDayLimit > 0 ? Math.min(100, Math.round((tokDayUsed / tokDayLimit) * 100)) : 100;
+      const usagePct = Math.max(reqPct, tokPct);
+      const isExhausted =
+        legacyQuota.remainingRequests <= 0 || legacyQuota.remainingTokens <= 0;
+
+      return {
+        tier: legacyQuota.tier,
+        tierLabel: getTierDisplayLabel(legacyQuota.tier),
+        isFreeTier: legacyQuota.tier === 'free',
+        requestsUsed: reqUsed,
+        requestsLimit: reqLimit,
+        remainingRequests: legacyQuota.remainingRequests,
+        tokensUsedToday: tokDayUsed,
+        tokensLimitToday: tokDayLimit,
+        remainingTokensToday: legacyQuota.remainingTokens,
+        tokensUsedMonth: tokDayUsed,
+        tokensLimitMonth: tokDayLimit * 30,
+        remainingTokensMonth: legacyQuota.remainingTokens,
+        maxPromptChars: legacyQuota.tier === 'free' ? 2000 : 6000,
+        aiPaused: false,
+        resetAt: undefined as string | undefined,
+        usagePct,
+        isExhausted,
+        isWarning: !isExhausted && usagePct >= 80,
+      };
+    }
+
+    return null;
+  }, [liveQuota, legacyQuota]);
+
+  useEffect(() => {
+    if (retryCountdownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setRetryCountdownSec((prev) => {
+        if (prev <= 1) {
+          setQuotaAlert((alert) => (alert?.kind === 'rate_limit' ? null : alert));
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [retryCountdownSec]);
+
+  const isPromptTooLong =
+    quotaView !== null && draftMessage.length > quotaView.maxPromptChars;
+  const isSendingBlocked =
+    Boolean(quotaView?.aiPaused) ||
+    Boolean(quotaView?.isExhausted) ||
+    retryCountdownSec > 0;
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -132,13 +257,25 @@ export function AiTutorWorkspace({
         mode,
       }),
     });
-    const data = await res.json().catch(() => null);
+    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (!res.ok) {
-      toast.error(data?.error ?? 'Impossible de créer une nouvelle session.');
+      const parsed = parseAiQuotaErrorResponse(
+        res,
+        data,
+        'Impossible de créer une nouvelle session.'
+      );
+      if (parsed.kind === 'rate_limit' && parsed.retryAfterSeconds) {
+        setRetryCountdownSec(parsed.retryAfterSeconds);
+      }
+      if (parsed.kind !== 'generic') {
+        setQuotaAlert(parsed);
+      }
+      toast.error(parsed.message);
       return;
     }
-    if (data.state) setStateDirect(data.state);
-    if (data.conversation?.id) setSelectedConvId(data.conversation.id);
+    if (data?.state) setStateDirect(data.state as Parameters<typeof setStateDirect>[0]);
+    const conv = data?.conversation as { id?: string } | undefined;
+    if (conv?.id) setSelectedConvId(conv.id);
     toast.success('Nouvelle conversation prête.');
   };
 
@@ -158,7 +295,14 @@ export function AiTutorWorkspace({
 
   const handleSendMessage = async (textOverride?: string) => {
     const message = (textOverride ?? draftMessage).trim();
-    if (!message || sending) return;
+    if (!message || sending || isSendingBlocked) return;
+    if (quotaView && message.length > quotaView.maxPromptChars) {
+      toast.error(
+        `Ton message dépasse la limite autorisée (${quotaView.maxPromptChars.toLocaleString('fr-FR')} caractères max).`
+      );
+      return;
+    }
+    setQuotaAlert(null);
     setSending(true);
     setPendingUserMessage(message);
     setStreamingReply('');
@@ -181,14 +325,26 @@ export function AiTutorWorkspace({
 
       const contentType = res.headers.get('content-type') ?? '';
       if (!res.ok || !contentType.includes('text/event-stream') || !res.body) {
-        const data = await res.json().catch(() => null);
+        const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
         if (!res.ok) {
-          toast.error(data?.error ?? 'Réponse du Tuteur IA indisponible.');
+          const parsed = parseAiQuotaErrorResponse(
+            res,
+            data,
+            'Réponse du Tuteur IA indisponible.'
+          );
+          if (parsed.kind === 'rate_limit' && parsed.retryAfterSeconds) {
+            setRetryCountdownSec(parsed.retryAfterSeconds);
+          }
+          if (parsed.kind !== 'generic') {
+            setQuotaAlert(parsed);
+          }
+          toast.error(parsed.message);
           if (!textOverride) setDraftMessage(message);
           return;
         }
-        if (data?.state) setStateDirect(data.state);
-        if (data?.conversation?.id) setSelectedConvId(data.conversation.id);
+        if (data?.state) setStateDirect(data.state as Parameters<typeof setStateDirect>[0]);
+        const conv = data?.conversation as { id?: string } | undefined;
+        if (conv?.id) setSelectedConvId(conv.id);
         return;
       }
 
@@ -279,20 +435,56 @@ export function AiTutorWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {quota && (
-            <div className="rounded-xl border border-border bg-white px-3.5 py-2 text-xs">
-              <span className="text-muted-foreground">Quota du jour : </span>
-              <span className="font-mono font-bold text-foreground tabular-nums">
-                {quota.remainingRequests}/{quota.requestsLimitToday} req.
-              </span>
-              <span className="text-muted-foreground ml-2">({quota.tier})</span>
+          {quotaView && (
+            <div
+              className={`rounded-xl border px-3.5 py-2 text-xs min-w-[230px] space-y-1.5 ${
+                quotaView.aiPaused || quotaView.isExhausted
+                  ? 'border-destructive/40 bg-destructive/5'
+                  : quotaView.isWarning
+                    ? 'border-amber-500/40 bg-amber-500/5'
+                    : 'border-border bg-card'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground font-medium">Quota IA</span>
+                <Badge
+                  variant="secondary"
+                  className={
+                    quotaView.isFreeTier
+                      ? 'bg-muted text-muted-foreground text-[10px] font-bold'
+                      : 'bg-[#FF5218]/15 text-[#FF5218] text-[10px] font-bold'
+                  }
+                >
+                  {quotaView.tierLabel}
+                </Badge>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
+                <span className="font-bold text-foreground">
+                  {quotaView.remainingRequests}/{quotaView.requestsLimit} req.
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {formatCompactNumber(quotaView.remainingTokensToday)} /{' '}
+                  {formatCompactNumber(quotaView.tokensLimitToday)} tok.
+                </span>
+              </div>
+              <Progress
+                value={quotaView.usagePct}
+                trackClassName="h-1.5 bg-muted"
+                indicatorClassName={
+                  quotaView.isExhausted || quotaView.aiPaused
+                    ? 'bg-destructive'
+                    : quotaView.isWarning
+                      ? 'bg-amber-500'
+                      : 'bg-[#FF5218]'
+                }
+              />
             </div>
           )}
           <Button
             type="button"
             variant="outline"
             onClick={() => setShowPrefs((v) => !v)}
-            className="h-9 px-3.5 rounded-xl border-border bg-white text-xs font-bold text-foreground cursor-pointer"
+            className="h-9 px-3.5 rounded-xl border-border bg-card text-xs font-bold text-foreground cursor-pointer"
           >
             <Settings2 className="w-3.5 h-3.5 mr-1.5" />
             Réglages tuteur
@@ -659,6 +851,99 @@ export function AiTutorWorkspace({
               )}
             </div>
 
+            {/* Quota / Rate-limit / Maintenance Banners */}
+            {(quotaView?.aiPaused || quotaAlert?.kind === 'paused') && (
+              <div
+                role="alert"
+                className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 flex items-start gap-2.5 text-xs text-destructive"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="font-bold">Assistant IA temporairement en pause</p>
+                  <p className="text-destructive/90">
+                    {quotaAlert?.kind === 'paused'
+                      ? quotaAlert.message
+                      : 'Le service IA est momentanément suspendu par l’équipe Learnity. Réessaye un peu plus tard.'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {!quotaView?.aiPaused && retryCountdownSec > 0 && (
+              <div
+                role="status"
+                className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-200"
+              >
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span>
+                    {quotaAlert?.kind === 'rate_limit'
+                      ? quotaAlert.message
+                      : 'Tu envoies des messages trop rapidement.'}{' '}
+                    Nouvel envoi possible dans{' '}
+                    <strong className="font-mono tabular-nums">{retryCountdownSec} s</strong>.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {!quotaView?.aiPaused &&
+              (quotaView?.isExhausted || quotaAlert?.kind === 'quota_exceeded') && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                >
+                  <div className="flex items-start gap-2.5 text-destructive">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <p className="font-bold">Quota IA atteint</p>
+                      <p className="text-destructive/90">
+                        {quotaAlert?.kind === 'quota_exceeded'
+                          ? quotaAlert.message
+                          : `Tu as utilisé 100 % de ton quota IA. Renouvellement prévu le ${formatResetTimeFr(quotaView?.resetAt)}.`}
+                      </p>
+                    </div>
+                  </div>
+                  {(quotaView?.isFreeTier || quotaAlert?.upgradeAvailable) && (
+                    <Button
+                      nativeButton={false}
+                      render={
+                        <Link
+                          href="/abonnement"
+                          className="h-8 px-3.5 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+                        />
+                      }
+                    >
+                      <Crown className="w-3.5 h-3.5" />
+                      <span>Passer à Premium</span>
+                    </Button>
+                  )}
+                </div>
+              )}
+
+            {!quotaView?.aiPaused &&
+              !quotaView?.isExhausted &&
+              quotaView?.isWarning &&
+              retryCountdownSec === 0 && (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>
+                      Tu as utilisé <strong>{quotaView.usagePct} %</strong> de ton quota IA du jour ({quotaView.remainingRequests} requête{quotaView.remainingRequests > 1 ? 's' : ''} restante{quotaView.remainingRequests > 1 ? 's' : ''}).
+                    </span>
+                  </div>
+                  {quotaView.isFreeTier && (
+                    <Link
+                      href="/abonnement"
+                      className="font-bold text-[#FF5218] hover:underline inline-flex items-center gap-1"
+                    >
+                      <Crown className="w-3 h-3" />
+                      Débloquer plus de quota
+                    </Link>
+                  )}
+                </div>
+              )}
+
             {/* Composer */}
             <form
               onSubmit={(e) => {
@@ -670,25 +955,55 @@ export function AiTutorWorkspace({
               <Textarea
                 rows={3}
                 value={draftMessage}
+                disabled={isSendingBlocked}
                 onChange={(e) => setDraftMessage(e.target.value)}
-                placeholder="Pose ta question au Tuteur IA (ex. Quelle est la différence entre props et state ?)"
-                className="p-3.5 rounded-xl border-input bg-background text-sm"
+                placeholder={
+                  quotaView?.aiPaused
+                    ? 'Tuteur IA temporairement en pause…'
+                    : quotaView?.isExhausted
+                      ? 'Quota IA atteint pour aujourd’hui.'
+                      : retryCountdownSec > 0
+                        ? `Patiente ${retryCountdownSec} s avant le prochain message…`
+                        : 'Pose ta question au Tuteur IA (ex. Quelle est la différence entre props et state ?)'
+                }
+                className="p-3.5 rounded-xl border-input bg-background text-sm disabled:opacity-60"
               />
               <div className="flex items-center justify-between gap-3">
-                <p className="text-[11px] text-muted-foreground">
-                  Assistant pédagogique IA Learnity
-                </p>
+                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                  <span>Assistant pédagogique IA Learnity</span>
+                  {quotaView && (
+                    <span
+                      className={`font-mono tabular-nums ${
+                        isPromptTooLong ? 'text-destructive font-bold' : ''
+                      }`}
+                    >
+                      · {draftMessage.length.toLocaleString('fr-FR')}/
+                      {quotaView.maxPromptChars.toLocaleString('fr-FR')} car.
+                    </span>
+                  )}
+                </div>
                 <Button
                   type="submit"
-                  disabled={sending || !draftMessage.trim()}
-                  className="h-10 px-5 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer"
+                  disabled={
+                    sending ||
+                    !draftMessage.trim() ||
+                    isSendingBlocked ||
+                    isPromptTooLong
+                  }
+                  className="h-10 px-5 rounded-xl bg-[#FF5218] hover:bg-[#E0430F] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
                   {sending ? (
                     <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                  ) : retryCountdownSec > 0 ? (
+                    <Clock className="w-4 h-4 mr-1.5" />
                   ) : (
                     <Send className="w-4 h-4 mr-1.5" />
                   )}
-                  {sending ? 'Réflexion…' : 'Envoyer au Tuteur'}
+                  {sending
+                    ? 'Réflexion…'
+                    : retryCountdownSec > 0
+                      ? `Patiente ${retryCountdownSec} s`
+                      : 'Envoyer au Tuteur'}
                 </Button>
               </div>
             </form>

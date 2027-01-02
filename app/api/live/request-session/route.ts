@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  getNextUtcMidnightIso,
+  resolveAiSubscriptionTier,
+} from '@/lib/core/ai-quota';
+import { hydrateUserSubscriptionsFromConvex } from '@/lib/server/convex-sync';
+import {
   isDuplexLanguageSupported,
   normalizeLiveLanguage,
   type FallbackReason,
+  type LiveDailyQuotaSummary,
   type LiveSessionContext,
 } from '@/lib/live/types';
 import {
@@ -43,6 +49,37 @@ function parseFallbackReason(raw: unknown): Exclude<FallbackReason, null> | unde
     return raw;
   }
   return undefined;
+}
+
+function liveQuotaExceededResponse(params: {
+  reason: string;
+  code: string;
+  dailyQuota: LiveDailyQuotaSummary;
+  upgradeAvailable: boolean;
+}) {
+  const resetAt = getNextUtcMidnightIso();
+  const retryAfterSeconds = Math.max(1, Math.ceil((Date.parse(resetAt) - Date.now()) / 1000));
+  const resetEpochSec = Math.floor(Date.parse(resetAt) / 1000);
+  return NextResponse.json(
+    {
+      error: params.reason,
+      code: params.code,
+      retryAfterSeconds,
+      resetAt,
+      upgradeAvailable: params.upgradeAvailable,
+      dailyQuota: params.dailyQuota,
+    },
+    {
+      status: 429,
+      headers: {
+        'Cache-Control': 'no-store',
+        'Retry-After': String(retryAfterSeconds),
+        'X-RateLimit-Limit': String(params.dailyQuota.limitSec),
+        'X-RateLimit-Remaining': String(params.dailyQuota.remainingSec),
+        'X-RateLimit-Reset': String(resetEpochSec),
+      },
+    }
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -96,6 +133,12 @@ export async function POST(req: NextRequest) {
   const context = parseContext(body.context);
   const requestedReason = parseFallbackReason(body.fallbackReason);
 
+  const resolveFallbackUpgradeAvailable = async (explicit?: boolean): Promise<boolean> => {
+    if (typeof explicit === 'boolean') return explicit;
+    await hydrateUserSubscriptionsFromConvex(store, actor);
+    return resolveAiSubscriptionTier(actor, store.entitlements) === 'free';
+  };
+
   // 1. Immediate fallback requested by user or by client timeout/error handler
   if (forceFallback) {
     await releaseLiveSlot({ userId: actor.id });
@@ -106,10 +149,12 @@ export async function POST(req: NextRequest) {
       context,
     });
     if (granted.status === 'quota_exceeded') {
-      return NextResponse.json(
-        { error: granted.reason, code: granted.code, dailyQuota: granted.dailyQuota },
-        { status: 429, headers: { 'Cache-Control': 'no-store' } }
-      );
+      return liveQuotaExceededResponse({
+        reason: granted.reason,
+        code: granted.code,
+        dailyQuota: granted.dailyQuota,
+        upgradeAvailable: await resolveFallbackUpgradeAvailable(granted.upgradeAvailable),
+      });
     }
     return NextResponse.json(granted, {
       headers: { 'Cache-Control': 'no-store' },
@@ -126,10 +171,12 @@ export async function POST(req: NextRequest) {
       context,
     });
     if (granted.status === 'quota_exceeded') {
-      return NextResponse.json(
-        { error: granted.reason, code: granted.code, dailyQuota: granted.dailyQuota },
-        { status: 429, headers: { 'Cache-Control': 'no-store' } }
-      );
+      return liveQuotaExceededResponse({
+        reason: granted.reason,
+        code: granted.code,
+        dailyQuota: granted.dailyQuota,
+        upgradeAvailable: await resolveFallbackUpgradeAvailable(granted.upgradeAvailable),
+      });
     }
     return NextResponse.json(granted, {
       headers: { 'Cache-Control': 'no-store' },
@@ -145,10 +192,12 @@ export async function POST(req: NextRequest) {
       context,
     });
     if (granted.status === 'quota_exceeded') {
-      return NextResponse.json(
-        { error: granted.reason, code: granted.code, dailyQuota: granted.dailyQuota },
-        { status: 429, headers: { 'Cache-Control': 'no-store' } }
-      );
+      return liveQuotaExceededResponse({
+        reason: granted.reason,
+        code: granted.code,
+        dailyQuota: granted.dailyQuota,
+        upgradeAvailable: await resolveFallbackUpgradeAvailable(granted.upgradeAvailable),
+      });
     }
     return NextResponse.json(granted, {
       headers: { 'Cache-Control': 'no-store' },
@@ -163,10 +212,12 @@ export async function POST(req: NextRequest) {
   });
 
   if (result.status === 'quota_exceeded') {
-    return NextResponse.json(
-      { error: result.reason, code: result.code, dailyQuota: result.dailyQuota },
-      { status: 429, headers: { 'Cache-Control': 'no-store' } }
-    );
+    return liveQuotaExceededResponse({
+      reason: result.reason,
+      code: result.code,
+      dailyQuota: result.dailyQuota,
+      upgradeAvailable: await resolveFallbackUpgradeAvailable(result.upgradeAvailable),
+    });
   }
 
   return NextResponse.json(result, {

@@ -203,6 +203,9 @@ export interface StudentPortfolioProfile {
   websiteUrl: string;
   availableForWork: boolean;
   customSkills: string[];
+  publicSlug?: string;
+  isPublic?: boolean;
+  viewCount?: number;
   updatedAt: string;
 }
 

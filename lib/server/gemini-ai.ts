@@ -9,7 +9,11 @@ import type {
 } from '@/lib/core/ai-types';
 import type { CodeLanguage } from '@/lib/core/lab-types';
 import type { Course, Lesson } from '@/lib/core/types';
-import { callAiWithFailover, streamAiWithFailover } from './ai-gateway';
+import {
+  callAiWithFailover,
+  streamAiWithFailover,
+  type AiUsageReport,
+} from './ai-gateway';
 import { GeminiConfigError } from './gemini-quiz';
 
 function sanitizePromptField(value: string, maxLength = 160): string {
@@ -69,7 +73,7 @@ function buildAiTutorPrompt(params: {
   const contextText = formatAuthorizedCourseContext(params.course, params.lesson);
   const recentHistory = params.history
     .slice(-8)
-    .map((m) => `${m.role === 'user' ? 'Apprenant' : 'Tuteur IA'}: ${m.content}`)
+    .map((m) => `${m.role === 'user' ? 'Apprenant' : 'Tuteur IA'}: ${m.content.slice(0, 800)}`)
     .join('\n');
 
   const toneDirective =
@@ -114,9 +118,16 @@ export async function runAiTutorTurn(params: {
   history: AiMessage[];
   course?: Course | null;
   lesson?: Lesson | null;
+  maxOutputTokens?: number;
+  onUsage?: (usage: AiUsageReport) => void;
 }): Promise<{ reply: string }> {
   const { systemInstruction, userPrompt } = buildAiTutorPrompt(params);
-  const reply = await callAiWithFailover({ systemInstruction, userPrompt });
+  const reply = await callAiWithFailover({
+    systemInstruction,
+    userPrompt,
+    maxOutputTokens: params.maxOutputTokens,
+    onUsage: params.onUsage,
+  });
   if (!reply) {
     throw new Error('Réponse vide reçue depuis le Tuteur IA.');
   }
@@ -131,12 +142,16 @@ export function streamAiTutorTurn(params: {
   course?: Course | null;
   lesson?: Lesson | null;
   abortSignal?: AbortSignal;
+  maxOutputTokens?: number;
+  onUsage?: (usage: AiUsageReport) => void;
 }): AsyncGenerator<string> {
   const { systemInstruction, userPrompt } = buildAiTutorPrompt(params);
   return streamAiWithFailover({
     systemInstruction,
     userPrompt,
     abortSignal: params.abortSignal,
+    maxOutputTokens: params.maxOutputTokens,
+    onUsage: params.onUsage,
   });
 }
 
@@ -159,6 +174,8 @@ export async function runAiCodeAssistant(params: {
   targetTitle?: string;
   errorMessage?: string;
   hintLevel: 1 | 2 | 3;
+  maxOutputTokens?: number;
+  onUsage?: (usage: AiUsageReport) => void;
 }): Promise<{ feedback: string }> {
   const hintGuard =
     params.hintLevel === 1
@@ -186,7 +203,12 @@ export async function runAiCodeAssistant(params: {
     .filter(Boolean)
     .join('\n\n');
 
-  const feedback = await callAiWithFailover({ systemInstruction, userPrompt });
+  const feedback = await callAiWithFailover({
+    systemInstruction,
+    userPrompt,
+    maxOutputTokens: params.maxOutputTokens,
+    onUsage: params.onUsage,
+  });
   if (!feedback) {
     throw new Error("Impossible d'obtenir une analyse de code.");
   }
@@ -198,6 +220,8 @@ export async function generateAiLearningPathWithGemini(params: {
   technologies?: string[];
   analysis: AiStudentAnalysis;
   fallbackPath: AiLearningPath;
+  maxOutputTokens?: number;
+  onUsage?: (usage: AiUsageReport) => void;
 }): Promise<AiLearningPath> {
   const schema = {
     type: 'object',
@@ -258,6 +282,8 @@ export async function generateAiLearningPathWithGemini(params: {
     systemInstruction,
     userPrompt,
     jsonSchema: schema,
+    maxOutputTokens: params.maxOutputTokens,
+    onUsage: params.onUsage,
   });
 
   if (!rawText) {
@@ -305,7 +331,8 @@ export async function generateAiLearningPathWithGemini(params: {
 }
 
 export async function enrichStudentAnalysisWithGemini(
-  analysis: AiStudentAnalysis
+  analysis: AiStudentAnalysis,
+  options?: { maxOutputTokens?: number; onUsage?: (usage: AiUsageReport) => void }
 ): Promise<string> {
   const safeUserName = sanitizePromptField(analysis.userName, 80) || 'Apprenant';
   const systemInstruction = [
@@ -324,7 +351,12 @@ export async function enrichStudentAnalysisWithGemini(
     `Prochaines étapes : ${analysis.nextRecommendedSteps.join(' | ')}`,
   ].join('\n');
 
-  const summary = await callAiWithFailover({ systemInstruction, userPrompt });
+  const summary = await callAiWithFailover({
+    systemInstruction,
+    userPrompt,
+    maxOutputTokens: options?.maxOutputTokens,
+    onUsage: options?.onUsage,
+  });
   if (!summary) {
     throw new Error('Impossible de générer la synthèse pédagogique.');
   }

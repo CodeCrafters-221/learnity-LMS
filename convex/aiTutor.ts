@@ -6,7 +6,8 @@ import {
   evaluateCourseAccess,
   requireAuthUser,
 } from './lib/rbac';
-import { AI_TIER_LIMITS, getTodayDateKey } from '../lib/core/ai-quota';
+import { getTodayDateKey } from '../lib/core/ai-quota';
+import { loadEffectiveAiQuotaConfig, resolveUserQuotaTier } from './aiQuotas';
 
 export const prepareTutorContext = query({
   args: {
@@ -15,34 +16,35 @@ export const prepareTutorContext = query({
   },
   handler: async (ctx, args) => {
     const auth = await requireAuthUser(ctx);
-    const dateKey = getTodayDateKey();
+    const now = Date.now();
+    const dateKey = getTodayDateKey(new Date(now));
 
-    const pref = await ctx.db
-      .query('aiPreferences')
-      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
-      .unique();
+    const [pref, config, tier, dailyLedger, legacyQuotaRow] = await Promise.all([
+      ctx.db
+        .query('aiPreferences')
+        .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
+        .unique(),
+      loadEffectiveAiQuotaConfig(ctx),
+      resolveUserQuotaTier(ctx, auth.appUser._id, auth.role, now),
+      ctx.db
+        .query('aiQuotaLedgers')
+        .withIndex('by_user_period', (q) =>
+          q.eq('userId', auth.appUser._id).eq('periodType', 'daily').eq('periodKey', dateKey)
+        )
+        .unique(),
+      ctx.db
+        .query('aiUsageQuotas')
+        .withIndex('by_user_date', (q) =>
+          q.eq('userId', auth.appUser._id).eq('dateKey', dateKey)
+        )
+        .unique(),
+    ]);
 
-    const subs = await ctx.db
-      .query('subscriptions')
-      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
-      .collect();
-    const hasActiveSub = subs.some(
-      (s) => s.status === 'active' || s.status === 'grace'
-    );
-    const tier: 'free' | 'premium' | 'staff' =
-      auth.role !== 'Student' ? 'staff' : hasActiveSub ? 'premium' : 'free';
-
-    const quotaRow = await ctx.db
-      .query('aiUsageQuotas')
-      .withIndex('by_user_date', (q) =>
-        q.eq('userId', auth.appUser._id).eq('dateKey', dateKey)
-      )
-      .unique();
-    const limits = AI_TIER_LIMITS[tier];
-    const remainingRequests = Math.max(
-      0,
-      limits.requestsPerDay - (quotaRow?.requestsUsed ?? 0)
-    );
+    const limits = config.tiers[tier];
+    const usedRequests = dailyLedger
+      ? dailyLedger.requestsUsed + dailyLedger.requestsReserved
+      : (legacyQuotaRow?.requestsUsed ?? 0);
+    const remainingRequests = Math.max(0, limits.requestsPerDay - usedRequests);
 
     if (!args.courseId) {
       return {

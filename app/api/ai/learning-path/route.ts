@@ -3,16 +3,14 @@ import {
   buildAdaptiveLearningPath,
   computeStudentAnalysis,
 } from '@/lib/core/ai-analysis';
-import {
-  buildAiQuotaSummary,
-  checkAiQuotaAllowance,
-  estimateTokens,
-} from '@/lib/core/ai-quota';
+import { estimateTokens } from '@/lib/core/ai-quota';
 import type { AiLearningPath } from '@/lib/core/ai-types';
 import { isStaffRole } from '@/lib/core/rbac';
 import type { CourseLevel } from '@/lib/core/types';
 import { canAccessUnchk } from '@/lib/core/unchk-access';
 import { hydrateStoreCoursesFromConvex } from '@/lib/server/course-catalog-sync';
+import type { AiUsageReport } from '@/lib/server/ai-gateway';
+import { acquireAiQuotaLease } from '@/lib/server/ai-quota-guard';
 import { generateAiLearningPathWithGemini } from '@/lib/server/gemini-ai';
 import { GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { hydrateStoreLabFromConvex } from '@/lib/server/lab-catalog-sync';
@@ -259,37 +257,39 @@ export async function POST(req: NextRequest) {
   }
 
   await hydrateUserAiQuotaFromConvex(store, actor);
-  const quota = buildAiQuotaSummary({
+  const quotaAcquire = await acquireAiQuotaLease({
+    store,
     user: actor,
-    entitlements: store.entitlements,
-    usageEntries: store.aiUsageQuotas,
-  });
-  const allowance = checkAiQuotaAllowance({
-    summary: quota,
+    feature: 'learning_path',
     promptChars: customGoal.length + 200,
+    estimatedInputTokens: estimateTokens(customGoal) + 350,
   });
-  if (!allowance.allowed) {
-    return NextResponse.json(
-      { error: allowance.reason, code: allowance.code, quota },
-      { status: allowance.status }
-    );
+  if (!quotaAcquire.ok) {
+    return quotaAcquire.response;
   }
+  const lease = quotaAcquire.lease;
 
   try {
+    let capturedUsage: AiUsageReport | null = null;
     const analysis = computeStudentAnalysis(input);
     const enrichedPath = await generateAiLearningPathWithGemini({
       goal: customGoal,
       technologies: customTechnologies,
       analysis,
       fallbackPath,
+      maxOutputTokens: lease.maxOutputTokens,
+      onUsage: (u) => {
+        capturedUsage = u;
+      },
     });
     store.aiLearningPaths[actor.id] = enrichedPath;
-    await Promise.all([
-      syncAiQuotaUsageToConvex(
-        store,
-        actor,
-        estimateTokens(enrichedPath.summary) + 250
-      ),
+    const [updatedQuota] = await Promise.all([
+      lease.reconcile({
+        usage: capturedUsage,
+        fallbackInputTokens: 350,
+        fallbackOutputTokens: estimateTokens(enrichedPath.summary) + 150,
+        status: 'ok',
+      }),
       syncLearningPathToConvex({
         goal: enrichedPath.goal ?? customGoal,
         currentLevel: enrichedPath.currentLevel ?? customLevel,
@@ -301,16 +301,16 @@ export async function POST(req: NextRequest) {
     ]);
     await saveStoreAsync(store);
 
-    return NextResponse.json({
-      learningPath: enrichedPath,
-      quota: buildAiQuotaSummary({
-        user: actor,
-        entitlements: store.entitlements,
-        usageEntries: store.aiUsageQuotas,
-      }),
-      state: serializeClientState(store, actor),
-    });
+    return NextResponse.json(
+      {
+        learningPath: enrichedPath,
+        quota: updatedQuota,
+        state: serializeClientState(store, actor),
+      },
+      { headers: lease.rateLimitHeaders }
+    );
   } catch (err) {
+    await lease.release();
     if (err instanceof GeminiConfigError) {
       // Deterministic adaptive fallback remains usable when user did not strictly block fallback,
       // or report 503 explicitly if requested

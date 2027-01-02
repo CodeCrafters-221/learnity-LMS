@@ -112,13 +112,20 @@ export async function computeCertificateHash(
   courseId: string,
   secret?: string
 ): Promise<string> {
-  const keyMaterial =
+  const configuredSecret =
     secret?.trim() ||
     (typeof process !== 'undefined'
       ? process.env.CERTIFICATE_HMAC_SECRET?.trim() ||
         process.env.AUTH_SESSION_SECRET?.trim()
-      : undefined) ||
-    'learnity-dev-cert-hmac-key';
+      : undefined);
+
+  if (!configuredSecret && typeof process !== 'undefined' && process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'CERTIFICATE_HMAC_SECRET (ou AUTH_SESSION_SECRET) doit être configuré en production.'
+    );
+  }
+
+  const keyMaterial = configuredSecret || 'learnity-dev-cert-hmac-key';
 
   const encoder = new TextEncoder();
   const payload = `${certNum}:${userId}:${courseId}`;

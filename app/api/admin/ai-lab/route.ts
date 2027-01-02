@@ -1,9 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  buildAiQuotaSummary,
-  checkAiQuotaAllowance,
-  estimateTokens,
-} from '@/lib/core/ai-quota';
+import { estimateTokens } from '@/lib/core/ai-quota';
 import type { LabItemKind } from '@/lib/core/lab-health';
 import {
   normalizeRawLabItem,
@@ -13,13 +9,10 @@ import {
 } from '@/lib/core/lab-import';
 import type { CodeLanguage, LabDifficulty } from '@/lib/core/lab-types';
 import { isStaffRole } from '@/lib/core/rbac';
-import { callAiWithFailover } from '@/lib/server/ai-gateway';
+import { callAiWithFailover, type AiUsageReport } from '@/lib/server/ai-gateway';
+import { acquireAiQuotaLease } from '@/lib/server/ai-quota-guard';
 import { executeInIsolatedSandbox } from '@/lib/server/code-sandbox';
-import {
-  hydrateUserAiQuotaFromConvex,
-  syncAiQuotaUsageToConvex,
-  syncAuditLogToConvex,
-} from '@/lib/server/convex-sync';
+import { syncAuditLogToConvex } from '@/lib/server/convex-sync';
 import { buildCourseQuizContext, GeminiConfigError } from '@/lib/server/gemini-quiz';
 import { verifySameOriginRequest } from '@/lib/server/security';
 import { getSessionUser } from '@/lib/server/session';
@@ -182,30 +175,26 @@ export async function POST(req: NextRequest) {
     ...store.guidedProjects.map((p) => p.slug),
   ]);
 
-  await hydrateUserAiQuotaFromConvex(store, actor);
-
-  const quota = buildAiQuotaSummary({
+  const quotaAcquire = await acquireAiQuotaLease({
+    store,
     user: actor,
-    entitlements: store.entitlements,
-    usageEntries: store.aiUsageQuotas,
-  });
-  const allowance = checkAiQuotaAllowance({
-    summary: quota,
+    feature: 'admin_lab',
     promptChars: 600,
+    estimatedInputTokens: 900,
   });
-  if (!allowance.allowed) {
-    return NextResponse.json(
-      { error: allowance.reason, code: allowance.code, quota },
-      { status: allowance.status }
-    );
+  if (!quotaAcquire.ok) {
+    return quotaAcquire.response;
   }
+  const lease = quotaAcquire.lease;
 
   try {
+    let capturedUsage: AiUsageReport | null = null;
     // ── MODE 1: AUTO-REPAIR A CANDIDATE WHOSE RED/GREEN CERTIFICATION FAILED ──
     if (mode === 'repair') {
       const draftInput = body.draft;
       const certificationInput = body.certification as LabCertificationReport | undefined;
       if (!draftInput || typeof draftInput !== 'object') {
+        await lease.release();
         return NextResponse.json({ error: 'Brouillon requis pour la réparation.' }, { status: 400 });
       }
 
@@ -241,6 +230,10 @@ export async function POST(req: NextRequest) {
         ].join('\n'),
         jsonSchema: LAB_ITEM_SCHEMA,
         temperature: 0.3,
+        maxOutputTokens: lease.maxOutputTokens,
+        onUsage: (u) => {
+          capturedUsage = u;
+        },
       });
 
       const parsed = JSON.parse(rawText);
@@ -248,11 +241,22 @@ export async function POST(req: NextRequest) {
         forceDraft: true,
       });
       if (!normalized.ok) {
+        await lease.reconcile({
+          usage: capturedUsage,
+          fallbackInputTokens: 600,
+          fallbackOutputTokens: estimateTokens(rawText),
+          status: 'error',
+        });
         return NextResponse.json({ error: normalized.error }, { status: 422 });
       }
 
       const certification = await certifyDraftInSandbox(normalized.draft);
-      await syncAiQuotaUsageToConvex(store, actor, estimateTokens(rawText) + 400);
+      await lease.reconcile({
+        usage: capturedUsage,
+        fallbackInputTokens: 600,
+        fallbackOutputTokens: estimateTokens(rawText),
+        status: 'ok',
+      });
       await saveStoreAsync(store);
 
       const candidate: GeneratedLabCandidate = {
@@ -261,7 +265,7 @@ export async function POST(req: NextRequest) {
         data: normalized.draft.data,
         certification,
       };
-      return NextResponse.json({ candidate });
+      return NextResponse.json({ candidate }, { headers: lease.rateLimitHeaders });
     }
 
     // ── MODE 2: COMPLETE EXISTING STUDIO DRAFT (TITLE / INSTRUCTIONS -> CODE + TESTS) ──
@@ -275,6 +279,7 @@ export async function POST(req: NextRequest) {
       const difficulty = String(body.difficulty ?? 'Débutant') as LabDifficulty;
 
       if (!title && !description && instructions.length === 0) {
+        await lease.release();
         return NextResponse.json(
           { error: 'Saisis au moins un titre ou une consigne avant de compléter avec l’IA.' },
           { status: 400 }
@@ -295,6 +300,10 @@ export async function POST(req: NextRequest) {
           .join('\n'),
         jsonSchema: LAB_ITEM_SCHEMA,
         temperature: 0.5,
+        maxOutputTokens: lease.maxOutputTokens,
+        onUsage: (u) => {
+          capturedUsage = u;
+        },
       });
 
       const parsed = JSON.parse(rawText);
@@ -309,11 +318,22 @@ export async function POST(req: NextRequest) {
         { forceDraft: true }
       );
       if (!normalized.ok) {
+        await lease.reconcile({
+          usage: capturedUsage,
+          fallbackInputTokens: 500,
+          fallbackOutputTokens: estimateTokens(rawText),
+          status: 'error',
+        });
         return NextResponse.json({ error: normalized.error }, { status: 422 });
       }
 
       const certification = await certifyDraftInSandbox(normalized.draft);
-      await syncAiQuotaUsageToConvex(store, actor, estimateTokens(rawText) + 400);
+      await lease.reconcile({
+        usage: capturedUsage,
+        fallbackInputTokens: 500,
+        fallbackOutputTokens: estimateTokens(rawText),
+        status: 'ok',
+      });
       await saveStoreAsync(store);
 
       const candidate: GeneratedLabCandidate = {
@@ -322,7 +342,7 @@ export async function POST(req: NextRequest) {
         data: normalized.draft.data,
         certification,
       };
-      return NextResponse.json({ candidate });
+      return NextResponse.json({ candidate }, { headers: lease.rateLimitHeaders });
     }
 
     // ── MODE 3: GENERATE 1..5 NEW ITEMS (FROM COURSE/CHAPTER AND/OR FREE PROMPT) ──
@@ -340,6 +360,7 @@ export async function POST(req: NextRequest) {
     const course = courseId ? allCourses.find((c) => c.id === courseId) : undefined;
 
     if (!course && !prompt) {
+      await lease.release();
       return NextResponse.json(
         { error: 'Choisis une formation ou saisis un sujet/prompt pour lancer la génération.' },
         { status: 400 }
@@ -388,12 +409,22 @@ export async function POST(req: NextRequest) {
       userPrompt,
       jsonSchema: batchSchema,
       temperature: 0.6,
+      maxOutputTokens: lease.maxOutputTokens,
+      onUsage: (u) => {
+        capturedUsage = u;
+      },
     });
 
     let parsed: { items?: unknown[] };
     try {
       parsed = JSON.parse(rawText) as { items?: unknown[] };
     } catch {
+      await lease.reconcile({
+        usage: capturedUsage,
+        fallbackInputTokens: estimateTokens(userPrompt) + 250,
+        fallbackOutputTokens: estimateTokens(rawText),
+        status: 'error',
+      });
       return NextResponse.json(
         { error: 'Format JSON invalide retourné par le modèle IA.' },
         { status: 502 }
@@ -407,6 +438,12 @@ export async function POST(req: NextRequest) {
         : [];
 
     if (rawItems.length === 0) {
+      await lease.reconcile({
+        usage: capturedUsage,
+        fallbackInputTokens: estimateTokens(userPrompt) + 250,
+        fallbackOutputTokens: estimateTokens(rawText),
+        status: 'error',
+      });
       return NextResponse.json(
         { error: 'Aucun élément pratique exploitable n’a été généré.' },
         { status: 502 }
@@ -434,6 +471,12 @@ export async function POST(req: NextRequest) {
     }
 
     if (candidates.length === 0) {
+      await lease.reconcile({
+        usage: capturedUsage,
+        fallbackInputTokens: estimateTokens(userPrompt) + 250,
+        fallbackOutputTokens: estimateTokens(rawText),
+        status: 'error',
+      });
       return NextResponse.json(
         { error: 'Les éléments générés n’ont pas passé la validation structurelle.' },
         { status: 422 }
@@ -448,7 +491,12 @@ export async function POST(req: NextRequest) {
       date: "Aujourd'hui",
     });
     await Promise.all([
-      syncAiQuotaUsageToConvex(store, actor, estimateTokens(rawText) + 450),
+      lease.reconcile({
+        usage: capturedUsage,
+        fallbackInputTokens: estimateTokens(userPrompt) + 250,
+        fallbackOutputTokens: estimateTokens(rawText),
+        status: 'ok',
+      }),
       syncAuditLogToConvex({
         actor: actor.name,
         action: 'Génération pratique IA',
@@ -457,11 +505,15 @@ export async function POST(req: NextRequest) {
     ]);
     await saveStoreAsync(store);
 
-    return NextResponse.json({
-      candidates,
-      count: candidates.length,
-    });
+    return NextResponse.json(
+      {
+        candidates,
+        count: candidates.length,
+      },
+      { headers: lease.rateLimitHeaders }
+    );
   } catch (err) {
+    await lease.release();
     if (err instanceof GeminiConfigError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

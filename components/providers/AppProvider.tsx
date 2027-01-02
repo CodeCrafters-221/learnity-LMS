@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BlogPost,
   CategoryNode,
@@ -197,38 +197,64 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState | null>(null);
   const [loading, setLoading] = useState(true);
   const [baseVersion, setBaseVersion] = useState(0);
+  const inFlightRefreshRef = useRef<Promise<void> | null>(null);
+  const lastFetchedAtRef = useRef<number>(0);
 
   const refreshState = useCallback(async (options?: { force?: boolean }) => {
-    try {
-      const url = options?.force ? '/api/state?force=1' : '/api/state';
-      const res = await fetch(url, { cache: 'no-store' });
-      if (res.ok) {
-        const data = (await res.json()) as AppState;
-        setState((prev) => {
-          const sameUser =
-            Boolean(prev?.user?.id) &&
-            Boolean(data.user?.id) &&
-            prev!.user!.id === data.user!.id;
-          if (!sameUser || !prev) return data;
-          // Preserve live Convex-synced XP & learning progress across /api/state
-          // refreshes to avoid flashing or wiping back to legacy /tmp values.
-          return {
-            ...data,
-            totalXp: prev.totalXp,
-            courseXpByCourseId: prev.courseXpByCourseId ?? data.courseXpByCourseId,
-            completedLessonIds: prev.completedLessonIds,
-            completedExerciseIds: prev.completedExerciseIds,
-            knownQuestionIds: prev.knownQuestionIds,
-            reviewQuestionIds: prev.reviewQuestionIds,
-            prepaChecklistIds: prev.prepaChecklistIds ?? data.prepaChecklistIds,
-            lastLessonsByCourse: prev.lastLessonsByCourse ?? data.lastLessonsByCourse,
-          };
-        });
-        setBaseVersion((v) => v + 1);
+    const force = Boolean(options?.force);
+
+    // Deduplicate concurrent non-forced refreshes and coalesce rapid bursts (< 1.5s)
+    // to prevent redundant /api/state refetch storms while always honoring force=true.
+    if (!force) {
+      if (inFlightRefreshRef.current) {
+        return inFlightRefreshRef.current;
       }
-    } finally {
-      setLoading(false);
+      if (lastFetchedAtRef.current > 0 && Date.now() - lastFetchedAtRef.current < 1500) {
+        return;
+      }
     }
+
+    const request = (async () => {
+      try {
+        const url = force ? '/api/state?force=1' : '/api/state';
+        const res = await fetch(url, { cache: 'no-store' });
+        if (res.ok) {
+          const data = (await res.json()) as AppState;
+          lastFetchedAtRef.current = Date.now();
+          setState((prev) => {
+            const sameUser =
+              Boolean(prev?.user?.id) &&
+              Boolean(data.user?.id) &&
+              prev!.user!.id === data.user!.id;
+            if (!sameUser || !prev) return data;
+            // Preserve live Convex-synced XP & learning progress across /api/state
+            // refreshes to avoid flashing or wiping back to legacy /tmp values.
+            return {
+              ...data,
+              totalXp: prev.totalXp,
+              courseXpByCourseId: prev.courseXpByCourseId ?? data.courseXpByCourseId,
+              completedLessonIds: prev.completedLessonIds,
+              completedExerciseIds: prev.completedExerciseIds,
+              knownQuestionIds: prev.knownQuestionIds,
+              reviewQuestionIds: prev.reviewQuestionIds,
+              prepaChecklistIds: prev.prepaChecklistIds ?? data.prepaChecklistIds,
+              lastLessonsByCourse: prev.lastLessonsByCourse ?? data.lastLessonsByCourse,
+            };
+          });
+          setBaseVersion((v) => v + 1);
+        }
+      } finally {
+        setLoading(false);
+      }
+    })();
+
+    inFlightRefreshRef.current = request;
+    void request.finally(() => {
+      if (inFlightRefreshRef.current === request) {
+        inFlightRefreshRef.current = null;
+      }
+    });
+    return request;
   }, []);
 
   useEffect(() => {

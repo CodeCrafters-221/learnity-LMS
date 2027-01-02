@@ -11,6 +11,7 @@ const FALLBACK_DOMAINS = [
 export function Footer({ domains }: { domains?: string[] }) {
   const domainLinks =
     domains && domains.length > 0 ? domains.slice(0, 5) : FALLBACK_DOMAINS;
+  const currentYear = new Date().getFullYear();
 
   return (
     <footer className="bg-[#141413] text-white mt-16">
@@ -81,7 +82,9 @@ export function Footer({ domains }: { domains?: string[] }) {
         <div role="separator" className="h-px w-full shrink-0 bg-[#262522]" />
 
         <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#9C978F]">
-          <p>© 2026 Learnity · Dakar, Sénégal</p>
+          <p>
+            © <span suppressHydrationWarning>{currentYear}</span> Learnity · Dakar, Sénégal
+          </p>
           <p>Paiement : Wave · Orange Money (via WhatsApp)</p>
         </div>
       </div>

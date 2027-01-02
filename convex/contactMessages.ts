@@ -11,6 +11,9 @@ import { requireAuthUser } from './lib/rbac';
 import { throwAppError } from './lib/errors';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CONTACT_EMAIL_COOLDOWN_MS = 2 * 60_000;
+const CONTACT_BURST_WINDOW_MS = 60_000;
+const CONTACT_BURST_MAX = 20;
 
 async function performSubmit(
   ctx: MutationCtx,
@@ -34,6 +37,34 @@ async function performSubmit(
     );
   }
 
+  const now = Date.now();
+  // Lightweight server-side dedup & burst guard (protects Brevo quota from direct Convex calls)
+  const recentMessages = await ctx.db
+    .query('contactMessages')
+    .withIndex('by_created_at')
+    .order('desc')
+    .take(CONTACT_BURST_MAX + 5);
+
+  const duplicateFromSameEmail = recentMessages.some(
+    (m) => m.email === email && now - m.createdAt < CONTACT_EMAIL_COOLDOWN_MS
+  );
+  if (duplicateFromSameEmail) {
+    throwAppError(
+      'VALIDATION_ERROR',
+      'Un message a déjà été envoyé récemment avec cette adresse. Patiente quelques instants.'
+    );
+  }
+
+  const recentBurstCount = recentMessages.filter(
+    (m) => now - m.createdAt < CONTACT_BURST_WINDOW_MS
+  ).length;
+  if (recentBurstCount >= CONTACT_BURST_MAX) {
+    throwAppError(
+      'VALIDATION_ERROR',
+      'Trop de messages envoyés récemment. Réessaie dans une minute.'
+    );
+  }
+
   const id = await ctx.db.insert('contactMessages', {
     localId: args.localId,
     name,
@@ -41,7 +72,7 @@ async function performSubmit(
     subject,
     message,
     status: 'Nouveau',
-    createdAt: Date.now(),
+    createdAt: now,
   });
 
   await ctx.scheduler.runAfter(0, internal.actions.emails.sendContactEmails, {

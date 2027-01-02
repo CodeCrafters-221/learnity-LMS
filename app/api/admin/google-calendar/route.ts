@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { isStaffRole } from '@/lib/core/rbac';
+import { isAdminRole } from '@/lib/core/rbac';
 import {
   buildGoogleOAuthUrl,
   exchangeGoogleOAuthCode,
@@ -26,10 +26,10 @@ export async function GET(req: NextRequest) {
   const store = await loadStoreAsync();
   const sessionUser = await getSessionUser(store);
 
-  if (!sessionUser || !isStaffRole(sessionUser.role)) {
+  if (!sessionUser || !isAdminRole(sessionUser.role)) {
     return NextResponse.json(
-      { error: 'Accès réservé à l’équipe pédagogique et aux administrateurs.' },
-      { status: sessionUser ? 403 : 401 }
+      { error: 'Accès réservé aux administrateurs.' },
+      { status: sessionUser ? 403 : 401, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
         <p>${escapeHtml(errorParam)}</p>
         <p><a href="/admin/renforcement">Retour à l'admin renforcement</a></p>
       </body></html>`,
-      { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+      { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
     );
   }
 
@@ -57,13 +57,14 @@ export async function GET(req: NextRequest) {
             'Ajoute d’abord GOOGLE_CALENDAR_CLIENT_ID et GOOGLE_CALENDAR_CLIENT_SECRET dans les variables d’environnement.',
           missingEnvVars: status.missingEnvVars,
         },
-        { status: 400 }
+        { status: 400, headers: { 'Cache-Control': 'no-store' } }
       );
     }
 
     const state = crypto.randomBytes(16).toString('hex');
     const authUrl = buildGoogleOAuthUrl(getRedirectUri(req), state);
     const res = NextResponse.redirect(authUrl);
+    res.headers.set('Cache-Control', 'no-store');
     res.cookies.set('learnity_gcal_oauth_state', state, {
       httpOnly: true,
       sameSite: 'lax',
@@ -83,7 +84,7 @@ export async function GET(req: NextRequest) {
           <h2>État OAuth invalide ou expiré</h2>
           <p>Relance la connexion depuis <a href="/admin/renforcement">/admin/renforcement</a>.</p>
         </body></html>`,
-        { status: 400, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+        { status: 400, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
       );
     }
 
@@ -102,7 +103,7 @@ export async function GET(req: NextRequest) {
           ${tokenBlock}
           <p style="margin-top:20px"><a href="/admin/renforcement" style="color:#FF5218;font-weight:700">← Retour à l'admin renforcement</a></p>
         </body></html>`,
-        { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+        { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
       );
       res.cookies.delete('learnity_gcal_oauth_state');
       return res;
@@ -114,14 +115,17 @@ export async function GET(req: NextRequest) {
           <p>${escapeHtml(message)}</p>
           <p><a href="/admin/renforcement">Retour à l'admin renforcement</a></p>
         </body></html>`,
-        { status: 500, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+        { status: 500, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
       );
     }
   }
 
   const status = getGoogleCalendarStatus();
-  return NextResponse.json({
-    ...status,
-    redirectUri: getRedirectUri(req),
-  });
+  return NextResponse.json(
+    {
+      ...status,
+      redirectUri: getRedirectUri(req),
+    },
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
 }

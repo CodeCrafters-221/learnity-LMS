@@ -10,7 +10,12 @@ import {
   normalizeRole,
   requireAuthUser,
 } from './lib/rbac';
-import { AI_TIER_LIMITS, getTodayDateKey } from '../lib/core/ai-quota';
+import {
+  FREE_GEMINI_MODEL,
+  getTodayDateKey,
+  mapQuotaTierToLegacyTier,
+} from '../lib/core/ai-quota';
+import { loadEffectiveAiQuotaConfig, resolveUserQuotaTier } from './aiQuotas';
 
 const aiModuleValidator = v.union(v.literal('aiTutor'), v.literal('aiCodeAssistant'));
 const aiModeValidator = v.union(
@@ -227,30 +232,38 @@ export const getQuotaStatus = query({
   handler: async (ctx) => {
     const auth = await getOptionalAuthUser(ctx);
     if (!auth) return null;
-    const dateKey = getTodayDateKey();
-    const subs = await ctx.db
-      .query('subscriptions')
-      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
-      .collect();
-    const hasActiveSub = subs.some(
-      (s) => s.status === 'active' || s.status === 'grace'
-    );
-    const tier: 'free' | 'premium' | 'staff' =
-      auth.role !== 'Student' ? 'staff' : hasActiveSub ? 'premium' : 'free';
-    const limits = AI_TIER_LIMITS[tier];
+    const now = Date.now();
+    const dateKey = getTodayDateKey(new Date(now));
 
-    const entry = await ctx.db
-      .query('aiUsageQuotas')
-      .withIndex('by_user_date', (q) =>
-        q.eq('userId', auth.appUser._id).eq('dateKey', dateKey)
-      )
-      .unique();
+    const [config, quotaTier, dailyLedger, entry] = await Promise.all([
+      loadEffectiveAiQuotaConfig(ctx),
+      resolveUserQuotaTier(ctx, auth.appUser._id, auth.role, now),
+      ctx.db
+        .query('aiQuotaLedgers')
+        .withIndex('by_user_period', (q) =>
+          q.eq('userId', auth.appUser._id).eq('periodType', 'daily').eq('periodKey', dateKey)
+        )
+        .unique(),
+      ctx.db
+        .query('aiUsageQuotas')
+        .withIndex('by_user_date', (q) =>
+          q.eq('userId', auth.appUser._id).eq('dateKey', dateKey)
+        )
+        .unique(),
+    ]);
 
-    const requestsUsed = entry?.requestsUsed ?? 0;
-    const tokensUsed = entry?.tokensUsed ?? 0;
+    const limits = config.tiers[quotaTier];
+    const tier = mapQuotaTierToLegacyTier(quotaTier);
+    const requestsUsed = dailyLedger
+      ? dailyLedger.requestsUsed + dailyLedger.requestsReserved
+      : (entry?.requestsUsed ?? 0);
+    const tokensUsed = dailyLedger
+      ? dailyLedger.tokensUsed + dailyLedger.tokensReserved
+      : (entry?.tokensUsed ?? 0);
 
     return {
       tier,
+      quotaTier,
       dateKey,
       requestsUsed,
       requestsLimit: limits.requestsPerDay,
@@ -258,7 +271,7 @@ export const getQuotaStatus = query({
       tokensUsed,
       tokensLimit: limits.tokensPerDay,
       remainingTokens: Math.max(0, limits.tokensPerDay - tokensUsed),
-      model: 'gemini-4-hydrogen' as const,
+      model: FREE_GEMINI_MODEL,
     };
   },
 });
@@ -420,16 +433,12 @@ export const consumeQuotaFromServer = mutation({
     const now = Date.now();
     const dateKey = getTodayDateKey(new Date(now));
 
-    const subs = await ctx.db
-      .query('subscriptions')
-      .withIndex('by_user', (q) => q.eq('userId', auth.appUser._id))
-      .collect();
-    const hasActiveSub = subs.some(
-      (s) => s.status === 'active' || s.status === 'grace'
-    );
-    const tier: 'free' | 'premium' | 'staff' =
-      auth.role !== 'Student' ? 'staff' : hasActiveSub ? 'premium' : 'free';
-    const limits = AI_TIER_LIMITS[tier];
+    const [config, quotaTier] = await Promise.all([
+      loadEffectiveAiQuotaConfig(ctx),
+      resolveUserQuotaTier(ctx, auth.appUser._id, auth.role, now),
+    ]);
+    const tier = mapQuotaTierToLegacyTier(quotaTier);
+    const limits = config.tiers[quotaTier];
 
     const entry = await ctx.db
       .query('aiUsageQuotas')
@@ -510,26 +519,37 @@ export const getConversationContextInternal = internalQuery({
     if (!user || !user.isActive) return null;
 
     const now = Date.now();
-    const role = normalizeRole(user.roleName);
-    const subs = await ctx.db
-      .query('subscriptions')
-      .withIndex('by_user', (q) => q.eq('userId', user._id))
-      .collect();
-    const hasActiveSub = subs.some((s) => isConvexSubscriptionActive(s, now));
-    const tier: 'free' | 'premium' | 'staff' =
-      role !== 'Student' ? 'staff' : hasActiveSub ? 'premium' : 'free';
-    const limits = AI_TIER_LIMITS[tier];
+    const [config, quotaTier] = await Promise.all([
+      loadEffectiveAiQuotaConfig(ctx),
+      resolveUserQuotaTier(ctx, user._id, user.roleName, now),
+    ]);
+    const tier = mapQuotaTierToLegacyTier(quotaTier);
+    const limits = config.tiers[quotaTier];
     const dateKey = getTodayDateKey(new Date(now));
-    const quotaEntry = await ctx.db
-      .query('aiUsageQuotas')
-      .withIndex('by_user_date', (q) =>
-        q.eq('userId', user._id).eq('dateKey', dateKey)
-      )
-      .unique();
-    const requestsUsed = quotaEntry?.requestsUsed ?? 0;
-    const tokensUsed = quotaEntry?.tokensUsed ?? 0;
+    const [dailyLedger, quotaEntry] = await Promise.all([
+      ctx.db
+        .query('aiQuotaLedgers')
+        .withIndex('by_user_period', (q) =>
+          q.eq('userId', user._id).eq('periodType', 'daily').eq('periodKey', dateKey)
+        )
+        .unique(),
+      ctx.db
+        .query('aiUsageQuotas')
+        .withIndex('by_user_date', (q) =>
+          q.eq('userId', user._id).eq('dateKey', dateKey)
+        )
+        .unique(),
+    ]);
+    const requestsUsed = dailyLedger
+      ? dailyLedger.requestsUsed + dailyLedger.requestsReserved
+      : (quotaEntry?.requestsUsed ?? 0);
+    const tokensUsed = dailyLedger
+      ? dailyLedger.tokensUsed + dailyLedger.tokensReserved
+      : (quotaEntry?.tokensUsed ?? 0);
     const quotaExceeded =
-      requestsUsed >= limits.requestsPerDay || tokensUsed >= limits.tokensPerDay;
+      config.aiKillSwitch ||
+      requestsUsed >= limits.requestsPerDay ||
+      tokensUsed >= limits.tokensPerDay;
 
     if (!args.conversationId) {
       return {

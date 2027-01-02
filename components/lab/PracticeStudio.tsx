@@ -29,6 +29,7 @@ import {
   tabToLanguage,
 } from '@/components/lab/studio-checkpoints';
 import { useAppState } from '@/components/providers/AppProvider';
+import { parseAiQuotaErrorResponse } from '@/lib/client/ai-quota-ui';
 import type { AiCodeAction } from '@/lib/core/ai-types';
 import { normalizeExternalSandboxUrl } from '@/lib/core/codesandbox-embed';
 import { openWorkspaceInCodeSandbox } from '@/lib/core/codesandbox-export';
@@ -590,7 +591,25 @@ export function PracticeStudio(props: CodeWorkspaceProps) {
         });
         const data = await res.json().catch(() => null);
         if (!res.ok) {
-          toast.error(data?.error ?? 'Assistant Code IA indisponible.');
+          const parsed = parseAiQuotaErrorResponse(
+            res,
+            data as Record<string, unknown> | null,
+            'Assistant Code IA indisponible.'
+          );
+          if (parsed.kind === 'rate_limit' && parsed.retryAfterSeconds) {
+            toast.error(`${parsed.message} (réessaye dans ${parsed.retryAfterSeconds} s)`);
+          } else if (parsed.kind === 'quota_exceeded' && parsed.upgradeAvailable) {
+            toast.error(parsed.message, {
+              action: {
+                label: 'Passer à Premium',
+                onClick: () => {
+                  window.location.href = '/abonnement';
+                },
+              },
+            });
+          } else {
+            toast.error(parsed.message);
+          }
           return;
         }
         if (data.state) setStateDirect(data.state);
